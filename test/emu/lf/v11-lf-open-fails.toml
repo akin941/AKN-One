@@ -1,0 +1,23 @@
+# STARK-1104 on the LF test image (ADR-0035): the module's transport does not open
+# (emu_lf_scene 5). stark_lf gives the claim back, reports it once, confirms neither bit, and
+# does not retry until the module changes; pulled and plugged back with a working transport,
+# it is held at once.
+name = "emu-v11-lf-open-fails"
+image = "lf"
+end_ms = 10000
+heap_min = 200000
+pokes = [
+    { at_ms = 300, var = "emu_lf_scene", value = 5 },
+    { at_ms = 1000, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 5000, var = "emu_mod_slot0", value = 0 },
+    { at_ms = 5500, var = "emu_lf_scene", value = 0 },
+    { at_ms = 6500, var = "emu_mod_slot0", value = 35 },
+]
+expect = [
+    "lf: module not usable slot 0: ",
+    "lf: module ready slot 0 1-wire idle",
+]
+forbid = [ "emu-lf: carrier on", "task_wdt" ]
+forbid_between = [
+    { after = "lf: module not usable slot 0", before = "lf: module ready", text = "lf: module not usable slot 0" },
+]

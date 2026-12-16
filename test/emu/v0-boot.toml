@@ -1,0 +1,21 @@
+# Tier 3 replacement for test/scenarios/v0-boot.yaml (docs/VALIDATION.md):
+# the boot lines appear in this order, and the boot heap diagnostic clears
+# ROADMAP V0 exit 6. Presence and ordering only — never the numbers in the
+# lines (ADR-0011); the heap figure is memory, a legitimate gate. STARK-1503 (ADR-0041): once the
+# UI runs, the OTA service reports the slot the bootloader chose; a flashed, never-updated image is
+# `normal` on ota_0 and nothing is confirmed.
+name = "emu-v0-boot"
+end_ms = 1500
+heap_min = 200000
+mem_min = 200000                # ADR-0031: internal RAM (int and int_min) on `diag: mem boot`, PSRAM not counted
+mem_points = ["boot"]
+expect = [
+    "board: devkitc1 pins ok spi2 ready",
+    "display: init 320x240 band=40 bufs=2x25600",
+    "app: registry n=22 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,lf,modules,storage,settings",
+    "boot: ui_ready in ",
+    "fwupdate: boot slot=ota_0 state=normal version=",
+    "diag: heap=",
+    "display: full refresh ",
+]
+forbid = ["fwupdate init failed", "fwupdate: self-confirmed"]

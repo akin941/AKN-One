@@ -1,0 +1,525 @@
+# STARK-0708 (ROADMAP V0.7 exit) on the test image, whose stark_lab_transport is the test-only pad, bus, SPI and UART
+# model (ADR-0023 §2): about 120 s of emulated use of every V0.7 tool through the real apps and services, two passes of
+#   Self-Test (Run all, the walk answered with the injected keys, one report exported) -> GPIO (pin 38 an output behind its
+#   confirmation, a toggle against a short injected on the pad = a contention, an alert and hi-Z; PWM behind a new confirmation
+#   with pad 38 wired to pad 39, the model's own check of the wire, a stop, a pulse; pin 39 measuring an external 1 kHz 25 %
+#   source; pin 40 an output when a SPI breakout appears in slot 0 and withdraws it) -> I2C (the scan lists the five
+#   devices and the module's EEPROM, one confirmed write to 0x68, a write to the module EEPROM at 0x50 refused) -> SPI (one
+#   confirmed JEDEC read on the breakout, then the module is swapped for the CC1101 module and the probe refuses the slot:
+#   owned by Sub-GHz) -> UART (the loopback test behind the TX confirmation, then the monitor logging the 1 300-byte scene to
+#   uart_000N.log with its CRC-32) -> the module pulled and the peer silent, ready for the next pass.
+# The plan said 60 s; the full sequence needs about 60 s a pass at the key spacing the existing scenarios proved (ADR-0023,
+# 0708 addendum point 6). The PN532 is switched off (emu_nfc_fault = 1) so the scan lists known devices and NFC is dimmed,
+# which is why the launcher walks skip the dimmed NFC row (every walk was read from real menu: sel= lines). The launcher and a view's list go back to
+# their first row when the module table or the view changes, so the keys count from the top (as in the earlier scenarios).
+# The scenario ends idle at the launcher so stark_diag's last line (~131 s) is taken at the root menu, as the first one was.
+# Gates: drops=0 on every diag line and root heap within 1 kB. The esp-emulator-soak-run job runs it. Integration evidence,
+# not a pad, a wire or a device: nothing here shows a level on a pin (ROADMAP V1 exit 13, docs/bringup/v1-labtools.md).
+name = "emu-v07-soak"
+image = "storage"
+end_ms = 132860
+wall_limit_s = 3600
+heap_min = 200000
+heap_delta_max = 1024
+pokes = [
+    { at_ms = 300, var = "emu_nfc_fault", value = 1 },   # the PN532 is gone: 0x24 NACKs, so the scan lists the known devices
+    { at_ms = 310, var = "emu_lab_spi", value = 1 },   # a JEDEC flash behind the SPI breakout's chip select
+    { at_ms = 320, var = "emu_sg_chip", value = 1 },   # a CC1101 answers once its module is fitted
+    { at_ms = 15600, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
+    { at_ms = 15700, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
+    { at_ms = 17300, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
+    { at_ms = 18000, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
+    { at_ms = 21900, var = "emu_lab_wire", value = 0 },   # the wire is removed
+    { at_ms = 24500, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
+    { at_ms = 24510, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
+    { at_ms = 24520, var = "emu_lab_ext_duty", value = 25 },   # 25 %
+    { at_ms = 24530, var = "emu_lab_ext_mode", value = 3 },   # a square wave
+    { at_ms = 28300, var = "emu_lab_ext_mode", value = 0 },   # the source is off
+    { at_ms = 31300, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
+    { at_ms = 47400, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
+    { at_ms = 53000, var = "emu_mod_slot0", value = 0 },   # the module is pulled
+    { at_ms = 53050, var = "emu_lab_uart", value = 1 },   # TX looped to RX
+    { at_ms = 56300, var = "emu_lab_uart", value = 3 },   # the text scene
+    { at_ms = 61400, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
+    { at_ms = 77050, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
+    { at_ms = 77150, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
+    { at_ms = 78750, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
+    { at_ms = 79450, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
+    { at_ms = 83350, var = "emu_lab_wire", value = 0 },   # the wire is removed
+    { at_ms = 85950, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
+    { at_ms = 85960, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
+    { at_ms = 85970, var = "emu_lab_ext_duty", value = 25 },   # 25 %
+    { at_ms = 85980, var = "emu_lab_ext_mode", value = 3 },   # a square wave
+    { at_ms = 89750, var = "emu_lab_ext_mode", value = 0 },   # the source is off
+    { at_ms = 92750, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
+    { at_ms = 108850, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
+    { at_ms = 114450, var = "emu_mod_slot0", value = 0 },   # the module is pulled
+    { at_ms = 114500, var = "emu_lab_uart", value = 1 },   # TX looped to RX
+    { at_ms = 117750, var = "emu_lab_uart", value = 3 },   # the text scene
+    { at_ms = 122850, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
+]
+presses = [
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },   # Self-Test
+    { key = "OK", at_ms = 2000, hold_ms = 60 },   # open Self-Test
+    { key = "OK", at_ms = 2600, hold_ms = 60 },   # Run all: the six automated checks (storage too: there is a card), then the walk
+    { key = "UP", at_ms = 6800, hold_ms = 60 },   # Buttons: UP (after the flash check hashes the 1.3 MB radio-linked image, STARK-1007)
+    { key = "DOWN", at_ms = 7050, hold_ms = 60 },   # Buttons: DOWN
+    { key = "LEFT", at_ms = 7300, hold_ms = 60 },   # Buttons: LEFT
+    { key = "RIGHT", at_ms = 7550, hold_ms = 60 },   # Buttons: RIGHT
+    { key = "OK", at_ms = 7800, hold_ms = 60 },   # Buttons: OK
+    { key = "BACK", at_ms = 8050, hold_ms = 60 },   # Buttons: BACK
+    { key = "OK", at_ms = 8500, hold_ms = 60 },   # Display: looks right
+    { key = "OK", at_ms = 9000, hold_ms = 60 },   # Buzzer: heard
+    { key = "OK", at_ms = 9500, hold_ms = 60 },   # Status LED: blinks
+    { key = "UP", at_ms = 10000, hold_ms = 60 },   # wraps to the last row: Export report
+    { key = "OK", at_ms = 10400, hold_ms = 60 },   # export: report_000N.txt
+    { key = "OK", at_ms = 10900, hold_ms = 60 },   # close the Report saved alert
+    { key = "BACK", at_ms = 11300, hold_ms = 60 },   # leave Self-Test
+    { key = "DOWN", at_ms = 11600, hold_ms = 60 },   # toward GPIO (1 of 6)
+    { key = "DOWN", at_ms = 11800, hold_ms = 60 },   # toward GPIO (2 of 6)
+    { key = "DOWN", at_ms = 12000, hold_ms = 60 },   # toward GPIO (3 of 6)
+    { key = "DOWN", at_ms = 12200, hold_ms = 60 },   # toward GPIO (4 of 6)
+    { key = "DOWN", at_ms = 12400, hold_ms = 60 },   # toward GPIO (5 of 6)
+    { key = "DOWN", at_ms = 12600, hold_ms = 60 },   # toward GPIO (6 of 6)
+    { key = "DOWN", at_ms = 12720, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 12840, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "OK", at_ms = 13120, hold_ms = 60 },   # open GPIO
+    { key = "OK", at_ms = 13520, hold_ms = 60 },   # open pin 38
+    { key = "RIGHT", at_ms = 13920, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 14120, hold_ms = 60 },   # Mode: Output
+    { key = "DOWN", at_ms = 14320, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 14520, hold_ms = 60 },   # Drive
+    { key = "OK", at_ms = 14820, hold_ms = 60 },   # Drive: the confirmation opens
+    { key = "OK", at_ms = 15320, hold_ms = 60 },   # confirm: armed, driven low
+    { key = "DOWN", at_ms = 16020, hold_ms = 60 },   # Toggle
+    { key = "OK", at_ms = 16420, hold_ms = 60 },   # toggle high against the short: contention, an alert, hi-Z
+    { key = "OK", at_ms = 17120, hold_ms = 60 },   # close the Contention alert
+    { key = "BACK", at_ms = 17720, hold_ms = 60 },   # release pin 38
+    { key = "OK", at_ms = 18320, hold_ms = 60 },   # open pin 38 again
+    { key = "RIGHT", at_ms = 18720, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 18920, hold_ms = 60 },   # Mode: Output
+    { key = "RIGHT", at_ms = 19120, hold_ms = 60 },   # Mode: PWM
+    { key = "DOWN", at_ms = 19420, hold_ms = 60 },   # Freq
+    { key = "DOWN", at_ms = 19620, hold_ms = 60 },   # Duty
+    { key = "DOWN", at_ms = 19820, hold_ms = 60 },   # Start
+    { key = "OK", at_ms = 20120, hold_ms = 60 },   # Start: the confirmation opens
+    { key = "OK", at_ms = 20620, hold_ms = 60 },   # confirm: armed, PWM on pad 38, wired to pad 39
+    { key = "OK", at_ms = 21720, hold_ms = 60 },   # Stop (no confirmation)
+    { key = "UP", at_ms = 22220, hold_ms = 60 },   # Duty
+    { key = "UP", at_ms = 22420, hold_ms = 60 },   # Freq
+    { key = "UP", at_ms = 22620, hold_ms = 60 },   # Mode
+    { key = "RIGHT", at_ms = 22820, hold_ms = 60 },   # Mode: Pulse
+    { key = "DOWN", at_ms = 23020, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 23220, hold_ms = 60 },   # Width
+    { key = "DOWN", at_ms = 23420, hold_ms = 60 },   # Pulse
+    { key = "OK", at_ms = 23720, hold_ms = 60 },   # one pulse (armed, no dialog)
+    { key = "BACK", at_ms = 24520, hold_ms = 60 },   # release pin 38
+    { key = "DOWN", at_ms = 25020, hold_ms = 60 },   # pin 39
+    { key = "OK", at_ms = 25420, hold_ms = 60 },   # open pin 39
+    { key = "RIGHT", at_ms = 25820, hold_ms = 60 },   # Mode: Input
+    { key = "DOWN", at_ms = 26120, hold_ms = 60 },   # Pull
+    { key = "DOWN", at_ms = 26320, hold_ms = 60 },   # Read
+    { key = "DOWN", at_ms = 26520, hold_ms = 60 },   # Measure
+    { key = "OK", at_ms = 26920, hold_ms = 60 },   # measure: 1 kHz at 25 %
+    { key = "BACK", at_ms = 28120, hold_ms = 60 },   # release pin 39
+    { key = "DOWN", at_ms = 28720, hold_ms = 60 },   # pin 40, the first slot line (1 of 2)
+    { key = "DOWN", at_ms = 28920, hold_ms = 60 },   # pin 40, the first slot line (2 of 2)
+    { key = "OK", at_ms = 29120, hold_ms = 60 },   # open pin 40
+    { key = "RIGHT", at_ms = 29520, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 29720, hold_ms = 60 },   # Mode: Output
+    { key = "DOWN", at_ms = 29920, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 30120, hold_ms = 60 },   # Drive
+    { key = "OK", at_ms = 30520, hold_ms = 60 },   # Drive: the confirmation opens
+    { key = "OK", at_ms = 31020, hold_ms = 60 },   # confirm: pin 40 driven low
+    { key = "OK", at_ms = 32920, hold_ms = 60 },   # close the Pin withdrawn alert
+    { key = "BACK", at_ms = 33520, hold_ms = 60 },   # leave GPIO
+    { key = "DOWN", at_ms = 33920, hold_ms = 60 },   # I2C
+    { key = "OK", at_ms = 34220, hold_ms = 60 },   # open I2C
+    { key = "OK", at_ms = 34520, hold_ms = 60 },   # Scan
+    { key = "DOWN", at_ms = 34920, hold_ms = 60 },   # toward 0x68 (1 of 4)
+    { key = "DOWN", at_ms = 35070, hold_ms = 60 },   # toward 0x68 (2 of 4)
+    { key = "DOWN", at_ms = 35220, hold_ms = 60 },   # toward 0x68 (3 of 4)
+    { key = "DOWN", at_ms = 35370, hold_ms = 60 },   # toward 0x68 (4 of 4)
+    { key = "OK", at_ms = 35620, hold_ms = 60 },   # open 0x68
+    { key = "DOWN", at_ms = 35820, hold_ms = 60 },   # Dump
+    { key = "DOWN", at_ms = 35970, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 36170, hold_ms = 60 },   # the write editor
+    { key = "DOWN", at_ms = 36370, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (1 of 4)
+    { key = "DOWN", at_ms = 36520, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (2 of 4)
+    { key = "DOWN", at_ms = 36670, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (3 of 4)
+    { key = "DOWN", at_ms = 36820, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (4 of 4)
+    { key = "RIGHT", at_ms = 36970, hold_ms = 60 },   # Byte 0: 0x01
+    { key = "DOWN", at_ms = 37120, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 37420, hold_ms = 60 },   # the confirmation opens
+    { key = "OK", at_ms = 37920, hold_ms = 60 },   # confirm: one write
+    { key = "BACK", at_ms = 38520, hold_ms = 60 },   # to the device
+    { key = "BACK", at_ms = 38770, hold_ms = 60 },   # to the list
+    { key = "UP", at_ms = 38970, hold_ms = 60 },   # 0x50, the module's ID EEPROM
+    { key = "OK", at_ms = 39220, hold_ms = 60 },   # open 0x50
+    { key = "DOWN", at_ms = 39420, hold_ms = 60 },   # Dump
+    { key = "DOWN", at_ms = 39570, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 39770, hold_ms = 60 },   # the write editor
+    { key = "DOWN", at_ms = 39970, hold_ms = 60 },   # Register .. Write (1 of 5)
+    { key = "DOWN", at_ms = 40120, hold_ms = 60 },   # Register .. Write (2 of 5)
+    { key = "DOWN", at_ms = 40270, hold_ms = 60 },   # Register .. Write (3 of 5)
+    { key = "DOWN", at_ms = 40420, hold_ms = 60 },   # Register .. Write (4 of 5)
+    { key = "DOWN", at_ms = 40570, hold_ms = 60 },   # Register .. Write (5 of 5)
+    { key = "OK", at_ms = 40820, hold_ms = 60 },   # refused: module eeprom, an alert
+    { key = "OK", at_ms = 41520, hold_ms = 60 },   # close the alert
+    { key = "BACK", at_ms = 41820, hold_ms = 60 },   # to the device
+    { key = "BACK", at_ms = 42070, hold_ms = 60 },   # to the list
+    { key = "BACK", at_ms = 42320, hold_ms = 60 },   # home
+    { key = "BACK", at_ms = 42570, hold_ms = 60 },   # leave I2C
+    { key = "DOWN", at_ms = 42920, hold_ms = 60 },   # toward SPI (1 of 2; NFC is dimmed)
+    { key = "DOWN", at_ms = 43070, hold_ms = 60 },   # toward SPI (2 of 2; NFC is dimmed)
+    { key = "OK", at_ms = 43370, hold_ms = 60 },   # open SPI
+    { key = "OK", at_ms = 43870, hold_ms = 60 },   # Slot 0: the setup
+    { key = "DOWN", at_ms = 44170, hold_ms = 60 },   # toward Send (1 of 11)
+    { key = "DOWN", at_ms = 44310, hold_ms = 60 },   # toward Send (2 of 11)
+    { key = "DOWN", at_ms = 44450, hold_ms = 60 },   # toward Send (3 of 11)
+    { key = "DOWN", at_ms = 44590, hold_ms = 60 },   # toward Send (4 of 11)
+    { key = "DOWN", at_ms = 44730, hold_ms = 60 },   # toward Send (5 of 11)
+    { key = "DOWN", at_ms = 44870, hold_ms = 60 },   # toward Send (6 of 11)
+    { key = "DOWN", at_ms = 45010, hold_ms = 60 },   # toward Send (7 of 11)
+    { key = "DOWN", at_ms = 45150, hold_ms = 60 },   # toward Send (8 of 11)
+    { key = "DOWN", at_ms = 45290, hold_ms = 60 },   # toward Send (9 of 11)
+    { key = "DOWN", at_ms = 45430, hold_ms = 60 },   # toward Send (10 of 11)
+    { key = "DOWN", at_ms = 45570, hold_ms = 60 },   # toward Send (11 of 11)
+    { key = "OK", at_ms = 45870, hold_ms = 60 },   # Send: the confirmation opens
+    { key = "OK", at_ms = 46370, hold_ms = 60 },   # confirm: one transaction
+    { key = "BACK", at_ms = 47170, hold_ms = 60 },   # setup -> home
+    { key = "OK", at_ms = 50820, hold_ms = 60 },   # Slot 0 now belongs to Sub-GHz: refused, an alert
+    { key = "OK", at_ms = 51420, hold_ms = 60 },   # close the alert
+    { key = "BACK", at_ms = 51920, hold_ms = 60 },   # leave SPI
+    { key = "DOWN", at_ms = 52320, hold_ms = 60 },   # Sub-GHz (the module is the radio's now)
+    { key = "DOWN", at_ms = 52470, hold_ms = 60 },   # UART
+    { key = "OK", at_ms = 52920, hold_ms = 60 },   # open UART
+    { key = "DOWN", at_ms = 53420, hold_ms = 60 },   # Send
+    { key = "DOWN", at_ms = 53570, hold_ms = 60 },   # Loopback test
+    { key = "OK", at_ms = 53720, hold_ms = 60 },   # the view
+    { key = "OK", at_ms = 54220, hold_ms = 60 },   # Run test: the confirmation first
+    { key = "OK", at_ms = 54720, hold_ms = 60 },   # confirm: TX on, the pattern goes out and comes back
+    { key = "BACK", at_ms = 56120, hold_ms = 60 },   # leave the view: the pins are released
+    { key = "DOWN", at_ms = 56620, hold_ms = 60 },   # toward Log (1 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 56770, hold_ms = 60 },   # toward Log (2 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 56920, hold_ms = 60 },   # toward Log (3 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 57070, hold_ms = 60 },   # toward Log (4 of 4; the list starts at the top again)
+    { key = "OK", at_ms = 57270, hold_ms = 60 },   # Log: on
+    { key = "UP", at_ms = 57720, hold_ms = 60 },   # toward Monitor (1 of 4)
+    { key = "UP", at_ms = 57870, hold_ms = 60 },   # toward Monitor (2 of 4)
+    { key = "UP", at_ms = 58020, hold_ms = 60 },   # toward Monitor (3 of 4)
+    { key = "UP", at_ms = 58170, hold_ms = 60 },   # toward Monitor (4 of 4)
+    { key = "OK", at_ms = 58520, hold_ms = 60 },   # Monitor: the scene arrives and is logged
+    { key = "BACK", at_ms = 60720, hold_ms = 60 },   # close it: the log is closed and synced
+    { key = "BACK", at_ms = 61420, hold_ms = 60 },   # leave UART
+    { key = "UP", at_ms = 61920, hold_ms = 60 },   # back up to Self-Test (1 of 10)
+    { key = "UP", at_ms = 62070, hold_ms = 60 },   # back up to Self-Test (2 of 10)
+    { key = "UP", at_ms = 62220, hold_ms = 60 },   # back up to Self-Test (3 of 10)
+    { key = "UP", at_ms = 62370, hold_ms = 60 },   # back up to Self-Test (4 of 10)
+    { key = "UP", at_ms = 62520, hold_ms = 60 },   # back up to Self-Test (5 of 10)
+    { key = "UP", at_ms = 62670, hold_ms = 60 },   # back up to Self-Test (6 of 10)
+    { key = "UP", at_ms = 62820, hold_ms = 60 },   # back up to Self-Test (7 of 10)
+    { key = "UP", at_ms = 62970, hold_ms = 60 },   # back up to Self-Test (8 of 10)
+    { key = "UP", at_ms = 63120, hold_ms = 60 },   # back up to Self-Test (9 of 10)
+    { key = "UP", at_ms = 63270, hold_ms = 60 },   # back up to Self-Test (10 of 10)
+    { key = "UP", at_ms = 63390, hold_ms = 60 },  # back up to Self-Test, past HID Keyboard (STARK-1206)
+    { key = "UP", at_ms = 63510, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "OK", at_ms = 63690, hold_ms = 60 },   # open Self-Test
+    { key = "OK", at_ms = 64290, hold_ms = 60 },   # Run all: the six automated checks (storage too: there is a card), then the walk
+    { key = "UP", at_ms = 68490, hold_ms = 60 },   # Buttons: UP
+    { key = "DOWN", at_ms = 68740, hold_ms = 60 },   # Buttons: DOWN
+    { key = "LEFT", at_ms = 68990, hold_ms = 60 },   # Buttons: LEFT
+    { key = "RIGHT", at_ms = 69240, hold_ms = 60 },   # Buttons: RIGHT
+    { key = "OK", at_ms = 69490, hold_ms = 60 },   # Buttons: OK
+    { key = "BACK", at_ms = 69740, hold_ms = 60 },   # Buttons: BACK
+    { key = "OK", at_ms = 70190, hold_ms = 60 },   # Display: looks right
+    { key = "OK", at_ms = 70690, hold_ms = 60 },   # Buzzer: heard
+    { key = "OK", at_ms = 71190, hold_ms = 60 },   # Status LED: blinks
+    { key = "UP", at_ms = 71690, hold_ms = 60 },   # wraps to the last row: Export report
+    { key = "OK", at_ms = 72090, hold_ms = 60 },   # export: report_000N.txt
+    { key = "OK", at_ms = 72590, hold_ms = 60 },   # close the Report saved alert
+    { key = "BACK", at_ms = 72990, hold_ms = 60 },   # leave Self-Test
+    { key = "DOWN", at_ms = 73290, hold_ms = 60 },   # toward GPIO (1 of 6)
+    { key = "DOWN", at_ms = 73490, hold_ms = 60 },   # toward GPIO (2 of 6)
+    { key = "DOWN", at_ms = 73690, hold_ms = 60 },   # toward GPIO (3 of 6)
+    { key = "DOWN", at_ms = 73890, hold_ms = 60 },   # toward GPIO (4 of 6)
+    { key = "DOWN", at_ms = 74090, hold_ms = 60 },   # toward GPIO (5 of 6)
+    { key = "DOWN", at_ms = 74290, hold_ms = 60 },   # toward GPIO (6 of 6)
+    { key = "DOWN", at_ms = 74410, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 74530, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "OK", at_ms = 74810, hold_ms = 60 },   # open GPIO
+    { key = "OK", at_ms = 75210, hold_ms = 60 },   # open pin 38
+    { key = "RIGHT", at_ms = 75610, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 75810, hold_ms = 60 },   # Mode: Output
+    { key = "DOWN", at_ms = 76010, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 76210, hold_ms = 60 },   # Drive
+    { key = "OK", at_ms = 76510, hold_ms = 60 },   # Drive: the confirmation opens
+    { key = "OK", at_ms = 77010, hold_ms = 60 },   # confirm: armed, driven low
+    { key = "DOWN", at_ms = 77710, hold_ms = 60 },   # Toggle
+    { key = "OK", at_ms = 78110, hold_ms = 60 },   # toggle high against the short: contention, an alert, hi-Z
+    { key = "OK", at_ms = 78810, hold_ms = 60 },   # close the Contention alert
+    { key = "BACK", at_ms = 79410, hold_ms = 60 },   # release pin 38
+    { key = "OK", at_ms = 80010, hold_ms = 60 },   # open pin 38 again
+    { key = "RIGHT", at_ms = 80410, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 80610, hold_ms = 60 },   # Mode: Output
+    { key = "RIGHT", at_ms = 80810, hold_ms = 60 },   # Mode: PWM
+    { key = "DOWN", at_ms = 81110, hold_ms = 60 },   # Freq
+    { key = "DOWN", at_ms = 81310, hold_ms = 60 },   # Duty
+    { key = "DOWN", at_ms = 81510, hold_ms = 60 },   # Start
+    { key = "OK", at_ms = 81810, hold_ms = 60 },   # Start: the confirmation opens
+    { key = "OK", at_ms = 82310, hold_ms = 60 },   # confirm: armed, PWM on pad 38, wired to pad 39
+    { key = "OK", at_ms = 83410, hold_ms = 60 },   # Stop (no confirmation)
+    { key = "UP", at_ms = 83910, hold_ms = 60 },   # Duty
+    { key = "UP", at_ms = 84110, hold_ms = 60 },   # Freq
+    { key = "UP", at_ms = 84310, hold_ms = 60 },   # Mode
+    { key = "RIGHT", at_ms = 84510, hold_ms = 60 },   # Mode: Pulse
+    { key = "DOWN", at_ms = 84710, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 84910, hold_ms = 60 },   # Width
+    { key = "DOWN", at_ms = 85110, hold_ms = 60 },   # Pulse
+    { key = "OK", at_ms = 85410, hold_ms = 60 },   # one pulse (armed, no dialog)
+    { key = "BACK", at_ms = 86210, hold_ms = 60 },   # release pin 38
+    { key = "DOWN", at_ms = 86710, hold_ms = 60 },   # pin 39
+    { key = "OK", at_ms = 87110, hold_ms = 60 },   # open pin 39
+    { key = "RIGHT", at_ms = 87510, hold_ms = 60 },   # Mode: Input
+    { key = "DOWN", at_ms = 87810, hold_ms = 60 },   # Pull
+    { key = "DOWN", at_ms = 88010, hold_ms = 60 },   # Read
+    { key = "DOWN", at_ms = 88210, hold_ms = 60 },   # Measure
+    { key = "OK", at_ms = 88610, hold_ms = 60 },   # measure: 1 kHz at 25 %
+    { key = "BACK", at_ms = 89810, hold_ms = 60 },   # release pin 39
+    { key = "DOWN", at_ms = 90410, hold_ms = 60 },   # pin 40, the first slot line (1 of 2)
+    { key = "DOWN", at_ms = 90610, hold_ms = 60 },   # pin 40, the first slot line (2 of 2)
+    { key = "OK", at_ms = 90810, hold_ms = 60 },   # open pin 40
+    { key = "RIGHT", at_ms = 91210, hold_ms = 60 },   # Mode: Input
+    { key = "RIGHT", at_ms = 91410, hold_ms = 60 },   # Mode: Output
+    { key = "DOWN", at_ms = 91610, hold_ms = 60 },   # Level
+    { key = "DOWN", at_ms = 91810, hold_ms = 60 },   # Drive
+    { key = "OK", at_ms = 92210, hold_ms = 60 },   # Drive: the confirmation opens
+    { key = "OK", at_ms = 92710, hold_ms = 60 },   # confirm: pin 40 driven low
+    { key = "OK", at_ms = 94610, hold_ms = 60 },   # close the Pin withdrawn alert
+    { key = "BACK", at_ms = 95210, hold_ms = 60 },   # leave GPIO
+    { key = "DOWN", at_ms = 95610, hold_ms = 60 },   # I2C
+    { key = "OK", at_ms = 95910, hold_ms = 60 },   # open I2C
+    { key = "OK", at_ms = 96210, hold_ms = 60 },   # Scan
+    { key = "DOWN", at_ms = 96610, hold_ms = 60 },   # toward 0x68 (1 of 4)
+    { key = "DOWN", at_ms = 96760, hold_ms = 60 },   # toward 0x68 (2 of 4)
+    { key = "DOWN", at_ms = 96910, hold_ms = 60 },   # toward 0x68 (3 of 4)
+    { key = "DOWN", at_ms = 97060, hold_ms = 60 },   # toward 0x68 (4 of 4)
+    { key = "OK", at_ms = 97310, hold_ms = 60 },   # open 0x68
+    { key = "DOWN", at_ms = 97510, hold_ms = 60 },   # Dump
+    { key = "DOWN", at_ms = 97660, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 97860, hold_ms = 60 },   # the write editor
+    { key = "DOWN", at_ms = 98060, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (1 of 4)
+    { key = "DOWN", at_ms = 98210, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (2 of 4)
+    { key = "DOWN", at_ms = 98360, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (3 of 4)
+    { key = "DOWN", at_ms = 98510, hold_ms = 60 },   # Register, Nibble, Bytes, Byte 0 (4 of 4)
+    { key = "RIGHT", at_ms = 98660, hold_ms = 60 },   # Byte 0: 0x01
+    { key = "DOWN", at_ms = 98810, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 99110, hold_ms = 60 },   # the confirmation opens
+    { key = "OK", at_ms = 99610, hold_ms = 60 },   # confirm: one write
+    { key = "BACK", at_ms = 100210, hold_ms = 60 },   # to the device
+    { key = "BACK", at_ms = 100460, hold_ms = 60 },   # to the list
+    { key = "UP", at_ms = 100660, hold_ms = 60 },   # 0x50, the module's ID EEPROM
+    { key = "OK", at_ms = 100910, hold_ms = 60 },   # open 0x50
+    { key = "DOWN", at_ms = 101110, hold_ms = 60 },   # Dump
+    { key = "DOWN", at_ms = 101260, hold_ms = 60 },   # Write
+    { key = "OK", at_ms = 101460, hold_ms = 60 },   # the write editor
+    { key = "DOWN", at_ms = 101660, hold_ms = 60 },   # Register .. Write (1 of 5)
+    { key = "DOWN", at_ms = 101810, hold_ms = 60 },   # Register .. Write (2 of 5)
+    { key = "DOWN", at_ms = 101960, hold_ms = 60 },   # Register .. Write (3 of 5)
+    { key = "DOWN", at_ms = 102110, hold_ms = 60 },   # Register .. Write (4 of 5)
+    { key = "DOWN", at_ms = 102260, hold_ms = 60 },   # Register .. Write (5 of 5)
+    { key = "OK", at_ms = 102510, hold_ms = 60 },   # refused: module eeprom, an alert
+    { key = "OK", at_ms = 103210, hold_ms = 60 },   # close the alert
+    { key = "BACK", at_ms = 103510, hold_ms = 60 },   # to the device
+    { key = "BACK", at_ms = 103760, hold_ms = 60 },   # to the list
+    { key = "BACK", at_ms = 104010, hold_ms = 60 },   # home
+    { key = "BACK", at_ms = 104260, hold_ms = 60 },   # leave I2C
+    { key = "DOWN", at_ms = 104610, hold_ms = 60 },   # toward SPI (1 of 2; NFC is dimmed)
+    { key = "DOWN", at_ms = 104760, hold_ms = 60 },   # toward SPI (2 of 2; NFC is dimmed)
+    { key = "OK", at_ms = 105060, hold_ms = 60 },   # open SPI
+    { key = "OK", at_ms = 105560, hold_ms = 60 },   # Slot 0: the setup
+    { key = "DOWN", at_ms = 105860, hold_ms = 60 },   # toward Send (1 of 11)
+    { key = "DOWN", at_ms = 106000, hold_ms = 60 },   # toward Send (2 of 11)
+    { key = "DOWN", at_ms = 106140, hold_ms = 60 },   # toward Send (3 of 11)
+    { key = "DOWN", at_ms = 106280, hold_ms = 60 },   # toward Send (4 of 11)
+    { key = "DOWN", at_ms = 106420, hold_ms = 60 },   # toward Send (5 of 11)
+    { key = "DOWN", at_ms = 106560, hold_ms = 60 },   # toward Send (6 of 11)
+    { key = "DOWN", at_ms = 106700, hold_ms = 60 },   # toward Send (7 of 11)
+    { key = "DOWN", at_ms = 106840, hold_ms = 60 },   # toward Send (8 of 11)
+    { key = "DOWN", at_ms = 106980, hold_ms = 60 },   # toward Send (9 of 11)
+    { key = "DOWN", at_ms = 107120, hold_ms = 60 },   # toward Send (10 of 11)
+    { key = "DOWN", at_ms = 107260, hold_ms = 60 },   # toward Send (11 of 11)
+    { key = "OK", at_ms = 107560, hold_ms = 60 },   # Send: the confirmation opens
+    { key = "OK", at_ms = 108060, hold_ms = 60 },   # confirm: one transaction
+    { key = "BACK", at_ms = 108860, hold_ms = 60 },   # setup -> home
+    { key = "OK", at_ms = 112510, hold_ms = 60 },   # Slot 0 now belongs to Sub-GHz: refused, an alert
+    { key = "OK", at_ms = 113110, hold_ms = 60 },   # close the alert
+    { key = "BACK", at_ms = 113610, hold_ms = 60 },   # leave SPI
+    { key = "DOWN", at_ms = 114010, hold_ms = 60 },   # Sub-GHz (the module is the radio's now)
+    { key = "DOWN", at_ms = 114160, hold_ms = 60 },   # UART
+    { key = "OK", at_ms = 114610, hold_ms = 60 },   # open UART
+    { key = "DOWN", at_ms = 115110, hold_ms = 60 },   # Send
+    { key = "DOWN", at_ms = 115260, hold_ms = 60 },   # Loopback test
+    { key = "OK", at_ms = 115410, hold_ms = 60 },   # the view
+    { key = "OK", at_ms = 115910, hold_ms = 60 },   # Run test: the confirmation first
+    { key = "OK", at_ms = 116410, hold_ms = 60 },   # confirm: TX on, the pattern goes out and comes back
+    { key = "BACK", at_ms = 117810, hold_ms = 60 },   # leave the view: the pins are released
+    { key = "DOWN", at_ms = 118310, hold_ms = 60 },   # toward Log (1 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 118460, hold_ms = 60 },   # toward Log (2 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 118610, hold_ms = 60 },   # toward Log (3 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 118760, hold_ms = 60 },   # toward Log (4 of 4; the list starts at the top again)
+    { key = "OK", at_ms = 118960, hold_ms = 60 },   # Log: on
+    { key = "UP", at_ms = 119410, hold_ms = 60 },   # toward Monitor (1 of 4)
+    { key = "UP", at_ms = 119560, hold_ms = 60 },   # toward Monitor (2 of 4)
+    { key = "UP", at_ms = 119710, hold_ms = 60 },   # toward Monitor (3 of 4)
+    { key = "UP", at_ms = 119860, hold_ms = 60 },   # toward Monitor (4 of 4)
+    { key = "OK", at_ms = 120210, hold_ms = 60 },   # Monitor: the scene arrives and is logged
+    { key = "BACK", at_ms = 122410, hold_ms = 60 },   # close it: the log is closed and synced
+    { key = "BACK", at_ms = 123110, hold_ms = 60 },   # leave UART
+]
+expect = [
+    "module: slot 0 no id",
+    "lab: pins 38 39 40 41 42",
+    'menu: sel=3 "Self-Test"',
+    # pass 1
+    "app: start selftest",
+    "selftestapp: run all",
+    "selftest: summary 7 pass  3 attested  0 fail  0 skip",
+    "selftest: export report_0001.txt ",
+    "app: stop selftest",
+    'menu: sel=15 "GPIO"',
+    "app: start gpio",
+    "gpioapp: open pin 38 LAB_UART_TX",
+    'dialog: open "Drive pin 38?"',
+    "lab: armed pin 38",
+    "lab: contention pin 38",
+    'dialog: open "Contention"',
+    "lab: released pin 38",
+    "gpioapp: open pin 38 LAB_UART_TX",
+    'dialog: open "Drive pin 38?"',
+    "lab: armed pin 38",
+    "lab: wire 38 -> 39 edges=4 high=50%",
+    "lab: pwm pin 38 1000 Hz 50 %",
+    "lab: pwm stopped",
+    "lab: pulse pin 38 low 100 us",
+    "gpioapp: open pin 39 LAB_UART_RX",
+    "lab: measure 1000.0 Hz duty 25.0 %",
+    "gpioapp: open pin 40 MOD0_CS",
+    'dialog: open "Drive pin 40?"',
+    "lab: armed pin 40",
+    "lab: pin 40 withdrawn (slot 0)",
+    "lab: pin 41 withdrawn (slot 0)",
+    "lab: pin 42 withdrawn (slot 0)",
+    'dialog: open "Pin withdrawn"',
+    "lab: released all",
+    "app: stop gpio",
+    'menu: sel=16 "I2C"',
+    "app: start i2c",
+    "lab: i2c scan found 0x23 0x3c 0x48 0x50 0x68 0x76",
+    'dialog: open "Write 0x68?"',
+    "lab: i2c write 0x68 reg 0x00 01 ok",
+    "i2capp: open 0x50",
+    "lab: i2c write refused: module eeprom",
+    'dialog: open "Refused"',
+    "app: stop i2c",
+    'menu: sel=20 "SPI"',
+    "app: start spi",
+    'dialog: open "Send SPI?"',
+    "lab: spi slot 0 1 MHz mode 0 tx 9f 00 00 00 rx 00 ef 40 18",
+    "module: slot 0 claimed by subghz",
+    "spiapp: slot 0 refused: owned by Sub-GHz",
+    'dialog: open "No probe"',
+    "app: stop spi",
+    'menu: sel=22 "UART"',
+    "app: start uart",
+    'dialog: open "Drive LAB_UART_TX?"',
+    "lab: uart loop 64/64 ok",
+    "uartapp: log started uart_0001.log",
+    "uartapp: log closed uart_0001.log 1300 bytes crc 0xdd1ba36f",
+    "app: stop uart",
+    'menu: sel=3 "Self-Test"',
+    # pass 2
+    "app: start selftest",
+    "selftestapp: run all",
+    "selftest: summary 7 pass  3 attested  0 fail  0 skip",
+    "selftest: export report_0002.txt ",
+    "app: stop selftest",
+    'menu: sel=15 "GPIO"',
+    "app: start gpio",
+    "gpioapp: open pin 38 LAB_UART_TX",
+    'dialog: open "Drive pin 38?"',
+    "lab: armed pin 38",
+    "lab: contention pin 38",
+    'dialog: open "Contention"',
+    "lab: released pin 38",
+    "gpioapp: open pin 38 LAB_UART_TX",
+    'dialog: open "Drive pin 38?"',
+    "lab: armed pin 38",
+    "lab: wire 38 -> 39 edges=4 high=50%",
+    "lab: pwm pin 38 1000 Hz 50 %",
+    "lab: pwm stopped",
+    "lab: pulse pin 38 low 100 us",
+    "gpioapp: open pin 39 LAB_UART_RX",
+    "lab: measure 1000.0 Hz duty 25.0 %",
+    "gpioapp: open pin 40 MOD0_CS",
+    'dialog: open "Drive pin 40?"',
+    "lab: armed pin 40",
+    "lab: pin 40 withdrawn (slot 0)",
+    "lab: pin 41 withdrawn (slot 0)",
+    "lab: pin 42 withdrawn (slot 0)",
+    'dialog: open "Pin withdrawn"',
+    "lab: released all",
+    "app: stop gpio",
+    'menu: sel=16 "I2C"',
+    "app: start i2c",
+    "lab: i2c scan found 0x23 0x3c 0x48 0x50 0x68 0x76",
+    'dialog: open "Write 0x68?"',
+    "lab: i2c write 0x68 reg 0x00 01 ok",
+    "i2capp: open 0x50",
+    "lab: i2c write refused: module eeprom",
+    'dialog: open "Refused"',
+    "app: stop i2c",
+    'menu: sel=20 "SPI"',
+    "app: start spi",
+    'dialog: open "Send SPI?"',
+    "lab: spi slot 0 1 MHz mode 0 tx 9f 00 00 00 rx 00 ef 40 18",
+    "module: slot 0 claimed by subghz",
+    "spiapp: slot 0 refused: owned by Sub-GHz",
+    'dialog: open "No probe"',
+    "app: stop spi",
+    'menu: sel=22 "UART"',
+    "app: start uart",
+    'dialog: open "Drive LAB_UART_TX?"',
+    "lab: uart loop 64/64 ok",
+    "uartapp: log started uart_0002.log",
+    "uartapp: log closed uart_0002.log 1300 bytes crc 0xdd1ba36f",
+    "app: stop uart",
+]
+# Nothing is driven, pulsed, written or sent before its confirmation, and a refusal leaves nothing behind. (The anchors are
+# the first occurrence in the run, which is pass 1; pass 2 repeats the same keys and its lines are pinned by `expect` above.)
+forbid_between = [
+    { after = "gpioapp: open pin 38", before = 'dialog: open "Drive pin 38?"', text = "lab: armed pin 38" },
+    { after = "gpioapp: open pin 38", before = 'dialog: open "Drive pin 38?"', text = "gpioapp: pin 38 OUT" },
+    { after = "lab: contention pin 38", before = "lab: released all", text = "gpioapp: pin 38 OUT H" },
+    { after = "lab: pin 40 withdrawn (slot 0)", before = "lab: released all", text = "gpioapp: pin 40 OUT" },
+    { after = "lab: released all", before = "app: start i2c", text = "lab: pwm pin" },
+    { after = "lab: released all", before = "app: start i2c", text = "lab: pulse pin" },
+    { after = "i2capp: open 0x68", before = 'dialog: open "Write 0x68?"', text = "lab: i2c write" },
+    { after = "i2capp: open 0x50", before = "app: stop i2c", text = "lab: i2c write 0x50" },
+    { after = "i2capp: open 0x50", before = "app: stop i2c", text = 'dialog: open "Write 0x50?"' },
+    { after = "spiapp: open slot 0", before = 'dialog: open "Send SPI?"', text = "lab: spi slot" },
+    { after = "spiapp: slot 0 refused: owned by Sub-GHz", before = "app: stop spi", text = "lab: spi slot" },
+    { after = "spiapp: slot 0 refused: owned by Sub-GHz", before = "app: stop spi", text = "claimed by spiprobe" },
+]
+forbid = ["lab init failed", "lab: contention pin 39", "lab: contention pin 40", "lab: contention pin 41",
+          "lab: contention pin 42", "lab: i2c read refused", "lab: i2c write refused: nfc reader",
+          "lab: i2c scan bus error", "lab: i2c scan found none", "i2capp: open 0x24", "spiapp: send slot 0 failed",
+          "spiapp: slot 0 refused: no module", "slot 0 busy", "lab: uart failed", "uartapp: not opened",
+          "uartapp: loop not run", "uartapp: log failed", "uartapp: log refused", "stark uart scene",
+          "selftest: ram fail", "selftest: flash fail", "selftest: settings fail", "selftest: storage fail",
+          "selftest: storage skip", "selftest: module bus fail", "selftest: events and stacks fail",
+          "selftest: buttons fail", "selftest: display pass", "selftest: buzzer pass", "selftest: status led pass",
+          "selftest: export failed", "selftest: export skipped", "selftestapp: walk ended", "gpio: conflict",
+          "module not usable", "subghz init failed", "panic", "app: fault"]
+

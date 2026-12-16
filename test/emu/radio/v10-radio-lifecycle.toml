@@ -1,0 +1,44 @@
+# STARK-1007, radio test image (ADR-0032): repeated entry and exit with both radios
+# streaming — each exit cancels an active scan mid-stream. Four cycles: every open is
+# paired with a close, the survey restarts from zero on each entry, internal RAM stays
+# >= 200000 at every point, and the free internal heap after each stop is the same
+# within 512 B (no per-cycle leak of buffers, queues or tasks). Integration evidence
+# only: the real radio stacks' lifecycle is the physical HIL gate (ADR-0031 §7).
+name = "emu-v10-radio-lifecycle"
+image = "radio"
+end_ms = 12500
+heap_min = 200000
+mem_min = 200000
+stable_re = [ { re = 'diag: mem wifi-stop int=(\d+)', min_count = 4, max_spread = 512 } ]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },     # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "BACK", at_ms = 3000, hold_ms = 60 },
+    { key = "OK", at_ms = 3600, hold_ms = 60 },
+    { key = "BACK", at_ms = 5500, hold_ms = 60 },
+    { key = "OK", at_ms = 6100, hold_ms = 60 },
+    { key = "BACK", at_ms = 8000, hold_ms = 60 },
+    { key = "OK", at_ms = 8600, hold_ms = 60 },
+    { key = "BACK", at_ms = 10500, hold_ms = 60 },
+]
+expect = [
+    "wifi: survey wifi=scan aps=4 ble=scan devices=3",
+    "emu-wifi: close opens=1 closes=1",
+    "emu-ble: close opens=1 closes=1",
+    "wifi: survey wifi=scan aps=0 ble=scan devices=0",
+    "wifi: survey wifi=scan aps=4 ble=scan devices=3",
+    "emu-wifi: close opens=2 closes=2",
+    "emu-ble: close opens=2 closes=2",
+    "emu-wifi: close opens=3 closes=3",
+    "emu-wifi: close opens=4 closes=4",
+    "emu-ble: close opens=4 closes=4",
+    "app: stop wifi",
+]
+forbid = [ "did not come up", "task_wdt", "aps=5", "devices=4" ]

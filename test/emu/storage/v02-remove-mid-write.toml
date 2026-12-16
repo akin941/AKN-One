@@ -1,0 +1,39 @@
+# STARK-0207 on the storage test image (ROADMAP V0.2 exit 3, software half;
+# ADR-0018): the "card" is pulled while the write test streams (emulated
+# time is deterministic: 28672 B are in when the sector writes start to fail; since STARK-1504's
+# 512-byte wear-levelling sectors a flash-FAT write is about 4x slower, so the pull moved from
+# 1.5 s to 2 s and the scene from 10 s to 14 s, ADR-0042 §4) — its sector
+# writes fail as a removed card's would — so the write fails with an I/O
+# error, the probe confirms the loss, the volume is released, the alert
+# opens and nothing panics. Put back, it is mounted again, the orphaned
+# temp file is swept, and a fresh write test passes. A real pull is V1.
+name = "emu-v02-remove-mid-write"
+image = "storage"
+end_ms = 14200
+heap_min = 200000
+pokes = [
+    { at_ms = 2200, var = "emu_medium_present", value = 0 },
+    { at_ms = 3700, var = "emu_medium_present", value = 1 },
+]
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },
+    { key = "OK", at_ms = 800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
+    { key = "OK", at_ms = 1600, hold_ms = 60 },
+    { key = "OK", at_ms = 3200, hold_ms = 60 },
+    { key = "OK", at_ms = 6700, hold_ms = 60 },
+]
+expect = [
+    "storage: mounted emu-flashfat",
+    "storageapp: wtest start",
+    "storageapp: wtest failed: I/O error at ",
+    "storage: card removed",
+    'dialog: open "SD card removed"',
+    "dialog: ok",
+    "storage: mounted emu-flashfat",
+    "storage: swept 1 tmp",
+    "storageapp: wtest start",
+    "storageapp: wtest ok bytes=102400 crc=f9541b81 frames=",
+]
+forbid = ["wtest failed: I/O error at 0"]  # a pull before the first byte proves nothing

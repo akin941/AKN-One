@@ -1,0 +1,153 @@
+# STARK-0405 (ROADMAP V0.4 exit 1, software half) on the storage test image
+# with the test-only fake PN532 transport (ADR-0020 §3): the same NTAG213
+# arrives and leaves 20 times and is read 20/20 with identical fields and
+# NDEF, then each other emulator catalogue tag once (NTAG215, read-only
+# NTAG213, Ultralight, MIFARE Classic 1K, ISO-DEP), identified by the
+# production driver and reader. Not RF evidence: real reads are V1.
+name = "emu-v04-reads"
+image = "storage"
+heap_min = 200000
+end_ms = 40700
+pokes = [
+    { at_ms = 2000, var = "emu_nfc_tag", value = 1 },  # read 1 of 20
+    { at_ms = 2600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 3500, var = "emu_nfc_tag", value = 1 },  # read 2 of 20
+    { at_ms = 4100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 5000, var = "emu_nfc_tag", value = 1 },  # read 3 of 20
+    { at_ms = 5600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 6500, var = "emu_nfc_tag", value = 1 },  # read 4 of 20
+    { at_ms = 7100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 8000, var = "emu_nfc_tag", value = 1 },  # read 5 of 20
+    { at_ms = 8600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 9500, var = "emu_nfc_tag", value = 1 },  # read 6 of 20
+    { at_ms = 10100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 11000, var = "emu_nfc_tag", value = 1 },  # read 7 of 20
+    { at_ms = 11600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 12500, var = "emu_nfc_tag", value = 1 },  # read 8 of 20
+    { at_ms = 13100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 14000, var = "emu_nfc_tag", value = 1 },  # read 9 of 20
+    { at_ms = 14600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 15500, var = "emu_nfc_tag", value = 1 },  # read 10 of 20
+    { at_ms = 16100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 17000, var = "emu_nfc_tag", value = 1 },  # read 11 of 20
+    { at_ms = 17600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 18500, var = "emu_nfc_tag", value = 1 },  # read 12 of 20
+    { at_ms = 19100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 20000, var = "emu_nfc_tag", value = 1 },  # read 13 of 20
+    { at_ms = 20600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 21500, var = "emu_nfc_tag", value = 1 },  # read 14 of 20
+    { at_ms = 22100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 23000, var = "emu_nfc_tag", value = 1 },  # read 15 of 20
+    { at_ms = 23600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 24500, var = "emu_nfc_tag", value = 1 },  # read 16 of 20
+    { at_ms = 25100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 26000, var = "emu_nfc_tag", value = 1 },  # read 17 of 20
+    { at_ms = 26600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 27500, var = "emu_nfc_tag", value = 1 },  # read 18 of 20
+    { at_ms = 28100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 29000, var = "emu_nfc_tag", value = 1 },  # read 19 of 20
+    { at_ms = 29600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 30500, var = "emu_nfc_tag", value = 1 },  # read 20 of 20
+    { at_ms = 31100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 32000, var = "emu_nfc_tag", value = 2 },  # NTAG215
+    { at_ms = 32600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 33500, var = "emu_nfc_tag", value = 4 },  # NTAG213
+    { at_ms = 34100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 35000, var = "emu_nfc_tag", value = 5 },  # ULTRALIGHT
+    { at_ms = 35600, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 36500, var = "emu_nfc_tag", value = 3 },  # CLASSIC_1K
+    { at_ms = 37100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 38000, var = "emu_nfc_tag", value = 6 },  # ISO_DEP
+    { at_ms = 38600, var = "emu_nfc_tag", value = 0 },
+]
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
+    { key = "UP", at_ms = 600, hold_ms = 60 },  # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (STARK-0505)
+    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (Lab: IR 13, NFC 14)
+    { key = "OK", at_ms = 1300, hold_ms = 60 },
+    { key = "BACK", at_ms = 39700, hold_ms = 60 },
+]
+expect = [
+    "nfc: pn532 fw 1.6",
+    "app: start nfc",
+    "nfc: field on",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: record URI https://example.com/stark",
+    "nfc: tag left",
+    "nfc: tag NTAG215 uid=0455606B76818C atqa=0044 sak=00",
+    "nfc: tag left",
+    "nfc: tag NTAG213 uid=049FAAB5C0CBD6 atqa=0044 sak=00",
+    "nfcapp: record Text en: STARK ONE lab",
+    "nfc: tag left",
+    "nfc: tag ULTRALIGHT uid=04C4CFDAE5F0FB atqa=0044 sak=00",
+    "nfcapp: record Text en: STARK ONE lab",
+    "nfc: tag left",
+    "nfc: tag CLASSIC_1K uid=DEADBEEF atqa=0004 sak=08",
+    "nfc: tag left",
+    "nfc: tag ISO_DEP uid=08123456 atqa=0344 sak=20",
+    "nfc: tag left",
+    "app: stop nfc",
+    "nfc: field off",
+]
+forbid = ["nfc: read stopped", "nfc: module lost", "nfc: write"]

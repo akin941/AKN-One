@@ -1,0 +1,13 @@
+# Emulator LF test image (ADR-0035): the production partition table
+# (partitions.csv at the repository root, V2 dual-OTA per ADR-0040) plus
+# `emufat`, the FAT volume the test medium mounts at /sd in place of a microSD
+# card — and nothing else (scripts/check_emu_image.py --image lf).
+#
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     ,        24K,
+phy_init, data, phy,     ,        4K,
+otadata,  data, ota,     ,        8K,
+ota_0,    app,  ota_0,   ,        4M,
+ota_1,    app,  ota_1,   ,        4M,
+fwstage,  data, fat,     ,        4M,
+emufat,   data, fat,     ,        1M,

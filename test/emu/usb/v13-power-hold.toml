@@ -1,0 +1,71 @@
+# STARK-1303 on the USB test image (ADR-0038 §4): visible work holds the screen on. Our own
+# slow.txt types two letters 70 s apart, longer than the 60 s dim time, and no key is pressed
+# meanwhile. The run's worker holds the power service, so the screen never dims during it, and the
+# hold is released when the run ends. A second run is stopped by the app closing (BACK held): the
+# worker is joined and its hold released all the same. Every job's worker (list, load, arm) holds
+# and releases too.
+name = "emu-v13-power-hold"
+image = "usb"
+end_ms = 85340
+wall_limit_s = 2400
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
+mem_points = ["boot", "hid-open", "hid-stop"]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },  # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },  # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },  # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },  # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },  # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1360, hold_ms = 60 },  # open the app
+    { key = "OK", at_ms = 1760, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 2260, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 2380, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 2620, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 2740, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 2860, hold_ms = 60 },  # Script 7
+    { key = "DOWN", at_ms = 2980, hold_ms = 60 },  # Script 8
+    { key = "DOWN", at_ms = 3100, hold_ms = 60 },  # Script 9
+    { key = "OK", at_ms = 3220, hold_ms = 60 },  # load slow.txt
+    { key = "OK", at_ms = 3720, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 4020, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 4140, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 4290, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 5090, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 5290, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 5590, hold_ms = 60 },  # confirm: type (about 70 s, no key)
+    { key = "OK", at_ms = 77590, hold_ms = 60 },  # close "Done"
+    { key = "UP", at_ms = 77890, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 78040, hold_ms = 60 },  # arm again
+    { key = "DOWN", at_ms = 78840, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 79040, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 79340, hold_ms = 60 },  # confirm: type
+    { key = "BACK", at_ms = 82340, hold_ms = 700 },  # held: the app stops mid-run
+]
+expect = [ "power: screen off after 2 min", 'menu: sel=12 "HID Keyboard"' ]
+expect_re = [
+    'hidapp: list start',
+    'power: hold n=1',
+    'power: release n=0',
+    'hid: script lines=11 keys=2 est=70040ms hash=0x4d2505ca',
+    'hid: run start keys=2',
+    'power: hold n=1',
+    'emu-usb: uninstall reports=4 keys=2 hash=0x4d2505ca last=up',
+    'hid: run done keys=2 ms=[0-9]+',
+    'power: release n=0',
+    'hid: run start keys=2',
+    'power: hold n=1',
+    'hid: run aborted line=[0-9]+ keys=[0-9]+ \(key\)',  # the app stopping counts as the abort key
+    'power: release n=0',
+    'app: worker hid joined',
+    'hidapp: closed',
+]
+forbid = [ "ZQX", "last=held", "task_wdt", "power: off" ]
+forbid_between = [
+    { after = "hid: run start keys=2", before = "hid: run done", text = "power: dim" },
+]

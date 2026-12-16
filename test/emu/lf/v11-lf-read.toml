@@ -1,0 +1,65 @@
+# STARK-1105/1106 on the LF test image (ADR-0035): the RFID/1-Wire app reads three times through
+# stark_lf — an EM4100 tag (emu_lf_scene 1, the generated vector em_00), a HID Prox card
+# (scene 2, hid_00) and an empty field (scene 0: 3 s, then "No tag"). The carrier is on only
+# inside each read. The tag's ID is shown in the Tag dialog and never reaches the console.
+# Internal RAM >= 200000 at every measured point; that image's figures only.
+name = "emu-v11-lf-read"
+image = "lf"
+end_ms = 15000
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium mounts at boot (ADR-0035 addendum); int gated everywhere"
+mem_points = ["boot", "lf-open", "lf-read", "lf-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_lf_scene", value = 1 },
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 5600, var = "emu_lf_scene", value = 2 },
+    { at_ms = 8100, var = "emu_lf_scene", value = 0 },
+]
+presses = [
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "UP", at_ms = 1650, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1950, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2250, hold_ms = 60 },
+    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 3500, hold_ms = 60 },    # Read tag (EM4100)
+    { key = "DOWN", at_ms = 5000, hold_ms = 60 },  # Tag
+    { key = "OK", at_ms = 5200, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 5450, hold_ms = 60 },    # close it
+    { key = "UP", at_ms = 5800, hold_ms = 60 },    # Read tag
+    { key = "OK", at_ms = 6000, hold_ms = 60 },    # read (HID)
+    { key = "DOWN", at_ms = 7500, hold_ms = 60 },  # Tag
+    { key = "OK", at_ms = 7700, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 7950, hold_ms = 60 },    # close it
+    { key = "UP", at_ms = 8300, hold_ms = 60 },    # Read tag
+    { key = "OK", at_ms = 8500, hold_ms = 60 },    # read (nothing)
+    { key = "OK", at_ms = 12800, hold_ms = 60 },   # close "No tag"
+    { key = "BACK", at_ms = 13300, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=19 "RFID/1-Wire"',
+    "app: start lf",
+    "lfapp: read start",
+    "emu-lf: carrier on",
+    "emu-lf: carrier off",
+    "lf: read em4100 rf/64 frames=",
+    "lfapp: tag em4100 rf/64 frames=",
+    "lfapp: detail tag em4100",
+    'dialog: open "Tag"',
+    "dialog: ok",
+    "emu-lf: carrier on",
+    "emu-lf: carrier off",
+    "lf: read hid bits=26 frames=",
+    "lfapp: tag hid bits=26 h10301=1 frames=",
+    "lfapp: detail tag hid 26",
+    "emu-lf: carrier on",
+    "emu-lf: carrier off",
+    "lf: read none (Not found)",
+    "lfapp: no tag (Not found)",
+    'dialog: open "No tag"',
+    "app: stop lf",
+]
+forbid = [ "1CAFBEDB", "1cafbedb", "card 7044", "facility 121", "2D7886", "2d7886", "E7AAA8", "e7aaa8", "task_wdt" ]

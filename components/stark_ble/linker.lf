@@ -1,0 +1,8 @@
+# ADR-0031: as components/stark_wifi/linker.lf — the BLE service's stack and
+# device-list state in PSRAM; the task control block stays internal.
+[mapping:stark_ble_extram]
+archive: libstark_ble.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        stark_ble:s_stack (extram_bss)
+        stark_ble:s_svc (extram_bss)

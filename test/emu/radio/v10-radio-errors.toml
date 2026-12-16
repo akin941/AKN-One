@@ -1,0 +1,41 @@
+# STARK-1007, radio test image (ADR-0032): a radio that does not come up. First entry:
+# the Wi-Fi transport fails to open (emu_wifi_scene 3) while BLE delivers one advert —
+# the service logs the failure, the app shows Wi-Fi "off" and BLE keeps scanning, and
+# leaving closes only what was opened (a failed open is never closed). Second entry:
+# the reverse — the BLE controller does not come up, Wi-Fi delivers one beacon. The
+# survey is reset on each entry. Module availability travels on the STARK_SYS_WIFI /
+# STARK_SYS_BLE events the app refreshes on. Integration evidence only.
+name = "emu-v10-radio-errors"
+image = "radio"
+end_ms = 8200
+heap_min = 200000
+mem_min = 200000
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 3 },
+    { at_ms = 300, var = "emu_ble_scene", value = 1 },
+    { at_ms = 4000, var = "emu_wifi_scene", value = 1 },
+    { at_ms = 4000, var = "emu_ble_scene", value = 3 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },   # enter: Wi-Fi fails
+    { key = "BACK", at_ms = 3200, hold_ms = 60 },
+    { key = "OK", at_ms = 4400, hold_ms = 60 },   # enter again: BLE fails
+    { key = "BACK", at_ms = 6800, hold_ms = 60 },
+]
+expect = [
+    "wifi: radio did not come up",
+    "app: start wifi",
+    "wifi: survey wifi=off aps=0 ble=scan devices=1",
+    "emu-ble: close opens=1 closes=1",
+    "app: stop wifi",
+    "ble: controller did not come up",
+    "app: start wifi",
+    "wifi: survey wifi=scan aps=1 ble=off devices=0",
+    "emu-wifi: close opens=1 closes=1",
+    "app: stop wifi",
+]
+forbid = [ "task_wdt", "emu-wifi: close opens=0", "closes=2" ]

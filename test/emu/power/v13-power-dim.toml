@@ -1,0 +1,19 @@
+# STARK-1302 on the production image (ADR-0038): a key on the dimmed screen (70 s, after the dim
+# at 60 s, before the off at 120 s) wakes it and is delivered as usual, since the screen was
+# visible: the launcher moves at once. Nothing turns the screen off.
+name = "emu-v13-power-dim"
+end_ms = 72000
+wall_limit_s = 2400  # idle minutes in emulated time run at about 1/7 speed
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+presses = [
+    { key = "DOWN", at_ms = 70000, hold_ms = 60 },  # dimmed: wakes and acts
+]
+expect = [
+    "power: screen off after 2 min",
+    "power: dim",
+    "power: wake",
+    'menu: sel=2 "Diagnostics"',
+]
+forbid = [ "power: off", "power: wake (key consumed)", "task_wdt" ]

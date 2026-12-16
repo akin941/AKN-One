@@ -1,0 +1,95 @@
+# STARK-0207 on the production image (ROADMAP V0.2 exit 4, software half):
+# esp-emu models no SD card, so this boot has none — and every app is still
+# reachable and works: About, Diagnostics, Self-Test (home only: no card, the export is not pressed), App Test, Buzzer Test, Display
+# Test, Input Test, Hello, IR (receiving), Modules, Settings (a value changed and
+# changed back, committed) and Storage (shows no card; the write test refuses). No drops,
+# heap above the gate. NFC is dimmed with no reader, so the walk skips it (STARK-0505). The
+# WiFi/BLE app (STARK-1007) is walked past, not opened: esp-emu models no BLE controller, so its
+# real radios cannot start here (ADR-0031 §7); the radio test image covers the app (ADR-0032).
+name = "emu-v02-no-card"
+end_ms = 16540
+heap_min = 200000
+presses = [
+    { key = "OK", at_ms = 400, hold_ms = 60 },
+    { key = "BACK", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },
+    { key = "OK", at_ms = 1500, hold_ms = 60 },
+    { key = "BACK", at_ms = 2200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # Self-Test (STARK-0707)
+    { key = "OK", at_ms = 2800, hold_ms = 60 },
+    { key = "BACK", at_ms = 3300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3600, hold_ms = 60 },
+    { key = "OK", at_ms = 3900, hold_ms = 60 },
+    { key = "BACK", at_ms = 4400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4700, hold_ms = 60 },
+    { key = "OK", at_ms = 5000, hold_ms = 60 },
+    { key = "BACK", at_ms = 5500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5800, hold_ms = 60 },
+    { key = "OK", at_ms = 6100, hold_ms = 60 },
+    { key = "BACK", at_ms = 6800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7100, hold_ms = 60 },
+    { key = "OK", at_ms = 7400, hold_ms = 60 },
+    { key = "BACK", at_ms = 7900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8200, hold_ms = 60 },
+    { key = "OK", at_ms = 8500, hold_ms = 60 },
+    { key = "BACK", at_ms = 9200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9320, hold_ms = 60 },  # HID Keyboard (STARK-1206): not opened here, skipped
+    { key = "DOWN", at_ms = 9440, hold_ms = 60 },  # Update firmware (STARK-1505): not opened here, skipped
+    { key = "DOWN", at_ms = 9590, hold_ms = 60 },   # GPIO (STARK-0702): not opened here, skipped
+    { key = "DOWN", at_ms = 9710, hold_ms = 60 },   # I2C (STARK-0704): not opened here, skipped
+    { key = "DOWN", at_ms = 9830, hold_ms = 60 },   # IR (STARK-0305)
+    { key = "OK", at_ms = 10040, hold_ms = 60 },
+    { key = "BACK", at_ms = 10340, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10640, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 10940, hold_ms = 60 },  # UART (STARK-0705): not opened here, skipped
+    { key = "DOWN", at_ms = 11240, hold_ms = 60 },  # WiFi/BLE (STARK-1007): skipped, see above
+    { key = "DOWN", at_ms = 11540, hold_ms = 60 },   # Modules: NFC is dimmed, skipped
+    { key = "OK", at_ms = 11840, hold_ms = 60 },
+    { key = "BACK", at_ms = 12140, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12440, hold_ms = 60 },
+    { key = "OK", at_ms = 12740, hold_ms = 60 },
+    { key = "LEFT", at_ms = 13040, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 13340, hold_ms = 60 },
+    { key = "BACK", at_ms = 13640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13940, hold_ms = 60 },
+    { key = "OK", at_ms = 14240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 14540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 14740, hold_ms = 60 },
+    { key = "OK", at_ms = 15040, hold_ms = 60 },
+    { key = "BACK", at_ms = 15340, hold_ms = 60 },
+]
+expect = [
+    "storage: no card",
+    "app: start about",
+    "app: stop about",
+    "app: start diagnostics",
+    "app: stop diagnostics",
+    "app: start selftest",
+    "app: stop selftest",
+    "app: start apptest",
+    "app: stop apptest",
+    "app: start buzzertest",
+    "app: stop buzzertest",
+    "app: start displaytest",
+    "app: stop displaytest",
+    "app: start inputtest",
+    "app: stop inputtest",
+    "app: start hello",
+    "app: stop hello",
+    "ir: rx on",          # on_start runs before the launch is logged
+    "app: start ir",
+    "ir: rx off",         # on_stop runs before the stop is logged
+    "app: stop ir",
+    "app: start modules",
+    "app: stop modules",
+    "app: start settings",
+    "settings: brightness=90",
+    "settings: applied brightness=90",
+    "settings: brightness=100",
+    "app: stop settings",
+    "storageapp: status no card",
+    "app: start storage",
+    "storageapp: wtest refused: no card",
+    "app: stop storage",
+]
+forbid = ["app: start wifi", "storage: mounted", "storageapp: wtest start", "app: start nfc", "nfc: field on"]

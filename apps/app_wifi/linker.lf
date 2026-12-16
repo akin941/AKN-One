@@ -1,0 +1,14 @@
+# ADR-0031: the app's copies of the survey, the device list, the capture ring and
+# the list screen's labels (UI-task only), and the save worker's snapshot, live in
+# PSRAM. The worker reads its snapshot only to format a line into its own internal
+# stack, never during a flash or card operation (wifi_files.c).
+[mapping:app_wifi_extram]
+archive: libapp_wifi.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_wifi:s_ble (extram_bss)
+        app_wifi:s_survey (extram_bss)
+        app_wifi:s_capture (extram_bss)
+        app_wifi:s_list_items (extram_bss)
+        app_wifi:s_list_label (extram_bss)
+        wifi_files:s_snap (extram_bss)

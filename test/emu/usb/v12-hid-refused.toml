@@ -1,0 +1,116 @@
+# STARK-1206 on the USB test image (ADR-0037): every refusal before typing. Our own seed scripts
+# each break one ADR-0036 §4 limit or the grammar (big.txt: over 4 096 bytes, never read;
+# delay.txt: a 10 001 ms delay; dur.txt: 130 s in all; keys.txt: 2 090 keystrokes; lines.txt:
+# 257 lines; loop.txt: REPEAT, an unknown command on line 4). Each is refused with its reason,
+# and arming without an accepted script, or running unarmed, is refused too. Then hello.txt is
+# armed and disarmed with no run: the fake host received no report at all (arming types
+# nothing). The console never carries a script's text.
+name = "emu-v12-hid-refused"
+image = "usb"
+end_ms = 18520
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
+mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-stop"]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },   # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },   # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },   # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1440, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 1800, hold_ms = 60 },  # Script: list
+    { key = "OK", at_ms = 2300, hold_ms = 60 },  # load big.txt
+    { key = "OK", at_ms = 2800, hold_ms = 60 },  # close "Refused"
+    { key = "OK", at_ms = 3100, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 3600, hold_ms = 60 },  # Script 2
+    { key = "OK", at_ms = 3720, hold_ms = 60 },  # load delay.txt
+    { key = "OK", at_ms = 4220, hold_ms = 60 },  # close "Refused"
+    { key = "OK", at_ms = 4520, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 5020, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 5140, hold_ms = 60 },  # Script 3
+    { key = "OK", at_ms = 5260, hold_ms = 60 },  # load dur.txt
+    { key = "OK", at_ms = 5760, hold_ms = 60 },  # close "Refused"
+    { key = "OK", at_ms = 6060, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 6560, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 6680, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 6800, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 6920, hold_ms = 60 },  # Script 5
+    { key = "OK", at_ms = 7040, hold_ms = 60 },  # load keys.txt
+    { key = "OK", at_ms = 7540, hold_ms = 60 },  # close "Refused"
+    { key = "OK", at_ms = 7840, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 8340, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 8460, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 8580, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 8700, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 8820, hold_ms = 60 },  # Script 6
+    { key = "OK", at_ms = 8940, hold_ms = 60 },  # load lines.txt
+    { key = "OK", at_ms = 9440, hold_ms = 60 },  # close "Refused"
+    { key = "OK", at_ms = 9740, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 10240, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 10360, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 10480, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 10600, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 10720, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 10840, hold_ms = 60 },  # Script 7
+    { key = "DOWN", at_ms = 10960, hold_ms = 60 },  # Script 8
+    { key = "OK", at_ms = 11080, hold_ms = 60 },  # load loop.txt
+    { key = "OK", at_ms = 11580, hold_ms = 60 },  # close "Refused"
+    { key = "DOWN", at_ms = 11880, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 12000, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 12150, hold_ms = 60 },  # arm: refused, no accepted script
+    { key = "OK", at_ms = 12550, hold_ms = 60 },  # close "Arm"
+    { key = "DOWN", at_ms = 12850, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 13000, hold_ms = 60 },  # run: refused, not armed
+    { key = "OK", at_ms = 13400, hold_ms = 60 },  # close "Not ready"
+    { key = "UP", at_ms = 13700, hold_ms = 60 },  # Arm
+    { key = "UP", at_ms = 13820, hold_ms = 60 },  # Details
+    { key = "UP", at_ms = 13940, hold_ms = 60 },  # Script
+    { key = "OK", at_ms = 14090, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 14590, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 14710, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 14830, hold_ms = 60 },  # Script 4
+    { key = "OK", at_ms = 14950, hold_ms = 60 },  # load hello.txt
+    { key = "OK", at_ms = 15450, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 15750, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 15870, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 16020, hold_ms = 60 },  # arm
+    { key = "OK", at_ms = 16920, hold_ms = 60 },  # disarm, nothing typed
+    { key = "BACK", at_ms = 17520, hold_ms = 60 },  # leave the app
+]
+expect = [
+    "app: start hid",
+    "hidapp: pick script 1",
+    "hid: run refused: size",
+    "hidapp: loaded (size)",
+    "hidapp: pick script 2",
+    "hid: run refused: delay",
+    "hidapp: loaded (delay)",
+    "hidapp: pick script 3",
+    "hid: run refused: duration",
+    "hidapp: loaded (duration)",
+    "hidapp: pick script 5",
+    "hid: run refused: keystrokes",
+    "hidapp: loaded (keystrokes)",
+    "hidapp: pick script 6",
+    "hid: run refused: lines",
+    "hidapp: loaded (lines)",
+    "hidapp: pick script 8",
+    "hid: run refused: unknown command line 4",
+    "hidapp: loaded (invalid)",
+    "hidapp: arm refused (no script)",
+    "hidapp: run refused (off)",
+    "hidapp: pick script 4",
+    "hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5",
+    "emu-usb: install (scene 0)",
+    "hid: armed",
+    "emu-usb: host mounted",
+    "emu-usb: uninstall reports=0 keys=0 hash=0x811c9dc5 last=up",
+    "hid: disarmed",
+    "hidapp: disarm",
+    "hidapp: closed",
+]
+forbid = [ "ZQX", "hello from", "task_wdt", "hid: run start" ]

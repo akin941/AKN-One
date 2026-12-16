@@ -1,0 +1,32 @@
+# STARK-1104 on the LF test image (ADR-0035), whose stark_lf_transport is a test-only fake
+# and whose module EEPROM transport is the storage image's fake 24C02. Production discovery
+# and claim run unchanged: the module core reads catalogue entry 35 (the LF lab module,
+# 0x0C01, caps 0x318) and stark_lf, on the module change, claims the slot, opens the
+# transport and confirms LF125 and ONEWIRE (bits 8 and 9). Pulled, the lease dies, the
+# transport closes and both bits go; plugged back, it is claimed again. The carrier is never
+# on: no read is asked for. Internal RAM >= 200000 at boot; that image's figures only.
+name = "emu-v11-lf-module"
+image = "lf"
+end_ms = 12000
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+pokes = [
+    { at_ms = 1000, var = "emu_mod_slot0", value = 35 },  # the LF lab module in slot 0
+    { at_ms = 5000, var = "emu_mod_slot0", value = 0 },   # pulled
+    { at_ms = 8500, var = "emu_mod_slot0", value = 35 },  # back
+]
+# The onboard IR is the image's only other capability (0x03); bits 8 and 9 come and go.
+expect = [
+    "module: slot 0 LF 125k 1-Wire id=0x0c01 rev=1 caps=0x00000318",
+    "module: slot 0 claimed by lf",
+    "module: caps 0x00000303",
+    "lf: module ready slot 0 1-wire idle",
+    "emu-lf: close opens=1 closes=1",
+    "module: caps 0x00000003",
+    "lf: module lost slot 0",
+    "module: slot 0 claimed by lf",
+    "module: caps 0x00000303",
+    "lf: module ready slot 0 1-wire idle",
+]
+forbid = [ "emu-lf: carrier on", "module not usable", "task_wdt" ]

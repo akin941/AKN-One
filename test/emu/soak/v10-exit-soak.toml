@@ -1,0 +1,178 @@
+# STARK-1009, the V2 Wi-Fi/BLE exit soak, on the radio test image (ADR-0032/0033): four passes
+# of the whole user path with both fakes streaming — open the app, the AP list and AP 2's
+# detail, the device list and device 1's detail, a confirmed save to the card, leave. The
+# card's seed holds wifi_0041.txt, so the four saves are wifi_0042 … wifi_0045, each read back
+# and matching. Gates: drops=0, the root heap within 1 kB from first to last sample, internal
+# RAM >= 200000 at every `diag: mem` point (after each card write included), the free internal
+# heap after each stop the same within 512 B, every transport open paired with a close, and no
+# identifier on the console. Integration evidence only: the fake image's figures, never the real
+# radio stack's (ADR-0031 §7, docs/VALIDATION.md §3.11).
+name = "emu-v10-exit-soak"
+image = "radio"
+end_ms = 29500
+wall_limit_s = 3600
+heap_min = 200000
+heap_delta_max = 1024
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-scan", "wifi-save", "wifi-stop"]
+stable_re = [ { re = 'diag: mem wifi-stop int=([0-9]+)', min_count = 4, max_spread = 512 } ]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # Storage
+    { key = "UP", at_ms = 550, hold_ms = 60 },    # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },    # Modules
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    # pass 1
+    { key = "OK", at_ms = 1100, hold_ms = 60 },     # open the app
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # APs
+    { key = "OK", at_ms = 2700, hold_ms = 60 },     # the AP list
+    { key = "DOWN", at_ms = 2900, hold_ms = 60 },   # AP 2
+    { key = "OK", at_ms = 3100, hold_ms = 60 },     # its detail
+    { key = "OK", at_ms = 3400, hold_ms = 60 },     # close it
+    { key = "BACK", at_ms = 3600, hold_ms = 60 },   # back to home
+    { key = "DOWN", at_ms = 3800, hold_ms = 60 },   # Frames
+    { key = "DOWN", at_ms = 3950, hold_ms = 60 },   # BLE
+    { key = "DOWN", at_ms = 4100, hold_ms = 60 },   # Devices
+    { key = "OK", at_ms = 4300, hold_ms = 60 },     # the device list
+    { key = "OK", at_ms = 4500, hold_ms = 60 },     # device 1's detail
+    { key = "OK", at_ms = 4800, hold_ms = 60 },     # close it
+    { key = "BACK", at_ms = 5000, hold_ms = 60 },   # back to home
+    { key = "DOWN", at_ms = 5200, hold_ms = 60 },   # Save to card
+    { key = "OK", at_ms = 5400, hold_ms = 60 },     # ask
+    { key = "OK", at_ms = 5600, hold_ms = 60 },     # confirm
+    { key = "OK", at_ms = 6900, hold_ms = 60 },     # close "Survey saved"
+    { key = "BACK", at_ms = 7200, hold_ms = 60 },   # leave the app
+    # pass 2
+    { key = "OK", at_ms = 8000, hold_ms = 60 },     # open the app
+    { key = "DOWN", at_ms = 9400, hold_ms = 60 },   # APs
+    { key = "OK", at_ms = 9600, hold_ms = 60 },     # the AP list
+    { key = "DOWN", at_ms = 9800, hold_ms = 60 },   # AP 2
+    { key = "OK", at_ms = 10000, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 10300, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 10500, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 10700, hold_ms = 60 },  # Frames
+    { key = "DOWN", at_ms = 10850, hold_ms = 60 },  # BLE
+    { key = "DOWN", at_ms = 11000, hold_ms = 60 },  # Devices
+    { key = "OK", at_ms = 11200, hold_ms = 60 },    # the device list
+    { key = "OK", at_ms = 11400, hold_ms = 60 },    # device 1's detail
+    { key = "OK", at_ms = 11700, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 11900, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 12100, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 12300, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 12500, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 13800, hold_ms = 60 },    # close "Survey saved"
+    { key = "BACK", at_ms = 14100, hold_ms = 60 },  # leave the app
+    # pass 3
+    { key = "OK", at_ms = 14900, hold_ms = 60 },    # open the app
+    { key = "DOWN", at_ms = 16300, hold_ms = 60 },  # APs
+    { key = "OK", at_ms = 16500, hold_ms = 60 },    # the AP list
+    { key = "DOWN", at_ms = 16700, hold_ms = 60 },  # AP 2
+    { key = "OK", at_ms = 16900, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 17200, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 17400, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 17600, hold_ms = 60 },  # Frames
+    { key = "DOWN", at_ms = 17750, hold_ms = 60 },  # BLE
+    { key = "DOWN", at_ms = 17900, hold_ms = 60 },  # Devices
+    { key = "OK", at_ms = 18100, hold_ms = 60 },    # the device list
+    { key = "OK", at_ms = 18300, hold_ms = 60 },    # device 1's detail
+    { key = "OK", at_ms = 18600, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 18800, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 19000, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 19200, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 19400, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 20700, hold_ms = 60 },    # close "Survey saved"
+    { key = "BACK", at_ms = 21000, hold_ms = 60 },  # leave the app
+    # pass 4
+    { key = "OK", at_ms = 21800, hold_ms = 60 },    # open the app
+    { key = "DOWN", at_ms = 23200, hold_ms = 60 },  # APs
+    { key = "OK", at_ms = 23400, hold_ms = 60 },    # the AP list
+    { key = "DOWN", at_ms = 23600, hold_ms = 60 },  # AP 2
+    { key = "OK", at_ms = 23800, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 24100, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 24300, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 24500, hold_ms = 60 },  # Frames
+    { key = "DOWN", at_ms = 24650, hold_ms = 60 },  # BLE
+    { key = "DOWN", at_ms = 24800, hold_ms = 60 },  # Devices
+    { key = "OK", at_ms = 25000, hold_ms = 60 },    # the device list
+    { key = "OK", at_ms = 25200, hold_ms = 60 },    # device 1's detail
+    { key = "OK", at_ms = 25500, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 25700, hold_ms = 60 },  # back to home
+    { key = "DOWN", at_ms = 25900, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 26100, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 26300, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 27600, hold_ms = 60 },    # close "Survey saved"
+    { key = "BACK", at_ms = 27900, hold_ms = 60 },  # leave the app
+]
+expect = [ 'menu: sel=23 "WiFi/BLE"' ]
+# Each pass in order. Pass 1 pins the exact fields (as radio/v10-radio-detail); in later passes
+# the list order follows which fake AP/advertiser is heard first after the radio restarts, so
+# the detail lines are matched by shape.
+expect_re = [
+    'app: start wifi',
+    'wifi: list aps n=4',
+    'wifi: detail ap 2 ch=6 t=0/8 rssi=-47 seq=256',
+    'dialog: open "AP 2"',
+    'wifi: list devices n=3',
+    'wifi: detail dev 1 type=1 rssi=-55 name_len=5',
+    'dialog: open "Device 1"',
+    'menu: sel=5 "Save to card"',
+    'dialog: open "Save survey"',
+    'wifi: capture start',
+    'diag: mem wifi-save ',
+    'wifi: capture saved wifi_0042\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Survey saved"',
+    'wifi: scan stopped',
+    'app: stop wifi',
+    'app: start wifi',
+    'wifi: list aps n=4',
+    'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
+    'dialog: open "AP 2"',
+    'wifi: list devices n=3',
+    'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
+    'dialog: open "Device 1"',
+    'menu: sel=5 "Save to card"',
+    'dialog: open "Save survey"',
+    'wifi: capture start',
+    'diag: mem wifi-save ',
+    'wifi: capture saved wifi_0043\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Survey saved"',
+    'wifi: scan stopped',
+    'app: stop wifi',
+    'app: start wifi',
+    'wifi: list aps n=4',
+    'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
+    'dialog: open "AP 2"',
+    'wifi: list devices n=3',
+    'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
+    'dialog: open "Device 1"',
+    'menu: sel=5 "Save to card"',
+    'dialog: open "Save survey"',
+    'wifi: capture start',
+    'diag: mem wifi-save ',
+    'wifi: capture saved wifi_0044\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Survey saved"',
+    'wifi: scan stopped',
+    'app: stop wifi',
+    'app: start wifi',
+    'wifi: list aps n=4',
+    'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
+    'dialog: open "AP 2"',
+    'wifi: list devices n=3',
+    'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
+    'dialog: open "Device 1"',
+    'menu: sel=5 "Save to card"',
+    'dialog: open "Save survey"',
+    'wifi: capture start',
+    'diag: mem wifi-save ',
+    'wifi: capture saved wifi_0045\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Survey saved"',
+    'emu-wifi: close opens=4 closes=4',
+    'emu-ble: close opens=4 closes=4',
+    'wifi: scan stopped',
+    'app: stop wifi',
+]
+forbid = [ "00:11:22", "55:44:33", "bssid=", "Stark\"", "name=", "task_wdt", "did not come up",
+           "capture failed", "read-back mismatch", "capture refused", "wifi_0046" ]

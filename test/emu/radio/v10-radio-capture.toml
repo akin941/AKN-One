@@ -1,0 +1,55 @@
+# STARK-1008 on the radio test image (ADR-0033): capture to card. The image's emulated
+# card already holds logs/wifi_0041.txt (its seed), so a confirmed save writes the next
+# free number, logs/wifi_0042.txt, atomically, reads it back and compares its length and
+# FNV-1a hash with what was written; a second save makes wifi_0043.txt. The file's
+# content never reaches the console — the log carries its name, size and hash only.
+# Internal RAM >= 200000 at every measured point, after each card write included
+# (wifi-save); the fake image's figures only.
+name = "emu-v10-radio-capture"
+image = "radio"
+end_ms = 8500
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-save", "wifi-scan", "wifi-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # Storage
+    { key = "UP", at_ms = 550, hold_ms = 60 },    # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },    # Modules
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },   # open the app
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 }, # APs
+    { key = "DOWN", at_ms = 2650, hold_ms = 60 }, # Frames
+    { key = "DOWN", at_ms = 2800, hold_ms = 60 }, # BLE
+    { key = "DOWN", at_ms = 2950, hold_ms = 60 }, # Devices
+    { key = "DOWN", at_ms = 3100, hold_ms = 60 }, # Save to card
+    { key = "OK", at_ms = 3300, hold_ms = 60 },   # ask
+    { key = "OK", at_ms = 3500, hold_ms = 60 },   # confirm
+    { key = "OK", at_ms = 4800, hold_ms = 60 },   # close "Survey saved"
+    { key = "OK", at_ms = 5000, hold_ms = 60 },   # ask again
+    { key = "OK", at_ms = 5200, hold_ms = 60 },   # confirm
+    { key = "OK", at_ms = 6500, hold_ms = 60 },   # close "Survey saved"
+    { key = "BACK", at_ms = 6800, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=23 "WiFi/BLE"',
+    "app: start wifi",
+    'menu: sel=5 "Save to card"',
+    'dialog: open "Save survey"',
+    "dialog: ok",
+    "wifi: capture start",
+]
+expect_re = [
+    'diag: mem wifi-save ',
+    'wifi: capture saved wifi_0042\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Survey saved"',
+    'wifi: capture saved wifi_0043\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'emu-wifi: close opens=1 closes=1',
+    'emu-ble: close opens=1 closes=1',
+    'app: stop wifi',
+]
+forbid = [ "wifi_0041.txt B", "capture failed", "read-back mismatch", "capture refused",
+           "00:11:22", "bssid=", "task_wdt", "did not come up" ]

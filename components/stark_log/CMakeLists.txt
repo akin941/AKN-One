@@ -1,0 +1,13 @@
+idf_component_register(
+    SRCS
+        "stark_log.c"
+        "log_ring.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        stark_err
+        log
+    PRIV_REQUIRES
+        esp_system
+        freertos
+)

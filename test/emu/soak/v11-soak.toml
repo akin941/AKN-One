@@ -1,0 +1,127 @@
+# STARK-1108, the V2 RFID/1-Wire exit soak, on the LF test image (ADR-0035): three passes of the whole
+# user path — open the app, read an EM4100 tag, read a HID card, scan the 1-Wire bus (a DS18B20 and
+# a DS1990A), save the read and the scan to the card (lf_0001 … lf_0003, each read back and
+# matching), leave — with the module pulled and plugged back between passes 2 and 3. Gates:
+# drops=0, the root heap within 1 kB from first to last sample, internal RAM >= 200000 at every
+# `diag: mem` point (int everywhere; int_min at boot, the flash-FAT medium's mount transient after
+# it and never a new low, ADR-0035 addendum), the free internal heap after each stop the same
+# within 512 B, the carrier on only inside a read, and no ID or ROM code on the console.
+# Integration evidence only: no coil, no bus and no card are real here.
+name = "emu-v11-lf-soak"
+image = "lf"
+end_ms = 32000
+wall_limit_s = 3600
+heap_min = 200000
+heap_delta_max = 1024
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium mounts at boot (ADR-0035 addendum); int gated everywhere"
+mem_points = ["boot", "lf-open", "lf-read", "lf-scan", "lf-save", "lf-stop"]
+stable_re = [ { re = 'diag: mem lf-stop int=([0-9]+)', min_count = 3, max_spread = 512 } ]
+pokes = [
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 2300, var = "emu_lf_scene", value = 1 },
+    { at_ms = 4500, var = "emu_lf_scene", value = 2 },
+    { at_ms = 5700, var = "emu_lf_scene", value = 3 },
+    { at_ms = 10200, var = "emu_lf_scene", value = 1 },
+    { at_ms = 12400, var = "emu_lf_scene", value = 2 },
+    { at_ms = 13600, var = "emu_lf_scene", value = 3 },
+    { at_ms = 18000, var = "emu_mod_slot0", value = 0 },   # pulled between passes 2 and 3
+    { at_ms = 20000, var = "emu_mod_slot0", value = 35 },  # back: the selection moved to SPI when the row dimmed
+    { at_ms = 22100, var = "emu_lf_scene", value = 1 },
+    { at_ms = 24300, var = "emu_lf_scene", value = 2 },
+    { at_ms = 25500, var = "emu_lf_scene", value = 3 },
+]
+presses = [
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "UP", at_ms = 1650, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1950, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2250, hold_ms = 60 },
+    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    # pass 1
+    { key = "OK", at_ms = 2700, hold_ms = 60 },     # open the app
+    { key = "OK", at_ms = 3500, hold_ms = 60 },     # Read tag (EM4100)
+    { key = "OK", at_ms = 4700, hold_ms = 60 },     # Read tag (HID)
+    { key = "DOWN", at_ms = 5900, hold_ms = 60 },   # Tag
+    { key = "DOWN", at_ms = 6050, hold_ms = 60 },   # 1-Wire scan
+    { key = "OK", at_ms = 6250, hold_ms = 60 },     # scan
+    { key = "DOWN", at_ms = 7700, hold_ms = 60 },   # Devices
+    { key = "DOWN", at_ms = 7850, hold_ms = 60 },   # Save to card
+    { key = "OK", at_ms = 8050, hold_ms = 60 },     # ask
+    { key = "OK", at_ms = 8250, hold_ms = 60 },     # confirm
+    { key = "OK", at_ms = 9500, hold_ms = 60 },     # close "Saved"
+    { key = "BACK", at_ms = 9800, hold_ms = 60 },   # leave the app
+    # pass 2
+    { key = "OK", at_ms = 10600, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 11400, hold_ms = 60 },    # Read tag (EM4100)
+    { key = "OK", at_ms = 12600, hold_ms = 60 },    # Read tag (HID)
+    { key = "DOWN", at_ms = 13800, hold_ms = 60 },  # Tag
+    { key = "DOWN", at_ms = 13950, hold_ms = 60 },  # 1-Wire scan
+    { key = "OK", at_ms = 14150, hold_ms = 60 },    # scan
+    { key = "DOWN", at_ms = 15600, hold_ms = 60 },  # Devices
+    { key = "DOWN", at_ms = 15750, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 15950, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 16150, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 17400, hold_ms = 60 },    # close "Saved"
+    { key = "BACK", at_ms = 17700, hold_ms = 60 },  # leave the app
+    { key = "UP", at_ms = 22200, hold_ms = 60 },   # back to RFID/1-Wire (the dimmed row moved the selection to SPI)
+    # pass 3
+    { key = "OK", at_ms = 22500, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 23300, hold_ms = 60 },    # Read tag (EM4100)
+    { key = "OK", at_ms = 24500, hold_ms = 60 },    # Read tag (HID)
+    { key = "DOWN", at_ms = 25700, hold_ms = 60 },  # Tag
+    { key = "DOWN", at_ms = 25850, hold_ms = 60 },  # 1-Wire scan
+    { key = "OK", at_ms = 26050, hold_ms = 60 },    # scan
+    { key = "DOWN", at_ms = 27500, hold_ms = 60 },  # Devices
+    { key = "DOWN", at_ms = 27650, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 27850, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 28050, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 29300, hold_ms = 60 },    # close "Saved"
+    { key = "BACK", at_ms = 29600, hold_ms = 60 },  # leave the app
+]
+expect = [ 'menu: sel=19 "RFID/1-Wire"' ]
+expect_re = [
+    'app: start lf',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read em4100 rf/64 frames=',
+    'lfapp: tag em4100',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read hid bits=26 frames=',
+    'lf: 1-wire n=2 thermometers=1 failed=0 \(OK\)',
+    'lfapp: saved lf_0001\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'diag: mem lf-stop ',
+    'app: stop lf',
+    'app: start lf',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read em4100 rf/64 frames=',
+    'lfapp: tag em4100',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read hid bits=26 frames=',
+    'lf: 1-wire n=2 thermometers=1 failed=0 \(OK\)',
+    'lfapp: saved lf_0002\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'diag: mem lf-stop ',
+    'app: stop lf',
+    'emu-lf: close opens=1 closes=1',
+    'lf: module lost slot 0',
+    'lf: module ready slot 0 1-wire idle',
+    'menu: sel=19 "RFID/1-Wire"',
+    'app: start lf',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read em4100 rf/64 frames=',
+    'lfapp: tag em4100',
+    'emu-lf: carrier on',
+    'emu-lf: carrier off',
+    'lf: read hid bits=26 frames=',
+    'lf: 1-wire n=2 thermometers=1 failed=0 \(OK\)',
+    'lfapp: saved lf_0003\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'diag: mem lf-stop ',
+    'app: stop lf',
+]
+forbid = [ "1CAFBEDB", "1cafbedb", "card 7044", "facility 121", "2D7886", "2d7886", "E7AAA8", "e7aaa8",
+           "task_wdt", "save failed", "read-back mismatch", "lf_0004", "module not usable" ]

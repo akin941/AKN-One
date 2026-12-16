@@ -1,0 +1,42 @@
+# STARK-1206 on the production image (real esp_tinyusb linked; esp-emu has no card and no USB
+# OTG model). The HID Keyboard row is in the launcher with no capability gate (ADR-0036 §3). The
+# app opens; with no card there is no script, so arming is refused before the stack is ever
+# installed: on this image the real install cannot be reached in the emulator, and it is a V1
+# HIL check (docs/bringup/v1-hid.md). Internal RAM >= 200000 at boot and in the app with the
+# USB stack and the HID service linked.
+name = "emu-v12-hid-prod"
+end_ms = 6000
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "hid-open", "hid-stop"]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },   # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },   # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },   # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1440, hold_ms = 60 },  # open the app
+    { key = "OK", at_ms = 1840, hold_ms = 60 },  # Script: list
+    { key = "OK", at_ms = 2240, hold_ms = 60 },  # close "No card"
+    { key = "DOWN", at_ms = 2440, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 2560, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 2740, hold_ms = 60 },  # arm: refused, no script
+    { key = "OK", at_ms = 3140, hold_ms = 60 },  # close "Arm"
+    { key = "DOWN", at_ms = 3340, hold_ms = 60 },  # Run
+    { key = "DOWN", at_ms = 3460, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 3640, hold_ms = 60 },  # save: refused, nothing ran
+    { key = "OK", at_ms = 4040, hold_ms = 60 },  # close "Save record"
+    { key = "BACK", at_ms = 4340, hold_ms = 60 },  # leave the app
+]
+expect = [
+    'menu: sel=12 "HID Keyboard"',
+    "app: start hid",
+    "hidapp: list refused (no card)",
+    "hidapp: arm refused (no script)",
+    "hidapp: save refused (no run)",
+    "hidapp: closed",
+]
+forbid = [ "hid: armed", "task_wdt" ]

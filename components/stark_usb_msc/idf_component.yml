@@ -1,0 +1,7 @@
+## STARK ONE — stark_usb_msc registry dependencies (ADR-0042, STARK-1504).
+## esp_tinyusb (Apache-2.0) carries TinyUSB (MIT) inside it. Pinned to an EXACT version, like
+## the display driver (ADR-0004); dependencies.lock is committed and CI fails if a build
+## changes it. The same pin as stark_usb_transport (ADR-0036 §2): one esp_tinyusb in every
+## image (scripts/check_emu_image.py).
+dependencies:
+  espressif/esp_tinyusb: "==3.0.1"

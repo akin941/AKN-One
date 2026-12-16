@@ -1,0 +1,24 @@
+# The one STARK menu (ARCHITECTURE.md §9). Each component owns its options in
+# its own Kconfig.stark; this file only assembles them, one explicit line per
+# component (like the app registry, no globbing). A new component with options
+# adds its line here in the same change.
+menu "STARK"
+
+    rsource "../components/stark_app/Kconfig.stark"
+    rsource "../components/stark_board/Kconfig.stark"
+    rsource "../components/stark_diag/Kconfig.stark"
+    rsource "../components/stark_display/Kconfig.stark"
+    rsource "../components/stark_event/Kconfig.stark"
+    rsource "../components/stark_input/Kconfig.stark"
+    rsource "../components/stark_ir/Kconfig.stark"
+    rsource "../components/stark_log/Kconfig.stark"
+    rsource "../components/stark_module/Kconfig.stark"
+    rsource "../components/stark_nfc/Kconfig.stark"
+    rsource "../components/stark_storage/Kconfig.stark"
+    rsource "../components/stark_storage_medium/Kconfig.stark"
+    rsource "../components/stark_subghz/Kconfig.stark"
+    rsource "../components/stark_ui/Kconfig.stark"
+    rsource "../components/stark_ble/Kconfig.stark"
+    rsource "../components/stark_wifi/Kconfig.stark"
+
+endmenu

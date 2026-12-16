@@ -1,0 +1,51 @@
+# STARK-1206 on the USB test image: our own long.txt (433 keys, about 8.7 s) is aborted by a key
+# 1.5 s into the run. The abort releases every key (the fake host's last report is a release:
+# last=up), the keyboard is uninstalled, and the run ends "key" at whatever line it reached.
+name = "emu-v12-hid-abort"
+image = "usb"
+end_ms = 9690
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
+mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-run", "hid-stop"]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },   # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },   # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },   # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1440, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 1800, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 2540, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 2660, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 2780, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 2900, hold_ms = 60 },  # Script 7
+    { key = "OK", at_ms = 3020, hold_ms = 60 },  # load long.txt
+    { key = "OK", at_ms = 3520, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 3820, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 3940, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 4090, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 4890, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 5090, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 5390, hold_ms = 60 },  # confirm: type
+    { key = "UP", at_ms = 6890, hold_ms = 60 },  # any key aborts
+    { key = "OK", at_ms = 8390, hold_ms = 60 },  # close "Aborted"
+    { key = "BACK", at_ms = 8690, hold_ms = 60 },  # leave the app
+]
+expect = [
+    "hidapp: pick script 7",
+    "hid: script lines=11 keys=433 est=8660ms hash=0x337715fd",
+    "emu-usb: install (scene 0)",
+    "hid: armed",
+    "emu-usb: host mounted",
+    "hid: run start keys=433",
+    "hidapp: abort key",
+    "hidapp: run end=key keys=",
+    "hidapp: closed",
+]
+forbid = [ "ZQX", "quick brown", "task_wdt", "hid: run done", "last=held" ]

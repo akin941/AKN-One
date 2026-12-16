@@ -1,0 +1,64 @@
+# STARK-1206 on the USB test image (ADR-0037): one whole run of our own seed script hello.txt.
+# Pick it from /stark/scripts (the policy accepts it: 4 lines, 25 keys, 500 ms), arm (the fake
+# host mounts 300 ms later), confirm, type, and save the record. The fake host decodes the 50
+# reports to the stream hash the service computed from the script (0xeb8e85c5), and the last
+# report released every key. Neither the console nor the record carries the typed text (the
+# seed's marker ZQX is forbidden). Internal RAM: `int` >= 200000 at every point; `int_min` at
+# boot, then the medium's mount transient (ADR-0035 addendum); that image's figures only.
+name = "emu-v12-hid-run"
+image = "usb"
+end_ms = 9000
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
+mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-run", "hid-save", "hid-stop"]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },   # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },   # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },   # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1440, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 1800, hold_ms = 60 },    # Script: list /stark/scripts
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 2540, hold_ms = 60 },  # Script 4: hello.txt
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # load it
+    { key = "OK", at_ms = 3200, hold_ms = 60 },    # close "Script ready"
+    { key = "DOWN", at_ms = 3400, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 3520, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 3700, hold_ms = 60 },    # arm
+    { key = "DOWN", at_ms = 4500, hold_ms = 60 },  # Run (the host mounted by now)
+    { key = "OK", at_ms = 4700, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 5000, hold_ms = 60 },    # confirm: type
+    { key = "OK", at_ms = 6200, hold_ms = 60 },    # close "Done"
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 6600, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 6900, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 7700, hold_ms = 60 },    # close "Saved"
+    { key = "BACK", at_ms = 8000, hold_ms = 60 },  # leave the app
+]
+expect = [
+    'menu: sel=12 "HID Keyboard"',
+    "app: start hid",
+    "hidapp: list n=9 (OK)",
+    "hidapp: pick script 4",
+    "hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5",
+    "hidapp: loaded (ok)",
+    "emu-usb: install (scene 0)",
+    "hid: armed",
+    "emu-usb: host mounted",
+    "hid: host mounted",
+    'dialog: open "Run script"',
+    "dialog: ok",
+    "hid: run start keys=25",
+    "emu-usb: uninstall reports=50 keys=25 hash=0xeb8e85c5 last=up",
+    "hid: run done keys=25 ms=490",
+    "hidapp: run end=done keys=25",
+    "hidapp: saved hid_0001.txt ",
+    "hidapp: closed",
+]
+forbid = [ "ZQX", "hello from", "quick brown", "task_wdt", "hidapp: run refused" ]

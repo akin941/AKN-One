@@ -1,0 +1,55 @@
+# STARK-1008 on the radio test image (ADR-0033): no card. The emulated card is pulled
+# before the app opens (the medium's presence flag cleared over GDB) and the "SD card
+# removed" alert is closed. In the app, "Save to card" is refused with a clear state —
+# `wifi: capture refused (<storage state>)` and a "No card" alert — and nothing is
+# written, nothing crashes. The card is put back, remounts, and a save asked for again
+# can still be cancelled at the confirmation: nothing is written then either.
+name = "emu-v10-radio-nocard"
+image = "radio"
+end_ms = 12500
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-scan", "wifi-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+    { at_ms = 300, var = "emu_medium_present", value = 0 },
+    { at_ms = 5800, var = "emu_medium_present", value = 1 },
+]
+presses = [
+    { key = "OK", at_ms = 2500, hold_ms = 60 },   # close "SD card removed"
+    { key = "UP", at_ms = 2800, hold_ms = 60 },   # Storage
+    { key = "UP", at_ms = 2950, hold_ms = 60 },   # Settings
+    { key = "UP", at_ms = 3100, hold_ms = 60 },   # Modules
+    { key = "UP", at_ms = 3250, hold_ms = 60 },   # WiFi/BLE
+    { key = "OK", at_ms = 3500, hold_ms = 60 },   # open the app
+    { key = "DOWN", at_ms = 4500, hold_ms = 60 }, # APs
+    { key = "DOWN", at_ms = 4650, hold_ms = 60 }, # Frames
+    { key = "DOWN", at_ms = 4800, hold_ms = 60 }, # BLE
+    { key = "DOWN", at_ms = 4950, hold_ms = 60 }, # Devices
+    { key = "DOWN", at_ms = 5100, hold_ms = 60 }, # Save to card
+    { key = "OK", at_ms = 5300, hold_ms = 60 },   # refused: no card
+    { key = "OK", at_ms = 5600, hold_ms = 60 },   # close "No card"
+    { key = "OK", at_ms = 10000, hold_ms = 60 },  # card back (3 s mount retry): ask
+    { key = "BACK", at_ms = 10200, hold_ms = 60 }, # cancel
+    { key = "BACK", at_ms = 10500, hold_ms = 60 }, # leave the app
+]
+expect = [
+    "storage: card removed",
+    'dialog: open "SD card removed"',
+    "dialog: ok",
+    'menu: sel=23 "WiFi/BLE"',
+    "app: start wifi",
+    'menu: sel=5 "Save to card"',
+    "wifi: capture refused (",
+    'dialog: open "No card"',
+    "dialog: ok",
+    "storage: mounted emu-flashfat",
+    'dialog: open "Save survey"',
+    "dialog: cancel",
+    "wifi: capture cancelled",
+    "emu-wifi: close opens=1 closes=1",
+    "wifi: scan stopped",
+    "app: stop wifi",
+]
+forbid = [ "wifi: capture start", "capture saved", "capture failed", "task_wdt", "Guru" ]

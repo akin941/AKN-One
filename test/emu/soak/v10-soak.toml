@@ -1,0 +1,67 @@
+# STARK-1007 soak on the radio test image (ADR-0032), whose Wi-Fi and BLE transports are fakes:
+# about 55 s of emulated use — twelve entries into the Wi-Fi/BLE app with both radios streaming,
+# each left mid-stream (a cancelled scan), the sixth with the Wi-Fi radio failing to come up and
+# the ninth with the BLE controller failing. Gates: drops=0 on every diag line, the root heap
+# within 1 kB from first to last sample, internal RAM >= 200000 at every `diag: mem` point (int and
+# the all-time int_min), the free internal heap after each stop the same within 512 B, and every
+# transport open paired with a close. The esp-emulator-soak-run job runs it. Integration
+# evidence only: nothing here is the real radio stack's memory or behaviour (ADR-0031 §7).
+name = "emu-v10-soak"
+image = "radio"
+end_ms = 55200
+wall_limit_s = 3600
+heap_min = 200000
+heap_delta_max = 1024
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-scan", "wifi-stop"]
+stable_re = [ { re = 'diag: mem wifi-stop int=([0-9]+)', min_count = 12, max_spread = 512 } ]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+    { at_ms = 22200, var = "emu_wifi_scene", value = 3 },   # cycle 6: Wi-Fi does not come up
+    { at_ms = 26600, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 35100, var = "emu_ble_scene", value = 3 },    # cycle 9: BLE does not come up
+    { at_ms = 39500, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "BACK", at_ms = 4600, hold_ms = 60 },
+    { key = "OK", at_ms = 5400, hold_ms = 60 },
+    { key = "BACK", at_ms = 8900, hold_ms = 60 },
+    { key = "OK", at_ms = 9700, hold_ms = 60 },
+    { key = "BACK", at_ms = 13200, hold_ms = 60 },
+    { key = "OK", at_ms = 14000, hold_ms = 60 },
+    { key = "BACK", at_ms = 17500, hold_ms = 60 },
+    { key = "OK", at_ms = 18300, hold_ms = 60 },
+    { key = "BACK", at_ms = 21800, hold_ms = 60 },
+    { key = "OK", at_ms = 22600, hold_ms = 60 },
+    { key = "BACK", at_ms = 26100, hold_ms = 60 },
+    { key = "OK", at_ms = 26900, hold_ms = 60 },
+    { key = "BACK", at_ms = 30400, hold_ms = 60 },
+    { key = "OK", at_ms = 31200, hold_ms = 60 },
+    { key = "BACK", at_ms = 34700, hold_ms = 60 },
+    { key = "OK", at_ms = 35500, hold_ms = 60 },
+    { key = "BACK", at_ms = 39000, hold_ms = 60 },
+    { key = "OK", at_ms = 39800, hold_ms = 60 },
+    { key = "BACK", at_ms = 43300, hold_ms = 60 },
+    { key = "OK", at_ms = 44100, hold_ms = 60 },
+    { key = "BACK", at_ms = 47600, hold_ms = 60 },
+    { key = "OK", at_ms = 48400, hold_ms = 60 },
+    { key = "BACK", at_ms = 51900, hold_ms = 60 },
+]
+expect = [
+    "wifi: survey wifi=scan aps=4 ble=scan devices=3",
+    "wifi: radio did not come up",
+    "wifi: survey wifi=off aps=0 ble=scan devices=3",
+    "ble: controller did not come up",
+    "wifi: survey wifi=scan aps=4 ble=off devices=0",
+    "emu-wifi: close opens=11 closes=11",
+    "emu-ble: close opens=11 closes=11",
+    "wifi: scan stopped",
+    "app: stop wifi",
+]
+forbid = [ "task_wdt", "aps=5", "devices=4" ]

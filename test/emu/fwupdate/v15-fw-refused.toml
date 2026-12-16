@@ -1,0 +1,68 @@
+# STARK-1506 on the fwupdate test image (ADR-0040 §5, ADR-0044): images the device must refuse,
+# each before a single OTA byte. First the host stages badhash.bin (this image with the last byte of
+# its appended SHA-256 changed): every check passes until the hash, then "sha-256 mismatch". The
+# owner arms again and the host stages other.bin (another project's descriptor): "wrong project".
+# Each refusal is shown with the running version, and the Running row tells the story. A reset
+# then shows the bootloader still loading ota_0 and the running image still "normal": the slot and
+# the boot selection were never touched. (The older-version refusal cannot be staged here: the
+# running secure version is 0, ADR-0044 §2; it is host-tested in test_fw_image.c.)
+name = "emu-v15-fw-refused"
+image = "fwupdate"
+end_ms = 2000
+wall_limit_s = 1200
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "fw-open", "fw-check"]
+control = [ { at_ms = 14000, command = "reset" } ]
+pokes = [
+    { at_ms = 100, var = "emu_fw_file", value = 1 },   # the host's first copy: badhash.bin
+    { at_ms = 8200, var = "emu_fw_file", value = 2 },  # its second: other.bin
+]
+presses = [
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },    # Diagnostics
+    { key = "DOWN", at_ms = 720, hold_ms = 60 },    # Self-Test
+    { key = "DOWN", at_ms = 840, hold_ms = 60 },    # App Test
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },    # Buzzer Test
+    { key = "DOWN", at_ms = 1080, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },   # Input Test
+    { key = "DOWN", at_ms = 1320, hold_ms = 60 },   # Hello
+    { key = "DOWN", at_ms = 1440, hold_ms = 60 },   # HID Keyboard
+    { key = "DOWN", at_ms = 1560, hold_ms = 60 },   # Update firmware
+    { key = "OK", at_ms = 1760, hold_ms = 60 },     # open the app
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },   # Arm
+    { key = "OK", at_ms = 2300, hold_ms = 60 },     # arm: the host stages badhash.bin
+    { key = "OK", at_ms = 3300, hold_ms = 60 },     # close "Armed"
+    { key = "DOWN", at_ms = 3500, hold_ms = 60 },   # Check
+    { key = "OK", at_ms = 3700, hold_ms = 60 },     # check: read to the end, refused at the hash
+    { key = "OK", at_ms = 8000, hold_ms = 60 },     # close "Refused"
+    { key = "UP", at_ms = 8300, hold_ms = 60 },     # Arm
+    { key = "OK", at_ms = 8500, hold_ms = 60 },     # arm again: the host stages other.bin
+    { key = "OK", at_ms = 9500, hold_ms = 60 },     # close "Armed"
+    { key = "DOWN", at_ms = 9700, hold_ms = 60 },   # Check
+    { key = "OK", at_ms = 9900, hold_ms = 60 },     # check: refused at the descriptor
+    { key = "OK", at_ms = 12000, hold_ms = 60 },    # close "Refused"
+    { key = "UP", at_ms = 12300, hold_ms = 60 },    # Arm
+    { key = "UP", at_ms = 12420, hold_ms = 60 },    # Running
+    { key = "OK", at_ms = 12600, hold_ms = 60 },    # the story
+    { key = "OK", at_ms = 13200, hold_ms = 60 },    # close it
+]
+expect = [
+    "fwupdate: boot slot=ota_0 state=normal",
+    "fwapp: open running=",
+    "emu-msc: host staged badhash.bin",
+    "fwupdate: armed: stage volume exported",
+    "emu-msc: device mount",
+    "fwupdate: refused: sha-256 mismatch",
+    "emu-msc: release",
+    "fwapp: refused (sha-256 mismatch)",
+    'dialog: open "Refused"',
+    "emu-msc: host staged other.bin",
+    "fwupdate: refused: wrong project",
+    "fwapp: refused (wrong project)",
+    'dialog: open "Refused"',
+    'dialog: open "Running"',
+    "boot: Loaded app from partition at offset 0x20000",
+    "fwupdate: boot slot=ota_0 state=normal",
+]
+forbid = ["Backtrace:", "Guru Meditation", "fwupdate: applying", "fwupdate: applied",
+          "fwupdate: verified", "rolled back", "0x420000"]

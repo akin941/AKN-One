@@ -1,0 +1,25 @@
+# --- Build / generated ------------------------------------------------------
+build/
+BUILD/
+*.o
+*.elf
+*.bin
+*.map
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# --- ESP-IDF build output --------------------------------------------------
+.build-log
+out_flash_*.bin
+out_rom_*.iram.bin
+flash_out_dir/
+components/*/build/
+main/build/
+
+# --- Editor / OS noise -----------------------------------------------------
+.DS_Store
+*.swp
+*~
+.vscode/

@@ -1,0 +1,34 @@
+# STARK-1105 on the LF test image (ADR-0035): the module is pulled while a read runs (an empty field,
+# scene 0, so the read waits its full 3 s). The read ends on its own with the carrier off; the
+# module change that arrived during it runs when it ends (the session lock), so the transport
+# closes and LF125/ONEWIRE go only then, and the app — no longer launchable — leaves cleanly.
+name = "emu-v11-lf-pulled"
+image = "lf"
+end_ms = 10000
+heap_min = 200000
+pokes = [
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 4500, var = "emu_mod_slot0", value = 0 },
+]
+presses = [
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "UP", at_ms = 1650, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1950, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2250, hold_ms = 60 },
+    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 3500, hold_ms = 60 },    # Read tag (nothing there)
+    { key = "OK", at_ms = 7800, hold_ms = 60 },    # close "No tag"
+    { key = "BACK", at_ms = 8300, hold_ms = 60 },  # leave the app
+]
+expect = [
+    "app: start lf",
+    "emu-lf: carrier on",
+    "emu-lf: carrier off",
+    "lf: read none (Not found)",
+    "emu-lf: close opens=1 closes=1",
+    "lf: module lost slot 0",
+]
+forbid = [ "task_wdt", "panic" ]

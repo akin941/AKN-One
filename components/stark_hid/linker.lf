@@ -1,0 +1,11 @@
+# STARK-1205 (ADR-0031 §4, ADR-0036): the HID service's copy of the script (4 KB) and its step
+# list (3 KB) live in PSRAM (extram_bss), so linking the service keeps the 200 kB internal-RAM
+# floor. The run that reads them is on an app worker and never starts a flash operation; the
+# lock stays internal. Conditional, as ESP-IDF's own fragments: without PSRAM they stay in
+# ordinary internal .bss.
+[mapping:stark_hid_extram]
+archive: libstark_hid.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        stark_hid:s_script (extram_bss)
+        stark_hid:s_steps (extram_bss)

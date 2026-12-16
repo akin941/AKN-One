@@ -1,0 +1,44 @@
+# STARK-1206 on the USB test image: the card is pulled before the app opens. Listing the scripts
+# is refused ("No card"), so nothing can be loaded, and arming without an accepted script and
+# saving with nothing run are refused too. Nothing installs the USB stack.
+name = "emu-v12-hid-nocard"
+image = "usb"
+end_ms = 6800
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
+mem_points = ["boot", "hid-open", "hid-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_medium_present", value = 0 },
+]
+presses = [
+    { key = "OK", at_ms = 900, hold_ms = 60 },  # close the system "SD card removed" alert
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },   # Diagnostics
+    { key = "DOWN", at_ms = 1220, hold_ms = 60 },   # Self-Test
+    { key = "DOWN", at_ms = 1340, hold_ms = 60 },   # App Test
+    { key = "DOWN", at_ms = 1460, hold_ms = 60 },   # Buzzer Test
+    { key = "DOWN", at_ms = 1580, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1820, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1940, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 2340, hold_ms = 60 },  # open the app
+    { key = "OK", at_ms = 2740, hold_ms = 60 },  # Script: list
+    { key = "OK", at_ms = 3140, hold_ms = 60 },  # close "No card"
+    { key = "DOWN", at_ms = 3340, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 3460, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 3640, hold_ms = 60 },  # arm: refused, no script
+    { key = "OK", at_ms = 4040, hold_ms = 60 },  # close "Arm"
+    { key = "DOWN", at_ms = 4240, hold_ms = 60 },  # Run
+    { key = "DOWN", at_ms = 4360, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 4540, hold_ms = 60 },  # save: refused, nothing ran
+    { key = "OK", at_ms = 4940, hold_ms = 60 },  # close "Save record"
+    { key = "BACK", at_ms = 5240, hold_ms = 60 },  # leave the app
+]
+expect = [
+    "app: start hid",
+    "hidapp: list refused (removed)",
+    "hidapp: arm refused (no script)",
+    "hidapp: save refused (no run)",
+    "hidapp: closed",
+]
+forbid = [ "emu-usb:", "hid: armed", "task_wdt" ]

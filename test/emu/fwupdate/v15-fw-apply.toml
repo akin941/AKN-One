@@ -1,0 +1,77 @@
+# STARK-1506 on the fwupdate test image (ADR-0040 §5, ADR-0041 §3, ADR-0044): the owner's whole
+# path with a good image. Open Update firmware, arm (the fake host stages good.bin: this image's
+# own binary), check it (verified: project, version, size, SHA-256), confirm the apply in the
+# dialog that names it, and restart. The bootloader loads ota_1, the new slot boots PENDING_VERIFY
+# and confirms itself once the UI runs; the app then opens on a CONFIRMED update. This is also
+# STARK-1503's emulator acceptance. Internal RAM: `int` and `int_min` >= 200000 at every point
+# (the check and the apply hold one 4 KB read-back buffer); this image's figures only.
+name = "emu-v15-fw-apply"
+image = "fwupdate"
+soft_resets = 1
+reset_by_ms = 20000
+end_ms = 3000
+wall_limit_s = 1200
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "fw-open", "fw-check", "fw-apply"]
+presses = [
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },    # Diagnostics
+    { key = "DOWN", at_ms = 720, hold_ms = 60 },    # Self-Test
+    { key = "DOWN", at_ms = 840, hold_ms = 60 },    # App Test
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },    # Buzzer Test
+    { key = "DOWN", at_ms = 1080, hold_ms = 60 },   # Display Test
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },   # Input Test
+    { key = "DOWN", at_ms = 1320, hold_ms = 60 },   # Hello
+    { key = "DOWN", at_ms = 1440, hold_ms = 60 },   # HID Keyboard
+    { key = "DOWN", at_ms = 1560, hold_ms = 60 },   # Update firmware
+    { key = "OK", at_ms = 1760, hold_ms = 60 },     # open the app
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },   # Arm
+    { key = "OK", at_ms = 2300, hold_ms = 60 },     # arm: the host stages good.bin
+    { key = "OK", at_ms = 3300, hold_ms = 60 },     # close "Armed"
+    { key = "DOWN", at_ms = 3500, hold_ms = 60 },   # Check
+    { key = "OK", at_ms = 3700, hold_ms = 60 },     # check (about 2 s of reading)
+    { key = "OK", at_ms = 8000, hold_ms = 60 },     # close "Verified"
+    { key = "DOWN", at_ms = 8300, hold_ms = 60 },   # Apply
+    { key = "OK", at_ms = 8500, hold_ms = 60 },     # ask: the dialog names the image
+    { key = "OK", at_ms = 8900, hold_ms = 60 },     # confirm: install (about 3.5 s)
+    { key = "OK", at_ms = 15000, hold_ms = 60 },    # "Installed": restart now
+    # the new slot's first boot
+    { key = "DOWN", at_ms = 600, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 720, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 840, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1080, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 1 },   # open the app again
+]
+expect = [
+    "fwupdate: boot slot=ota_0 state=normal",
+    'menu: sel=13 "Update firmware"',
+    "fwapp: open running=",
+    "fwapp: arm start",
+    "emu-msc: host staged good.bin",
+    "fwupdate: armed: stage volume exported",
+    "fwapp: check start",
+    "emu-msc: device mount",
+    "fwupdate: verified stark-one-emu-fwupdate ",
+    "fwapp: verified stark-one-emu-fwupdate ",
+    'dialog: open "Verified"',
+    'dialog: open "Apply firmware"',
+    "fwapp: apply start",
+    "fwupdate: applying to slot=ota_1",
+    "emu-msc: release",
+    "fwupdate: applied slot=ota_1, pending until its first boot confirms it",
+    'dialog: open "Installed"',
+    "fwapp: restart",
+    "fwupdate: restarting into the applied image",
+    "rst:0xc (RTC_SW_CPU_RST)",
+    "boot: Loaded app from partition at offset 0x420000",
+    "fwupdate: boot slot=ota_1 state=pending",
+    "fwupdate: self-confirmed slot=ota_1",
+    "state=CONFIRMED",
+]
+forbid = ["Backtrace:", "Guru Meditation", "refused", "check failed", "apply failed", "rolled back",
+          "Cancelled", "Not installed"]

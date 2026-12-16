@@ -1,0 +1,87 @@
+# STARK-0207 (ROADMAP V0.2) on the storage test image (ADR-0018): 60 s of
+# emulated use of everything V0.2 added — three 100 kB write tests, an eject
+# and a mount, Settings changed and restored (committed), a card pulled and
+# put back — plus About and Diagnostics, then idle at the launcher so
+# stark_diag's last line (~61 s) is taken at the root menu with the card
+# mounted, as at the first one. Gates: drops=0 on every diag line (always)
+# and the first and last stark_diag heap within 1 kB. Outside the default
+# set (test/emu/soak/); the esp-emulator-soak job runs it on the storage
+# image.
+name = "emu-v02-soak"
+image = "storage"
+end_ms = 62700
+wall_limit_s = 1500
+heap_min = 200000
+heap_delta_max = 1024
+pokes = [
+    { at_ms = 14200, var = "emu_medium_present", value = 0 },
+    { at_ms = 16700, var = "emu_medium_present", value = 1 },
+]
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },     # Storage (last row)
+    { key = "OK", at_ms = 800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
+    { key = "OK", at_ms = 1600, hold_ms = 60 },    # write test 1
+    { key = "OK", at_ms = 4200, hold_ms = 60 },    # write test 2
+    { key = "UP", at_ms = 7200, hold_ms = 60 },
+    { key = "UP", at_ms = 7400, hold_ms = 60 },    # Eject
+    { key = "OK", at_ms = 7700, hold_ms = 60 },
+    { key = "OK", at_ms = 8000, hold_ms = 60 },    # confirm
+    { key = "DOWN", at_ms = 9200, hold_ms = 60 },  # Mount
+    { key = "OK", at_ms = 9500, hold_ms = 60 },
+    { key = "BACK", at_ms = 10200, hold_ms = 60 },
+    { key = "UP", at_ms = 10500, hold_ms = 60 },   # Settings
+    { key = "OK", at_ms = 10800, hold_ms = 60 },
+    { key = "LEFT", at_ms = 11100, hold_ms = 60 },
+    { key = "LEFT", at_ms = 11400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11700, hold_ms = 60 },
+    { key = "LEFT", at_ms = 11900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12600, hold_ms = 60 }, # Screen off (STARK-1302)
+    { key = "DOWN", at_ms = 12720, hold_ms = 60 },  # Restore defaults
+    { key = "OK", at_ms = 13100, hold_ms = 60 },
+    { key = "OK", at_ms = 13400, hold_ms = 60 },   # confirm
+    { key = "BACK", at_ms = 13700, hold_ms = 60 },
+    { key = "OK", at_ms = 16200, hold_ms = 60 },   # close "SD card removed"
+    { key = "DOWN", at_ms = 20200, hold_ms = 60 }, # Storage
+    { key = "OK", at_ms = 20500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 20800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21000, hold_ms = 60 },
+    { key = "OK", at_ms = 21300, hold_ms = 60 },   # write test 3
+    { key = "BACK", at_ms = 25200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 25500, hold_ms = 60 }, # wraps to About
+    { key = "OK", at_ms = 25800, hold_ms = 60 },
+    { key = "BACK", at_ms = 26800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27100, hold_ms = 60 }, # Diagnostics
+    { key = "OK", at_ms = 27400, hold_ms = 60 },
+    { key = "BACK", at_ms = 30200, hold_ms = 60 },
+]
+expect = [
+    "storage: mounted emu-flashfat",
+    "app: start storage",
+    "storageapp: wtest ok bytes=102400",
+    "storageapp: wtest ok bytes=102400",
+    "storage: ejected log=",
+    "storage: mounted emu-flashfat",
+    "app: stop storage",
+    "app: start settings",
+    "settings: brightness=80",
+    "settings: volume=2",
+    'dialog: open "Restore defaults?"',
+    "settings: committed n=2",
+    "app: stop settings",
+    "storage: card removed",
+    'dialog: open "SD card removed"',
+    "dialog: ok",
+    "storage: mounted emu-flashfat",
+    "app: start storage",
+    "storageapp: wtest ok bytes=102400",
+    "app: stop storage",
+    "app: start about",
+    "app: stop about",
+    "app: start diagnostics",
+    "app: stop diagnostics",
+]
+forbid = ["wtest failed", "storage: unusable"]

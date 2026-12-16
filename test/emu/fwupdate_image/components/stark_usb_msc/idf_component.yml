@@ -1,0 +1,5 @@
+## The fake declares the production component's pin (components/stark_usb_msc) and uses nothing
+## from it, so this image builds the same component set and the same sdkconfig as production
+## (scripts/check_emu_image.py --image fwupdate, ADR-0044).
+dependencies:
+  espressif/esp_tinyusb: "==3.0.1"

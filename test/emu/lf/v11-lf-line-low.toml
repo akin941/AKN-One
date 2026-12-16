@@ -1,0 +1,19 @@
+# STARK-1104 on the LF test image (ADR-0035): the module is present but its 1-Wire line reads
+# low at idle (emu_lf_scene 4: a held line, or no pull-up). stark_lf still holds the module and
+# confirms the 125 kHz reader, LF125 (bit 8), but not ONEWIRE (bit 9).
+name = "emu-v11-lf-line-low"
+image = "lf"
+end_ms = 6000
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+pokes = [
+    { at_ms = 300, var = "emu_lf_scene", value = 4 },
+    { at_ms = 1000, var = "emu_mod_slot0", value = 35 },
+]
+expect = [
+    "module: slot 0 claimed by lf",
+    "module: caps 0x00000103",
+    "lf: module ready slot 0 1-wire held low",
+]
+forbid = [ "1-wire idle", "module: caps 0x00000303", "emu-lf: carrier on", "task_wdt" ]

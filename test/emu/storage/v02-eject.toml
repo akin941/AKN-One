@@ -1,0 +1,46 @@
+# STARK-0202 on the storage test image (ADR-0018): Storage app -> Eject ->
+# confirm -> `storage: ejected`. While the ejected card still answers it is
+# never mounted by itself; Mount mounts it at once. Ejected again and then
+# pulled, the state becomes `no card`, so putting it back mounts it.
+# Launcher: UP from About wraps to the last row, Storage (Device category).
+name = "emu-v02-eject"
+image = "storage"
+end_ms = 12700
+heap_min = 200000
+pokes = [
+    { at_ms = 6400, var = "emu_medium_present", value = 0 },
+    { at_ms = 9400, var = "emu_medium_present", value = 1 },
+]
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },
+    { key = "OK", at_ms = 800, hold_ms = 60 },
+    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "OK", at_ms = 1400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4900, hold_ms = 60 },
+    { key = "OK", at_ms = 5200, hold_ms = 60 },
+    { key = "UP", at_ms = 5500, hold_ms = 60 },
+    { key = "OK", at_ms = 5800, hold_ms = 60 },
+    { key = "OK", at_ms = 6100, hold_ms = 60 },
+]
+expect = [
+    "storage: mounted emu-flashfat",
+    'menu: sel=27 "Storage"',
+    "storageapp: status mounted",  # built with the screen, before the launch is logged
+    "app: start storage",
+    'dialog: open "Eject card?"',
+    "dialog: ok",
+    "storageapp: eject requested",
+    "storage: ejected",
+    "storageapp: status ejected",
+    'menu: sel=2 "Mount"',
+    "storageapp: mount requested",
+    "storage: mounted emu-flashfat",
+    'menu: sel=1 "Eject"',
+    'dialog: open "Eject card?"',
+    "storage: ejected",
+    "storage: no card",
+    "storage: mounted emu-flashfat",
+]
+forbid_between = [
+    { after = "storage: ejected", before = "storageapp: mount requested", text = "storage: mounted" },
+]

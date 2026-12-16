@@ -1,0 +1,184 @@
+# STARK-0110 (ROADMAP V0.1 exit 3): 60 s of emulated use on the production
+# image — every app in turn (About, Diagnostics, App Test with a confirm, an
+# alert, a worker, a contained fault and a long-BACK home, Buzzer Test,
+# Display Test, Input Test, Hello), repeated, then idle at the launcher so
+# stark_diag's last line (at 60 s) is taken at the root menu. Gates: drops=0
+# on every diag line (always), the first and last stark_diag heap within
+# 1 kB. Overruns are reported, never asserted (ADR-0011). 16 app visits,
+# activity ends at 48270 ms. Outside the default set (test/emu/soak/).
+name = "emu-v01-soak"
+end_ms = 63640
+heap_min = 200000
+heap_delta_max = 1024
+wall_limit_s = 1800
+presses = [
+    { key = "OK", at_ms = 400, hold_ms = 60 },
+    { key = "BACK", at_ms = 2210, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2520, hold_ms = 60 },
+    { key = "OK", at_ms = 2830, hold_ms = 60 },
+    { key = "BACK", at_ms = 5140, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5590, hold_ms = 60 },  # Diagnostics -> Self-Test (STARK-0707) -> App Test
+    { key = "OK", at_ms = 5760, hold_ms = 60 },
+    { key = "OK", at_ms = 6070, hold_ms = 60 },
+    { key = "OK", at_ms = 6380, hold_ms = 60 },
+    { key = "OK", at_ms = 6690, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7000, hold_ms = 60 },
+    { key = "OK", at_ms = 7310, hold_ms = 60 },
+    { key = "BACK", at_ms = 7620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7930, hold_ms = 60 },
+    { key = "OK", at_ms = 8240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9550, hold_ms = 60 },
+    { key = "OK", at_ms = 9860, hold_ms = 60 },
+    { key = "OK", at_ms = 10470, hold_ms = 60 },
+    { key = "OK", at_ms = 10780, hold_ms = 60 },
+    { key = "BACK", at_ms = 11090, hold_ms = 700 },
+    { key = "DOWN", at_ms = 12040, hold_ms = 60 },
+    { key = "OK", at_ms = 12350, hold_ms = 60 },
+    { key = "OK", at_ms = 12660, hold_ms = 60 },
+    { key = "BACK", at_ms = 13470, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13780, hold_ms = 60 },
+    { key = "OK", at_ms = 14090, hold_ms = 60 },
+    { key = "BACK", at_ms = 16400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16710, hold_ms = 60 },
+    { key = "OK", at_ms = 17020, hold_ms = 60 },
+    { key = "UP", at_ms = 17330, hold_ms = 60 },
+    { key = "LEFT", at_ms = 17640, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 17950, hold_ms = 60 },
+    { key = "BACK", at_ms = 18260, hold_ms = 60 },
+    { key = "DOWN", at_ms = 18570, hold_ms = 60 },
+    { key = "OK", at_ms = 18880, hold_ms = 60 },
+    { key = "BACK", at_ms = 21190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21300, hold_ms = 60 },  # Hello -> IR (STARK-0305)
+    { key = "DOWN", at_ms = 21410, hold_ms = 60 },  # ... NFC (STARK-0404)
+    { key = "DOWN", at_ms = 21520, hold_ms = 60 },  # ... Settings (STARK-0205)
+    { key = "DOWN", at_ms = 21630, hold_ms = 60 },  # ... Storage (STARK-0202)
+    { key = "DOWN", at_ms = 21740, hold_ms = 60 },  # ... wraps to About
+    { key = "DOWN", at_ms = 21850, hold_ms = 60 },  # one more: the walk crosses GPIO (STARK-0702)
+    { key = "DOWN", at_ms = 21960, hold_ms = 60 },  # and I2C (STARK-0704)
+    { key = "DOWN", at_ms = 22070, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 22180, hold_ms = 60 },  # and UART (STARK-0705)
+    { key = "DOWN", at_ms = 22290, hold_ms = 60 },  # and WiFi/BLE (STARK-1007)
+    { key = "DOWN", at_ms = 22410, hold_ms = 60 },  # and HID Keyboard (STARK-1206)
+    { key = "DOWN", at_ms = 22530, hold_ms = 60 },  # and Update firmware (STARK-1505)
+    { key = "OK", at_ms = 22680, hold_ms = 60 },
+    { key = "BACK", at_ms = 24190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 24500, hold_ms = 60 },
+    { key = "OK", at_ms = 24810, hold_ms = 60 },
+    { key = "BACK", at_ms = 27120, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27430, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27570, hold_ms = 60 },  # Diagnostics -> Self-Test (STARK-0707) -> App Test
+    { key = "OK", at_ms = 27740, hold_ms = 60 },
+    { key = "OK", at_ms = 28050, hold_ms = 60 },
+    { key = "OK", at_ms = 28360, hold_ms = 60 },
+    { key = "OK", at_ms = 28670, hold_ms = 60 },
+    { key = "DOWN", at_ms = 28980, hold_ms = 60 },
+    { key = "OK", at_ms = 29290, hold_ms = 60 },
+    { key = "BACK", at_ms = 29600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 29910, hold_ms = 60 },
+    { key = "OK", at_ms = 30220, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31530, hold_ms = 60 },
+    { key = "OK", at_ms = 31840, hold_ms = 60 },
+    { key = "OK", at_ms = 32450, hold_ms = 60 },
+    { key = "OK", at_ms = 32760, hold_ms = 60 },
+    { key = "BACK", at_ms = 33070, hold_ms = 700 },
+    { key = "DOWN", at_ms = 34020, hold_ms = 60 },
+    { key = "OK", at_ms = 34330, hold_ms = 60 },
+    { key = "OK", at_ms = 34640, hold_ms = 60 },
+    { key = "BACK", at_ms = 35450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 35760, hold_ms = 60 },
+    { key = "OK", at_ms = 36070, hold_ms = 60 },
+    { key = "BACK", at_ms = 38380, hold_ms = 60 },
+    { key = "DOWN", at_ms = 38690, hold_ms = 60 },
+    { key = "OK", at_ms = 39000, hold_ms = 60 },
+    { key = "UP", at_ms = 39310, hold_ms = 60 },
+    { key = "LEFT", at_ms = 39620, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 39930, hold_ms = 60 },
+    { key = "BACK", at_ms = 40240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 40550, hold_ms = 60 },
+    { key = "OK", at_ms = 40860, hold_ms = 60 },
+    { key = "BACK", at_ms = 43170, hold_ms = 60 },
+    { key = "DOWN", at_ms = 43280, hold_ms = 60 },  # Hello -> IR (STARK-0305)
+    { key = "DOWN", at_ms = 43390, hold_ms = 60 },  # ... NFC (STARK-0404)
+    { key = "DOWN", at_ms = 43500, hold_ms = 60 },  # ... Settings (STARK-0205)
+    { key = "DOWN", at_ms = 43610, hold_ms = 60 },  # ... Storage (STARK-0202)
+    { key = "DOWN", at_ms = 43720, hold_ms = 60 },  # ... wraps to About
+    { key = "DOWN", at_ms = 43830, hold_ms = 60 },  # one more: the walk crosses GPIO (STARK-0702)
+    { key = "DOWN", at_ms = 43940, hold_ms = 60 },  # and I2C (STARK-0704)
+    { key = "DOWN", at_ms = 44050, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 44160, hold_ms = 60 },  # and UART (STARK-0705)
+    { key = "DOWN", at_ms = 44270, hold_ms = 60 },  # and WiFi/BLE (STARK-1007)
+    { key = "DOWN", at_ms = 44390, hold_ms = 60 },  # and HID Keyboard (STARK-1206)
+    { key = "DOWN", at_ms = 44510, hold_ms = 60 },  # and Update firmware (STARK-1505)
+    { key = "OK", at_ms = 44660, hold_ms = 60 },
+    { key = "BACK", at_ms = 46170, hold_ms = 60 },
+    { key = "DOWN", at_ms = 46480, hold_ms = 60 },
+    { key = "OK", at_ms = 46790, hold_ms = 60 },
+    { key = "BACK", at_ms = 49100, hold_ms = 60 },
+]
+expect = [
+    "app: start about",
+    "app: stop about",
+    "app: start diagnostics",
+    "diagnostics: heap=",
+    "app: stop diagnostics",
+    "app: start apptest",
+    'dialog: open "Confirm"',
+    "apptest: confirmed",
+    "apptest: done closed",
+    "apptest: alert closed",
+    "apptest: worker n=1",
+    "app: fault apptest: I/O error",
+    "app: worker apptest joined",
+    "app: stop apptest",
+    'dialog: open "App stopped"',
+    "app: start apptest",
+    "ui: home depth=1",
+    "app: start buzzertest",
+    "buzzertest: tone 440 Hz",
+    "app: stop buzzertest",
+    "app: start displaytest",
+    "displaytest: fps=",
+    "app: stop displaytest",
+    "app: start inputtest",
+    "key: RIGHT short",
+    "app: stop inputtest",
+    "app: start hello",
+    "hello: uptime=",
+    "app: stop hello",
+    "app: start about",
+    "app: stop about",
+    "app: start diagnostics",
+    "diagnostics: heap=",
+    "app: stop diagnostics",
+    "app: start apptest",
+    'dialog: open "Confirm"',
+    "apptest: confirmed",
+    "apptest: done closed",
+    "apptest: alert closed",
+    "apptest: worker n=1",
+    "app: fault apptest: I/O error",
+    "app: worker apptest joined",
+    "app: stop apptest",
+    'dialog: open "App stopped"',
+    "app: start apptest",
+    "ui: home depth=1",
+    "app: start buzzertest",
+    "buzzertest: tone 440 Hz",
+    "app: stop buzzertest",
+    "app: start displaytest",
+    "displaytest: fps=",
+    "app: stop displaytest",
+    "app: start inputtest",
+    "key: RIGHT short",
+    "app: stop inputtest",
+    "app: start hello",
+    "hello: uptime=",
+    "app: stop hello",
+    "app: start about",
+    "app: stop about",
+    "app: start diagnostics",
+    "diagnostics: heap=",
+    "app: stop diagnostics",
+    "diag: heap=",
+]

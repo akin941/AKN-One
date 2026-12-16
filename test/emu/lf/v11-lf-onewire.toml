@@ -1,0 +1,62 @@
+# STARK-1105/1106 on the LF test image (ADR-0035): the app scans the module's 1-Wire bus (emu_lf_scene
+# 3: a DS18B20 at +25.0625 C and a DS1990A, generated codes 0 and 1), lists both, and shows each
+# one's family and, for the thermometer, its temperature; then, with the line held low (scene 4),
+# the scan is refused. Only read and convert commands reach the modelled bus (the core's command
+# table, test_onewire.c); ROM codes are shown on the screen only.
+name = "emu-v11-lf-onewire"
+image = "lf"
+end_ms = 13000
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium mounts at boot (ADR-0035 addendum); int gated everywhere"
+mem_points = ["boot", "lf-open", "lf-scan", "lf-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_lf_scene", value = 3 },
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 8000, var = "emu_lf_scene", value = 4 },
+]
+presses = [
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "UP", at_ms = 1650, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1950, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2250, hold_ms = 60 },
+    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
+    { key = "DOWN", at_ms = 3300, hold_ms = 60 },  # Tag
+    { key = "DOWN", at_ms = 3450, hold_ms = 60 },  # 1-Wire scan
+    { key = "OK", at_ms = 3650, hold_ms = 60 },    # scan
+    { key = "DOWN", at_ms = 5500, hold_ms = 60 },  # Devices
+    { key = "OK", at_ms = 5700, hold_ms = 60 },    # the list
+    { key = "OK", at_ms = 5950, hold_ms = 60 },    # Device 1's detail
+    { key = "OK", at_ms = 6200, hold_ms = 60 },    # close it
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },  # Device 2
+    { key = "OK", at_ms = 6600, hold_ms = 60 },    # its detail
+    { key = "OK", at_ms = 6850, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 7100, hold_ms = 60 },  # home
+    { key = "UP", at_ms = 8300, hold_ms = 60 },    # 1-Wire scan
+    { key = "OK", at_ms = 8500, hold_ms = 60 },    # scan (line held low)
+    { key = "OK", at_ms = 10000, hold_ms = 60 },   # close the alert
+    { key = "BACK", at_ms = 10500, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=19 "RFID/1-Wire"',
+    "app: start lf",
+    'menu: sel=2 "1-Wire scan"',
+    "lfapp: scan start",
+    "lf: 1-wire n=2 thermometers=1 failed=0 (OK)",
+    "lfapp: scan n=2 thermometers=1 (OK)",
+    'menu: sel=3 "Devices"',
+    "lfapp: list devices n=2",
+    "lfapp: detail dev 1 family=0x28 temp=yes",
+    'dialog: open "Device 1"',
+    'menu: sel=1 "Device 2"',
+    "lfapp: detail dev 2 family=0x01 temp=no",
+    'dialog: open "Device 2"',
+    "lf: 1-wire line held low",
+    "lfapp: scan n=0 thermometers=0 (Invalid state)",
+    'dialog: open "1-Wire"',
+    "app: stop lf",
+]
+forbid = [ "emu-lf: carrier on", "1CAFBEDB", "1cafbedb", "card 7044", "facility 121", "2D7886", "2d7886", "E7AAA8", "e7aaa8", "task_wdt" ]

@@ -1,0 +1,25 @@
+# Tier 3 replacement for test/scenarios/v0-boot-and-menu.yaml (ROADMAP V0
+# exit 2): boot -> navigate -> launch an app -> BACK. The launcher (STARK-0107)
+# has a header row per category, in registry order: System (About,
+# Diagnostics), Tests (App Test, Buzzer Test, Display Test, Input Test),
+# Examples (Hello); the selection starts on About (row 1).
+name = "emu-v0-boot-and-menu"
+end_ms = 3200
+heap_min = 200000
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "OK", at_ms = 1000, hold_ms = 60 },
+    { key = "BACK", at_ms = 2500, hold_ms = 60 },
+]
+expect = [
+    "boot: ui_ready in ",
+    "key: DOWN press",
+    'menu: sel=2 "Diagnostics"',
+    "key: UP press",
+    'menu: sel=1 "About"',
+    "key: OK short",
+    "app: start about",
+    "key: BACK short",
+    "app: stop about",
+]

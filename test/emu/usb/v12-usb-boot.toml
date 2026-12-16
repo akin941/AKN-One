@@ -1,0 +1,17 @@
+# STARK-1204 on the USB test image (ADR-0037), whose stark_usb_transport is a test-only fake
+# host and whose card is the storage image's flash-FAT medium. The image boots like
+# production, and nothing installs the USB stack: no `emu-usb:` line at all, because only the
+# HID app's arm path may install it (ADR-0036 §3, STARK-1206). Internal RAM >= 200000 at boot;
+# that image's figures only. The arm, mount, run and unmount scenes come with the app.
+name = "emu-v12-usb-boot"
+image = "usb"
+end_ms = 4000
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+expect = [
+    "board: devkitc1 pins ok spi2 ready",
+    "boot: ui_ready in ",
+    "diag: heap=",
+]
+forbid = [ "emu-usb:", "task_wdt" ]

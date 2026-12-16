@@ -1,0 +1,151 @@
+# STARK-1507, the firmware-update exit soak, on the fwupdate test image (ADR-0044): three passes of
+# the owner's whole path, each in its own boot. Each pass opens Update firmware, arms (the host
+# stages good.bin in pass 1; the copy stays on the volume for passes 2 and 3), checks it
+# (verified), confirms the apply and restarts. The slots alternate: ota_1, ota_0, ota_1. Each new
+# slot boots pending and confirms itself; a fourth boot opens the app on a CONFIRMED update.
+# Gates:
+#   * drops=0;
+#   * internal RAM >= 200000 at every `diag: mem` point (int and int_min; no medium substitute);
+#   * the free internal heap at each open and after each apply the same within 512 B;
+#   * nothing refused, failed, cancelled or rolled back.
+# A restart frees every heap, so a leak can only show within a pass: the stable gates compare
+# passes. Integration evidence only: no USB bus is real here, and emulated flash timing says
+# nothing about real flash (docs/measurements.md, docs/bringup/v1-fwupdate.md).
+name = "emu-v15-fw-soak"
+image = "fwupdate"
+soft_resets = 3
+reset_by_ms = 20000
+end_ms = 3000
+wall_limit_s = 2400
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "fw-open", "fw-check", "fw-apply"]
+stable_re = [
+    { re = 'diag: mem fw-open int=([0-9]+)', min_count = 4, max_spread = 512 },
+    { re = 'diag: mem fw-check int=([0-9]+)', min_count = 3, max_spread = 512 },
+    { re = 'diag: mem fw-apply int=([0-9]+)', min_count = 3, max_spread = 512 },
+]
+presses = [
+    # pass 1 (boot 0)
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 720, hold_ms = 60 },
+    { key = "DOWN", at_ms = 840, hold_ms = 60 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1080, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 60 },
+    { key = "OK", at_ms = 1760, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
+    { key = "OK", at_ms = 2300, hold_ms = 60 },
+    { key = "OK", at_ms = 3300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3500, hold_ms = 60 },
+    { key = "OK", at_ms = 3700, hold_ms = 60 },
+    { key = "OK", at_ms = 8000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8300, hold_ms = 60 },
+    { key = "OK", at_ms = 8500, hold_ms = 60 },
+    { key = "OK", at_ms = 8900, hold_ms = 60 },
+    { key = "OK", at_ms = 15000, hold_ms = 60 },
+    # pass 2 (boot 1)
+    { key = "DOWN", at_ms = 600, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 720, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 840, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1080, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 2300, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 3300, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 3500, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 3700, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 8000, hold_ms = 60, boot = 1 },
+    { key = "DOWN", at_ms = 8300, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 8500, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 8900, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 15000, hold_ms = 60, boot = 1 },
+    # pass 3 (boot 2)
+    { key = "DOWN", at_ms = 600, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 720, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 840, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 1080, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 2300, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 3300, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 3500, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 3700, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 8000, hold_ms = 60, boot = 2 },
+    { key = "DOWN", at_ms = 8300, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 8500, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 8900, hold_ms = 60, boot = 2 },
+    { key = "OK", at_ms = 15000, hold_ms = 60, boot = 2 },
+    # boot 3: the app on a confirmed update
+    { key = "DOWN", at_ms = 600, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 720, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 840, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 1080, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 60, boot = 3 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 60, boot = 3 },
+    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 3 },
+]
+expect = [
+    "fwupdate: boot slot=ota_0 state=normal",
+    "fwapp: open running=",
+    "emu-msc: host staged good.bin",
+    "fwupdate: armed: stage volume exported",
+    "emu-msc: device mount",
+    "fwupdate: verified stark-one-emu-fwupdate ",
+    "dialog: open \"Apply firmware\"",
+    "fwupdate: applying to slot=ota_1",
+    "emu-msc: release",
+    "fwupdate: applied slot=ota_1, pending until its first boot confirms it",
+    "fwapp: restart",
+    "rst:0xc (RTC_SW_CPU_RST)",
+    "boot: Loaded app from partition at offset 0x420000",
+    "fwupdate: boot slot=ota_1 state=pending",
+    "fwupdate: self-confirmed slot=ota_1",
+    "fwapp: open running=",
+    "emu-msc: host keeps firmware.bin",
+    "fwupdate: armed: stage volume exported",
+    "emu-msc: device mount",
+    "fwupdate: verified stark-one-emu-fwupdate ",
+    "dialog: open \"Apply firmware\"",
+    "fwupdate: applying to slot=ota_0",
+    "emu-msc: release",
+    "fwupdate: applied slot=ota_0, pending until its first boot confirms it",
+    "fwapp: restart",
+    "rst:0xc (RTC_SW_CPU_RST)",
+    "boot: Loaded app from partition at offset 0x20000",
+    "fwupdate: boot slot=ota_0 state=pending",
+    "fwupdate: self-confirmed slot=ota_0",
+    "fwapp: open running=",
+    "emu-msc: host keeps firmware.bin",
+    "fwupdate: armed: stage volume exported",
+    "emu-msc: device mount",
+    "fwupdate: verified stark-one-emu-fwupdate ",
+    "dialog: open \"Apply firmware\"",
+    "fwupdate: applying to slot=ota_1",
+    "emu-msc: release",
+    "fwupdate: applied slot=ota_1, pending until its first boot confirms it",
+    "fwapp: restart",
+    "rst:0xc (RTC_SW_CPU_RST)",
+    "boot: Loaded app from partition at offset 0x420000",
+    "fwupdate: boot slot=ota_1 state=pending",
+    "fwupdate: self-confirmed slot=ota_1",
+    "state=CONFIRMED",
+]
+forbid = ["Backtrace:", "Guru Meditation", "refused", "check failed", "apply failed",
+          "rolled back", "Cancelled", "Not installed", "host has no", "host copy failed"]

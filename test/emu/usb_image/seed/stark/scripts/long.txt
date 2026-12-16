@@ -1,0 +1,11 @@
+# stark-hid v1
+# Our own test script (STARK-1206): harmless text, for our own machine only.
+TEXT ZQX line 1 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 2 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 3 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 4 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 5 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 6 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 7 the quick brown fox jumps over the lazy dog
+TEXT ZQX line 8 the quick brown fox jumps over the lazy dog
+ENTER

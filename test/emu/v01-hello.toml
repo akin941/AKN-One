@@ -1,0 +1,32 @@
+# STARK-0104: the hello app — added in one new directory plus one registry
+# line in main/ (ADR-0016) — is listed, launches (under Examples: UP from
+# About wraps to the last row, Storage; then Settings, Modules, WiFi/BLE, UART, SPI, IR, I2C, GPIO, Hello), refreshes its uptime once a
+# second on the production image, and leaves cleanly.
+name = "emu-v01-hello"
+end_ms = 4600
+heap_min = 200000
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },     # from About, wrap to Storage
+    { key = "UP", at_ms = 620, hold_ms = 60 },     # Settings
+    { key = "UP", at_ms = 740, hold_ms = 60 },     # past the Device header to Modules
+    { key = "UP", at_ms = 860, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 980, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1100, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 1220, hold_ms = 60 },     # IR (NFC 14 is dimmed: no reader in the production image)
+    { key = "UP", at_ms = 1340, hold_ms = 60 },     # I2C (STARK-0704: no capability, never dimmed)
+    { key = "UP", at_ms = 1460, hold_ms = 60 },     # GPIO (STARK-0702: no capability, never dimmed)
+    { key = "UP", at_ms = 1580, hold_ms = 60 },    # past the Lab header to HID Keyboard
+    { key = "UP", at_ms = 1700, hold_ms = 60 },  # Hello, past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
+    { key = "UP", at_ms = 1820, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "OK", at_ms = 2000, hold_ms = 60 },
+    { key = "BACK", at_ms = 4200, hold_ms = 60 },
+]
+expect = [
+    "app: registry n=22 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,lf,modules,storage,settings",
+    'menu: sel=10 "Hello"',
+    "hello: uptime=00:00:02",    # on_start (launched ~2 s in), before the launch is logged
+    "app: start hello",
+    "hello: uptime=00:00:03",    # the once-a-second refresh, twice
+    "hello: uptime=00:00:04",
+    "app: stop hello",
+]

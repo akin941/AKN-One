@@ -1,0 +1,60 @@
+# STARK-1008 on the radio test image (ADR-0032/0033): the detail view. Both fakes
+# stream (four access points on channels 1/6/11/6, three BLE advertisers). In the app,
+# OK on "APs" lists the access points as numbered rows (the menu logs its labels, so
+# they carry no identifier) and OK on AP 2 shows the dissected header fields of its
+# latest frame: the second fake AP's beacon on channel 6 at -47 dBm (type 0/8, sequence
+# 256 from the vector's sequence-control bytes). The same for the BLE devices: device 1
+# is a random-address advertiser at -55 dBm named "Stark" (5 octets). BSSIDs, addresses
+# and names appear on the screen only, never on the console (SECURITY_SCOPE §2).
+# Internal RAM >= 200000 at every measured point; the fake image's figures only.
+name = "emu-v10-radio-detail"
+image = "radio"
+end_ms = 7500
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-scan", "wifi-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # Storage
+    { key = "UP", at_ms = 550, hold_ms = 60 },    # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },    # Modules
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },   # open the app
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 }, # APs
+    { key = "OK", at_ms = 2700, hold_ms = 60 },   # the AP list
+    { key = "DOWN", at_ms = 2900, hold_ms = 60 }, # AP 2
+    { key = "OK", at_ms = 3100, hold_ms = 60 },   # its detail
+    { key = "OK", at_ms = 3400, hold_ms = 60 },   # close it
+    { key = "BACK", at_ms = 3600, hold_ms = 60 }, # back to home
+    { key = "DOWN", at_ms = 3800, hold_ms = 60 }, # Frames
+    { key = "DOWN", at_ms = 3950, hold_ms = 60 }, # BLE
+    { key = "DOWN", at_ms = 4100, hold_ms = 60 }, # Devices
+    { key = "OK", at_ms = 4300, hold_ms = 60 },   # the device list
+    { key = "OK", at_ms = 4500, hold_ms = 60 },   # device 1's detail
+    { key = "OK", at_ms = 4800, hold_ms = 60 },   # close it
+    { key = "BACK", at_ms = 5000, hold_ms = 60 }, # back to home
+    { key = "BACK", at_ms = 5300, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=23 "WiFi/BLE"',
+    "app: start wifi",
+    'menu: sel=1 "APs"',
+    "wifi: list aps n=4",
+    'menu: sel=1 "AP 2"',
+    "wifi: detail ap 2 ch=6 t=0/8 rssi=-47 seq=256",
+    'dialog: open "AP 2"',
+    "dialog: ok",
+    'menu: sel=4 "Devices"',
+    "wifi: list devices n=3",
+    "wifi: detail dev 1 type=1 rssi=-55 name_len=5",
+    'dialog: open "Device 1"',
+    "dialog: ok",
+    "emu-wifi: close opens=1 closes=1",
+    "emu-ble: close opens=1 closes=1",
+    "wifi: scan stopped",
+    "app: stop wifi",
+]
+forbid = [ "00:11:22", "55:44:33", "bssid=", "Stark\"", "name=", "task_wdt", "did not come up" ]

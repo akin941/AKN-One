@@ -1,0 +1,213 @@
+# STARK-1208, the V2 USB-HID exit soak, on the USB test image (ADR-0037): three passes of the whole
+# user path. Each pass:
+#   * opens the app;
+#   * runs our own hello.txt to the end (the fake host decodes the service's stream hash, the keys
+#     up) and saves the record (hid_0001 ... hid_0003, each read back and matching);
+#   * arms our own long.txt and ends it early: by the abort key in passes 1 and 2, by the host
+#     unplugging after 40 reports in pass 3;
+#   * leaves the app.
+# Gates:
+#   * drops=0;
+#   * the root heap within 1 kB from first to last sample;
+#   * internal RAM >= 200000 at every `diag: mem` point (int everywhere; int_min at boot, then
+#     the flash-FAT medium's mount transient and never a new low, ADR-0035 addendum);
+#   * the free internal heap after each stop the same within 512 B;
+#   * every run ends with the keys released (`last=up`);
+#   * no script text on the console (the seed's marker ZQX is forbidden).
+# Integration evidence only: no USB bus and no card are real here.
+name = "emu-v12-hid-soak"
+image = "usb"
+end_ms = 46510
+wall_limit_s = 3600
+heap_min = 200000
+heap_delta_max = 1024
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium mounts at boot (ADR-0035 addendum); int gated everywhere"
+mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-run", "hid-save", "hid-stop"]
+stable_re = [ { re = 'diag: mem hid-stop int=([0-9]+)', min_count = 3, max_spread = 512 } ]
+pokes = [
+    { at_ms = 40440, var = "emu_usb_after", value = 40 },
+    { at_ms = 40440, var = "emu_usb_scene", value = 2 },  # pass 3: the host unplugs
+    { at_ms = 44110, var = "emu_usb_scene", value = 0 },
+]
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },  # Diagnostics
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },  # Self-Test
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },  # App Test
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },  # Buzzer Test
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },  # Display Test
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 1360, hold_ms = 60 },  # pass 1: open the app
+    { key = "OK", at_ms = 1710, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 2210, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 2330, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 2450, hold_ms = 60 },  # Script 4
+    { key = "OK", at_ms = 2570, hold_ms = 60 },  # load hello.txt
+    { key = "OK", at_ms = 3070, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 3370, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 3490, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 3640, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 4440, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 4640, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 4940, hold_ms = 60 },  # confirm: type
+    { key = "OK", at_ms = 6240, hold_ms = 60 },  # close "Done"
+    { key = "DOWN", at_ms = 6540, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 6740, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 7040, hold_ms = 60 },  # confirm
+    { key = "OK", at_ms = 7940, hold_ms = 60 },  # close "Saved"
+    { key = "UP", at_ms = 8240, hold_ms = 60 },  # Run
+    { key = "UP", at_ms = 8360, hold_ms = 60 },  # Arm
+    { key = "UP", at_ms = 8480, hold_ms = 60 },  # Details
+    { key = "UP", at_ms = 8600, hold_ms = 60 },  # Script
+    { key = "OK", at_ms = 8720, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 9220, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 9340, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 9460, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 9580, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 9700, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 9820, hold_ms = 60 },  # Script 7
+    { key = "OK", at_ms = 9940, hold_ms = 60 },  # load long.txt
+    { key = "OK", at_ms = 10440, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 10740, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 10860, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 11010, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 11810, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 12010, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 12310, hold_ms = 60 },  # confirm: type
+    { key = "UP", at_ms = 13810, hold_ms = 60 },  # any key aborts
+    { key = "OK", at_ms = 15310, hold_ms = 60 },  # close "Aborted"
+    { key = "BACK", at_ms = 15610, hold_ms = 60 },  # leave the app
+    { key = "OK", at_ms = 16210, hold_ms = 60 },  # pass 2: open the app
+    { key = "OK", at_ms = 16560, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 17060, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 17180, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 17300, hold_ms = 60 },  # Script 4
+    { key = "OK", at_ms = 17420, hold_ms = 60 },  # load hello.txt
+    { key = "OK", at_ms = 17920, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 18220, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 18340, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 18490, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 19290, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 19490, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 19790, hold_ms = 60 },  # confirm: type
+    { key = "OK", at_ms = 21090, hold_ms = 60 },  # close "Done"
+    { key = "DOWN", at_ms = 21390, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 21590, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 21890, hold_ms = 60 },  # confirm
+    { key = "OK", at_ms = 22790, hold_ms = 60 },  # close "Saved"
+    { key = "UP", at_ms = 23090, hold_ms = 60 },  # Run
+    { key = "UP", at_ms = 23210, hold_ms = 60 },  # Arm
+    { key = "UP", at_ms = 23330, hold_ms = 60 },  # Details
+    { key = "UP", at_ms = 23450, hold_ms = 60 },  # Script
+    { key = "OK", at_ms = 23570, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 24070, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 24190, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 24310, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 24430, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 24550, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 24670, hold_ms = 60 },  # Script 7
+    { key = "OK", at_ms = 24790, hold_ms = 60 },  # load long.txt
+    { key = "OK", at_ms = 25290, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 25590, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 25710, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 25860, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 26660, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 26860, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 27160, hold_ms = 60 },  # confirm: type
+    { key = "UP", at_ms = 28660, hold_ms = 60 },  # any key aborts
+    { key = "OK", at_ms = 30160, hold_ms = 60 },  # close "Aborted"
+    { key = "BACK", at_ms = 30460, hold_ms = 60 },  # leave the app
+    { key = "OK", at_ms = 31060, hold_ms = 60 },  # pass 3: open the app
+    { key = "OK", at_ms = 31410, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 31910, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 32030, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 32150, hold_ms = 60 },  # Script 4
+    { key = "OK", at_ms = 32270, hold_ms = 60 },  # load hello.txt
+    { key = "OK", at_ms = 32770, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 33070, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 33190, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 33340, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 34140, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 34340, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 34640, hold_ms = 60 },  # confirm: type
+    { key = "OK", at_ms = 35940, hold_ms = 60 },  # close "Done"
+    { key = "DOWN", at_ms = 36240, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 36440, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 36740, hold_ms = 60 },  # confirm
+    { key = "OK", at_ms = 37640, hold_ms = 60 },  # close "Saved"
+    { key = "UP", at_ms = 37940, hold_ms = 60 },  # Run
+    { key = "UP", at_ms = 38060, hold_ms = 60 },  # Arm
+    { key = "UP", at_ms = 38180, hold_ms = 60 },  # Details
+    { key = "UP", at_ms = 38300, hold_ms = 60 },  # Script
+    { key = "OK", at_ms = 38420, hold_ms = 60 },  # Script: list
+    { key = "DOWN", at_ms = 38920, hold_ms = 60 },  # Script 2
+    { key = "DOWN", at_ms = 39040, hold_ms = 60 },  # Script 3
+    { key = "DOWN", at_ms = 39160, hold_ms = 60 },  # Script 4
+    { key = "DOWN", at_ms = 39280, hold_ms = 60 },  # Script 5
+    { key = "DOWN", at_ms = 39400, hold_ms = 60 },  # Script 6
+    { key = "DOWN", at_ms = 39520, hold_ms = 60 },  # Script 7
+    { key = "OK", at_ms = 39640, hold_ms = 60 },  # load long.txt
+    { key = "OK", at_ms = 40140, hold_ms = 60 },  # close "Script ready"
+    { key = "DOWN", at_ms = 40440, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 40560, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 40710, hold_ms = 60 },  # arm
+    { key = "DOWN", at_ms = 41510, hold_ms = 60 },  # Run
+    { key = "OK", at_ms = 41710, hold_ms = 60 },  # ask
+    { key = "OK", at_ms = 42010, hold_ms = 60 },  # confirm: type
+    { key = "OK", at_ms = 44110, hold_ms = 60 },  # close "Aborted"
+    { key = "BACK", at_ms = 44410, hold_ms = 60 },  # leave the app
+]
+expect = [ 'menu: sel=12 "HID Keyboard"' ]
+expect_re = [
+    'app: start hid',
+    'hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5',
+    'emu-usb: install \(scene 0\)',
+    'hid: armed',
+    'hid: host mounted',
+    'hid: run start keys=25',
+    'emu-usb: uninstall reports=50 keys=25 hash=0xeb8e85c5 last=up',
+    'hid: run done keys=25 ms=490',
+    'hidapp: saved hid_0001\.txt [0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'hid: script lines=11 keys=433 est=8660ms hash=0x337715fd',
+    'hid: armed',
+    'hid: run start keys=433',
+    'hidapp: abort key',
+    'emu-usb: uninstall reports=[0-9]+ keys=[0-9]+ hash=0x[0-9a-f]{8} last=up',
+    'hid: run aborted line=[0-9]+ keys=[0-9]+ \(key\)',
+    'hidapp: closed',
+    'app: start hid',
+    'hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5',
+    'emu-usb: install \(scene 0\)',
+    'hid: armed',
+    'hid: host mounted',
+    'hid: run start keys=25',
+    'emu-usb: uninstall reports=50 keys=25 hash=0xeb8e85c5 last=up',
+    'hid: run done keys=25 ms=490',
+    'hidapp: saved hid_0002\.txt [0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'hid: script lines=11 keys=433 est=8660ms hash=0x337715fd',
+    'hid: armed',
+    'hid: run start keys=433',
+    'hidapp: abort key',
+    'emu-usb: uninstall reports=[0-9]+ keys=[0-9]+ hash=0x[0-9a-f]{8} last=up',
+    'hid: run aborted line=[0-9]+ keys=[0-9]+ \(key\)',
+    'hidapp: closed',
+    'app: start hid',
+    'hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5',
+    'emu-usb: install \(scene 0\)',
+    'hid: armed',
+    'hid: host mounted',
+    'hid: run start keys=25',
+    'emu-usb: uninstall reports=50 keys=25 hash=0xeb8e85c5 last=up',
+    'hid: run done keys=25 ms=490',
+    'hidapp: saved hid_0003\.txt [0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'hid: script lines=11 keys=433 est=8660ms hash=0x337715fd',
+    'hid: armed',
+    'hid: run start keys=433',
+    'emu-usb: host unplugged after 40 reports',
+    'emu-usb: uninstall reports=40 keys=20 hash=0xd0cb8885 last=up',
+    'hid: run aborted line=3 keys=20 \(unplug\)',
+    'hidapp: closed',
+]
+forbid = [ "ZQX", "hello from", "quick brown", "last=held", "task_wdt", "hid: run refused" ]

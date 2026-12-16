@@ -1,0 +1,52 @@
+# Tier 3 replacement for test/scenarios/v0-input-matrix.yaml: every one of
+# the six keys produces its press/release/short lines, exercised inside Input
+# Test so no key launches anything; BACK last, which also leaves the app.
+# The GPIO pad -> key bit step is host-tested (test/host/test_input_sample.c).
+# Six DOWN presses from About (row 1) reach Input Test, past Self-Test (row 3, STARK-0707) and
+# the Tests header.
+name = "emu-v0-input-matrix"
+end_ms = 3700
+heap_min = 200000
+presses = [
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 610, hold_ms = 60 },
+    { key = "DOWN", at_ms = 820, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1030, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1450, hold_ms = 60 },
+    { key = "OK", at_ms = 1660, hold_ms = 60 },
+    { key = "UP", at_ms = 2020, hold_ms = 80 },
+    { key = "DOWN", at_ms = 2250, hold_ms = 80 },
+    { key = "LEFT", at_ms = 2480, hold_ms = 80 },
+    { key = "RIGHT", at_ms = 2710, hold_ms = 80 },
+    { key = "OK", at_ms = 2940, hold_ms = 80 },
+    { key = "BACK", at_ms = 3170, hold_ms = 80 },
+]
+expect = [
+    "boot: ui_ready in ",
+    'menu: sel=2 "Diagnostics"',
+    'menu: sel=5 "App Test"',
+    'menu: sel=6 "Buzzer Test"',
+    'menu: sel=7 "Display Test"',
+    'menu: sel=8 "Input Test"',
+    "app: start inputtest",
+    "key: UP press",
+    "key: UP release",
+    "key: UP short",
+    "key: DOWN press",
+    "key: DOWN release",
+    "key: DOWN short",
+    "key: LEFT press",
+    "key: LEFT release",
+    "key: LEFT short",
+    "key: RIGHT press",
+    "key: RIGHT release",
+    "key: RIGHT short",
+    "key: OK press",
+    "key: OK release",
+    "key: OK short",
+    "key: BACK press",
+    "key: BACK release",
+    "key: BACK short",
+    "app: stop inputtest",
+]

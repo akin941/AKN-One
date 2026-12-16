@@ -1,0 +1,27 @@
+# STARK-1302 on the production image (ADR-0038): with the default "Screen off" (2 min) and no key
+# at all, the screen dims (at 60 s) and then turns off (at 120 s). The first key on the dark screen
+# only wakes it: it is consumed, so the launcher does not move. The second key acts as usual and
+# moves the selection to Diagnostics, never past it. A dark screen never acts on a key.
+# Internal RAM >= 200000 at boot with the power service linked.
+name = "emu-v13-power-idle"
+end_ms = 128500
+wall_limit_s = 2400  # idle minutes in emulated time run at about 1/7 speed
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+presses = [
+    { key = "DOWN", at_ms = 125000, hold_ms = 60 },  # on the dark screen: wakes it, consumed
+    { key = "DOWN", at_ms = 126500, hold_ms = 60 },  # acts: About -> Diagnostics
+]
+expect = [
+    "power: screen off after 2 min",
+    "power: dim",
+    "power: off",
+    "power: wake (key consumed)",
+    'menu: sel=2 "Diagnostics"',
+]
+forbid = [ 'menu: sel=3 "Self-Test"', "task_wdt" ]
+forbid_between = [
+    { after = "power: off", before = "power: wake (key consumed)", text = "menu: sel=" },
+    { after = "power: wake (key consumed)", before = 'menu: sel=2 "Diagnostics"', text = "menu: sel=" },
+]

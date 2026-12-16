@@ -1,0 +1,134 @@
+# STARK-0704 on the test image (ADR-0023 §5, §9): the I2C app over the pad model's bus (the fifth
+# substitution), whose five devices answer at 0x23, 0x3C, 0x48, 0x68 and 0x76. The fake PN532 is
+# switched off (emu_nfc_fault = 1) so the scan finds exactly the five; without that switch the same
+# bus also shows 0x24, which belongs to the NFC fake (storage/v07-i2c-bus). The 0x68 register file
+# answers WHO_AM_I (0x75) with 0x68. A write of 0x01 to register 0x6b asks a confirmation naming
+# the address, the register and the bytes: BACK on it writes nothing and arms nothing, a second
+# confirmation arms exactly that one write, and a second look at the register (the editor keeps
+# the register) reads 0x01 back. Integration evidence for the rules and the log lines; the model is
+# spec-derived and nothing here shows a device on a wire (docs/VALIDATION.md §2).
+name = "emu-v07-i2c"
+image = "storage"
+end_ms = 15350
+heap_min = 200000
+presses = [
+    { key = "DOWN", at_ms = 540, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (1 of 9)
+    { key = "DOWN", at_ms = 680, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (2 of 9)
+    { key = "DOWN", at_ms = 820, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (3 of 9)
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (4 of 9)
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (5 of 9)
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (6 of 9)
+    { key = "DOWN", at_ms = 1380, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (7 of 9)
+    { key = "DOWN", at_ms = 1520, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (8 of 9)
+    { key = "DOWN", at_ms = 1660, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (9 of 9)
+    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
+    { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: the five devices (the PN532 is off: emu_nfc_fault)
+    { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (1 of 3)
+    { key = "DOWN", at_ms = 2560, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (2 of 3)
+    { key = "DOWN", at_ms = 2700, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (3 of 3)
+    { key = "OK", at_ms = 2900, hold_ms = 60 },  # open 0x68
+    { key = "OK", at_ms = 3100, hold_ms = 60 },  # Read
+    { key = "RIGHT", at_ms = 3240, hold_ms = 60 },  # Reg low nibble 5 (1 of 5)
+    { key = "RIGHT", at_ms = 3380, hold_ms = 60 },  # Reg low nibble 5 (2 of 5)
+    { key = "RIGHT", at_ms = 3520, hold_ms = 60 },  # Reg low nibble 5 (3 of 5)
+    { key = "RIGHT", at_ms = 3660, hold_ms = 60 },  # Reg low nibble 5 (4 of 5)
+    { key = "RIGHT", at_ms = 3800, hold_ms = 60 },  # Reg low nibble 5 (5 of 5)
+    { key = "DOWN", at_ms = 3940, hold_ms = 60 },  # Register, Nibble (1 of 2)
+    { key = "DOWN", at_ms = 4080, hold_ms = 60 },  # Register, Nibble (2 of 2)
+    { key = "RIGHT", at_ms = 4220, hold_ms = 60 },  # the high nibble
+    { key = "UP", at_ms = 4360, hold_ms = 60 },  # Register, Reg (1 of 2)
+    { key = "UP", at_ms = 4500, hold_ms = 60 },  # Register, Reg (2 of 2)
+    { key = "RIGHT", at_ms = 4640, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (1 of 7)
+    { key = "RIGHT", at_ms = 4780, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (2 of 7)
+    { key = "RIGHT", at_ms = 4920, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (3 of 7)
+    { key = "RIGHT", at_ms = 5060, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (4 of 7)
+    { key = "RIGHT", at_ms = 5200, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (5 of 7)
+    { key = "RIGHT", at_ms = 5340, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (6 of 7)
+    { key = "RIGHT", at_ms = 5480, hold_ms = 60 },  # Reg high nibble 7: register 0x75 (7 of 7)
+    { key = "DOWN", at_ms = 5620, hold_ms = 60 },  # Register, Nibble, Length, Read (1 of 4)
+    { key = "DOWN", at_ms = 5760, hold_ms = 60 },  # Register, Nibble, Length, Read (2 of 4)
+    { key = "DOWN", at_ms = 5900, hold_ms = 60 },  # Register, Nibble, Length, Read (3 of 4)
+    { key = "DOWN", at_ms = 6040, hold_ms = 60 },  # Register, Nibble, Length, Read (4 of 4)
+    { key = "OK", at_ms = 6290, hold_ms = 60 },  # WHO_AM_I: 0x68
+    { key = "BACK", at_ms = 6690, hold_ms = 60 },  # to the device
+    { key = "DOWN", at_ms = 6830, hold_ms = 60 },  # Dump, Write (1 of 2)
+    { key = "DOWN", at_ms = 6970, hold_ms = 60 },  # Dump, Write (2 of 2)
+    { key = "OK", at_ms = 7170, hold_ms = 60 },  # the write editor
+    { key = "LEFT", at_ms = 7310, hold_ms = 60 },  # Reg high nibble 7 -> 6 (the register and the nibble carry over from Read)
+    { key = "DOWN", at_ms = 7450, hold_ms = 60 },  # Register, Nibble (1 of 2)
+    { key = "DOWN", at_ms = 7590, hold_ms = 60 },  # Register, Nibble (2 of 2)
+    { key = "RIGHT", at_ms = 7730, hold_ms = 60 },  # the low nibble
+    { key = "UP", at_ms = 7870, hold_ms = 60 },  # Register, Reg (1 of 2)
+    { key = "UP", at_ms = 8010, hold_ms = 60 },  # Register, Reg (2 of 2)
+    { key = "RIGHT", at_ms = 8150, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (1 of 6)
+    { key = "RIGHT", at_ms = 8290, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (2 of 6)
+    { key = "RIGHT", at_ms = 8430, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (3 of 6)
+    { key = "RIGHT", at_ms = 8570, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (4 of 6)
+    { key = "RIGHT", at_ms = 8710, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (5 of 6)
+    { key = "RIGHT", at_ms = 8850, hold_ms = 60 },  # Reg low nibble 5 -> b: register 0x6b (6 of 6)
+    { key = "DOWN", at_ms = 8990, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (1 of 4)
+    { key = "DOWN", at_ms = 9130, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (2 of 4)
+    { key = "DOWN", at_ms = 9270, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (3 of 4)
+    { key = "DOWN", at_ms = 9410, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (4 of 4)
+    { key = "RIGHT", at_ms = 9550, hold_ms = 60 },  # Byte 0 low nibble 1: 0x01
+    { key = "DOWN", at_ms = 9690, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 9940, hold_ms = 60 },  # the confirmation opens
+    { key = "BACK", at_ms = 10340, hold_ms = 60 },  # cancel: nothing armed, nothing written
+    { key = "OK", at_ms = 10740, hold_ms = 60 },  # Write again: it asks again
+    { key = "OK", at_ms = 11140, hold_ms = 60 },  # confirm: armed, written
+    { key = "BACK", at_ms = 11640, hold_ms = 60 },  # to the device
+    { key = "OK", at_ms = 11890, hold_ms = 60 },  # Read: the register and the nibble carry over
+    { key = "DOWN", at_ms = 12030, hold_ms = 60 },  # Register, Nibble, Length, Read (1 of 4)
+    { key = "DOWN", at_ms = 12170, hold_ms = 60 },  # Register, Nibble, Length, Read (2 of 4)
+    { key = "DOWN", at_ms = 12310, hold_ms = 60 },  # Register, Nibble, Length, Read (3 of 4)
+    { key = "DOWN", at_ms = 12450, hold_ms = 60 },  # Register, Nibble, Length, Read (4 of 4)
+    { key = "OK", at_ms = 12700, hold_ms = 60 },  # reads back 0x01
+    { key = "BACK", at_ms = 13100, hold_ms = 60 },  # to the device
+    { key = "BACK", at_ms = 13350, hold_ms = 60 },  # to the list
+    { key = "BACK", at_ms = 13600, hold_ms = 60 },  # home
+    { key = "BACK", at_ms = 13850, hold_ms = 60 },  # leave the app
+]
+pokes = [
+    { at_ms = 300, var = "emu_nfc_fault", value = 1 },  # the PN532 is gone: 0x24 NACKs
+]
+expect = [
+    "lab: pins 38 39 40 41 42",
+    'menu: sel=16 "I2C"',
+    "i2capp: home",
+    "app: start i2c",
+    "lab: i2c scan found 0x23 0x3c 0x48 0x68 0x76",
+    "i2capp: scan 5 found",
+    "i2capp: open 0x68",
+    "lab: i2c read 0x68 reg 0x75 68",
+    "i2capp: read 0x68 reg 0x75 len 1: 68",
+    "i2capp: confirm write 0x68",
+    'dialog: open "Write 0x68?"',
+    "dialog: cancel",
+    "i2capp: cancelled write 0x68",
+    "i2capp: confirm write 0x68",
+    'dialog: open "Write 0x68?"',
+    "dialog: ok",
+    "lab: i2c write 0x68 reg 0x6b 01 ok",
+    "i2capp: write 0x68 reg 0x6b: 01 ok",
+    "lab: i2c read 0x68 reg 0x6b 01",
+    "i2capp: read 0x68 reg 0x6b len 1: 01",
+    "app: stop i2c",
+]
+forbid = [
+    "lab: i2c scan found 0x23 0x3c 0x48 0x68 0x76 ",
+    "lab: i2c scan found none",
+    "lab: i2c scan bus error",
+    "lab: i2c write refused",
+    "lab: i2c read refused",
+    "lab: i2c dump",
+    "i2capp: open 0x24",
+    "panic",
+]
+# BACK on the confirmation changed nothing: no write between it and the next confirmation, and the
+# one that follows writes once.
+forbid_between = [
+    { after = "i2capp: open 0x68", before = "i2capp: cancelled write 0x68", text = "lab: i2c write 0x68" },
+    { after = "i2capp: cancelled write 0x68", before = "dialog: ok", text = "lab: i2c write 0x68" },
+]

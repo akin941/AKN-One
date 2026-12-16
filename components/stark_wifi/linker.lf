@@ -1,0 +1,12 @@
+# ADR-0031: the Wi-Fi service's large, non-DMA, task-only state lives in PSRAM
+# (extram_bss) so the radio family keeps the 200 kB internal-RAM floor. The task
+# control block stays internal (FreeRTOS requires it); the stack may be external
+# (FREERTOS_TASK_CREATE_ALLOW_EXT_MEM) because this task never runs with the
+# cache disabled. Conditional, as ESP-IDF's own fragments: without PSRAM the
+# symbols stay in ordinary internal .bss.
+[mapping:stark_wifi_extram]
+archive: libstark_wifi.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        stark_wifi:s_stack (extram_bss)
+        stark_wifi:s_svc (extram_bss)

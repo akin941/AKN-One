@@ -1,0 +1,130 @@
+# STARK ONE — shared sdkconfig defaults (all targets).
+# Target-specific overrides live in sdkconfig.defaults.esp32s3.
+# This file is committed; sdkconfig (per-user) is git-ignored.
+
+# --- Target -------------------------------------------------------------
+CONFIG_IDF_TARGET="esp32s3"
+
+# --- Flash --------------------------------------------------------------
+# ESP32-S3-WROOM-1-N16R8: 16 MB flash (ADR-0001 / HARDWARE.md §1).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASH_MODE_DVO_QSPI=n
+
+# --- Console ------------------------------------------------------------
+# UART0 console (GPIO 43/44), ADR-0015.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# --- FreeRTOS -----------------------------------------------------------
+CONFIG_FREERTOS_HZ=1000
+
+# --- Logging ------------------------------------------------------------
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# DEBUG compiled in but off by default: main enables it for the `key` tag only
+# (STARK-0012 — `key:` lines are DEBUG by contract, TESTING.md §4).
+CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
+
+# --- Partition table ----------------------------------------------------
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# --- OTA / rollback (V2 firmware update, ADR-0040 / STARK-1501) ----------
+# Dual-OTA via otadata (partitions.csv): the bootloader selects between ota_0
+# and ota_1, a freshly applied image boots PENDING_VERIFY and must self-confirm
+# (esp_ota_mark_app_valid_cancel_rollback) or roll back on the next reset. The
+# self-confirm/apply handshake lands with the OTA adapter (STARK-1503). On a
+# plain esptool/emulator flash the running slot is UNDEFINED, which runs
+# indefinitely, so a normal boot never rolls back.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Anti-rollback: the bootloader refuses an image whose secure version is below
+# the running one. Secure version starts at 0 (efuse 0); the apply path raises
+# it (STARK-1503). Boot only reads the efuse version — no burn here — so 0 >= 0
+# always boots. Secure boot is a later V1-fuse decision (ADR-0040 revisit).
+CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK=y
+CONFIG_BOOTLOADER_APP_SECURE_VERSION=0
+
+# --- PSRAM (ADR-0031, revising ADR-0014) --------------------------------
+# The N16R8's 8 MB octal PSRAM is enabled so the radio family's data can live
+# outside internal RAM, keeping the 200 kB internal floor. Deliberately narrow:
+# PSRAM joins the caps allocator only — plain malloc() stays internal, so DMA
+# band buffers and every existing allocation are unchanged (ADR-0004).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_USE_CAPS_ALLOC=y
+# esp_wifi/lwip/bt library .bss (net80211, pp, bt controller) -> PSRAM.
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# Wi-Fi/lwIP dynamic buffers try PSRAM first, fall back to internal.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# xTaskCreateStatic may take a PSRAM stack (the IDF default, relied on: the
+# stark_wifi/stark_ble service stacks, components/*/linker.lf; ADR-0031 §4).
+CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
+
+# stark_diag (STARK-0109): per-task stack high-water marks via
+# uxTaskGetSystemState() for the Diagnostics app.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+
+# stark_storage (STARK-0201): long file names (paths use names up to 32
+# characters, TASKS.md STARK-0203), buffered on the heap only while a call
+# needs one, capped at 64 to bound that buffer.
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=64
+# 512-byte FAT and wear-levelling sectors (STARK-1504, ADR-0042 §4): the fwstage volume reaches a
+# USB host as 512-byte blocks, which every OS mounts, and the MSC endpoint buffer (static, internal,
+# DMA) is 512 B rather than 4 KB. A mounted volume's window and an open file's buffer shrink from
+# 4 KB to 512 B. Safety mode: a power loss during a sector erase loses no data.
+CONFIG_FATFS_SECTOR_512=y
+CONFIG_WL_SECTOR_SIZE_512=y
+CONFIG_WL_SECTOR_MODE_SAFE=y
+
+# --- Bluetooth: NimBLE observer for the BLE analysis family (STARK-1006, ADR-0027/0028) ---
+# NimBLE (not Bluedroid): far lighter for a receive-only observer. The controller
+# is brought up lazily by the analysis app (ADR-0028), never at boot.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+# CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set
+# CONFIG_BT_NIMBLE_ROLE_PERIPHERAL is not set
+# CONFIG_BT_NIMBLE_ROLE_BROADCASTER is not set
+# NimBLE host pools (mbufs, msys) from PSRAM (ADR-0031).
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+
+# --- Internal-RAM budget for the radios (ADR-0031) -----------------------
+# The radio stacks' cost is mostly IRAM *code*, not data; these keep the
+# 200 kB internal floor. Each is a speed-for-RAM trade a receive-only
+# survey can afford, none removes a product function:
+# BLE controller code runs from flash (scan pauses during a flash write).
+CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
+# Wi-Fi/PHY hot paths from flash (lower peak throughput; we only listen).
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
+# CONFIG_ESP_PHY_IRAM_OPT is not set
+# Controller features an observer never uses (ADR-0029: observer role only).
+# CONFIG_BT_CTRL_DTM_ENABLE is not set
+# CONFIG_BT_CTRL_BLE_MASTER is not set
+# CONFIG_BT_CTRL_BLE_SECURITY_ENABLE is not set
+# CONFIG_BT_CTRL_BLE_ADV is not set
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
+# SPI/I2C master ISRs from flash: a transfer simply waits out a flash write
+# (display, card, module and lab buses). RMT (IR) and GDMA stay in IRAM.
+# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set
+# CONFIG_I2C_MASTER_ISR_HANDLER_IN_IRAM is not set
+# CONFIG_ESP_EVENT_POST_FROM_IRAM_ISR is not set
+# Run-time Wi-Fi buffers for a listener that never associates or transmits:
+# few DMA (internal) RX buffers, TX buffers tried in PSRAM first and few.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
+# CONFIG_ESP_WIFI_AMPDU_TX_ENABLED is not set
+# CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
+CONFIG_ESP_WIFI_MGMT_SBUF_NUM=8
+
+# USB-HID (ADR-0036, STARK-1204): esp_tinyusb with one HID interface and no other class; the
+# stack's own log lines off. Nothing installs it at boot.
+CONFIG_TINYUSB_HID_COUNT=1
+CONFIG_TINYUSB_DEBUG_LEVEL=0
+# USB firmware staging (ADR-0040 §4, ADR-0042, STARK-1504): the MSC class compiled in, for the
+# fwstage volume only, with a 512 B endpoint buffer (one sector). A device installs either the
+# keyboard (stark_usb_transport) or the volume (stark_usb_msc), never both, and never at boot.
+CONFIG_TINYUSB_MSC_ENABLED=y
+CONFIG_TINYUSB_MSC_BUFSIZE=512

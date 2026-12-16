@@ -1,0 +1,82 @@
+# STARK-0505 on the test image (ROADMAP V0.5 exit 1, software half): one firmware,
+# no rebuild. The reader (fake PN532) leaves, so NFC dims and the walk skips it; an
+# EEPROM declaring NFC appears, which confirms nothing; the reader returns, so the
+# capability and the row come back; the EEPROM is corrupted and removed while the
+# inspector shows it; the reader is lost while the NFC app is open, the app stays
+# on its own view, and the launcher moves off the row only when the app leaves. Integration evidence:
+# real connectors and insertion are ROADMAP V1 exit 11.
+name = "emu-v05-hotplug"
+image = "storage"
+end_ms = 28400
+heap_min = 200000
+pokes = [
+    { at_ms = 1000, var = "emu_nfc_fault", value = 1 },   # the reader leaves
+    { at_ms = 7900, var = "emu_mod_slot0", value = 1 },   # EEPROM declaring NFC
+    { at_ms = 11200, var = "emu_nfc_fault", value = 0 },  # the reader returns
+    { at_ms = 13700, var = "emu_mod_slot0", value = 15 }, # the chip now reads blank
+    { at_ms = 16200, var = "emu_mod_slot0", value = 0 },  # removed
+    { at_ms = 21100, var = "emu_nfc_fault", value = 1 },  # lost while the app is open
+    { at_ms = 23900, var = "emu_nfc_fault", value = 0 },  # restored
+]
+presses = [
+    { key = "UP", at_ms = 5300, hold_ms = 60 },    # Storage
+    { key = "UP", at_ms = 5500, hold_ms = 60 },    # Settings
+    { key = "UP", at_ms = 5700, hold_ms = 60 },    # Modules
+    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 6300, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 6500, hold_ms = 60 },    # IR: NFC is dimmed, skipped
+    { key = "DOWN", at_ms = 6700, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 6900, hold_ms = 60 },  # back to Modules
+    { key = "DOWN", at_ms = 7100, hold_ms = 60 },  # UART (STARK-0705): crossed on the way back
+    { key = "DOWN", at_ms = 7300, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way back
+    { key = "OK", at_ms = 7600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10200, hold_ms = 60 },  # NFC reader
+    { key = "DOWN", at_ms = 10400, hold_ms = 60 },  # Slot 0
+    { key = "OK", at_ms = 10600, hold_ms = 60 },
+    { key = "BACK", at_ms = 19000, hold_ms = 60 }, # details -> list
+    { key = "BACK", at_ms = 19300, hold_ms = 60 }, # list -> launcher
+    { key = "UP", at_ms = 19600, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way
+    { key = "UP", at_ms = 19900, hold_ms = 60 },  # UART (STARK-0705): crossed on the way
+    { key = "UP", at_ms = 20200, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 20500, hold_ms = 60 },   # NFC, enabled again
+    { key = "OK", at_ms = 20800, hold_ms = 60 },
+    { key = "BACK", at_ms = 23100, hold_ms = 60 },
+    { key = "UP", at_ms = 26900, hold_ms = 60 },   # selection moved to SPI (NFC dimmed, STARK-0706); up to NFC
+    { key = "OK", at_ms = 27200, hold_ms = 60 },
+    { key = "BACK", at_ms = 27800, hold_ms = 60 },
+]
+expect = [
+    "module: caps 0x00000007",
+    "nfc: module lost",
+    "module: caps 0x00000003",
+    'menu: sel=25 "Modules"',
+    'menu: sel=17 "IR"',
+    'menu: sel=25 "Modules"',
+    "app: start modules",
+    "modules: NFC reader: Absent",
+    "modules: Slot 0: NFC carrier",
+    "modules: detail NFC: declared",
+    "nfc: pn532 fw 1.6",
+    "module: caps 0x00000007",
+    "modules: detail NFC: confirmed",
+    "modules: detail State: Generic",
+    "modules: detail Why: blank",
+    "modules: detail State: No ID",
+    "app: stop modules",
+    'menu: sel=18 "NFC"',
+    "app: start nfc",
+    "nfc: field on",
+    "nfc: module lost",
+    "module: caps 0x00000003",
+    "app: stop nfc",
+    'menu: sel=20 "SPI"',
+    "nfc: pn532 fw 1.6",
+    "module: caps 0x00000007",
+    'menu: sel=18 "NFC"',
+    "app: start nfc",
+    "nfc: field on",
+    "app: stop nfc",
+    "nfc: field off",
+]
+forbid = ["panic", "app: start modules failed", "nfc needs caps", "app: fault"]

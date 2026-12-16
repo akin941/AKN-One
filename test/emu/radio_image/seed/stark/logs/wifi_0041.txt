@@ -1,0 +1,7 @@
+# stark-one wifi survey v1
+wifi channel=6 aps=1 frames=1 captures=1/1
+chan=6 frames=1 rssi=-42/-42/-42
+ap=00:11:22:33:44:55
+ch=6 t=0/8 rssi=-42 bssid=00:11:22:33:44:55 seq=256
+ble devices=0 reports=0
+-- end --

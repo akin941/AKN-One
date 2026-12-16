@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "attrs": {
+        "flashSize": "16",
+        "psramSize": "8",
+        "psramType": "octal"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "attrs": { "value": "330" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": 60,
+      "left": 540,
+      "attrs": { "volume": "0.1" }
+    },
+    {
+      "type": "wokwi-ili9341",
+      "id": "lcd",
+      "top": -240,
+      "left": 220,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_up",
+      "top": -40,
+      "left": 300,
+      "attrs": { "color": "grey", "bounce": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_left",
+      "top": 30,
+      "left": 240,
+      "attrs": { "color": "grey", "bounce": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_ok",
+      "top": 30,
+      "left": 300,
+      "attrs": { "color": "grey", "bounce": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_right",
+      "top": 30,
+      "left": 360,
+      "attrs": { "color": "grey", "bounce": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_down",
+      "top": 100,
+      "left": 300,
+      "attrs": { "color": "grey", "bounce": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_back",
+      "top": 30,
+      "left": 450,
+      "attrs": { "color": "grey", "bounce": "1" }
+    }
+  ],
+  "connections": [
+    [ "esp:18", "r1:1", "", [] ],
+    [ "r1:2", "led:A", "", [] ],
+    [ "led:C", "esp:GND.1", "", [] ],
+    [ "esp:12", "lcd:SCK", "", [] ],
+    [ "esp:11", "lcd:MOSI", "", [] ],
+    [ "esp:13", "lcd:MISO", "", [] ],
+    [ "esp:10", "lcd:CS", "", [] ],
+    [ "esp:9", "lcd:D/C", "", [] ],
+    [ "lcd:VCC", "esp:3V3.1", "", [] ],
+    [ "lcd:GND", "esp:GND.3", "", [] ],
+    [ "esp:4", "btn_up:1.l", "", [] ],
+    [ "btn_up:2.l", "esp:GND.2", "", [] ],
+    [ "esp:5", "btn_down:1.l", "", [] ],
+    [ "btn_down:2.l", "esp:GND.2", "", [] ],
+    [ "esp:6", "btn_left:1.l", "", [] ],
+    [ "btn_left:2.l", "esp:GND.2", "", [] ],
+    [ "esp:7", "btn_right:1.l", "", [] ],
+    [ "btn_right:2.l", "esp:GND.2", "", [] ],
+    [ "esp:15", "btn_ok:1.l", "", [] ],
+    [ "btn_ok:2.l", "esp:GND.2", "", [] ],
+    [ "esp:16", "btn_back:1.l", "", [] ],
+    [ "btn_back:2.l", "esp:GND.2", "", [] ],
+    [ "esp:17", "bz:1", "", [] ],
+    [ "bz:2", "esp:GND.2", "", [] ],
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ]
+  ],
+  "dependencies": {}
+}

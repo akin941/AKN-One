@@ -1,0 +1,48 @@
+# STARK-1302 on the production image (ADR-0038): "Screen off" in the Settings app. Set to 1 min and
+# committed, the screen dims at 30 s and turns off at 60 s; a key wakes it (consumed). Set to Off,
+# it never dims again in the 70 s that follow.
+name = "emu-v13-power-setting"
+end_ms = 140350
+wall_limit_s = 2400  # idle minutes in emulated time run at about 1/7 speed
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot"]
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },  # from About, wrap to Storage
+    { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
+    { key = "OK", at_ms = 850, hold_ms = 60 },  # open Settings
+    { key = "DOWN", at_ms = 1150, hold_ms = 60 },  # Volume
+    { key = "DOWN", at_ms = 1300, hold_ms = 60 },  # Key repeat
+    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Log level
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Screen off
+    { key = "LEFT", at_ms = 1750, hold_ms = 60 },  # 2 min -> 1 min
+    { key = "BACK", at_ms = 2050, hold_ms = 60 },  # leave: committed
+    { key = "UP", at_ms = 67350, hold_ms = 60 },  # dark screen: consumed
+    { key = "OK", at_ms = 68850, hold_ms = 60 },  # open Settings again (the selection stayed on Settings)
+    { key = "DOWN", at_ms = 69150, hold_ms = 60 },  # Volume
+    { key = "DOWN", at_ms = 69300, hold_ms = 60 },  # Key repeat
+    { key = "DOWN", at_ms = 69450, hold_ms = 60 },  # Log level
+    { key = "DOWN", at_ms = 69600, hold_ms = 60 },  # Screen off
+    { key = "LEFT", at_ms = 69750, hold_ms = 60 },  # 1 min -> Off
+    { key = "BACK", at_ms = 70050, hold_ms = 60 },  # leave: committed
+]
+expect = [
+    "power: screen off after 2 min",
+    'menu: sel=26 "Settings"',
+    "app: start settings",
+    'menu: sel=4 "Screen off"',
+    "settings: scroff=1",
+    "power: screen off after 1 min",
+    "settings: committed n=1",
+    "app: stop settings",
+    "power: dim",
+    "power: off",
+    "power: wake (key consumed)",
+    "app: start settings",
+    "settings: scroff=0",
+    "power: screen off after never",
+    "settings: committed n=1",
+    "app: stop settings",
+]
+forbid = [ "task_wdt" ]
+forbid_after = [ { after = "power: screen off after never", text = "power: dim" } ]

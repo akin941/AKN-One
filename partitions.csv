@@ -1,0 +1,16 @@
+# STARK-1501: V2 dual-OTA partition table (ADR-0040).
+# 16 MB flash (ESP32-S3-WROOM-1-N16R8, HARDWARE.md §1/§8). The single `factory`
+# slot is gone: the bootloader now selects the app through `otadata` between two
+# equal OTA slots, and a freshly applied image self-confirms or is rolled back.
+# `fwstage` is the FAT volume the armed USB MSC interface exposes for the staged
+# image (ADR-0040 §4). ~12 MB used; the rest is spare.
+# Offsets are left blank so gen_esp32part.py packs them and aligns the app slots
+# to 64 K. Emulator images append their own `emufat` row (ADR-0037); nothing else.
+#
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     ,        24K,
+phy_init, data, phy,     ,        4K,
+otadata,  data, ota,     ,        8K,
+ota_0,    app,  ota_0,   ,        4M,
+ota_1,    app,  ota_1,   ,        4M,
+fwstage,  data, fat,     ,        4M,

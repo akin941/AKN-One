@@ -1,0 +1,83 @@
+# STARK-0306 on the storage test image (its FAT partition is seeded with
+# the spec-derived lab_*.ir files, ADR-0019 §3) with esp-emu's RMT loopback
+# (`--rmt-loopback 0:4`, ADR-0019 §2). IR -> Browse saved -> lab_nec.ir ->
+# confirm: the file is parsed, gated, confirmed, sent through RMT TX and
+# received back by the app's own receiver as the same NEC frame. That
+# capture is saved as ir_0001.ir and replayed; the RAW seed replays as RAW;
+# lab_bad.ir is listed as invalid and cannot be sent; BACK on the confirm
+# cancels; a second send inside the 1 s interval is refused with an alert.
+# This proves the browse/replay software path; it does NOT prove a carrier,
+# an LED, light or a receiver (V1 hardware checks).
+name = "emu-v03-replay"
+image = "storage"
+end_ms = 12000
+heap_min = 200000
+rmt_loopback = "0:4"
+presses = [
+    { key = "UP", at_ms = 500, hold_ms = 60 },     # Storage
+    { key = "UP", at_ms = 600, hold_ms = 60 },     # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules (STARK-0505)
+    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 1100, hold_ms = 60 },     # NFC (STARK-0404)
+    { key = "UP", at_ms = 1200, hold_ms = 60 },     # IR
+    { key = "OK", at_ms = 1300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Browse saved
+    { key = "OK", at_ms = 1800, hold_ms = 60 },    # 9 files; lab_bad disabled
+    { key = "OK", at_ms = 2300, hold_ms = 60 },    # lab_nec.ir (first enabled)
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # confirm
+    { key = "BACK", at_ms = 3500, hold_ms = 60 },  # back to the receive view
+    { key = "OK", at_ms = 3800, hold_ms = 60 },    # Save last
+    { key = "DOWN", at_ms = 4300, hold_ms = 60 },
+    { key = "OK", at_ms = 4500, hold_ms = 60 },    # 10 files, ir_0001.ir first
+    { key = "OK", at_ms = 5000, hold_ms = 60 },
+    { key = "OK", at_ms = 5400, hold_ms = 60 },    # confirm
+    { key = "DOWN", at_ms = 6100, hold_ms = 60 },  # lab_nec (lab_bad skipped)
+    { key = "DOWN", at_ms = 6250, hold_ms = 60 },  # lab_necx
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },  # lab_raw
+    { key = "OK", at_ms = 6700, hold_ms = 60 },
+    { key = "OK", at_ms = 7100, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 8000, hold_ms = 60 },
+    { key = "BACK", at_ms = 8400, hold_ms = 60 },  # cancel
+    { key = "OK", at_ms = 8900, hold_ms = 60 },
+    { key = "OK", at_ms = 9200, hold_ms = 60 },    # confirm: sent
+    { key = "OK", at_ms = 9400, hold_ms = 60 },
+    { key = "OK", at_ms = 9700, hold_ms = 60 },    # confirm: inside 1 s
+    { key = "OK", at_ms = 10200, hold_ms = 60 },    # dismiss the alert
+    { key = "BACK", at_ms = 10800, hold_ms = 60 }, # list -> view
+    { key = "BACK", at_ms = 11200, hold_ms = 60 }, # leave the app
+]
+expect = [
+    "storage: mounted emu-flashfat",
+    "app: start ir",
+    "irapp: browse 9 files",
+    'dialog: open "Transmit IR?"',
+    "dialog: ok",
+    "ir: tx NEC addr=0x00 cmd=0x12",
+    "ir: tx done",
+    "ir: rx NEC addr=0x00 cmd=0x12",
+    "irapp: saved ir_0001.ir",
+    "irapp: browse 10 files",
+    "ir: tx NEC addr=0x00 cmd=0x12",
+    "ir: rx NEC addr=0x00 cmd=0x12",
+    'menu: sel=4 "lab_raw.ir"',
+    "ir: tx RAW",
+    "ir: rx RAW n=13",
+    "dialog: cancel",
+    "irapp: send cancelled",
+    "irapp: sent lab_raw.ir",
+    "irapp: send refused: busy",
+    'dialog: open "Wait a moment"',
+    "ir: rx off",
+    "app: stop ir",
+]
+# The app's "sent" line and the receiver's "rx" line come from two tasks at the same moment;
+# their order is scheduling (a 13 ms RAW frame is often received first), so the rx lines stay
+# in order above and each "sent" line only has to appear.
+expect_anywhere = [
+    "irapp: sent lab_nec.ir",
+    "irapp: sent ir_0001.ir",
+    "irapp: sent lab_raw.ir",
+]
+forbid = ["irapp: sent lab_bad.ir", "ir: tx failed"]

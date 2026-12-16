@@ -1,0 +1,43 @@
+# STARK-1007 on the radio test image (ADR-0032): the production firmware with only the
+# Wi-Fi and BLE transports replaced by fakes (esp-emu models neither radio, ADR-0031 §6).
+# Both fakes stream: four access points on channels 1/6/11 and three BLE advertisers.
+# The app opens from the launcher (About, UP x4: Storage, Settings, Modules, WiFi/BLE),
+# both services come up, the survey and device counts reach 4 and 3 through the event
+# path and the UI tick, and BACK stops both radios with every open paired with a close.
+# Internal RAM stays >= 200000 at every measured point (int_min is the all-time low).
+# Integration evidence only: these memory figures are the fake image's, never the
+# production radio stack's (that is the physical HIL gate, ADR-0031 §7).
+name = "emu-v10-radio-scan"
+image = "radio"
+end_ms = 6000
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "wifi-open", "wifi-start", "wifi-scan", "wifi-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_wifi_scene", value = 2 },
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # Storage
+    { key = "UP", at_ms = 550, hold_ms = 60 },    # Settings
+    { key = "UP", at_ms = 700, hold_ms = 60 },    # Modules
+    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
+    { key = "OK", at_ms = 1100, hold_ms = 60 },   # open the app
+    { key = "BACK", at_ms = 4500, hold_ms = 60 }, # leave it
+]
+expect = [
+    'menu: sel=23 "WiFi/BLE"',
+    "diag: mem wifi-open",
+    "diag: mem wifi-start",
+    "app: start wifi",
+]
+expect_re = [
+    'wifi: survey wifi=scan aps=4 ble=scan devices=3 frames=[1-9]',
+    'diag: mem wifi-scan ',
+    'emu-wifi: close opens=1 closes=1',
+    'emu-ble: close opens=1 closes=1',
+    'diag: mem wifi-stop ',
+    'wifi: scan stopped',
+    'app: stop wifi',
+]
+forbid = [ "did not come up", "aps=5", "devices=4", "task_wdt" ]

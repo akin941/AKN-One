@@ -1,0 +1,41 @@
+# STARK-0105 (ROADMAP V0.1 exit 2): the modal confirm dialog on the
+# production image, through App Test (row 5: three DOWNs from About). Cancel
+# with BACK, confirm with OK — which opens a "Done" alert from the confirm's
+# result — then an alert closed with OK. The held-key rule and the overlay
+# pixels are asserted on the host UI port (test/host/test_ui_dialog.c).
+name = "emu-v01-dialog"
+end_ms = 3950
+heap_min = 200000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },     # About -> Diagnostics
+    { key = "DOWN", at_ms = 650, hold_ms = 60 },     # -> Self-Test (row 3, STARK-0707)
+    { key = "DOWN", at_ms = 800, hold_ms = 60 },     # -> App Test (row 5)
+    { key = "OK", at_ms = 950, hold_ms = 60 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },
+    { key = "BACK", at_ms = 1550, hold_ms = 60 },
+    { key = "OK", at_ms = 1850, hold_ms = 60 },
+    { key = "OK", at_ms = 2150, hold_ms = 60 },
+    { key = "OK", at_ms = 2450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2750, hold_ms = 60 },
+    { key = "OK", at_ms = 2950, hold_ms = 60 },
+    { key = "OK", at_ms = 3250, hold_ms = 60 },
+    { key = "BACK", at_ms = 3550, hold_ms = 60 },
+]
+expect = [
+    'menu: sel=5 "App Test"',
+    "app: start apptest",
+    'dialog: open "Confirm"',
+    "dialog: cancel",
+    "apptest: cancelled",
+    'dialog: open "Confirm"',
+    "dialog: ok",
+    "apptest: confirmed",
+    'dialog: open "Done"',
+    "dialog: ok",
+    "apptest: done closed",
+    'menu: sel=1 "Alert dialog"',
+    'dialog: open "Alert"',
+    "dialog: ok",
+    "apptest: alert closed",
+    "app: stop apptest",
+]

@@ -1,0 +1,61 @@
+# STARK-1106 on the LF test image (ADR-0035): a tag read (scene 1) and a 1-Wire scan (scene 3) are saved to
+# the card as logs/lf_0001.txt, written atomically, read back and matching (length and FNV-1a
+# hash); a second save makes lf_0002.txt; with the card pulled the save is refused. Only the
+# name, size and hash reach the console. docs/lf-format.md is the file's format.
+name = "emu-v11-lf-save"
+image = "lf"
+end_ms = 14000
+heap_min = 200000
+mem_min = 200000
+mem_medium_transient = "the flash-FAT test medium mounts at boot (ADR-0035 addendum); int gated everywhere"
+mem_points = ["boot", "lf-open", "lf-read", "lf-scan", "lf-save", "lf-stop"]
+pokes = [
+    { at_ms = 300, var = "emu_lf_scene", value = 1 },
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+    { at_ms = 4800, var = "emu_lf_scene", value = 3 },
+    { at_ms = 10000, var = "emu_medium_present", value = 0 },
+]
+presses = [
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "UP", at_ms = 1650, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1950, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2250, hold_ms = 60 },
+    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
+    { key = "OK", at_ms = 3500, hold_ms = 60 },    # Read tag
+    { key = "DOWN", at_ms = 5000, hold_ms = 60 },  # Tag
+    { key = "DOWN", at_ms = 5150, hold_ms = 60 },  # 1-Wire scan
+    { key = "OK", at_ms = 5350, hold_ms = 60 },    # scan
+    { key = "DOWN", at_ms = 6800, hold_ms = 60 },  # Devices
+    { key = "DOWN", at_ms = 6950, hold_ms = 60 },  # Save to card
+    { key = "OK", at_ms = 7150, hold_ms = 60 },    # ask
+    { key = "OK", at_ms = 7350, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 8600, hold_ms = 60 },    # close "Saved"
+    { key = "OK", at_ms = 8800, hold_ms = 60 },    # ask again
+    { key = "OK", at_ms = 9000, hold_ms = 60 },    # confirm
+    { key = "OK", at_ms = 9900, hold_ms = 60 },    # close "Saved"
+    { key = "OK", at_ms = 11000, hold_ms = 60 },   # close "SD card removed" (the system's alert)
+    { key = "OK", at_ms = 11400, hold_ms = 60 },   # ask: refused, the card is out
+    { key = "OK", at_ms = 11800, hold_ms = 60 },   # close "No card"
+    { key = "BACK", at_ms = 12300, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=19 "RFID/1-Wire"',
+    "lf: read em4100 rf/64 frames=",
+    "lf: 1-wire n=2 thermometers=1 failed=0 (OK)",
+    'menu: sel=4 "Save to card"',
+    'dialog: open "Save read"',
+    "lfapp: save start",
+]
+expect_re = [
+    'diag: mem lf-save ',
+    'lfapp: saved lf_0001\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'dialog: open "Saved"',
+    'lfapp: saved lf_0002\.txt [1-9][0-9]+ B hash 0x[0-9a-f]{8} read back match',
+    'lfapp: save refused \(',
+    'dialog: open "No card"',
+    'app: stop lf',
+]
+forbid = [ "save failed", "read-back mismatch", "lf_0003", "1CAFBEDB", "1cafbedb", "card 7044", "facility 121", "2D7886", "2d7886", "E7AAA8", "e7aaa8", "task_wdt" ]
