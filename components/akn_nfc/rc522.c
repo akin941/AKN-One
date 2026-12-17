@@ -374,3 +374,98 @@ void rc522_halt(rc522_t *d)
     /* A halted tag answers nothing; whatever comes back changes nothing. */
     (void)crc_frame(d, cmd, sizeof cmd, NULL, 0, &got);
 }
+
+/* ---- MIFARE Classic (AKN-0013, ADR-0054) --------------------------------- */
+
+void rc522_deauthenticate(rc522_t *d)
+{
+    uint8_t status2 = 0;
+    if (d == NULL || rd(d, RC522_REG_STATUS2, &status2) != AKN_OK) {
+        return;
+    }
+    (void)wr(d, RC522_REG_STATUS2, (uint8_t)(status2 & (uint8_t)~RC522_STATUS2_CRYPTO1));
+}
+
+bool rc522_crypto_on(rc522_t *d)
+{
+    uint8_t status2 = 0;
+    if (d == NULL || rd(d, RC522_REG_STATUS2, &status2) != AKN_OK) {
+        return false;
+    }
+    return (status2 & RC522_STATUS2_CRYPTO1) != 0;
+}
+
+akn_err_t rc522_authenticate(rc522_t *d, uint8_t block, bool key_b,
+                             const uint8_t key[6], rc522_auth_result_t *result)
+{
+    if (d == NULL || key == NULL || result == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *result = RC522_AUTH_ERROR;
+    rc522_deauthenticate(d);
+    AKN_CHECK_RET(wr(d, RC522_REG_COMMAND, RC522_CMD_IDLE));
+    AKN_CHECK_RET(wr(d, RC522_REG_COM_IRQ, RC522_IRQ_CLEAR_ALL));
+    AKN_CHECK_RET(wr(d, RC522_REG_FIFO_LEVEL, RC522_FIFO_FLUSH));
+    uint8_t frame[8] = {key_b ? RC522_MF_AUTH_KEY_B : RC522_MF_AUTH_KEY_A, block};
+    memcpy(frame + 2, key, 6);
+    AKN_CHECK_RET(bus(d, d->io.write(d->io.ctx, RC522_REG_FIFO_DATA, frame, sizeof frame)));
+    AKN_CHECK_RET(wr(d, RC522_REG_COMMAND, RC522_CMD_MFAUTHENT));
+    akn_err_t err = wait_reply(d);
+    if (err == AKN_ERR_NOT_FOUND) {
+        *result = RC522_AUTH_NO_ANSWER;
+        return err;
+    }
+    if (err != AKN_OK) {
+        return err;
+    }
+    uint8_t err_reg = 0;
+    AKN_CHECK_RET(rd(d, RC522_REG_ERROR, &err_reg));
+    if ((err_reg & RC522_ERR_RESERVED) != 0) {
+        d->stats.chip_timeouts++;
+        return AKN_ERR_TIMEOUT;
+    }
+    uint8_t status2 = 0;
+    AKN_CHECK_RET(rd(d, RC522_REG_STATUS2, &status2));
+    if ((status2 & RC522_STATUS2_CRYPTO1) != 0) {
+        *result = RC522_AUTH_OK;
+        return AKN_OK;
+    }
+    *result = RC522_AUTH_FAILED;
+    d->stats.auth_failed++;
+    return AKN_OK;
+}
+
+akn_err_t rc522_read_block(rc522_t *d, uint8_t block, uint8_t out[16])
+{
+    if (d == NULL || out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    const uint8_t cmd[2] = {RC522_MF_READ, block};
+    size_t got = 0;
+    AKN_CHECK_RET(crc_frame(d, cmd, sizeof cmd, out, 16, &got));
+    if (got != 16) {
+        d->stats.protocol_errors++;
+        return AKN_ERR_IO;
+    }
+    return AKN_OK;
+}
+
+akn_err_t rc522_write_block(rc522_t *d, uint8_t block, const uint8_t data[16])
+{
+    if (d == NULL || data == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    const uint8_t cmd[2] = {RC522_MF_WRITE, block};
+    size_t got = 0;
+    AKN_CHECK_RET(crc_frame(d, cmd, sizeof cmd, NULL, 0, &got));
+    if (got != 0) {
+        d->stats.protocol_errors++;
+        return AKN_ERR_IO;
+    }
+    AKN_CHECK_RET(crc_frame(d, data, 16, NULL, 0, &got));
+    if (got != 0) {
+        d->stats.protocol_errors++;
+        return AKN_ERR_IO;
+    }
+    return AKN_OK;
+}

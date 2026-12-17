@@ -30,6 +30,7 @@ static EXT_RAM_BSS_ATTR const char *s_value_of[ROWS_MAX];
 static size_t s_count;
 static size_t s_write_row = (size_t)-1;
 static size_t s_save_row = (size_t)-1;
+static size_t s_mifare_row = (size_t)-1;
 
 void nfcview_refresh(void)
 {
@@ -141,6 +142,7 @@ const ui_menu_item_t *nfcview_items(size_t *count)
     s_count = 0;
     s_write_row = (size_t)-1;
     s_save_row = (size_t)-1;
+    s_mifare_row = (size_t)-1;
     switch (akn_nfc_module()) {
         case AKN_NFC_READY:
             if (s_has_tag) {
@@ -167,8 +169,18 @@ const ui_menu_item_t *nfcview_items(size_t *count)
     row("Write URI", writable ? NULL : why, writable);
     s_save_row = s_count;
     row("Save dump", s_has_tag ? NULL : "no tag", s_has_tag);
+    if (s_has_tag && mifare_tech_is_classic(s_read.tag.tech)) {
+        s_mifare_row = s_count;
+        bool supported = akn_nfc_mifare_supported();
+        row("MIFARE tools", supported ? NULL : "RC522 only", supported);
+    }
     *count = s_count;
     return s_items;
+}
+
+const akn_nfc_read_t *nfcview_tag(void)
+{
+    return s_has_tag ? &s_read : NULL;
 }
 
 const char *nfcview_value(size_t index)
@@ -184,4 +196,9 @@ bool nfcview_is_write_row(size_t index)
 bool nfcview_is_save_row(size_t index)
 {
     return index == s_save_row;
+}
+
+bool nfcview_is_mifare_row(size_t index)
+{
+    return index == s_mifare_row;
 }

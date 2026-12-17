@@ -55,6 +55,16 @@ static _Atomic int s_write_err = AKN_OK;
 static atomic_bool s_dump_pending; /* *s_dump_out belongs to the task while set */
 static nfc_dump_t *s_dump_out;
 static _Atomic int s_dump_err = AKN_OK;
+static atomic_bool s_mf_dump_pending; /* AKN-0013, ADR-0054: *s_mf_dump_out belongs to the task */
+static mifare_dump_t *s_mf_dump_out;
+static nfc_tag_t s_mf_dump_tag;
+static _Atomic int s_mf_dump_err = AKN_OK;
+static atomic_bool s_mf_write_pending; /* s_mf_write_* belong to the task while set */
+static nfc_tag_t s_mf_write_tag;
+static uint8_t s_mf_write_block;
+static uint8_t s_mf_write_data[MIFARE_BLOCK_BYTES];
+static bool s_mf_write_armed;
+static _Atomic int s_mf_write_err = AKN_OK;
 
 static akn_err_t io_write(void *ctx, const uint8_t *buf, size_t len)
 {
@@ -235,6 +245,70 @@ static void dump_once(void)
     publish(err == AKN_OK ? AKN_NFC_EVT_DUMP_DONE : AKN_NFC_EVT_DUMP_FAILED);
 }
 
+/* Selects the expected Classical tag again (same UID) for a MIFARE operation. */
+static akn_err_t mifare_prepare(const nfc_tag_t *expect)
+{
+    if (!s_rc522_active) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    bool found = false;
+    nfc_tag_t now;
+    memset(&now, 0, sizeof now);
+    AKN_CHECK_RET(rc522_activate(&s_rc522, &found, &now));
+    if (!found) {
+        return AKN_ERR_NOT_FOUND;
+    }
+    if (now.uid_len != expect->uid_len ||
+        memcmp(now.uid, expect->uid, expect->uid_len) != 0) {
+        return AKN_ERR_STATE;
+    }
+    return AKN_OK;
+}
+
+/* Dictionary dump of the selected Classic tag into the caller's buffer. */
+static void mf_dump_once(void)
+{
+    akn_err_t err = mifare_prepare(&s_mf_dump_tag);
+    if (err == AKN_OK) {
+        err = mifare_dump_card(&s_rc522, &s_mf_dump_tag, s_mf_dump_out);
+        s_fe.release(s_fe.ctx);
+    }
+    atomic_store(&s_mf_dump_err, err);
+    if (err == AKN_OK) {
+        AKN_LOGI("nfc", "mifare dump %u blocks, %u sectors authed, %u failed",
+                   (unsigned)s_mf_dump_out->blocks_read,
+                   (unsigned)s_mf_dump_out->sectors_authed,
+                   (unsigned)s_mf_dump_out->sectors_failed);
+    } else {
+        AKN_LOGW("nfc", "mifare dump failed: %s", akn_err_str(err));
+    }
+    atomic_store(&s_mf_dump_pending, false);
+    publish(err == AKN_OK ? AKN_NFC_EVT_MIFARE_DONE : AKN_NFC_EVT_MIFARE_FAILED);
+}
+
+/* One dictionary-authenticated block write on the selected Classic tag. */
+static void mf_write_once(void)
+{
+    akn_err_t err = mifare_prepare(&s_mf_write_tag);
+    if (err == AKN_OK) {
+        mifare_session_t s;
+        mifare_session_init(&s, &s_mf_write_tag);
+        err = mifare_write_block(&s_rc522, &s, s_mf_write_block, s_mf_write_data,
+                                 s_mf_write_armed);
+        rc522_deauthenticate(&s_rc522);
+        s_fe.release(s_fe.ctx);
+    }
+    atomic_store(&s_mf_write_err, err);
+    if (err == AKN_OK) {
+        AKN_LOGI("nfc", "mifare write block %u ok", (unsigned)s_mf_write_block);
+    } else {
+        AKN_LOGW("nfc", "mifare write block %u failed: %s", (unsigned)s_mf_write_block,
+                   akn_err_str(err));
+    }
+    atomic_store(&s_mf_write_pending, false);
+    publish(err == AKN_OK ? AKN_NFC_EVT_MIFARE_DONE : AKN_NFC_EVT_MIFARE_FAILED);
+}
+
 static void log_found(const nfc_chip_t *chip)
 {
     if (s_rc522_active) {
@@ -326,6 +400,10 @@ static void nfc_task(void *arg)
             write_once(now);
         } else if (atomic_load(&s_dump_pending) && ready) {
             dump_once();
+        } else if (atomic_load(&s_mf_dump_pending) && ready) {
+            mf_dump_once();
+        } else if (atomic_load(&s_mf_write_pending) && ready) {
+            mf_write_once();
         } else {
             poll_once(now);
         }
@@ -355,6 +433,12 @@ akn_err_t akn_nfc_stop(void)
     return want_poll(false);
 }
 
+static bool any_pending(void)
+{
+    return atomic_load(&s_write_pending) || atomic_load(&s_dump_pending) ||
+           atomic_load(&s_mf_dump_pending) || atomic_load(&s_mf_write_pending);
+}
+
 akn_err_t akn_nfc_write_ndef(const uint8_t *uid, uint8_t uid_len, const uint8_t *msg,
                                  size_t len)
 {
@@ -365,7 +449,7 @@ akn_err_t akn_nfc_write_ndef(const uint8_t *uid, uint8_t uid_len, const uint8_t 
     if (s_task == NULL || !atomic_load(&s_want_poll)) {
         return AKN_ERR_STATE;
     }
-    if (atomic_load(&s_write_pending)) {
+    if (any_pending()) {
         return AKN_ERR_BUSY;
     }
     memset(&s_write_tag, 0, sizeof s_write_tag);
@@ -393,7 +477,7 @@ akn_err_t akn_nfc_request_dump(nfc_dump_t *out)
     if (s_task == NULL || !atomic_load(&s_want_poll)) {
         return AKN_ERR_STATE;
     }
-    if (atomic_load(&s_dump_pending) || atomic_load(&s_write_pending)) {
+    if (any_pending()) {
         return AKN_ERR_BUSY;
     }
     s_dump_out = out;
@@ -405,6 +489,96 @@ akn_err_t akn_nfc_request_dump(nfc_dump_t *out)
 akn_err_t akn_nfc_dump_result(void)
 {
     return (akn_err_t)atomic_load(&s_dump_err);
+}
+
+static akn_err_t take_tag(nfc_tag_t *tag)
+{
+    if (s_lock == NULL) {
+        return AKN_ERR_NOT_FOUND;
+    }
+    (void)xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool has = s_has_tag;
+    if (has) {
+        *tag = s_snap.tag;
+    }
+    (void)xSemaphoreGive(s_lock);
+    return has ? AKN_OK : AKN_ERR_STATE;
+}
+
+bool akn_nfc_mifare_supported(void)
+{
+    return s_rc522_active && akn_nfc_module() == AKN_NFC_READY;
+}
+
+akn_err_t akn_nfc_request_mifare_dump(mifare_dump_t *out)
+{
+    if (out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_task == NULL || !atomic_load(&s_want_poll)) {
+        return AKN_ERR_STATE;
+    }
+    if (!akn_nfc_mifare_supported()) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    if (any_pending()) {
+        return AKN_ERR_BUSY;
+    }
+    nfc_tag_t tag;
+    AKN_CHECK_RET(take_tag(&tag));
+    if (!mifare_tech_is_classic(tag.tech)) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    s_mf_dump_tag = tag;
+    s_mf_dump_out = out;
+    atomic_store(&s_mf_dump_pending, true);
+    xTaskNotifyGive(s_task);
+    return AKN_OK;
+}
+
+akn_err_t akn_nfc_mifare_dump_result(void)
+{
+    return (akn_err_t)atomic_load(&s_mf_dump_err);
+}
+
+akn_err_t akn_nfc_mifare_write_block(uint8_t block, const uint8_t data[MIFARE_BLOCK_BYTES],
+                                     bool trailer_armed)
+{
+    if (data == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_task == NULL || !atomic_load(&s_want_poll)) {
+        return AKN_ERR_STATE;
+    }
+    if (!akn_nfc_mifare_supported()) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    if (any_pending()) {
+        return AKN_ERR_BUSY;
+    }
+    nfc_tag_t tag;
+    AKN_CHECK_RET(take_tag(&tag));
+    if (!mifare_tech_is_classic(tag.tech)) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    if (!mifare_block_valid(tag.tech, block)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (mifare_block_is_trailer(tag.tech, block) && !trailer_armed) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    s_mf_write_tag = tag;
+    s_mf_write_block = block;
+    memcpy(s_mf_write_data, data, MIFARE_BLOCK_BYTES);
+    s_mf_write_armed = trailer_armed;
+    atomic_store(&s_mf_write_pending, true);
+    xTaskNotifyGive(s_task);
+    return AKN_OK;
+}
+
+akn_err_t akn_nfc_mifare_write_result(void)
+{
+    return (akn_err_t)atomic_load(&s_mf_write_err);
 }
 
 akn_err_t akn_nfc_take(akn_nfc_read_t *out)

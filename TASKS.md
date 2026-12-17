@@ -92,7 +92,7 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0013 — RC522 Crypto1/MFAuthent offensive driver
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — RC522 driver gained MFAuthent (0x0E, Key A/B, 6-byte key, separate `rc522_auth_result_t`), Crypto1-off, 16-byte block READ (0x30) and two-phase WRITE (0xA0); pure `mifare.c` owns Mini/1K/4K geometry, sector/block mapping, access-bit decode and permission tables, the default key dictionary, dictionary auth/dump flow with card-removal/timeout abort, trailer-write gating (`trailer_armed`, refused by default) and the `akn-mifare 1` dump text (`captures/mf_NNNN.mfd`); service API and NFC app MIFARE tools (dictionary dump with storage save, confirmed block write, double-confirmed ARM trailer write, honest "No emulation (RC522)" row). Crypto1 is performed by the MFRC522 hardware, not software. Fake MFRC522 models Classic MFAuthent/READ/WRITE; new host suite `test_mifare.c` covers codec vectors, geometry, access bits, dictionary/fake-card flows, timeouts/removal and register/SPI transaction boundaries; existing tests adjusted only for the Classic view's new row. Type 2 NDEF/identify unchanged; no card emulation/UID spoofing; ADR-0054. NOT run: HIL on a real RC522 and verified cards.
 **Goal.** Replace the deliberately read-only RC522 behaviour with a driver supporting MIFARE Classic authentication and block read/write, plus hooks for dictionary auth and dump flows.
 **Files.** existing NFC service/RC522 pure core and transport; new Crypto1/auth and block R/W functions; host tests with known vectors; ADR for the read-only policy change.
 **Deps.** none.

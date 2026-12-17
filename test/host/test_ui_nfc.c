@@ -191,7 +191,7 @@ static void test_tags_that_cannot_be_written(void)
     s_tag.tag.atqa = 0x0004;
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("classic", UINT64_C(0xb30c1b59d6ffe276));
+    pin("classic", UINT64_C(0x72468f90a6a7ef28));
     ui_port_reset_records();
     press(AKN_KEY_OK); /* nothing selectable */
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
@@ -222,11 +222,100 @@ static void test_tags_that_cannot_be_written(void)
     TEST_ASSERT_FALSE(ui_port_nfc_polling()); /* polling stops with the app */
 }
 
+/* AKN-0013 (ADR-0054): MIFARE tools on a Classic tag — dictionary dump saved as
+ * mf_NNNN.mfd, a confirmed data-block write, and a sector trailer write that needs
+ * the second explicit ARM confirmation (cancelling it writes nothing). */
+static void test_mifare_flow(void)
+{
+    hal_host_set_now_us(0);
+    ui_port_nfc_reset();
+    ui_port_storage_clear_files();
+    ui_port_storage_set_text_max(16384);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 1u << 20, 1u << 20);
+    ui_port_worker_inline(true);
+    ui_port_nfc_set_module(AKN_NFC_READY);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("nfc"));
+    frame();
+
+    make_tag(NFC_TECH_CLASSIC_1K, 0x08, false, NULL, 0);
+    s_tag.tag.atqa = 0x0004;
+    ui_port_nfc_set_tag(&s_tag);
+    frame();
+    ui_port_reset_records();
+
+    /* View: Save dump is first enabled, then MIFARE tools. */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* Dump sectors */
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Dump MIFARE card?\""));
+    press(AKN_KEY_BACK); /* cancel */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare dump cancelled"));
+
+    ui_port_log_clear();
+    press(AKN_KEY_OK); /* Dump sectors */
+    press(AKN_KEY_OK); /* confirm */
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare dump "));
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare saved mf_0001.mfd"));
+    const char *mf = ui_port_storage_file("mf_0001.mfd");
+    TEST_ASSERT_NOT_NULL(mf);
+    TEST_ASSERT_NOT_NULL(strstr(mf, "akn-mifare 1\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "sector 0 key A 0 FFFFFFFFFFFF\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "block 0 000102030405060708090A0B0C0D0E0F\n"));
+
+    /* Data block 4: one confirmation, unarmed write. */
+    press(AKN_KEY_DOWN); /* Save dump -> MIFARE tools */
+    press(AKN_KEY_OK);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN); /* Dump -> Block 4 */
+    }
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("write block 4"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Write MIFARE block?\""));
+    press(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_EQUAL(1, ui_port_nfc_mifare_writes());
+    TEST_ASSERT_EQUAL_HEX8(4, ui_port_nfc_last_mifare_block());
+    TEST_ASSERT_FALSE(ui_port_nfc_last_mifare_armed());
+    const uint8_t *wd = ui_port_nfc_last_mifare_data();
+    TEST_ASSERT_EQUAL_MEMORY("AKN-ONE-MIFARE", wd, 14);
+    TEST_ASSERT_EQUAL_HEX8(4, wd[14]);
+    TEST_ASSERT_EQUAL_HEX8(1, wd[15]);
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare wrote block 4"));
+
+    /* Trailer block 7: first confirm, then an explicit ARM confirm. */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    for (int i = 0; i < 8; i++) {
+        press(AKN_KEY_DOWN); /* Dump -> Block 7 (trailer) */
+    }
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("SECTOR TRAILER"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Write sector trailer?\""));
+    press(AKN_KEY_OK); /* to the arming step */
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"ARM trailer write?\""));
+    press(AKN_KEY_BACK); /* cancel arming: nothing written */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare write cancelled"));
+    TEST_ASSERT_EQUAL(1, ui_port_nfc_mifare_writes());
+
+    press(AKN_KEY_OK); /* first confirm again */
+    press(AKN_KEY_OK); /* ARM */
+    press(AKN_KEY_OK); /* arm dialog confirm */
+    frame();
+    TEST_ASSERT_EQUAL(2, ui_port_nfc_mifare_writes());
+    TEST_ASSERT_EQUAL_HEX8(7, ui_port_nfc_last_mifare_block());
+    TEST_ASSERT_TRUE(ui_port_nfc_last_mifare_armed());
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare wrote block 7"));
+    ui_port_worker_inline(false);
+    press(AKN_KEY_BACK);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_no_module);
     RUN_TEST(test_tag_view_and_write);
     RUN_TEST(test_tags_that_cannot_be_written);
+    RUN_TEST(test_mifare_flow);
     return UNITY_END();
 }

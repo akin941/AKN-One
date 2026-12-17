@@ -11,6 +11,7 @@
 #define REG_COMMAND     0x01u
 #define REG_COM_IRQ     0x04u
 #define REG_ERROR       0x06u
+#define REG_STATUS2     0x08u
 #define REG_FIFO_DATA   0x09u
 #define REG_FIFO_LEVEL  0x0Au
 #define REG_CONTROL     0x0Cu
@@ -22,6 +23,7 @@
 #define FIFO_SIZE       64u
 #define MAX_BITS        (FIFO_SIZE * 8u)
 #define TAGS            2u
+#define STATUS2_CRYPTO1 0x08u
 
 typedef enum { ST_IDLE, ST_READY, ST_ACTIVE, ST_HALT } tag_state_t;
 
@@ -30,6 +32,8 @@ typedef struct {
     fake_tag_t tag;
     tag_state_t state;
     unsigned level; /* the cascade level being resolved while READY */
+    bool write_pending;
+    uint8_t write_block;
 } sim_tag_t;
 
 typedef struct { /* a reply, one bit per byte, LSB of each byte first */
@@ -48,6 +52,11 @@ static struct {
     sim_tag_t tag[TAGS];
     bool vanish_armed;
     unsigned vanish_left;
+    struct {
+        uint8_t key_a[FAKE_RC522_MAX_SECTORS][6];
+        uint8_t key_b[FAKE_RC522_MAX_SECTORS][6];
+        uint8_t mem[FAKE_RC522_MAX_BLOCKS][16];
+    } classic;
     fake_rc522_stats_t st;
 } s;
 
@@ -78,6 +87,8 @@ static void soft_reset(void)
     s.st.field = false;
     for (unsigned i = 0; i < TAGS; i++) {
         s.tag[i].state = ST_IDLE;
+        s.tag[i].write_pending = false;
+        s.tag[i].write_block = 0;
     }
 }
 
@@ -103,10 +114,69 @@ static void place(sim_tag_t *t, const fake_tag_t *src)
     }
 }
 
+static bool classic_sak(uint8_t sak)
+{
+    return sak == 0x08u || sak == 0x88u || sak == 0x09u || sak == 0x18u;
+}
+
+static uint16_t classic_blocks(uint8_t sak)
+{
+    if (sak == 0x09u) {
+        return 20;
+    }
+    if (sak == 0x18u) {
+        return 256;
+    }
+    return 64;
+}
+
+static uint8_t classic_block_sector(uint8_t sak, uint8_t block)
+{
+    if (sak == 0x18u && block >= 128u) {
+        return (uint8_t)(32u + (unsigned)(block - 128u) / 16u);
+    }
+    return (uint8_t)(block / 4u);
+}
+
+static void classic_init(void)
+{
+    memset(s.classic.key_a, 0xFF, sizeof s.classic.key_a);
+    memset(s.classic.key_b, 0xFF, sizeof s.classic.key_b);
+    for (unsigned b = 0; b < FAKE_RC522_MAX_BLOCKS; b++) {
+        for (unsigned j = 0; j < 16u; j++) {
+            s.classic.mem[b][j] = (uint8_t)((b * 16u + j) & 0xFFu);
+        }
+    }
+}
+
 void fake_rc522_tag(const fake_tag_t *t)
 {
     place(&s.tag[0], t);
     s.vanish_armed = false;
+    if (t != NULL && classic_sak(t->sak)) {
+        classic_init();
+    }
+}
+
+void fake_rc522_classic_set_key(uint8_t sector, bool key_b, const uint8_t key[6])
+{
+    if (sector >= FAKE_RC522_MAX_SECTORS || key == NULL) {
+        return;
+    }
+    memcpy(key_b ? s.classic.key_b[sector] : s.classic.key_a[sector], key, 6);
+}
+
+void fake_rc522_classic_set_block(uint8_t block, const uint8_t data[16])
+{
+    if (data == NULL) {
+        return;
+    }
+    memcpy(s.classic.mem[block], data, 16);
+}
+
+const uint8_t *fake_rc522_classic_block(uint8_t block)
+{
+    return s.classic.mem[block];
 }
 
 void fake_rc522_second_tag(const fake_tag_t *t)
@@ -205,6 +275,8 @@ static void to_idle(sim_tag_t *t)
 {
     t->state = ST_IDLE;
     t->level = 0;
+    t->write_pending = false;
+    t->write_block = 0;
 }
 
 /* A short frame (7 bits). */
@@ -309,6 +381,44 @@ static void on_command(sim_tag_t *t, const uint8_t *tx, size_t n, bits_t *b)
     if (g->type2 && g->has_version && tx[0] == 0x60 && n == 1) { /* GET_VERSION */
         put_crc_frame(b, g->version, 8);
         return;
+    }
+    if (!g->type2 && classic_sak(g->sak)) {
+        if ((s.reg[REG_STATUS2] & STATUS2_CRYPTO1) == 0) {
+            put_nibble(b, 0x00); /* not authenticated yet */
+            to_idle(t);
+            return;
+        }
+        uint16_t total = classic_blocks(g->sak);
+        if (t->write_pending) {
+            if (n == 16 && t->write_block < total) {
+                memcpy(s.classic.mem[t->write_block], tx, 16);
+                s.st.classic_writes++;
+                if (s.st.classic_writes <= FAKE_MAX_WRITES) {
+                    s.st.classic_write_block[s.st.classic_writes - 1u] = t->write_block;
+                }
+                if (s.st.writes < FAKE_MAX_WRITES) {
+                    s.st.write_page[s.st.writes] = t->write_block;
+                }
+                s.st.writes++;
+                t->write_pending = false;
+                put_nibble(b, 0x0A);
+                return;
+            }
+            put_nibble(b, 0x00);
+            to_idle(t);
+            return;
+        }
+        if (tx[0] == 0x30 && n == 2 && tx[1] < total) { /* READ */
+            s.st.classic_reads++;
+            put_crc_frame(b, s.classic.mem[tx[1]], 16);
+            return;
+        }
+        if (tx[0] == 0xA0 && n == 2 && tx[1] < total) { /* WRITE, data follows */
+            t->write_pending = true;
+            t->write_block = tx[1];
+            put_nibble(b, 0x0A);
+            return;
+        }
     }
     put_nibble(b, 0x00); /* NAK: back to IDLE, select again */
     to_idle(t);
@@ -440,6 +550,64 @@ static void transceive(void)
     set_irq(s.reg[REG_ERROR] != 0 ? 0x22u : 0x20u); /* RxIRq (and ErrIRq) */
 }
 
+/* MFAuthent execution: FIFO holds auth command (0x60/0x61), block, 6-byte key. */
+static void run_mfauthent(void)
+{
+    uint8_t frame[8] = {0};
+    size_t n = s.level;
+    if (n > sizeof frame) {
+        n = sizeof frame;
+    }
+    memcpy(frame, s.fifo, n);
+    s.level = 0;
+    s.rd = 0;
+    s.reg[REG_ERROR] = 0;
+    s.reg[REG_STATUS2] = (uint8_t)(s.reg[REG_STATUS2] & (uint8_t)~STATUS2_CRYPTO1);
+    if (take(FAKE_RC522_STUCK)) {
+        return;
+    }
+    sim_tag_t *t = NULL;
+    for (unsigned i = 0; i < TAGS; i++) {
+        if (s.tag[i].present && !s.tag[i].tag.type2 && classic_sak(s.tag[i].tag.sak) &&
+            s.tag[i].state == ST_ACTIVE) {
+            t = &s.tag[i];
+            break;
+        }
+    }
+    if (!s.st.field || t == NULL || n != 8 || (frame[0] != 0x60u && frame[0] != 0x61u)) {
+        set_irq(0x01); /* TimerIRq: no tag answered */
+        return;
+    }
+    if (t == &s.tag[0] && s.vanish_armed) {
+        if (s.vanish_left == 0) {
+            t->present = false;
+            s.vanish_armed = false;
+            set_irq(0x01);
+            return;
+        }
+        s.vanish_left--;
+    }
+    if (frame[1] >= classic_blocks(t->tag.sak)) {
+        s.st.mfauthent_fail++;
+        s.reg[REG_ERROR] = (uint8_t)(s.reg[REG_ERROR] | 0x01u);
+        to_idle(t);
+        set_irq(0x10);
+        return;
+    }
+    uint8_t sector = classic_block_sector(t->tag.sak, frame[1]);
+    const uint8_t *key = frame[0] == 0x61u ? s.classic.key_b[sector] : s.classic.key_a[sector];
+    if (memcmp(key, frame + 2, 6) == 0) {
+        s.reg[REG_STATUS2] = (uint8_t)(s.reg[REG_STATUS2] | STATUS2_CRYPTO1);
+        s.st.mfauthent_ok++;
+        set_irq(0x10); /* IdleIRq: authenticated, Crypto1 on */
+        return;
+    }
+    s.st.mfauthent_fail++;
+    s.reg[REG_ERROR] = (uint8_t)(s.reg[REG_ERROR] | 0x01u); /* ProtocolErr: auth failed */
+    to_idle(t);
+    set_irq(0x10);
+}
+
 static void write_one(uint8_t reg, uint8_t v)
 {
     switch (reg) {
@@ -451,6 +619,9 @@ static void write_one(uint8_t reg, uint8_t v)
             }
             if (cmd == 0x0Eu) {
                 s.st.mfauthent++;
+                s.reg[REG_COMMAND] = (uint8_t)((s.reg[REG_COMMAND] & 0xF0u) | cmd);
+                run_mfauthent();
+                return;
             } else if (cmd != 0x00u && cmd != 0x0Cu) {
                 s.st.other_cmds++;
             }
@@ -492,6 +663,7 @@ static void write_one(uint8_t reg, uint8_t v)
                 s.st.field_on_cnt++;
             }
             if (!on) {
+                s.reg[REG_STATUS2] = (uint8_t)(s.reg[REG_STATUS2] & (uint8_t)~STATUS2_CRYPTO1);
                 for (unsigned i = 0; i < TAGS; i++) {
                     to_idle(&s.tag[i]); /* no field, no power: a HALT is forgotten */
                 }

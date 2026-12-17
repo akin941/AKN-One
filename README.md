@@ -13,9 +13,11 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
 > buffer with channel/RSSI history and PCAP writer core (AKN-0004, ADR-0052), BLE advertising
-> TX builders + bounded policy/arbiter + NimBLE non-connectable port (AKN-0010, ADR-0053) and
-> the TX-capable radio policy (ADR-0049).
-> V1 attack features (BLE spam app, RC522 Crypto1, raw L2, survey/deauth apps) are still to be built.
+> TX builders + bounded policy/arbiter + NimBLE non-connectable port (AKN-0010, ADR-0053),
+> the TX-capable radio policy (ADR-0049) and the RC522 MIFARE Classic MFAuthent/dictionary
+> dump and gated block-write driver with MIFARE app tools (AKN-0013, ADR-0054; Crypto1 in
+> the chip, no card emulation).
+> V1 attack features (BLE spam app, raw L2, survey/deauth apps) are still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -29,7 +31,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 | Passive buzzer, heartbeat LED | 1 each | Wired now |
 | External-antenna ESP32-U | 1 | Auxiliary node; V2 ESP-NOW helper candidate |
 | ESP32-C3 Super Mini | 2 | Auxiliary nodes; V2 ESP-NOW helper candidates |
-| MFRC522 / RC522 RFID reader | 1 | SPI2, wired next step; read-only driver today |
+| MFRC522 / RC522 RFID reader | 1 | SPI2, wired next step; MFAuthent/block R/W driver ready (no emulation) |
 | RFID test cards / keyfobs | – | Card type to be verified |
 | HW-203 SPI SD-card module | 1 | SPI2 CS 8; **no microSD card yet** |
 | IR remote receiver module; IR LED/transmitter | 1 each | IR RX 48 / IR TX 47, BC337-40 driver; added next step |
@@ -76,7 +78,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | I2C | Address scan, register read/dump and confirmed write |
 | SPI | One bounded SPI transaction on an uncontested module slot |
 | UART | Lab UART monitor, send, loopback, auto-baud and logging |
-| NFC | Tag view, Type 2 NDEF read/write, dump and save (current driver read-only) |
+| NFC | Tag view, Type 2 NDEF read/write, dump and save; MIFARE Classic dictionary dump and confirmed/gated block write (no emulation) |
 | IR | Receive/decode, raw capture, save and replay of own captures |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
 | WiFi/BLE | Receive-only Wi-Fi promiscuous survey and passive BLE scan; save survey |

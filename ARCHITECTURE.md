@@ -929,6 +929,13 @@ akn_err_t        akn_nfc_stop(void);   /* field off, tag forgotten */
 akn_err_t        akn_nfc_take(akn_nfc_read_t *out); /* the present tag's snapshot */
 akn_err_t        akn_nfc_write_ndef(const uint8_t *uid, uint8_t uid_len,
                                         const uint8_t *msg, size_t len); /* AKN-0404 */
+/* AKN-0013, ADR-0054: MIFARE Classic on the RC522 path */
+bool             akn_nfc_mifare_supported(void);
+akn_err_t        akn_nfc_request_mifare_dump(mifare_dump_t *out);
+akn_err_t        akn_nfc_mifare_write_block(uint8_t block, const uint8_t data[16],
+                                            bool trailer_armed);
+akn_err_t        akn_nfc_mifare_dump_result(void);
+akn_err_t        akn_nfc_mifare_write_result(void);
 
 /* akn_nfc_transport.h — the only code on the bus for NFC */
 akn_err_t akn_nfc_transport_open(void);  /* PN532 at 0x24 on akn_board_i2c_bus() */
@@ -997,18 +1004,33 @@ over a register-level io: soft reset and VersionReg (0x91/0x92 genuine, 0x88/0x1
 clones), WUPA, bit-oriented anticollision and select over cascade levels 1..3 (BCC,
 cascade tag 0x88), CRC_A computed in software both ways, the 4-bit ACK/NAK, HLTA, a 25 ms
 chip timer for "no answer" and a 50 ms deadline for a chip that never finishes. RF trouble
-during a poll is "no tag", as the PN532 reports a failed activation. It never writes
-MFAuthent, never handles a key and never switches Crypto1 on: Classic and ISO-DEP are
-identified only, as on the PN532 path. `akn_nfc_init()` detects the PN532 first, exactly
-as before; only when that is `NOT_FOUND` (or the board has no I²C) and the board wires
+during a poll is "no tag", as the PN532 reports a failed activation. For MIFARE Classic
+(AKN-0013, ADR-0054) `rc522.c` adds `rc522_authenticate()` (MFAuthent 0x0E, 8-byte FIFO
+frame, Crypto1 done by the chip; `rc522_auth_result_t` distinguishes OK / FAILED /
+NO_ANSWER / ERROR from the transport error), `rc522_deauthenticate()`/`rc522_crypto_on()`
+over `Status2Reg.MFCrypto1On`, `rc522_read_block()` (0x30, exactly 16 bytes) and
+`rc522_write_block()` (0xA0 two-phase ACK + 16 data bytes). No software Crypto1 exists.
+`mifare.c` (pure) owns Classic Mini/1K/4K geometry, block/sector/trailer/group mapping,
+access-bit decoding and the datasheet permission tables, the default key dictionary,
+dictionary auth/dump with re-selection after a rejected key and abort on removal/timeout,
+the trailer-write gate (`trailer_armed`, refused by default) and the `akn-mifare 1` dump
+text (`captures/mf_NNNN.mfd`). `akn_nfc` exposes asynchronous `akn_nfc_request_mifare_dump()`
+and `akn_nfc_mifare_write_block(..., trailer_armed)` plus `akn_nfc_mifare_supported()`
+(RC522 only; the PN532 path says unsupported) and `MIFARE_DONE/FAILED` events. The NFC app
+adds `MIFARE tools` for Classic tags: dictionary dump with storage save, confirmed
+data-block writes and a second explicit ARM confirmation for sector trailers, with a
+`No emulation (RC522)` row. `akn_nfc_init()` detects the PN532 first, exactly as before;
+only when that is `NOT_FOUND` (or the board has no I²C) and the board wires
 `nfc_spi_cs` does it open the SPI port (4 MHz, mode 0, RST pulsed) and try the RC522,
 logging `nfc: rc522 version=0x92`. The idle check then reads VersionReg instead of probing
 an address. Host tests run the same catalogue, dump, write and vanish flows through it
-against `test/fake/fake_rc522.c` (a register model with up to two tags; it counts
-MFAuthent so the tests prove it never comes).
+against `test/fake/fake_rc522.c` (a register model with up to two tags; Type 2 suites
+still assert MFAuthent is never sent on that path, and the Classic model counts
+`mfauthent_ok/fail`, reads and writes for `test_mifare.c`).
 NOTE: the PN532 remains the emulator-verified path — esp-emu models no RC522, and the test
 image's substitute transport reports no SPI reader. The RC522 path is host-tested only and
-UNVERIFIED on hardware until the kit's bring-up (timing, CollPos with RxAlign, clones).
+UNVERIFIED on hardware until the kit's bring-up (timing, CollPos with RxAlign, clones,
+MFAuthent timing on real Classic cards).
 
 ### 6.9f `akn_module` (L3) and `akn_module_transport` (L1) — AKN-0501…0505, ADR-0021
 

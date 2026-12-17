@@ -16,6 +16,9 @@ const ui_menu_item_t *nfcview_items(size_t *count); /* rows for the module/tag s
 const char *nfcview_value(size_t index);
 bool nfcview_is_write_row(size_t index);
 bool nfcview_is_save_row(size_t index);
+bool nfcview_is_mifare_row(size_t index);
+/* The present tag's snapshot, or NULL when none. */
+const akn_nfc_read_t *nfcview_tag(void);
 /* The present tag when it can be written; otherwise NULL and *why. */
 const akn_nfc_read_t *nfcview_writable(const char **why);
 
@@ -29,6 +32,13 @@ void nfcsave_request(void);                 /* dump the present tag, then save i
 void nfcsave_event(const akn_event_t *e); /* DUMP_DONE: write it on the worker */
 void nfcsave_stop(void);                    /* the app stopped */
 
-/* Switch the app's one screen to the payload list / back (app_nfc.c). */
+/* ---- MIFARE Classic (nfc_mifare.c, AKN-0013, ADR-0054) ---- */
+const ui_menu_item_t *nfcmifare_items(size_t *count);
+void nfcmifare_activate(size_t index);
+void nfcmifare_event(const akn_event_t *e);
+void nfcmifare_stop(void);
+
+/* Switch the app's one screen between the view, payloads and MIFARE (app_nfc.c). */
 void nfcapp_show_write(void);
 void nfcapp_show_view(void);
+void nfcapp_show_mifare(void);

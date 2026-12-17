@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "mifare.h"
 #include "nfc_dump.h"
 #include "nfc_types.h"
 #include "akn_err.h"
@@ -25,6 +26,8 @@
 #define AKN_NFC_EVT_WRITE_FAILED 5
 #define AKN_NFC_EVT_DUMP_DONE    6
 #define AKN_NFC_EVT_DUMP_FAILED  7
+#define AKN_NFC_EVT_MIFARE_DONE   8 /* AKN-0013, ADR-0054 */
+#define AKN_NFC_EVT_MIFARE_FAILED 9
 
 typedef enum {
     AKN_NFC_NOT_FITTED, /* the board has no I2C pins (and no RC522) */
@@ -91,3 +94,30 @@ akn_err_t akn_nfc_write_result(void);
  */
 akn_err_t akn_nfc_request_dump(nfc_dump_t *out);
 akn_err_t akn_nfc_dump_result(void);
+
+/*
+ * MIFARE Classic on the RC522 (AKN-0013, ADR-0054): Crypto1 is done by the
+ * chip (MFAuthent), the default key dictionary and block geometry by
+ * mifare.c. Only the RC522 path supports it; akn_nfc_mifare_supported()
+ * says so (false on PN532). Callers confirm with the user first.
+ *
+ * Dump: dictionary-authenticates every sector of the present Classic tag and
+ * reads its blocks into *out (caller's buffer, filled by the NFC task).
+ * Returns at once; MIFARE_DONE or MIFARE_FAILED follows, then the tag is read
+ * again. AKN_ERR_STATE while not polling or without a Classic tag,
+ * AKN_ERR_BUSY while any operation is pending.
+ */
+akn_err_t akn_nfc_request_mifare_dump(mifare_dump_t *out);
+akn_err_t akn_nfc_mifare_dump_result(void);
+
+/*
+ * Writes 16 bytes to one block of the present Classic tag (same UID checked
+ * before the write; its sector is authenticated with the dictionary). A
+ * sector trailer write is refused with AKN_ERR_NOT_SUPPORTED unless the
+ * caller passes trailer_armed true after an explicit confirmation. Returns at
+ * once; MIFARE_DONE or MIFARE_FAILED follows. Same state/busy errors.
+ */
+akn_err_t akn_nfc_mifare_write_block(uint8_t block, const uint8_t data[MIFARE_BLOCK_BYTES],
+                                     bool trailer_armed);
+akn_err_t akn_nfc_mifare_write_result(void);
+bool akn_nfc_mifare_supported(void);

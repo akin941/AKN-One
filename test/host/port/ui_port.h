@@ -48,6 +48,7 @@ int ui_port_buzzer_stops(void);
 size_t ui_port_log_count(void);
 const char *ui_port_log_line(size_t i);
 bool ui_port_log_contains(const char *needle);
+void ui_port_log_clear(void);
 
 /* ---- input ---------------------------------------------------------- */
 /* Publishes one AKN_EVT_KEY, as the input service would. */

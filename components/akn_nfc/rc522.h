@@ -8,10 +8,11 @@
  * frames with CRC_A to the selected tag, HLTA. CRC_A is computed here in software (the
  * chip's CRC coprocessor is not used), so the frames are host-tested byte for byte.
  *
- * SECURITY_SCOPE §2/§3, ADR-0020 §5: there is no MIFARE Classic authentication — the
- * MFAuthent command (0x0E) is never written, no key is ever handled, the Crypto1 unit is
- * never switched on — and no UID changing or card emulation. MIFARE Classic and ISO-DEP
- * tags are identified from ATQA/SAK/UID only, exactly as on the PN532 path.
+ * SECURITY_SCOPE §2/§3, ADR-0020 §5, ADR-0054: MIFARE Classic authentication is done by
+ * the chip's Crypto1 unit (MFAuthent 0x0E with a caller-supplied 6-byte key; the driver
+ * never implements Crypto1 in software) and block READ (0x30) / WRITE (0xA0) are provided
+ * for the pure mifare.c flow. There is no UID changing or card emulation (the hardware
+ * cannot emulate a card). Type 2 NDEF and identification are unchanged.
  */
 #pragma once
 
@@ -45,9 +46,10 @@
 #define RC522_REG_T_RELOAD_LO 0x2Du
 #define RC522_REG_VERSION     0x37u
 
-/* Commands (data sheet §10.3). MFAuthent (0x0E) is deliberately not named. */
+/* Commands (data sheet §10.3). */
 #define RC522_CMD_IDLE        0x00u
 #define RC522_CMD_TRANSCEIVE  0x0Cu
+#define RC522_CMD_MFAUTHENT   0x0Eu /* MIFARE Classic authentication (Crypto1 in hardware) */
 #define RC522_CMD_SOFT_RESET  0x0Fu
 
 /* Bits */
@@ -80,6 +82,13 @@
 #define RC522_SAK_CASCADE     0x04u /* the UID is not complete yet */
 #define RC522_ACK             0x0Au /* a 4-bit Type 2 ACK; anything else is a NAK */
 
+/* MIFARE Classic (ADR-0054) */
+#define RC522_MF_AUTH_KEY_A   0x60u
+#define RC522_MF_AUTH_KEY_B   0x61u
+#define RC522_MF_READ         0x30u
+#define RC522_MF_WRITE        0xA0u
+#define RC522_STATUS2_CRYPTO1 0x08u /* Status2Reg: Crypto1 / authentication is on */
+
 #define RC522_CHIP_TIMEOUT_MS 50u /* the chip itself never finished: longer than its timer */
 #define RC522_SPINS           32u /* register polls before the driver starts to sleep 1 ms */
 #define RC522_RESET_MS        50u /* the soft reset's oscillator start-up, with margin */
@@ -104,6 +113,7 @@ typedef struct {
     uint32_t collisions;      /* bit collisions resolved during anticollision */
     uint32_t protocol_errors; /* parity, framing, FIFO overflow, BCC */
     uint32_t bus_errors;      /* the transport failed */
+    uint32_t auth_failed;     /* MFAuthent completed and the tag rejected the key */
 } rc522_stats_t;
 
 typedef struct {
@@ -157,3 +167,46 @@ akn_err_t rc522_exchange(rc522_t *d, const uint8_t *cmd, size_t n, uint8_t *out,
 
 /* HLTA: a tag that hears it answers nothing and stays halted until the next WUPA. */
 void rc522_halt(rc522_t *d);
+
+/* ---- MIFARE Classic (AKN-0013, ADR-0054) --------------------------------- */
+
+/*
+ * Result of one MFAuthent attempt, reported separately from the transport error so a
+ * rejected key is not confused with a missing card or a bus failure. The driver only
+ * sends the command; the chip's Crypto1 unit performs the cipher.
+ */
+typedef enum {
+    RC522_AUTH_OK = 0,    /* authenticated; Status2Reg Crypto1On is set */
+    RC522_AUTH_FAILED,    /* tag answered and rejected the key (card back in IDLE) */
+    RC522_AUTH_NO_ANSWER, /* the tag did not answer (card removed) */
+    RC522_AUTH_ERROR,     /* chip/bus/protocol trouble; the return value says which */
+} rc522_auth_result_t;
+
+/*
+ * MFAuthent (0x0E) for block with a 6-byte key, Key A (key_b false) or Key B
+ * (key_b true). Clears an earlier Crypto1 state first and flushes the FIFO. Returns
+ * AKN_OK when the attempt completed with *result AUTH_OK or AUTH_FAILED; for
+ * AUTH_NO_ANSWER returns AKN_ERR_NOT_FOUND; transport errors are AKN_ERR_IO, a chip
+ * that never finishes AKN_ERR_TIMEOUT. AKN_ERR_INVALID_ARG for a NULL pointer.
+ */
+akn_err_t rc522_authenticate(rc522_t *d, uint8_t block, bool key_b,
+                             const uint8_t key[6], rc522_auth_result_t *result);
+
+/* Switches Crypto1 off (Status2Reg bit MFCrypto1On cleared). */
+void rc522_deauthenticate(rc522_t *d);
+
+/* True when Status2Reg reports Crypto1 on (read from the chip). */
+bool rc522_crypto_on(rc522_t *d);
+
+/*
+ * MIFARE Classic READ (0x30 + block): exactly 16 bytes into out. AKN_ERR_NOT_FOUND
+ * when no tag answered, AKN_ERR_IO on a NAK / CRC error / short reply, chip and
+ * transport errors as returned (AKN_ERR_TIMEOUT for a chip that never finishes).
+ */
+akn_err_t rc522_read_block(rc522_t *d, uint8_t block, uint8_t out[16]);
+
+/*
+ * MIFARE Classic WRITE (0xA0 + block -> ACK, then 16 data bytes + CRC_A -> ACK). The
+ * caller owns the access/trailer policy (mifare.c). Same errors as rc522_read_block.
+ */
+akn_err_t rc522_write_block(rc522_t *d, uint8_t block, const uint8_t data[16]);

@@ -1,9 +1,10 @@
 # NFC data formats
 
-> **Status (AKN ONE V1): partially superseded (historical reference).** The read-only / NDEF-only
-> content below comes from the V0.x programme. V1 adds MIFARE Classic Crypto1 authentication,
-> block read/write and dump on the RC522 ([SECURITY_SCOPE.md](SECURITY_SCOPE.md) §3.4,
-> [V1_PLAN.md](V1_PLAN.md)); those formats are not yet documented here.
+> **Status (AKN ONE V1): active; supersedes the V0.x read-only wording.** Type 2/NDEF content
+> is unchanged. V1 adds MIFARE Classic dictionary authentication, block read/write and dump on
+> the RC522 ([SECURITY_SCOPE.md](SECURITY_SCOPE.md) §3.4, ADR-0054); its dump format is §3
+> below. The MFRC522 hardware performs Crypto1 via `MFAuthent`; there is no software Crypto1
+> and no card emulation or UID spoofing.
 
 What AKN ONE's NFC code reads and writes (TASKS.md V0.4, ADR-0020). Everything here is
 implemented by pure, host-tested C in `components/akn_nfc` and checked against
@@ -86,3 +87,42 @@ page 44 00000000
 * **Inspection only.** The firmware has no way to write a dump back to a tag (ADR-0020
   §5). Files are read on a PC; `nfc_dump_parse()` is the strict, bounded reference
   parser and is host-tested with fuzzing.
+* MIFARE Classic block dumps from the MIFARE tools use the separate `akn-mifare 1` format
+  in §3 (they contain authenticated sector data and the keys that opened each sector).
+
+## 3. MIFARE Classic dumps (AKN-0013, ADR-0054, `mifare.h`)
+
+`Dump sectors` in the NFC app's MIFARE tools selects the present Classic card, tries the
+built-in default key dictionary (Key A then Key B per sector), reads every block of each
+authenticated sector and writes `captures/mf_NNNN.mfd` atomically. The format is plain
+text:
+
+```
+akn-mifare 1
+uid DEADBEEF
+atqa 0004
+sak 08
+tech CLASSIC_1K
+blocks 64
+sectors 16
+sector 0 key A 0 FFFFFFFFFFFF
+sector 1 key - 255 000000000000
+block 0 000102030405060708090A0B0C0D0E0F
+...
+```
+
+* Header lines in order: `akn-mifare 1`, `uid` (8/14/20 uppercase hex digits), `atqa`
+  (4), `sak` (2), `tech` (`CLASSIC_MINI`, `CLASSIC_1K`, `CLASSIC_4K`), `blocks`
+  (20/64/256) and `sectors` (5/16/40).
+* Then one line per sector, numbered 0 upward: `sector <n> key <A|B|-> <index>
+  <12 hex key>`. `-` with index `255` and an all-zero key means no dictionary key
+  authenticated that sector; its blocks stay all zeros.
+* Then one line per block, numbered 0 upward: `block <n> <32 hex digits>`. A block of
+  an unopened sector, or one read past an abort, remains all zeros.
+* Geometry: Classic Mini 5×4 blocks; Classic 1K 16×4; Classic 4K 32×4 + 8×16. The last
+  block of each sector is its trailer (Key A, access bits, Key B).
+* **Writes.** The MIFARE tools can write one 16-byte data block after a confirmation
+  naming the UID, block and bytes (fixed lab payload). A sector trailer write is refused
+  unless a second explicit **ARM trailer write** confirmation is given; it can change
+  keys/access bits and lock the card. There is no dump restore and no card emulation or
+  UID change (the MFRC522 cannot). A dump is inspection/export material only.

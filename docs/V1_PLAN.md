@@ -152,10 +152,15 @@ emulator image. The spam app UI/presets remain AKN-0011.
 
 ### 3.5 RC522 Crypto1/MFAuthent driver (AKN-0013)
 
-The existing RC522 driver is intentionally read-only (Type 2/NDEF + identify). V1 adds
-Crypto1 authentication with supplied keys, block read/write with safety gates on sector
-trailers, dictionary flow support and abort on card removal. The MFRC522 cannot emulate a
-card; that remains a V2 PN532/PN7160 capability.
+Implemented (ADR-0054). The RC522 driver keeps Type 2/NDEF + identify unchanged and adds
+MFAuthent (0x0E, Key A/B with supplied 6-byte keys; Crypto1 runs in the MFRC522 hardware,
+no software cipher), block READ (0x30) and two-phase WRITE (0xA0). Pure `mifare.c` holds
+Mini/1K/4K geometry, access-bit logic, the default key dictionary, dictionary auth/dump
+with card-removal/timeout abort and the `akn-mifare 1` dump format; sector trailer writes
+are refused unless explicitly armed and double-confirmed. The NFC app's MIFARE tools
+save dumps to `captures/mf_NNNN.mfd` and perform confirmed block writes; the screen states
+`No emulation (RC522)`. The MFRC522 cannot emulate a card; that remains a V2 PN532/PN7160
+capability. HIL with a real RC522 and verified cards is still required.
 
 ### 3.6 Raw L2 engine (V1.1, AKN-0022)
 

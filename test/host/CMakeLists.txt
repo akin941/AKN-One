@@ -582,6 +582,7 @@ set(NFC_CORE_SOURCES
     ${AKN_COMPONENTS}/akn_nfc/nfc_poll.c
     ${AKN_COMPONENTS}/akn_nfc/nfc_writer.c
     ${AKN_COMPONENTS}/akn_nfc/nfc_dump.c
+    ${AKN_COMPONENTS}/akn_nfc/mifare.c
 )
 # The test-only fake PN532 (ADR-0020 §3), shared with the emulator test image.
 set(FAKE_PN532 ${CMAKE_CURRENT_SOURCE_DIR}/../fake/fake_pn532.c)
@@ -590,7 +591,7 @@ set(FAKE_RC522 ${CMAKE_CURRENT_SOURCE_DIR}/../fake/fake_rc522.c)
 set(NFC_INCLUDES ${AKN_COMPONENTS}/akn_nfc ${AKN_COMPONENTS}/akn_nfc/include
     ${CMAKE_CURRENT_SOURCE_DIR}/vectors ${CMAKE_CURRENT_SOURCE_DIR}/../fake)
 foreach(nfc_test ndef pn532_frame pn532 nfc_ident nfc_type2 nfc_reader nfc_poll nfc_writer
-        nfc_dump rc522 nfc_rc522)
+        nfc_dump rc522 nfc_rc522 mifare)
     add_executable(run_${nfc_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${nfc_test}.c
         ${NFC_CORE_SOURCES} ${FAKE_PN532} ${FAKE_RC522})
     target_include_directories(run_${nfc_test}_tests PRIVATE ${NFC_INCLUDES})
@@ -835,7 +836,8 @@ target_link_libraries(run_ui_storage_tests PRIVATE unity)
 # NDEF and tag names for apps on the UI port, without coverage (the core suites
 # own that figure).
 add_library(nfc_core_nocov OBJECT ${AKN_COMPONENTS}/akn_nfc/ndef.c
-    ${AKN_COMPONENTS}/akn_nfc/nfc_ident.c ${AKN_COMPONENTS}/akn_nfc/nfc_dump.c)
+    ${AKN_COMPONENTS}/akn_nfc/nfc_ident.c ${AKN_COMPONENTS}/akn_nfc/nfc_dump.c
+    ${AKN_COMPONENTS}/akn_nfc/rc522.c ${AKN_COMPONENTS}/akn_nfc/mifare.c)
 target_include_directories(nfc_core_nocov PRIVATE ${AKN_COMPONENTS}/akn_nfc
     ${AKN_COMPONENTS}/akn_nfc/include)
 target_compile_options(nfc_core_nocov PRIVATE ${OUR_WARNING_FLAGS} ${OUR_SANITIZER_FLAGS})
@@ -1133,6 +1135,7 @@ add_executable(run_ui_nfc_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_nfc/nfc_view.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_nfc/nfc_write.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_nfc/nfc_save.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_nfc/nfc_mifare.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_nfc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
     $<TARGET_OBJECTS:nfc_core_nocov>
@@ -1140,7 +1143,7 @@ add_executable(run_ui_nfc_tests
     ${UI_PORT_SOURCES}
 )
 target_include_directories(run_ui_nfc_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
-    ${AKN_COMPONENTS}/akn_nfc/include ${AKN_COMPONENTS}/akn_storage/include
+    ${AKN_COMPONENTS}/akn_nfc ${AKN_COMPONENTS}/akn_nfc/include ${AKN_COMPONENTS}/akn_storage/include
     ${AKN_COMPONENTS}/akn_storage_medium/include ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_nfc)
 target_compile_options(run_ui_nfc_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_nfc_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})

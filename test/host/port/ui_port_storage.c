@@ -103,7 +103,15 @@ akn_err_t akn_storage_export_result(void)
 /* ---- captures/ in memory ---- */
 #define FILES     20
 #define NAME_MAX_ 24
-#define TEXT_MAX  2048
+#define TEXT_MAX  16384 /* buffer; the default per-file limit stays 2048 for existing tests */
+static size_t s_text_max = 2048;
+
+void ui_port_storage_set_text_max(size_t n)
+{
+    if (n > 16 && n <= TEXT_MAX) {
+        s_text_max = n;
+    }
+}
 
 static struct {
     bool used;
@@ -138,7 +146,7 @@ static int put(const char *name, const char *text, size_t len)
             i = j;
         }
     }
-    if (i < 0 || strlen(name) >= NAME_MAX_ || len >= TEXT_MAX) {
+    if (i < 0 || strlen(name) >= NAME_MAX_ || len >= s_text_max) {
         return -1;
     }
     s_files[i].used = true;
@@ -203,7 +211,7 @@ akn_err_t akn_storage_write(akn_file_t *f, const void *buf, size_t len)
     if (f != &s_handle || !s_handle_open || !f->write || buf == NULL) {
         return AKN_ERR_INVALID_ARG;
     }
-    if (s_files[f->idx].len + len >= TEXT_MAX) {
+    if (s_files[f->idx].len + len >= s_text_max) {
         return AKN_ERR_NO_MEM;
     }
     memcpy(s_files[f->idx].text + s_files[f->idx].len, buf, len);

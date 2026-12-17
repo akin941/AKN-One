@@ -4310,3 +4310,91 @@ explicitly-started boundary.
 and policy entries), real-radio HIL shows NimBLE interval/duration behaviour differs from
 the documented legacy mapping, or the limits need a feature-specific exception (new ADR,
 never a silent Kconfig change).
+
+---
+
+## ADR-0054 — RC522 MIFARE Classic MFAuthent driver: hardware Crypto1, dictionary dump and gated block writes
+
+**Status.** Accepted (AKN-0013 AC 1–5). Supersedes the read-only clauses of ADR-0020 §5 and
+ADR-0045 §5 for the RC522 path; Type 2 NDEF and identification behaviour is unchanged.
+
+**Context.** The V0.x RC522 driver deliberately named no MFAuthent command and handled no key
+(ADR-0045 §5). V1's NFC/RFID ISO14443A toolkit (TASKS.md AKN-0013) needs MIFARE Classic
+authentication with supplied/default keys, block read/write and a dump flow. The MFRC522
+performs Crypto1 in hardware: the driver writes the `MFAuthent` command (0x0E) with the
+command byte (0x60 Key A / 0x61 Key B), block address and 6-byte key into the FIFO, and the
+chip authenticates and encrypts/decrypts subsequent frames. Implementing Crypto1 in software
+would be both wrong for this chip and would duplicate documented hardware.
+
+**Decision.**
+1. **Driver commands (`rc522.h`/`rc522.c`).** Add `RC522_CMD_MFAUTHENT` (0x0E),
+   `RC522_MF_AUTH_KEY_A/B`, `RC522_MF_READ` (0x30), `RC522_MF_WRITE` (0xA0) and
+   `Status2Reg.MFCrypto1On` (0x08). `rc522_authenticate()` clears any earlier Crypto1 state,
+   flushes the FIFO, sends the 8-byte MFAuthent frame in one burst and reports
+   `rc522_auth_result_t` separately from the `akn_err_t`: `OK`, `FAILED` (tag answered,
+   key rejected; card back in IDLE), `NO_ANSWER` (no tag, with `AKN_ERR_NOT_FOUND`) or
+   `ERROR` (transport/chip error; `AKN_ERR_IO`/`AKN_ERR_TIMEOUT`). `rc522_crypto_on()` and
+   `rc522_deauthenticate()` expose/clear the bit. `rc522_read_block()` checks the 16-byte
+   reply (exactly 16, CRC_A checked). `rc522_write_block()` performs the MIFARE two-phase
+   WRITE (0xA0+block -> 4-bit ACK, then 16 data bytes + CRC_A -> ACK). Existing 25 ms tag
+   timer and 50 ms chip deadline stay in force for both.
+2. **Pure MIFARE core (`mifare.h`/`mifare.c`).** No software Crypto1/PRNG/parity cipher:
+   geometry (Mini 5×4, 1K 16×4, 4K 32×4 + 8×16), block/sector/trailer/access-group
+   mapping, access-bit decoding with the inverted-redundancy check and the datasheet
+   read/write/trailer permission tables, the built-in default key dictionary (13
+   factory/documented defaults), command byte codec, a dictionary auth session that tries
+   Key A then Key B per sector, re-activates the same UID after a rejected key (aborting on
+   removal with `AKN_ERR_NOT_FOUND`, another card with `AKN_ERR_STATE`, chip timeout with
+   `AKN_ERR_TIMEOUT`), `mifare_read_block`/`mifare_write_block`, the full dictionary dump
+   flow and the `akn-mifare 1` text format with `mf_NNNN.mfd` naming. A sector trailer write
+   is refused with `AKN_ERR_NOT_SUPPORTED` unless `trailer_armed` is true.
+3. **Service and app.** `akn_nfc` exposes asynchronous `akn_nfc_request_mifare_dump()`,
+   `akn_nfc_mifare_write_block(block, data, trailer_armed)` and result getters, plus
+   `akn_nfc_mifare_supported()` (true only on the RC522 path; the PN532/emulator path reports
+   unsupported honestly). New events `AKN_NFC_EVT_MIFARE_DONE/FAILED`; requests are mutually
+   exclusive with NDEF write/dump (`AKN_ERR_BUSY`). The NFC app adds a `MIFARE tools` row
+   for Classic tags with `Dump sectors` (confirm, dictionary dump, save to
+   `captures/mf_NNNN.mfd`) and per-block write rows (confirm naming UID/block/bytes; sector
+   trailers require a second explicit `ARM trailer write` confirmation). A disabled row
+   states `No emulation (RC522)`.
+4. **Safety boundaries.** No card emulation, no UID change/spoofing, no dump restore, no
+   on-device nested/hardnested recovery (main scope unchanged; the MFRC522 cannot emulate).
+   Trailer writes are gated in the pure core, the service and the UI; direct callers cannot
+   bypass the `trailer_armed` flag, and the UI only sets it after two separate confirmations.
+   Every request names the tag UID and requires a fresh OK; operations abort on card removal
+   and keep partial dump counters truthful.
+5. **Fake MFRC522 and tests.** `test/fake/fake_rc522.c` models Classic tags behind the same
+   register seam: per-sector Key A/B, 256-block memory, MFAuthent success/failure with
+   Crypto1On and IDLE-on-failure, authenticated READ/WRITE (command ACK then data ACK),
+   and counters (`mfauthent_ok/fail`, `classic_reads/writes`). New `test_mifare.c` covers
+   geometry, access bits, codec byte vectors, dictionary flow (Key A and Key B hits, misses,
+   re-selection), read/write round trips, trailer gating (1K and 4K), dump/format/name,
+   card removal and chip timeouts mid-dump, and driver-to-register transaction boundaries
+   (8-byte MFAuthent FIFO burst + 0x0E write, 4-byte READ frame/18-byte reply, two-phase
+   WRITE bursts). Existing Type 2/RC522 suites keep their no-MFAuthent assertions unchanged;
+   the UI suite adds the MIFARE dump/write/ARM flow.
+6. **Docs and locks.** `docs/nfc-format.md` §3 documents the dump; `SECURITY_SCOPE.md` §3.4,
+   `ARCHITECTURE.md` §6.9e, `docs/V1_PLAN.md` §3.5, README and TASKS.md record the change.
+   There is no NFC read-only script lock to weaken; `check_lf_ro.py` and the radio policy
+   checks are untouched. The PN532 path remains the emulator-verified one; RC522 MIFARE is
+   host-verified and UNVERIFIED on hardware until HIL with a real RC522 and verified cards.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Implement Crypto1 in software on the ESP32 | MFRC522 has the Crypto1 unit and MFAuthent; software Crypto1 would be redundant, slow and untestable against the actual chip. |
+| Expose `rc522_authenticate` directly to apps | Would let a caller bypass the dictionary/trailer gates and the single-owner NFC task; the pure core and service own the flow. |
+| Let trailer writes through on a single confirmation | A trailer write can change keys/access bits and permanently lock a card; a separate ARM step makes the risk explicit. |
+| Allow MIFARE tools on the PN532 path silently | The PN532 path in this firmware has no MIFARE auth implementation; showing `RC522 only` is the honest capability UI (SECURITY_SCOPE §8.7). |
+| Add a software card emulator / UID change | MFRC522 cannot emulate a card; emulation is V2 (PN532/PN7160). |
+
+**Consequences.** V1 MIFARE Classic dictionary auth, block read/write and dump work on the
+RC522 path within the existing Type 2/NDEF flows; Crypto1 stays in hardware. The dump is a
+new capture format (`mf_NNNN.mfd`) carrying keys that opened sectors, stored on device only.
+HIL with real cards (MFAuthent timing, failed-auth IDLE behaviour, clone quirks, trailer
+arming on verified test cards) remains to be run.
+
+**Revisit trigger.** HIL shows a clone's MFAuthent failure leaves a different tag state than
+re-selection handles, a V1.1 task needs on-device key recovery (new ADR), or the PN532 path
+gains a MIFARE implementation (extend the service and this ADR).

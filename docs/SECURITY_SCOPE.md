@@ -47,9 +47,14 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
 ### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
 - UID / ATQA / SAK identification and tag-type detection
 - Type 2 (NTAG/Ultralight) NDEF read/write
-- MIFARE Classic known/default dictionary auth, block read/write and dump
+- MIFARE Classic known/default dictionary auth, block read/write and dump (AKN-0013, ADR-0054):
+  Crypto1 is performed by the MFRC522 chip (`MFAuthent`, Key A/B, caller-supplied 6-byte key);
+  the firmware implements no software Crypto1. Sector trailer writes are refused unless an
+  explicit, separately confirmed arming step is taken, and every operation aborts on card
+  removal or timeout.
 - Offline nested/hardnested key recovery runs on a PC from captured data, not on the ESP32
-- **MFRC522 cannot emulate a card**; emulation is V2 (PN532/PN7160). Current driver is read-only; Crypto1/MFAuthent driver is a V1 task.
+- **MFRC522 cannot emulate a card**; emulation is V2 (PN532/PN7160). No UID changing or
+  spoofing is implemented; the RC522 driver only authenticates and reads/writes blocks.
 
 ### 3.5 RF Interference and "Jamming" (Bounded)
 The ESP32-S3 is a Wi-Fi/BLE transceiver, not an SDR or spectrum analyser. It emits valid

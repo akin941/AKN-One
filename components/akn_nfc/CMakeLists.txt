@@ -13,9 +13,11 @@ idf_component_register(
         "nfc_poll.c"
         "nfc_writer.c"
         "nfc_dump.c"
+        "mifare.c"
         "akn_nfc.c"
     INCLUDE_DIRS
         "include"
+        "."
     REQUIRES
         akn_err
     PRIV_REQUIRES
