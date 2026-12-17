@@ -11,6 +11,7 @@
 
 /* ---- Tag view (nfc_view.c) ---- */
 void nfcview_refresh(void);                         /* take the snapshot again */
+void nfcview_status(const char *text);              /* last operation result row (NULL clears) */
 void nfcview_log_records(void);                     /* `nfcapp: record <line>` each */
 const ui_menu_item_t *nfcview_items(size_t *count); /* rows for the module/tag state */
 const char *nfcview_value(size_t index);

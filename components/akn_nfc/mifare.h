@@ -142,9 +142,11 @@ typedef struct {
     uint8_t sector_kind[MIFARE_MAX_SECTORS];  /* mifare_key_kind_t; NONE if not opened */
     uint8_t sector_index[MIFARE_MAX_SECTORS]; /* dictionary index, 0xFF none */
     uint8_t sector_key[MIFARE_MAX_SECTORS][MIFARE_KEY_BYTES];
+    uint8_t sector_ok[MIFARE_MAX_SECTORS]; /* 1: authenticated and every block read */
     uint8_t sectors_authed;
     uint8_t sectors_failed;
     uint16_t blocks_read;
+    uint32_t uptime_s; /* AKN-0014 metadata: monotonic uptime seconds at capture */
 } mifare_dump_t;
 
 /*
@@ -159,11 +161,42 @@ typedef struct {
 akn_err_t mifare_dump_card(rc522_t *d, const nfc_tag_t *tag, mifare_dump_t *out);
 void mifare_dump_init(mifare_dump_t *out, const nfc_tag_t *tag);
 
-/* Streams `akn-mifare 1` text: uid, atqa, sak, tech, blocks, sectors, one
- * `sector <n> key <A|B|-> <index> <hex>` line per sector and one
+/* Streams `akn-mifare 2` text: uid, atqa, sak, tech, blocks, sectors, date,
+ * keys (sectors authenticated), failed (sectors failed), one
+ * `sector <n> key <A|B|-> <index> <hex> <ok|fail>` line per sector and one
  * `block <n> <32 hex>` line per block; lines are consecutive from 0. */
 #define MIFARE_DUMP_LINE_MAX 48
 size_t mifare_dump_format(const mifare_dump_t *d, size_t *cursor, char *out, size_t cap);
+
+/*
+ * Strict, bounded parser for the same text (AKN-0014): verifies the header,
+ * geometry, dictionary key lines, sector statuses, metadata counts and every
+ * block; rejects malformed, truncated or trailing input. Incremental
+ * (feed chunks) so a saved capture can be read back and compared without a
+ * full-file buffer; `mifare_dump_parse` is the one-shot wrapper.
+ */
+typedef struct {
+    mifare_dump_t *out;
+    size_t line_no;
+    size_t line_len;
+    char line[MIFARE_DUMP_LINE_MAX];
+    size_t sectors;
+    size_t blocks;
+    size_t next_sector;
+    size_t next_block;
+    unsigned meta_keys;
+    unsigned meta_failed;
+    unsigned parsed_authed;
+    unsigned parsed_failed;
+    bool have_keys;
+    bool have_failed;
+    bool failed;
+} mifare_dump_parser_t;
+
+void mifare_dump_parse_init(mifare_dump_parser_t *p, mifare_dump_t *out);
+akn_err_t mifare_dump_parse_feed(mifare_dump_parser_t *p, const char *data, size_t len);
+akn_err_t mifare_dump_parse_finish(mifare_dump_parser_t *p);
+akn_err_t mifare_dump_parse(const char *text, size_t len, mifare_dump_t *out);
 
 /* Capture file names: captures/mf_NNNN.mfd, numbered upwards. */
 #define MIFARE_DUMP_NAME_MAX 10000u

@@ -442,21 +442,58 @@ static void test_dump_flow_and_failures(void)
     }
     TEST_ASSERT_EQUAL_UINT32(0, dump.mem[4][0]); /* unopened sector stays empty */
 
-    /* Dump text and capture name. */
-    static char text[4096];
+    /* Dump text and capture name: metadata (date, found keys, per-sector status) included. */
+    dump.uptime_s = 1234;
+    static char text[8192];
     size_t cursor = 0;
     size_t n = 0;
     while ((n = mifare_dump_format(&dump, &cursor, text + n, sizeof text - n)) > 0) {
         /* keep appending */
     }
-    TEST_ASSERT_TRUE(strstr(text, "akn-mifare 1\n") == text);
+    TEST_ASSERT_TRUE(strstr(text, "akn-mifare 2\n") == text);
     TEST_ASSERT_NOT_NULL(strstr(text, "uid DEADBEEF\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "atqa 0004\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "sak 08\n"));
     TEST_ASSERT_NOT_NULL(strstr(text, "tech CLASSIC_1K\n"));
     TEST_ASSERT_NOT_NULL(strstr(text, "blocks 64\n"));
     TEST_ASSERT_NOT_NULL(strstr(text, "sectors 16\n"));
-    TEST_ASSERT_NOT_NULL(strstr(text, "sector 0 key A 0 FFFFFFFFFFFF\n"));
-    TEST_ASSERT_NOT_NULL(strstr(text, "sector 1 key - 255 000000000000\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "date uptime 1234s\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "keys 1\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "failed 15\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "sector 0 key A 0 FFFFFFFFFFFF ok\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "sector 1 key - 255 000000000000 fail\n"));
     TEST_ASSERT_NOT_NULL(strstr(text, "block 0 000102030405060708090A0B0C0D0E0F\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "block 63 "));
+
+    /* The saved text parses back strictly and reproduces the dump byte for byte. */
+    static mifare_dump_t parsed;
+    TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse(text, strlen(text), &parsed));
+    TEST_ASSERT_EQUAL_MEMORY(&dump.tag, &parsed.tag, sizeof dump.tag);
+    TEST_ASSERT_EQUAL(dump.n_blocks, parsed.n_blocks);
+    TEST_ASSERT_EQUAL(dump.uptime_s, parsed.uptime_s);
+    TEST_ASSERT_EQUAL(dump.sectors_authed, parsed.sectors_authed);
+    TEST_ASSERT_EQUAL(dump.sectors_failed, parsed.sectors_failed);
+    TEST_ASSERT_EQUAL(dump.blocks_read, parsed.blocks_read);
+    TEST_ASSERT_EQUAL(MIFARE_KEY_A, parsed.sector_kind[0]);
+    TEST_ASSERT_EQUAL(dump.sector_index[0], parsed.sector_index[0]);
+    TEST_ASSERT_EQUAL(1, parsed.sector_ok[0]);
+    TEST_ASSERT_EQUAL(0, parsed.sector_ok[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, parsed.sector_index[1]);
+    TEST_ASSERT_EQUAL_MEMORY(dump.mem, parsed.mem, sizeof dump.mem);
+
+    /* Chunked feed (one byte at a time) gives the same result. */
+    {
+        mifare_dump_parser_t p;
+        mifare_dump_parse_init(&p, &parsed);
+        for (size_t i = 0; i < strlen(text); i++) {
+            TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse_feed(&p, text + i, 1));
+        }
+        TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse_finish(&p));
+        TEST_ASSERT_EQUAL(dump.uptime_s, parsed.uptime_s);
+    }
+
+    /* A final newline is optional. */
+    TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse(text, strlen(text) - 1, &parsed));
     uint32_t highest = 7;
     TEST_ASSERT_TRUE(mifare_dump_name_scan(&highest, "mf_0042.mfd"));
     TEST_ASSERT_EQUAL_UINT32(42, highest);
@@ -480,6 +517,76 @@ static void test_dump_flow_and_failures(void)
     activate();
     fake_rc522_fault(FAKE_RC522_STUCK, 1);
     TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, mifare_dump_card(&s_d, &tag, &dump));
+}
+
+/* The strict parser accepts only well-formed akn-mifare 2 text: wrong version, bad
+ * geometry, malformed lines, dictionary mismatches, metadata mismatches, trailing data. */
+static void test_dump_parser_rejects_malformed(void)
+{
+    nfc_tag_t tag = bound_tag(0x08, NFC_TECH_CLASSIC_1K);
+    static mifare_dump_t d;
+    mifare_dump_init(&d, &tag);
+    d.sectors_failed = mifare_sector_count(tag.tech); /* every sector unopened -> fail lines */
+    d.uptime_s = 5;
+    static char good[8192];
+    size_t cursor = 0;
+    size_t n = 0;
+    while ((n = mifare_dump_format(&d, &cursor, good + n, sizeof good - n)) > 0) {
+    }
+    size_t len = strlen(good);
+    static mifare_dump_t out;
+    TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse(good, len, &out));
+    TEST_ASSERT_EQUAL(0, out.sectors_authed);
+    TEST_ASSERT_EQUAL(16, out.sectors_failed);
+    TEST_ASSERT_EQUAL(5, out.uptime_s);
+
+    static char bad[8300];
+    memcpy(bad, good, len + 1);
+    bad[11] = '1'; /* akn-mifare 1 */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    char *p = strstr(bad, "date uptime 5s");
+    TEST_ASSERT_NOT_NULL(p);
+    p[12] = 'x';
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    p = strstr(bad, "key -");
+    TEST_ASSERT_NOT_NULL(p);
+    p[4] = 'A'; /* kind A with index 255 and zero key */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    p = strstr(bad, "block 1 ");
+    TEST_ASSERT_NOT_NULL(p);
+    p[6] = '2'; /* wrong block order */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    p = strstr(bad, "keys 0\n");
+    TEST_ASSERT_NOT_NULL(p);
+    p[5] = '1'; /* metadata says one key, lines say none */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    p = strstr(bad, "uid DEADBEEF");
+    TEST_ASSERT_NOT_NULL(p);
+    p[4] = 'd'; /* lowercase hex */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    memcpy(bad, good, len + 1);
+    p = strchr(bad, '\n');
+    TEST_ASSERT_NOT_NULL(p);
+    *p = '\r'; /* CRLF line ending */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, len, &out));
+
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(good, len - 5, &out)); /* truncated */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(good, 0, &out));
+    TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse(good, len - 1,
+                                               &out)); /* final newline is optional */
+    snprintf(bad, sizeof bad, "%sextra\n", good);
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, mifare_dump_parse(bad, strlen(bad), &out));
 }
 
 /* ---- SPI/register transaction boundaries --------------------------------- */
@@ -526,6 +633,7 @@ int main(void)
     RUN_TEST(test_dictionary_auth_and_block_io);
     RUN_TEST(test_trailer_write_gate);
     RUN_TEST(test_dump_flow_and_failures);
+    RUN_TEST(test_dump_parser_rejects_malformed);
     RUN_TEST(test_register_transaction_boundaries);
     return UNITY_END();
 }

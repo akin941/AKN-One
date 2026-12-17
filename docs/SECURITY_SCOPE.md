@@ -95,16 +95,24 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   place allowed to call `ble_gap_connect`/`ble_gap_terminate`/`ble_gap_disc*`/`ble_gattc_*`.
 
 ### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
-- UID / ATQA / SAK identification and tag-type detection
-- Type 2 (NTAG/Ultralight) NDEF read/write
-- MIFARE Classic known/default dictionary auth, block read/write and dump (AKN-0013, ADR-0054):
+- UID (and length) / ATQA / SAK identification and inferred tag-type detection (AKN-0014,
+  ADR-0063): unknown/unsupported tags are labelled (`unknown`, `unsupported (ISO-DEP)`), never
+  guessed; actions are offered only for the inferred type.
+- Type 2 (NTAG/Ultralight) NDEF read/write with capacity reporting and explicit write error
+  status (too big, read-only/protected, ACK/read-back verify failure, tag gone)
+- MIFARE Classic known/default dictionary auth, block read/write and dump (AKN-0013/AKN-0014,
+  ADR-0054/ADR-0063):
   Crypto1 is performed by the MFRC522 chip (`MFAuthent`, Key A/B, caller-supplied 6-byte key);
   the firmware implements no software Crypto1. Sector trailer writes are refused unless an
   explicit, separately confirmed arming step is taken, and every operation aborts on card
-  removal or timeout.
-- Offline nested/hardnested key recovery runs on a PC from captured data, not on the ESP32
+  removal or timeout. Dumps carry metadata (UID/ATQA/SAK/type, monotonic uptime timestamp,
+  found keys, per-sector success/failure) and are read back through a strict parser and
+  verified before being reported saved.
+- Offline nested/hardnested key recovery runs on a PC from captured data, not on the ESP32;
+  the UI states `Nested/hardnested: PC only`.
 - **MFRC522 cannot emulate a card**; emulation is V2 (PN532/PN7160). No UID changing or
-  spoofing is implemented; the RC522 driver only authenticates and reads/writes blocks.
+  spoofing is implemented; the RC522 driver only authenticates and reads/writes blocks. The
+  UI states `No card emulation (MFRC522)` on the tag and MIFARE screens.
 
 ### 3.5 RF Interference and "Jamming" (Bounded)
 The ESP32-S3 is a Wi-Fi/BLE transceiver, not an SDR or spectrum analyser. It emits valid

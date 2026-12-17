@@ -19,7 +19,7 @@ never overrides it.
 | Heartbeat LED | 1 | Status LED, 1 Hz blink |
 | External-antenna ESP32-U | 1 | Auxiliary board; V2 ESP-NOW node candidate |
 | ESP32-C3 Super Mini | 2 | Auxiliary boards; V2 ESP-NOW node candidates |
-| MFRC522 / RC522 RFID reader | 1 | 13.56 MHz ISO14443A; SPI2; current driver read-only |
+| MFRC522 / RC522 RFID reader | 1 | 13.56 MHz ISO14443A; SPI2; Type 2 NDEF + MIFARE Classic dictionary read/write/dump (no emulation; AKN-0013/0014) |
 | RFID test cards / keyfobs | – | Card type must be verified before claiming coverage |
 | HW-203 SPI SD-card module | 1 | SPI2; **microSD card is not owned yet** |
 | IR remote receiver module | 1 | 38 kHz demodulating receiver; added next step |
@@ -113,7 +113,7 @@ and are never offered.
 
 | Part | Connection | Notes |
 | --- | --- | --- |
-| RC522 | SPI2 CS 40, RST 41 (SCK/MOSI/MISO 12/11/13) | 4 MHz SPI; 3.3 V; current driver read-only, offensive Crypto1 driver in V1 |
+| RC522 | SPI2 CS 40, RST 41 (SCK/MOSI/MISO 12/11/13) | 4 MHz SPI; 3.3 V; hardware Crypto1 MFAuthent + dictionary auth/block R/W/dump (no emulation) |
 | HW-203 SD module | SPI2 CS 8 (SCK/MOSI/MISO 12/11/13) | **No microSD card yet**; storage uses internal flash until a card is fitted |
 | IR receiver module | IR_RX 48 | 38 kHz demodulating receiver; Flying Fish obstacle sensors cannot replace it |
 | IR LED / transmitter | IR_TX 47 via BC337-40 | RMT TX; current-limited driver; own-device replay only |

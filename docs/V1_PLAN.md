@@ -164,8 +164,10 @@ no software cipher), block READ (0x30) and two-phase WRITE (0xA0). Pure `mifare.
 Mini/1K/4K geometry, access-bit logic, the default key dictionary, dictionary auth/dump
 with card-removal/timeout abort and the `akn-mifare 1` dump format; sector trailer writes
 are refused unless explicitly armed and double-confirmed. The NFC app's MIFARE tools
-save dumps to `captures/mf_NNNN.mfd` and perform confirmed block writes; the screen states
-`No emulation (RC522)`. The MFRC522 cannot emulate a card; that remains a V2 PN532/PN7160
+save dumps to `captures/mf_NNNN.mfd` and perform confirmed block writes; the AKN-0014
+toolkit adds per-block reads, `akn-mifare 2` metadata with strict read-back verification and
+the honest-screen notices `No card emulation (MFRC522)` / `Nested/hardnested: PC only`
+(ADR-0063). The MFRC522 cannot emulate a card; that remains a V2 PN532/PN7160
 capability. HIL with a real RC522 and verified cards is still required.
 
 ### 3.6 Raw L2 engine (V1.1, AKN-0022)
@@ -419,6 +421,20 @@ errors, log scan) pass; the radio emulator image substitutes `akn_ble_gatt` with
 peripheral remains the gate.
 
 ### Feature 8 — NFC/RFID ISO14443A Toolkit (AKN-0013, AKN-0014)
+
+**Delivered (AKN-0014, ADR-0063).** The NFC toolkit is host-verified: tag view shows UID
+with length, ATQA/SAK, inferred type (`nfc_tech_label()`, `unknown`/`unsupported (ISO-DEP)`
+labelled not guessed), Type 2 NDEF capacity (`NDEF cap`), NDEF records and last-operation
+`Status` (`too big`, `protected`, `verify failed`, `tag gone`); actions follow the type
+(Type 2: NDEF read/write/dump; Classic: `MIFARE tools`; unknown/unsupported: none). Type 2
+writer behaviour is covered for capacity boundary, read-only/malformed CC, WRITE status-NAK,
+locked pages caught by read-back and tag removal. MIFARE Classic lists per-block `Read block`
+and confirmed `Write block` (trailers double-confirmed), captures `akn-mifare 2` metadata
+(UID, ATQA/SAK, tech, geometry, monotonic `date uptime`, found keys, per-sector `ok|fail`,
+blocks) and verifies the saved file by strict incremental parse and field compare. Both the
+tag view and MIFARE screen state `No card emulation (MFRC522)` and `Nested/hardnested: PC
+only`. HIL with the real RC522 and the card types present (card types not yet known) remains
+the gate.
 
 **Goal.** Identify UID/ATQA/SAK; Type 2 NDEF read/write; MIFARE Classic dictionary auth,
 block read/write and dump.

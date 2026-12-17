@@ -942,12 +942,14 @@ akn_err_t        akn_nfc_stop(void);   /* field off, tag forgotten */
 akn_err_t        akn_nfc_take(akn_nfc_read_t *out); /* the present tag's snapshot */
 akn_err_t        akn_nfc_write_ndef(const uint8_t *uid, uint8_t uid_len,
                                         const uint8_t *msg, size_t len); /* AKN-0404 */
-/* AKN-0013, ADR-0054: MIFARE Classic on the RC522 path */
+/* AKN-0013/0014, ADR-0054/ADR-0063: MIFARE Classic on the RC522 path */
 bool             akn_nfc_mifare_supported(void);
 akn_err_t        akn_nfc_request_mifare_dump(mifare_dump_t *out);
+akn_err_t        akn_nfc_mifare_read_block(uint8_t block, uint8_t out[16]);
 akn_err_t        akn_nfc_mifare_write_block(uint8_t block, const uint8_t data[16],
                                             bool trailer_armed);
 akn_err_t        akn_nfc_mifare_dump_result(void);
+akn_err_t        akn_nfc_mifare_read_result(void);
 akn_err_t        akn_nfc_mifare_write_result(void);
 
 /* akn_nfc_transport.h — the only code on the bus for NFC */
@@ -1026,13 +1028,17 @@ over `Status2Reg.MFCrypto1On`, `rc522_read_block()` (0x30, exactly 16 bytes) and
 `mifare.c` (pure) owns Classic Mini/1K/4K geometry, block/sector/trailer/group mapping,
 access-bit decoding and the datasheet permission tables, the default key dictionary,
 dictionary auth/dump with re-selection after a rejected key and abort on removal/timeout,
-the trailer-write gate (`trailer_armed`, refused by default) and the `akn-mifare 1` dump
-text (`captures/mf_NNNN.mfd`). `akn_nfc` exposes asynchronous `akn_nfc_request_mifare_dump()`
-and `akn_nfc_mifare_write_block(..., trailer_armed)` plus `akn_nfc_mifare_supported()`
+the trailer-write gate (`trailer_armed`, refused by default) and the `akn-mifare 2` dump
+text (`captures/mf_NNNN.mfd`: metadata with monotonic `date uptime`, found keys, per-sector
+`ok|fail` and blocks) with its strict incremental parser (`mifare_dump_parse_feed/finish`,
+used by the app's worker to read the saved file back and verify it). `akn_nfc` exposes
+asynchronous `akn_nfc_request_mifare_dump()`, `akn_nfc_mifare_read_block()`,
+`akn_nfc_mifare_write_block(..., trailer_armed)` plus `akn_nfc_mifare_supported()`
 (RC522 only; the PN532 path says unsupported) and `MIFARE_DONE/FAILED` events. The NFC app
-adds `MIFARE tools` for Classic tags: dictionary dump with storage save, confirmed
-data-block writes and a second explicit ARM confirmation for sector trailers, with a
-`No emulation (RC522)` row. `akn_nfc_init()` detects the PN532 first, exactly as before;
+adds `MIFARE tools` for Classic tags: dictionary dump with storage save + read-back
+verification, per-block reads and confirmed writes with a second explicit ARM confirmation
+for sector trailers, and `No card emulation (MFRC522)` / `Nested/hardnested: PC only`
+notice rows (also on the tag view, which shows inference labels and NDEF capacity/status). `akn_nfc_init()` detects the PN532 first, exactly as before;
 only when that is `NOT_FOUND` (or the board has no I²C) and the board wires
 `nfc_spi_cs` does it open the SPI port (4 MHz, mode 0, RST pulsed) and try the RC522,
 logging `nfc: rc522 version=0x92`. The idle check then reads VersionReg instead of probing
@@ -1418,7 +1424,7 @@ storage is mounted; the Self-Test app names those cases in its dialog and log, a
 | `akn_storage` | V0.2 | Implemented (§6.9b, AKN-0201…0203, 0206): mount state machine, task, medium port, removal, eject, file helpers, log file |
 | `akn_settings` | V0.2 | Implemented (§6.9c, AKN-0204); edited in the Settings app (AKN-0205), which commits on exit |
 | `akn_ir` | V0.3 | Codec core, RX and gated TX implemented (§6.9d, AKN-0301…0304); the IR app (Lab category, receive + save, AKN-0305); browse/replay per AKN-0306 |
-| `akn_nfc` + `akn_nfc_transport` | V0.4 | NDEF, PN532 framing and driver, transport and detection implemented (§6.9e, AKN-0401/0402); the rest planned (ADR-0020, TASKS AKN-0403…0405). Pure L2 cores in `akn_nfc` — NDEF, PN532 framing and protocol driver over an **injected** transport, Type 2 operations, identification, poll state machine, reader, writer, dump format — and the L3 NFC task (polling only while an app asks; RF field off otherwise). `akn_nfc_transport` (L1) is the only code on the I²C bus: ESP-IDF `i2c_master` to the PN532 at 0x24 on `akn_board_i2c_bus()`. Tests inject `test/fake/fake_pn532.c`; the emulator test image substitutes the transport component with one built on it. AKN-1603: a frontend seam (`nfc_frontend.h`) and a pure MFRC522 driver (`rc522.c`, host-tested against `test/fake/fake_rc522.c`) behind the same reader/writer/dump, tried only when no PN532 answers; `akn_nfc_transport` gains the RC522's SPI2 port (`nfc_transport_spi.c`). UNVERIFIED on hardware; the emulator keeps the PN532 path. No raw-command passthrough, no authentication, emulation or UID writes. *Status: superseded for AKN ONE V1 (see SECURITY_SCOPE.md §3, ADR superseded note in DECISIONS.md).* |
+| `akn_nfc` + `akn_nfc_transport` | V0.4 | NDEF, PN532 framing and driver, transport and detection implemented (§6.9e, AKN-0401/0402); the rest planned (ADR-0020, TASKS AKN-0403…0405). Pure L2 cores in `akn_nfc` — NDEF, PN532 framing and protocol driver over an **injected** transport, Type 2 operations, identification, poll state machine, reader, writer, dump format — and the L3 NFC task (polling only while an app asks; RF field off otherwise). `akn_nfc_transport` (L1) is the only code on the I²C bus: ESP-IDF `i2c_master` to the PN532 at 0x24 on `akn_board_i2c_bus()`. Tests inject `test/fake/fake_pn532.c`; the emulator test image substitutes the transport component with one built on it. AKN-1603: a frontend seam (`nfc_frontend.h`) and a pure MFRC522 driver (`rc522.c`, host-tested against `test/fake/fake_rc522.c`) behind the same reader/writer/dump, tried only when no PN532 answers; `akn_nfc_transport` gains the RC522's SPI2 port (`nfc_transport_spi.c`). AKN-0013/0014 (ADR-0054/0063) add MFRC522 MFAuthent (hardware Crypto1), dictionary auth, block read/write, trailer gating, the `akn-mifare 2` dump + strict parser and the type/action/status tag view; UNVERIFIED on hardware; the emulator keeps the PN532 path. No raw-command passthrough, no emulation or UID writes. *Status: superseded for AKN ONE V1 (see SECURITY_SCOPE.md §3, ADR superseded note in DECISIONS.md).* |
 | `akn_module` + `akn_module_transport` | V0.5 | Descriptor, discovery, capabilities, arbitration and the IR/NFC retrofit implemented (§6.9f, AKN-0501…0504); the inspector and gated launcher implemented (AKN-0505); ADR-0009 revisit per AKN-0506 (ADR-0021). Enumerates expansion modules (I²C ID EEPROM), introduces capability bits and `caps_required`, arbitrates bus/CS. A capability is effective only once a driver confirms it. Tests inject `test/fake/fake_24c02.c`; the emulator test image substitutes the transport. **Nothing of this exists before V0.5** — no bits, no fields, no stubs |
 | `akn_subghz` + `akn_subghz_transport` | V0.6 | Chip detection, the 433 MHz register profiles and the capability implemented (§6.9g, AKN-0601); RSSI meter, band scan and the Sub-GHz app implemented (§6.9g, AKN-0602); raw capture, the `rf` file, save and the saved view implemented (§6.9g, AKN-0603); the generic PWM/PPM/Manchester decoders and the read-only analysis view implemented (§6.9g, AKN-0604); the fixed transmit policy and the gated replay of a saved capture implemented (§6.9g, AKN-0605). Tests inject `test/fake/fake_cc1101.c`; the emulator test image substitutes the transport |
 | `akn_lab` + `akn_lab_transport` | V0.7 | Pin safety, the pad calls and the fifth and last test-image substitution implemented (§6.9h, AKN-0701); the GPIO app with PWM and pulse outputs implemented (§6.9h, AKN-0702); frequency and duty measurement from timestamped edges implemented (§6.9h, AKN-0703); the I²C scanner implemented (§6.9h, AKN-0704); the UART tool implemented (§6.9h, AKN-0705); the SPI probe implemented (§6.9h, AKN-0706); the self-test is implemented in `akn_diag` and the root (§6.9a, AKN-0707). Tests inject `test/fake/fake_lab.c`; the emulator test image substitutes the transport. **V0.7 is complete (software / lab-protocol verified, AKN-0708):** the soak, the measurements and the restated budget are in docs/measurements.md and ADR-0023's 0708 addendum, the physical half is ROADMAP V1 exit 13 (`docs/archive/legacy-bringup/v1-labtools.md`) |

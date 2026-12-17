@@ -748,6 +748,23 @@ discovery against an owned BLE peripheral remains the gate and was not run; the 
 scenario was not executed (and `check_emu_image.py --image radio` reports a pre-existing
 `SPIFFS_OBJ_NAME_LEN` difference between the committed root sdkconfig and fresh defaults).
 
+AKN-0014 (ADR-0063) completes the NFC/RFID ISO14443A toolkit as host-verified evidence:
+`test_nfc_ident` covers inferred labels/action masks (Classic Mini/1K/4K, NTAG, Ultralight,
+generic Type 2, `unknown`, `unsupported (ISO-DEP)`); `test_nfc_type2`/`test_nfc_writer`
+cover capacity derivation and the writer's capacity boundary, read-only/malformed CC
+refusals, WRITE status-NAK/ACK failure (`AKN_ERR_IO`, no pages reported), locked pages
+caught by read-back and tag removal/vanishing; `test_mifare` covers the `akn-mifare 2`
+metadata dump (date uptime, found keys, per-sector `ok|fail`, blocks), strict round-trip
+parse (one-shot and byte-at-a-time), malformed/truncated/trailing rejection, dictionary
+key validation and the existing auth/read/write/trailer-gate flows; `test_ui_nfc` and
+`test_ui_narrow_nfc` (240×240) cover the tag view rows (type, UID length, ATQA/SAK,
+capacity, NDEF records), type-based actions, `Status` row for too-big writes, per-block
+read/write/ARM flows, dump save + read-back verification and the visible honesty notices.
+Firmware and kit Docker builds, `scripts/check.sh` and layer/radio/LF checks pass. HIL with
+a real RC522 and the verified card types present (card types not yet known) remains the
+gate and was not run; no emulator scenario was added for RC522 (the emulator keeps the
+PN532 path).
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

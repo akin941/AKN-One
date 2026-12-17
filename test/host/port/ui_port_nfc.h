@@ -19,10 +19,13 @@ const uint8_t *ui_port_nfc_last_write(size_t *len);
  * WRITE_DONE / WRITE_FAILED at once; refuse != AKN_OK is returned instead. */
 void ui_port_nfc_write_outcome(akn_err_t result, akn_err_t refuse);
 
-/* MIFARE Classic fake (AKN-0013): default supported; requests complete at once. */
+/* MIFARE Classic fake (AKN-0013, AKN-0014): default supported; requests complete at once. */
 void ui_port_nfc_set_mifare_supported(bool supported);
 int ui_port_nfc_mifare_writes(void);
 uint8_t ui_port_nfc_last_mifare_block(void);
 bool ui_port_nfc_last_mifare_armed(void);
 const uint8_t *ui_port_nfc_last_mifare_data(void);
 void ui_port_nfc_mifare_outcome(akn_err_t result, akn_err_t refuse);
+int ui_port_nfc_mifare_reads(void);
+uint8_t ui_port_nfc_last_mifare_read_block(void);
+void ui_port_nfc_mifare_read_outcome(akn_err_t result, akn_err_t refuse);

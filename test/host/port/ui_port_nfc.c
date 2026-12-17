@@ -20,6 +20,9 @@ static uint8_t s_mf_block;
 static uint8_t s_mf_data[MIFARE_BLOCK_BYTES];
 static bool s_mf_armed;
 static akn_err_t s_mf_result, s_mf_refuse, s_mf_last;
+static int s_mf_reads;
+static uint8_t s_mf_read_block;
+static akn_err_t s_mf_read_result, s_mf_read_refuse, s_mf_read_last;
 
 static void publish(int32_t what)
 {
@@ -42,6 +45,9 @@ void ui_port_nfc_reset(void)
     s_mf_armed = false;
     memset(s_mf_data, 0, sizeof s_mf_data);
     s_mf_result = s_mf_refuse = s_mf_last = AKN_OK;
+    s_mf_reads = 0;
+    s_mf_read_block = 0;
+    s_mf_read_result = s_mf_read_refuse = s_mf_read_last = AKN_OK;
 }
 
 void ui_port_nfc_set_mifare_supported(bool supported)
@@ -73,6 +79,22 @@ void ui_port_nfc_mifare_outcome(akn_err_t result, akn_err_t refuse)
 {
     s_mf_result = result;
     s_mf_refuse = refuse;
+}
+
+int ui_port_nfc_mifare_reads(void)
+{
+    return s_mf_reads;
+}
+
+uint8_t ui_port_nfc_last_mifare_read_block(void)
+{
+    return s_mf_read_block;
+}
+
+void ui_port_nfc_mifare_read_outcome(akn_err_t result, akn_err_t refuse)
+{
+    s_mf_read_result = result;
+    s_mf_read_refuse = refuse;
 }
 
 void ui_port_nfc_set_module(akn_nfc_module_t m)
@@ -203,7 +225,9 @@ akn_err_t akn_nfc_request_mifare_dump(mifare_dump_t *out)
     }
     mifare_dump_init(out, &s_tag.tag);
     out->sectors_authed = 1;
+    out->sectors_failed = (uint8_t)(mifare_sector_count(s_tag.tag.tech) - 1u);
     out->blocks_read = out->n_blocks;
+    out->uptime_s = 42;
     for (unsigned b = 0; b < out->n_blocks; b++) {
         for (unsigned j = 0; j < MIFARE_BLOCK_BYTES; j++) {
             out->mem[b][j] = (uint8_t)((b * 16u + j) & 0xFFu);
@@ -211,6 +235,7 @@ akn_err_t akn_nfc_request_mifare_dump(mifare_dump_t *out)
     }
     out->sector_kind[0] = MIFARE_KEY_A;
     out->sector_index[0] = 0;
+    out->sector_ok[0] = 1;
     memset(out->sector_key[0], 0xFF, MIFARE_KEY_BYTES);
     s_mf_last = s_mf_result;
     publish(s_mf_result == AKN_OK ? AKN_NFC_EVT_MIFARE_DONE : AKN_NFC_EVT_MIFARE_FAILED);
@@ -240,4 +265,24 @@ akn_err_t akn_nfc_mifare_write_block(uint8_t block, const uint8_t data[MIFARE_BL
 akn_err_t akn_nfc_mifare_write_result(void)
 {
     return s_mf_last;
+}
+
+akn_err_t akn_nfc_mifare_read_block(uint8_t block, uint8_t out[MIFARE_BLOCK_BYTES])
+{
+    if (s_mf_read_refuse != AKN_OK) {
+        return s_mf_read_refuse;
+    }
+    s_mf_reads++;
+    s_mf_read_block = block;
+    for (unsigned j = 0; j < MIFARE_BLOCK_BYTES; j++) {
+        out[j] = (uint8_t)((block * 16u + j) & 0xFFu);
+    }
+    s_mf_read_last = s_mf_read_result;
+    publish(s_mf_read_result == AKN_OK ? AKN_NFC_EVT_MIFARE_DONE : AKN_NFC_EVT_MIFARE_FAILED);
+    return AKN_OK;
+}
+
+akn_err_t akn_nfc_mifare_read_result(void)
+{
+    return s_mf_read_last;
 }

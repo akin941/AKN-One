@@ -149,8 +149,10 @@ static void test_capacity_boundary(void)
     TEST_ASSERT_EQUAL(AKN_OK, nfc_writer_write(&s_fe, &tag, s_msg, cap, &pages));
     read_back();
     TEST_ASSERT_EQUAL(cap, s_read.ndef_len);
+    uint32_t writes = fake_pn532_stats()->writes;
     TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, nfc_writer_write(&s_fe, &tag, s_msg, cap + 1u, &pages));
     TEST_ASSERT_EQUAL(0, pages);
+    TEST_ASSERT_EQUAL_UINT32(writes, fake_pn532_stats()->writes); /* nothing written */
 }
 
 static void test_refusals_write_nothing(void)
@@ -220,6 +222,21 @@ static void test_locked_pages_caught_by_read_back(void)
     TEST_ASSERT_EQUAL(AKN_ERR_IO, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
 }
 
+/* A tag that refuses the WRITE command (status NAK / ACK error): I/O error,
+ * no page reported written. */
+static void test_write_refused_by_tag_ack(void)
+{
+    fake_tag_t t = k_fake_catalog[BLANK_215].tag;
+    t.pages = 4; /* CC at page 3 is readable, but the data area refuses writes */
+    fake_pn532_tag(&t);
+    nfc_tag_t tag = tag_of(&t);
+    size_t n = uri_message("https://example.com/akn");
+    uint16_t pages = 0;
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(0, pages);
+    TEST_ASSERT_EQUAL_UINT32(0, fake_pn532_stats()->writes);
+}
+
 /* The TLV page by page: header, message, Terminator, zero padding. */
 static void tlv(const uint8_t *msg, size_t len, uint8_t *out, size_t n)
 {
@@ -263,6 +280,7 @@ int main(void)
     RUN_TEST(test_vanish_after_each_page);
     RUN_TEST(test_faults_mid_write);
     RUN_TEST(test_locked_pages_caught_by_read_back);
+    RUN_TEST(test_write_refused_by_tag_ack);
     RUN_TEST(test_tlv_pages);
     return UNITY_END();
 }

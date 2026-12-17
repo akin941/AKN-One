@@ -14,9 +14,11 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
 > buffer with channel/RSSI history and PCAP writer core (AKN-0004, ADR-0052), BLE advertising
 > TX builders + bounded policy/arbiter + NimBLE non-connectable port (AKN-0010, ADR-0053),
-> the TX-capable radio policy (ADR-0049) and the RC522 MIFARE Classic MFAuthent/dictionary
+> the TX-capable radio policy (ADR-0049), the RC522 MIFARE Classic MFAuthent/dictionary
 > dump and gated block-write driver with MIFARE app tools (AKN-0013, ADR-0054; Crypto1 in
-> the chip, no card emulation).
+> the chip, no card emulation) and the complete NFC/RFID ISO14443A toolkit (AKN-0014,
+> ADR-0063: inferred type/actions, NDEF capacity + write errors, Classic block read/write,
+> verifiable metadata dump with strict parser, honesty notices).
 > V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
 > (AKN-0007), the evil twin + captive portal (AKN-0008, ADR-0059) and PMKID / EAPOL 4-way
 > capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060), BLE scanner /
@@ -82,7 +84,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | I2C | Address scan, register read/dump and confirmed write |
 | SPI | One bounded SPI transaction on an uncontested module slot |
 | UART | Lab UART monitor, send, loopback, auto-baud and logging |
-| NFC | Tag view, Type 2 NDEF read/write, dump and save; MIFARE Classic dictionary dump and confirmed/gated block write (no emulation) |
+| NFC | ISO14443A toolkit: tag view with UID/length, ATQA/SAK and inferred type (`unknown`/unsupported never guessed); Type 2 NDEF read/write with capacity and error status (`too big`, `protected`, `verify failed`), dump/save; MIFARE Classic 13-key dictionary auth, per-block read/write (trailers double-confirmed), metadata dump `mf_NNNN.mfd` read back and verified; states `No card emulation (MFRC522)` and `Nested/hardnested: PC only` (feature 8, AKN-0014) |
 | IR | Receive/decode, raw capture, save and replay of own captures |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
 | WiFi/BLE | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
@@ -106,7 +108,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export — delivered as the `WiFi: PMKID/Handshake` app with pure EAPOL/PMKID parser, 22000 writer and bounded trigger wrapper (AKN-0009, ADR-0060) |
 | 6 | BLE Scanner + Advertising Spam — delivered as the `BLE: Scanner/Spam` app with parsed scanner detail, pure spam controller and single-radio scan/TX hand-off (AKN-0011, ADR-0061) |
 | 7 | BLE GATT Explorer — delivered inside the `BLE: Scanner/Spam` app with pure GATT formatting/model/state core and audited NimBLE client port (AKN-0012, ADR-0062) |
-| 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK, Type 2 NDEF, MIFARE Classic dictionary auth/dump; no emulation) |
+| 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK + inferred type, Type 2 NDEF capacity/write/error, MIFARE Classic dictionary auth + block R/W + metadata dump with read-back verification; no emulation) — delivered inside the `NFC` app and `akn_nfc` core (AKN-0014, ADR-0063) |
 | 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) |
 | 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator |
 | 11 | System / Files / Crypto: file manager (internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX, settings |

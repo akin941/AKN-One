@@ -18,3 +18,6 @@ uint16_t nfc_tech_pages(nfc_tech_t tech);
 
 /* True for the technologies whose memory is read as Type 2 pages. */
 bool nfc_tech_is_type2(nfc_tech_t tech);
+
+const char *nfc_tech_label(nfc_tech_t tech);
+uint32_t nfc_tech_tools(nfc_tech_t tech);

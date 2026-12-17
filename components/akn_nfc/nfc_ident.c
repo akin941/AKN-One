@@ -78,3 +78,44 @@ bool nfc_tech_is_type2(nfc_tech_t tech)
 {
     return tech >= NFC_TECH_NTAG213 && tech <= NFC_TECH_TYPE2;
 }
+
+const char *nfc_tech_label(nfc_tech_t tech)
+{
+    switch (tech) {
+        case NFC_TECH_UNKNOWN:
+            return "unknown";
+        case NFC_TECH_NTAG213:
+            return "NTAG213 (Type 2)";
+        case NFC_TECH_NTAG215:
+            return "NTAG215 (Type 2)";
+        case NFC_TECH_NTAG216:
+            return "NTAG216 (Type 2)";
+        case NFC_TECH_ULTRALIGHT:
+            return "MIFARE Ultralight";
+        case NFC_TECH_TYPE2:
+            return "Type 2 tag";
+        case NFC_TECH_CLASSIC_MINI:
+            return "MIFARE Classic Mini";
+        case NFC_TECH_CLASSIC_1K:
+            return "MIFARE Classic 1K";
+        case NFC_TECH_CLASSIC_4K:
+            return "MIFARE Classic 4K";
+        case NFC_TECH_ISO_DEP:
+            return "unsupported (ISO-DEP)";
+        case NFC_TECH_COUNT:
+            break;
+    }
+    return "unknown";
+}
+
+uint32_t nfc_tech_tools(nfc_tech_t tech)
+{
+    if (nfc_tech_is_type2(tech)) {
+        return (uint32_t)(NFC_TOOL_NDEF_READ | NFC_TOOL_NDEF_WRITE | NFC_TOOL_NDEF_DUMP);
+    }
+    if (tech == NFC_TECH_CLASSIC_MINI || tech == NFC_TECH_CLASSIC_1K ||
+        tech == NFC_TECH_CLASSIC_4K) {
+        return (uint32_t)NFC_TOOL_MIFARE;
+    }
+    return (uint32_t)NFC_TOOL_NONE;
+}

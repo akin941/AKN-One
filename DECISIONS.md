@@ -5069,3 +5069,72 @@ is logged.
 **Revisit trigger.** HIL shows a real peripheral needs a different connection parameter,
 MTU/notification handling, or a larger service/characteristic table; or the product needs
 authenticated reads/writes, which requires its own ADR and security review.
+
+---
+
+## ADR-0063 — NFC/RFID ISO14443A Toolkit completion: inferred type actions, verifiable metadata dump and block reads
+
+**Status.** Accepted (AKN-0014 AC 1–5). Extends ADR-0054's MIFARE core and ADR-0020's Type 2
+core; no card emulation, UID change/spoofing, DESFire or LF work is added.
+
+**Context.** AKN-0013 delivered the RC522 MFAuthent driver, dictionary dump/write flow and
+the `akn-mifare 1` format, but the toolkit was incomplete against AKN-0014: the tag view did
+not show the UID length, inferred-type labels could not distinguish unknown from
+unsupported, actions were not type-gated, the Type 2 NDEF capacity was not visible on screen
+and write errors only reached the console; MIFARE dump metadata had no timestamp or explicit
+per-sector status, there was no parser/read-back check and no app-level block read. The UI
+also carried only a single `No emulation (RC522)` row instead of the two required limits.
+
+**Decision.**
+1. **Pure type labels and action masks.** `nfc_types.h`/`nfc_ident.c` gain
+   `nfc_tech_label()` (`MIFARE Classic 1K/4K/Mini`, `NTAG213/215/216`,
+   `MIFARE Ultralight`, generic `Type 2 tag`, `unsupported (ISO-DEP)`, `unknown` — never a
+   guessed product) and `nfc_tech_tools()` (Type 2 → NDEF read/write/dump; Classic →
+   MIFARE tools; unknown/unsupported → none). The tag view shows `Type`, `UID (N B)`,
+   ATQA/SAK, geometry (`pages`/`blocks`), `NDEF cap`, NDEF summary/records and a `Status`
+   row; actions are emitted only for the inferred mask. Type 2 write outcomes map to
+   `too big`, `protected`, `verify failed`, `tag gone`/`tag changed` on that row as well as
+   the existing console logs. `nfc_writer.c` needed no protocol change; host tests add the
+   WRITE status-NAK/ACK failure and capacity-refusal-no-write cases.
+2. **MIFARE dump metadata, parser and read-back verification.** `mifare_dump_t` gains
+   `uptime_s` (monotonic seconds since boot — the board has no RTC) and `sector_ok[]`.
+   `akn-mifare 2` adds header lines `date uptime <n>s`, `keys <n>`, `failed <n>` and a
+   trailing `ok|fail` on each sector line; the dictionary (13 documented defaults) is listed
+   in `docs/nfc-format.md`. `mifare_dump_parse_feed()/finish()` and the one-shot
+   `mifare_dump_parse()` validate header, geometry, dictionary index/key match, statuses,
+   metadata counts and every block, rejecting malformed, truncated or trailing input. The
+   app worker reads the saved `captures/mf_NNNN.mfd` back through the parser, compares it
+   field-for-field with the dump and logs `mifare saved <name> read back match` only on an
+   exact match (`mifare verify failed <name>` otherwise).
+3. **Block read on the service and app.** `akn_nfc_mifare_read_block(block, out)` and
+   `akn_nfc_mifare_read_result()` reuse the dictionary session and existing MIFARE
+   events/busy gating; the MIFARE tools list `Read block <n>` and `Write block <n>` rows
+   (trailer write still double-confirmed with the explicit ARM step). The tag view and
+   MIFARE screen carry two one-line disabled notices that fit 240×240 whole:
+   `No card emulation (MFRC522)` and `Nested/hardnested: PC only`.
+4. **Tests and docs.** `test_nfc_ident` covers labels/action masks for every inferred type;
+   `test_mifare` covers `akn-mifare 2` metadata, one-shot and byte-wise parser round trips
+   and malformed/truncated/trailing rejection; `test_ui_nfc` and `test_ui_narrow_nfc`
+   (240×240) cover the new rows, status/capacity, block read/write/ARM flow, dump parse and
+   the honesty notices. `docs/nfc-format.md`, `SECURITY_SCOPE.md` §3.4, `VALIDATION.md`,
+   `V1_PLAN.md`, `README.md`, `ARCHITECTURE.md` and `TASKS.md` stay in sync.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep `akn-mifare 1` and append metadata outside a versioned format | A changed line set needs a strict parser contract; `akn-mifare 2` lets the parser reject old/incomplete files and verify metadata counts. |
+| Store a wall-clock date | The board has no RTC and no time source; a fabricated calendar date would be dishonest. Monotonic uptime seconds is truthful and documented. |
+| Verify the dump only by length/hash | The strict parser proves the keys/geometry/statuses/blocks are readable and internally consistent, matching the project's read-back pattern for other captures. |
+| Add a separate block-read screen | Two rows per block on the existing MIFARE tools list keeps one navigation model and makes read/write obvious without extra UI state. |
+| Show long paragraph notices | The 240×240 menu holds compact single-line rows; the chosen wording states both limits whole without clipping. |
+
+**Consequences.** AKN-0014 is host-verified end to end over the existing fake PN532/RC522
+and UI ports; firmware and kit builds pass and no radio/layer/LF lock changes. Real-card
+behaviour (MFAuthent timing, clone quirks, card types present) remains unverified until HIL
+with a real RC522; the type list is the documented inference, not a guarantee for unknown
+SAK/ATQA combinations.
+
+**Revisit trigger.** HIL shows a real card's SAK/GET_VERSION needs a new inferred type or
+action, a newer dump field is needed (bump `akn-mifare`), or card emulation/key recovery is
+requested (new V2 scope and ADR).

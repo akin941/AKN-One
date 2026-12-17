@@ -463,7 +463,9 @@ akn_err_t mifare_dump_card(rc522_t *d, const nfc_tag_t *tag, mifare_dump_t *out)
             broken = true;
             break;
         }
-        (void)broken;
+        if (!broken) {
+            out->sector_ok[sec] = 1;
+        }
     }
     rc522_deauthenticate(d);
     return AKN_OK;
@@ -483,7 +485,7 @@ static size_t hex_bytes(const uint8_t *b, size_t n, char *out)
     return 2 * n;
 }
 
-#define DUMP_FIELDS 7
+#define DUMP_FIELDS 10
 
 static size_t dump_line_at(const mifare_dump_t *d, size_t i, char *line)
 {
@@ -491,7 +493,7 @@ static size_t dump_line_at(const mifare_dump_t *d, size_t i, char *line)
     size_t sec = (size_t)mifare_sector_count(d->tag.tech);
     switch (i) {
         case 0:
-            return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "akn-mifare 1\n");
+            return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "akn-mifare 2\n");
         case 1:
             (void)hex_bytes(d->tag.uid, d->tag.uid_len, hex);
             return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "uid %s\n", hex);
@@ -509,6 +511,15 @@ static size_t dump_line_at(const mifare_dump_t *d, size_t i, char *line)
                                     (unsigned)d->n_blocks);
         case 6:
             return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "sectors %u\n", (unsigned)sec);
+        case 7:
+            return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "date uptime %lus\n",
+                                    (unsigned long)d->uptime_s);
+        case 8:
+            return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "keys %u\n",
+                                    (unsigned)d->sectors_authed);
+        case 9:
+            return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "failed %u\n",
+                                    (unsigned)d->sectors_failed);
         default:
             break;
     }
@@ -519,8 +530,9 @@ static size_t dump_line_at(const mifare_dump_t *d, size_t i, char *line)
                                : (d->sector_kind[rel] == MIFARE_KEY_B ? "B" : "-");
         uint8_t idx = d->sector_kind[rel] == MIFARE_KEY_NONE ? 0xFFu : d->sector_index[rel];
         (void)hex_bytes(d->sector_key[rel], MIFARE_KEY_BYTES, hex);
-        return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "sector %u key %s %u %s\n",
-                                (unsigned)rel, kind, (unsigned)idx, hex);
+        return (size_t)snprintf(line, MIFARE_DUMP_LINE_MAX, "sector %u key %s %u %s %s\n",
+                                (unsigned)rel, kind, (unsigned)idx, hex,
+                                d->sector_ok[rel] ? "ok" : "fail");
     }
     rel -= sec;
     (void)hex_bytes(d->mem[rel], MIFARE_BLOCK_BYTES, hex);
@@ -580,4 +592,401 @@ akn_err_t mifare_dump_name_next(uint32_t highest, char *out, size_t len)
     }
     (void)snprintf(out, len, "mf_%04u.mfd", (unsigned)(highest + 1));
     return AKN_OK;
+}
+
+/* ---- dump parser --------------------------------------------------------- */
+
+static int hex_digit(char c)
+{
+    const char *p = c != '\0' ? strchr(k_hex, c) : NULL;
+    return p != NULL ? (int)(p - k_hex) : -1;
+}
+
+static bool parse_hex(const char *s, size_t slen, uint8_t *out, size_t n)
+{
+    if (slen != 2 * n) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        int hi = hex_digit(s[2 * i]);
+        int lo = hex_digit(s[2 * i + 1]);
+        if (hi < 0 || lo < 0) {
+            return false;
+        }
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return true;
+}
+
+static bool parse_u32(const char *s, size_t slen, uint32_t *out)
+{
+    if (slen == 0 || slen > 10 || (slen > 1 && s[0] == '0')) {
+        return false;
+    }
+    uint64_t v = 0;
+    for (size_t i = 0; i < slen; i++) {
+        if (s[i] < '0' || s[i] > '9') {
+            return false;
+        }
+        v = v * 10u + (uint64_t)(s[i] - '0');
+        if (v > UINT32_MAX) {
+            return false;
+        }
+    }
+    *out = (uint32_t)v;
+    return true;
+}
+
+static bool parse_dec(const char *s, size_t slen, unsigned max, unsigned *out)
+{
+    uint32_t v = 0;
+    if (!parse_u32(s, slen, &v) || v > max) {
+        return false;
+    }
+    *out = (unsigned)v;
+    return true;
+}
+
+/* "key value": the value of a line that starts with key and one space. */
+static bool field(const char *line, size_t n, const char *key, const char **value, size_t *vlen)
+{
+    size_t k = strlen(key);
+    if (n <= k + 1 || memcmp(line, key, k) != 0 || line[k] != ' ') {
+        return false;
+    }
+    *value = line + k + 1;
+    *vlen = n - k - 1;
+    return true;
+}
+
+/* Single-space separated tokens; no empty or trailing token. */
+static int tokens(const char *s, size_t n, const char **tok, size_t *tlen, int max)
+{
+    int count = 0;
+    size_t pos = 0;
+    while (pos < n) {
+        if (count == max) {
+            return -1;
+        }
+        const char *start = s + pos;
+        const char *sp = memchr(start, ' ', n - pos);
+        size_t len = sp != NULL ? (size_t)(sp - start) : n - pos;
+        if (len == 0 || (sp != NULL && (size_t)(sp - start) + 1 == n - pos)) {
+            return -1; /* empty token or trailing space */
+        }
+        tok[count] = start;
+        tlen[count] = len;
+        count++;
+        pos += len + (sp != NULL ? 1u : 0u);
+    }
+    return count;
+}
+
+static bool parse_tech(const char *v, size_t vlen, nfc_tech_t *out)
+{
+    for (int t = 0; t < NFC_TECH_COUNT; t++) {
+        const char *name = nfc_tech_name((nfc_tech_t)t);
+        if (mifare_tech_is_classic((nfc_tech_t)t) && strlen(name) == vlen &&
+            memcmp(name, v, vlen) == 0) {
+            *out = (nfc_tech_t)t;
+            return true;
+        }
+    }
+    return false;
+}
+
+static akn_err_t parse_sector_line(mifare_dump_parser_t *p, const char *line, size_t n,
+                                   size_t want)
+{
+    const char *v;
+    size_t vlen;
+    if (!field(line, n, "sector", &v, &vlen)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    const char *tok[6];
+    size_t tlen[6];
+    if (tokens(v, vlen, tok, tlen, 6) != 6) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    unsigned num;
+    if (!parse_dec(tok[0], tlen[0], MIFARE_MAX_SECTORS - 1, &num) || num != want) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (tlen[1] != 3 || memcmp(tok[1], "key", 3) != 0 || tlen[2] != 1) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    mifare_key_kind_t kind;
+    if (tok[2][0] == 'A') {
+        kind = MIFARE_KEY_A;
+    } else if (tok[2][0] == 'B') {
+        kind = MIFARE_KEY_B;
+    } else if (tok[2][0] == '-') {
+        kind = MIFARE_KEY_NONE;
+    } else {
+        return AKN_ERR_INVALID_ARG;
+    }
+    unsigned idx;
+    if (!parse_dec(tok[3], tlen[3], 255, &idx)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    uint8_t key[MIFARE_KEY_BYTES];
+    if (!parse_hex(tok[4], tlen[4], key, MIFARE_KEY_BYTES)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    bool ok;
+    if (tlen[5] == 2 && memcmp(tok[5], "ok", 2) == 0) {
+        ok = true;
+    } else if (tlen[5] == 4 && memcmp(tok[5], "fail", 4) == 0) {
+        ok = false;
+    } else {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (kind == MIFARE_KEY_NONE) {
+        static const uint8_t zero[MIFARE_KEY_BYTES] = {0};
+        if (idx != 255 || ok || memcmp(key, zero, MIFARE_KEY_BYTES) != 0) {
+            return AKN_ERR_INVALID_ARG;
+        }
+    } else {
+        size_t nkeys = 0;
+        const mifare_key_t *keys = mifare_default_keys(&nkeys);
+        if (idx >= nkeys || memcmp(key, keys[idx].key, MIFARE_KEY_BYTES) != 0) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        p->parsed_authed++;
+    }
+    if (!ok) {
+        p->parsed_failed++;
+    }
+    mifare_dump_t *d = p->out;
+    d->sector_kind[want] = (uint8_t)kind;
+    d->sector_index[want] = kind == MIFARE_KEY_NONE ? 0xFFu : (uint8_t)idx;
+    memcpy(d->sector_key[want], key, MIFARE_KEY_BYTES);
+    d->sector_ok[want] = ok ? 1u : 0u;
+    p->next_sector++;
+    return AKN_OK;
+}
+
+static akn_err_t parse_block_line(mifare_dump_parser_t *p, const char *line, size_t n,
+                                  size_t want)
+{
+    const char *v;
+    size_t vlen;
+    if (!field(line, n, "block", &v, &vlen)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    const char *tok[2];
+    size_t tlen[2];
+    if (tokens(v, vlen, tok, tlen, 2) != 2) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    unsigned num;
+    if (!parse_dec(tok[0], tlen[0], MIFARE_MAX_BLOCKS - 1, &num) || num != want) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!parse_hex(tok[1], tlen[1], p->out->mem[want], MIFARE_BLOCK_BYTES)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    p->next_block++;
+    return AKN_OK;
+}
+
+static akn_err_t parse_line(mifare_dump_parser_t *p)
+{
+    const char *line = p->line;
+    size_t n = p->line_len;
+    mifare_dump_t *d = p->out;
+    const char *v;
+    size_t vlen;
+    unsigned num;
+    if (p->line_no >= DUMP_FIELDS + p->sectors + p->blocks) {
+        return AKN_ERR_INVALID_ARG; /* trailing data */
+    }
+    switch (p->line_no) {
+        case 0:
+            if (n != 12 || memcmp(line, "akn-mifare 2", 12) != 0) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            break;
+        case 1: {
+            if (!field(line, n, "uid", &v, &vlen) ||
+                (vlen != 8 && vlen != 14 && vlen != 20) ||
+                !parse_hex(v, vlen, d->tag.uid, vlen / 2)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            d->tag.uid_len = (uint8_t)(vlen / 2);
+            break;
+        }
+        case 2: {
+            uint8_t two[2];
+            if (!field(line, n, "atqa", &v, &vlen) || !parse_hex(v, vlen, two, 2)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            d->tag.atqa = (uint16_t)((two[0] << 8) | two[1]);
+            break;
+        }
+        case 3:
+            if (!field(line, n, "sak", &v, &vlen) ||
+                !parse_hex(v, vlen, &d->tag.sak, 1)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            break;
+        case 4:
+            if (!field(line, n, "tech", &v, &vlen) ||
+                !parse_tech(v, vlen, &d->tag.tech)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            break;
+        case 5:
+            if (!field(line, n, "blocks", &v, &vlen) ||
+                !parse_dec(v, vlen, MIFARE_MAX_BLOCKS, &num) ||
+                num != mifare_block_count(d->tag.tech)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            d->n_blocks = (uint16_t)num;
+            p->blocks = num;
+            break;
+        case 6:
+            if (!field(line, n, "sectors", &v, &vlen) ||
+                !parse_dec(v, vlen, MIFARE_MAX_SECTORS, &num) ||
+                num != mifare_sector_count(d->tag.tech)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            p->sectors = num;
+            break;
+        case 7: {
+            if (!field(line, n, "date", &v, &vlen)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            const char *tok[2];
+            size_t tlen[2];
+            if (tokens(v, vlen, tok, tlen, 2) != 2 || tlen[0] != 6 ||
+                memcmp(tok[0], "uptime", 6) != 0 || tlen[1] < 2 || tok[1][tlen[1] - 1] != 's') {
+                return AKN_ERR_INVALID_ARG;
+            }
+            uint32_t up = 0;
+            if (!parse_u32(tok[1], tlen[1] - 1, &up)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            d->uptime_s = up;
+            break;
+        }
+        case 8:
+            if (!field(line, n, "keys", &v, &vlen) ||
+                !parse_dec(v, vlen, MIFARE_MAX_SECTORS, &num)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            p->meta_keys = num;
+            p->have_keys = true;
+            break;
+        case 9:
+            if (!field(line, n, "failed", &v, &vlen) ||
+                !parse_dec(v, vlen, MIFARE_MAX_SECTORS, &num)) {
+                return AKN_ERR_INVALID_ARG;
+            }
+            p->meta_failed = num;
+            p->have_failed = true;
+            break;
+        default: {
+            akn_err_t err = p->line_no < DUMP_FIELDS + p->sectors
+                                ? parse_sector_line(p, line, n, p->line_no - DUMP_FIELDS)
+                                : parse_block_line(p, line, n,
+                                                   p->line_no - DUMP_FIELDS - p->sectors);
+            if (err != AKN_OK) {
+                return err;
+            }
+            break;
+        }
+    }
+    p->line_no++;
+    return AKN_OK;
+}
+
+void mifare_dump_parse_init(mifare_dump_parser_t *p, mifare_dump_t *out)
+{
+    if (p == NULL) {
+        return;
+    }
+    memset(p, 0, sizeof *p);
+    p->out = out;
+    if (out != NULL) {
+        memset(out, 0, sizeof *out);
+        memset(out->sector_index, 0xFF, sizeof out->sector_index);
+    }
+}
+
+akn_err_t mifare_dump_parse_feed(mifare_dump_parser_t *p, const char *data, size_t len)
+{
+    if (p == NULL || p->out == NULL || (data == NULL && len > 0)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (p->failed) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < len; i++) {
+        char c = data[i];
+        if (c == '\n') {
+            akn_err_t err = parse_line(p);
+            if (err != AKN_OK) {
+                p->failed = true;
+                return err;
+            }
+            p->line_len = 0;
+        } else if (c == '\r') {
+            p->failed = true;
+            return AKN_ERR_INVALID_ARG;
+        } else {
+            if (p->line_len >= sizeof p->line - 1) {
+                p->failed = true;
+                return AKN_ERR_INVALID_ARG;
+            }
+            p->line[p->line_len++] = c;
+        }
+    }
+    return AKN_OK;
+}
+
+akn_err_t mifare_dump_parse_finish(mifare_dump_parser_t *p)
+{
+    if (p == NULL || p->out == NULL || p->failed) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (p->line_len > 0) {
+        akn_err_t err = parse_line(p);
+        if (err != AKN_OK) {
+            p->failed = true;
+            return err;
+        }
+        p->line_len = 0;
+    }
+    if (p->line_no != DUMP_FIELDS + p->sectors + p->blocks || !p->have_keys ||
+        !p->have_failed || p->meta_keys != p->parsed_authed ||
+        p->meta_failed != p->parsed_failed) {
+        p->failed = true;
+        return AKN_ERR_INVALID_ARG;
+    }
+    mifare_dump_t *d = p->out;
+    d->sectors_authed = (uint8_t)p->parsed_authed;
+    d->sectors_failed = (uint8_t)p->parsed_failed;
+    uint16_t read = 0;
+    for (size_t sec = 0; sec < p->sectors; sec++) {
+        if (d->sector_ok[sec]) {
+            read = (uint16_t)(read + mifare_sector_blocks(d->tag.tech, (uint8_t)sec));
+        }
+    }
+    d->blocks_read = read;
+    return AKN_OK;
+}
+
+akn_err_t mifare_dump_parse(const char *text, size_t len, mifare_dump_t *out)
+{
+    if (text == NULL || out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    mifare_dump_parser_t p;
+    mifare_dump_parse_init(&p, out);
+    akn_err_t err = mifare_dump_parse_feed(&p, text, len);
+    if (err != AKN_OK) {
+        return err;
+    }
+    return mifare_dump_parse_finish(&p);
 }

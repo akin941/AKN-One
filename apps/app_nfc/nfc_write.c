@@ -5,6 +5,7 @@
  * entry, so the payloads are fixed.
  */
 #include <stdio.h>
+#include <string.h>
 #include "ndef.h"
 #include "nfcapp.h"
 #include "akn_log.h"
@@ -29,6 +30,38 @@ static size_t s_len;
 static nfc_tag_t s_tag;
 static char s_uid[2 * NFC_UID_MAX + 1];
 
+/* What the tag view's Status row shows for a write outcome. */
+static void write_status(akn_err_t err)
+{
+    switch (err) {
+        case AKN_OK:
+            nfcview_status("write: ok");
+            break;
+        case AKN_ERR_NO_SPACE:
+            nfcview_status("write: too big");
+            break;
+        case AKN_ERR_NOT_SUPPORTED:
+            nfcview_status("write: protected");
+            break;
+        case AKN_ERR_IO:
+            nfcview_status("write: verify failed");
+            break;
+        case AKN_ERR_NOT_FOUND:
+            nfcview_status("write: tag gone");
+            break;
+        case AKN_ERR_STATE:
+            nfcview_status("write: tag changed");
+            break;
+        case AKN_ERR_INVALID_ARG:
+        case AKN_ERR_NO_MEM:
+        case AKN_ERR_TIMEOUT:
+        case AKN_ERR_BUSY:
+        case AKN_ERR_CANCELLED:
+            nfcview_status("write: failed");
+            break;
+    }
+}
+
 const ui_menu_item_t *nfcwrite_items(size_t *count)
 {
     for (size_t i = 0; i < N_PAYLOADS; i++) {
@@ -47,6 +80,7 @@ static void confirmed(akn_dialog_result_t result, void *ctx)
     }
     akn_err_t err = akn_nfc_write_ndef(s_tag.uid, s_tag.uid_len, s_msg, s_len);
     if (err != AKN_OK) {
+        write_status(err);
         AKN_LOGW("nfcapp", "write refused: %s", akn_err_str(err));
     }
 }
@@ -56,6 +90,11 @@ void nfcwrite_activate(size_t index)
     const char *why = NULL;
     const akn_nfc_read_t *r = nfcview_writable(&why);
     if (index >= N_PAYLOADS || r == NULL) {
+        if (why != NULL && strcmp(why, "read-only") == 0) {
+            nfcview_status("write: protected");
+        } else {
+            nfcview_status("write: refused");
+        }
         AKN_LOGI("nfcapp", "write refused: %s", why != NULL ? why : "no payload");
         return;
     }
@@ -67,6 +106,7 @@ void nfcwrite_activate(size_t index)
                           : ndef_text_make(p->lang, p->text, payload, sizeof payload, &rec);
     s_len = err == AKN_OK ? ndef_encode(&rec, 1, s_msg, sizeof s_msg) : 0;
     if (s_len == 0 || s_len > r->ndef_capacity) {
+        nfcview_status("write: too big");
         AKN_LOGI("nfcapp", "write refused: too large");
         return;
     }
@@ -91,8 +131,11 @@ void nfcwrite_event(const akn_event_t *e)
         return;
     }
     if (e->system.arg == AKN_NFC_EVT_WRITE_DONE) {
+        write_status(AKN_OK);
         AKN_LOGI("nfcapp", "wrote %s", s_uid);
     } else if (e->system.arg == AKN_NFC_EVT_WRITE_FAILED) {
-        AKN_LOGW("nfcapp", "write failed: %s", akn_err_str(akn_nfc_write_result()));
+        akn_err_t err = akn_nfc_write_result();
+        write_status(err);
+        AKN_LOGW("nfcapp", "write failed: %s", akn_err_str(err));
     }
 }

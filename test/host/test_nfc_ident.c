@@ -60,11 +60,35 @@ static void test_names_and_pages(void)
     TEST_ASSERT_FALSE(nfc_tech_is_type2(NFC_TECH_CLASSIC_MINI));
 }
 
+static void test_labels_and_tools(void)
+{
+    TEST_ASSERT_EQUAL_STRING("unknown", nfc_tech_label(NFC_TECH_UNKNOWN));
+    TEST_ASSERT_EQUAL_STRING("unsupported (ISO-DEP)", nfc_tech_label(NFC_TECH_ISO_DEP));
+    TEST_ASSERT_EQUAL_STRING("MIFARE Classic 1K", nfc_tech_label(NFC_TECH_CLASSIC_1K));
+    TEST_ASSERT_EQUAL_STRING("MIFARE Classic 4K", nfc_tech_label(NFC_TECH_CLASSIC_4K));
+    TEST_ASSERT_EQUAL_STRING("MIFARE Classic Mini", nfc_tech_label(NFC_TECH_CLASSIC_MINI));
+    TEST_ASSERT_EQUAL_STRING("NTAG213 (Type 2)", nfc_tech_label(NFC_TECH_NTAG213));
+    TEST_ASSERT_EQUAL_STRING("MIFARE Ultralight", nfc_tech_label(NFC_TECH_ULTRALIGHT));
+    TEST_ASSERT_EQUAL_STRING("unknown", nfc_tech_label((nfc_tech_t)99));
+
+    uint32_t type2 = (uint32_t)(NFC_TOOL_NDEF_READ | NFC_TOOL_NDEF_WRITE | NFC_TOOL_NDEF_DUMP);
+    TEST_ASSERT_EQUAL_UINT32(type2, nfc_tech_tools(NFC_TECH_NTAG213));
+    TEST_ASSERT_EQUAL_UINT32(type2, nfc_tech_tools(NFC_TECH_NTAG216));
+    TEST_ASSERT_EQUAL_UINT32(type2, nfc_tech_tools(NFC_TECH_ULTRALIGHT));
+    TEST_ASSERT_EQUAL_UINT32(type2, nfc_tech_tools(NFC_TECH_TYPE2));
+    TEST_ASSERT_EQUAL_UINT32(NFC_TOOL_MIFARE, nfc_tech_tools(NFC_TECH_CLASSIC_MINI));
+    TEST_ASSERT_EQUAL_UINT32(NFC_TOOL_MIFARE, nfc_tech_tools(NFC_TECH_CLASSIC_1K));
+    TEST_ASSERT_EQUAL_UINT32(NFC_TOOL_MIFARE, nfc_tech_tools(NFC_TECH_CLASSIC_4K));
+    TEST_ASSERT_EQUAL_UINT32(NFC_TOOL_NONE, nfc_tech_tools(NFC_TECH_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT32(NFC_TOOL_NONE, nfc_tech_tools(NFC_TECH_ISO_DEP));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_type2);
     RUN_TEST(test_identification_only);
     RUN_TEST(test_names_and_pages);
+    RUN_TEST(test_labels_and_tools);
     return UNITY_END();
 }

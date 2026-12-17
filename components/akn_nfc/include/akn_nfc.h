@@ -111,6 +111,16 @@ akn_err_t akn_nfc_request_mifare_dump(mifare_dump_t *out);
 akn_err_t akn_nfc_mifare_dump_result(void);
 
 /*
+ * Reads 16 bytes from one block of the present Classic tag (same UID checked
+ * before the read; its sector is authenticated with the dictionary) into
+ * *out (caller's buffer, filled by the NFC task). Returns at once;
+ * MIFARE_DONE or MIFARE_FAILED follows. Same state/busy errors; a trailer is
+ * readable like any other block.
+ */
+akn_err_t akn_nfc_mifare_read_block(uint8_t block, uint8_t out[MIFARE_BLOCK_BYTES]);
+akn_err_t akn_nfc_mifare_read_result(void);
+
+/*
  * Writes 16 bytes to one block of the present Classic tag (same UID checked
  * before the write; its sector is authenticated with the dictionary). A
  * sector trailer write is refused with AKN_ERR_NOT_SUPPORTED unless the

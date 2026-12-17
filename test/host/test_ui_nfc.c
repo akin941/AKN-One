@@ -19,6 +19,7 @@
 #include "ui_port.h"
 #include "ui_port_nfc.h"
 #include "ui_port_storage.h"
+#include "mifare.h"
 #include "nfc_dump.h"
 #include "unity.h"
 
@@ -101,7 +102,7 @@ static void test_tag_view_and_write(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("nfc"));
     frame();
     TEST_ASSERT_TRUE(ui_port_nfc_polling()); /* the field is on while the app is open */
-    pin("waiting", UINT64_C(0xdcb8c0a88062f85a));
+    pin("waiting", UINT64_C(0xb05bbe68fbe23a1a));
 
     uint8_t p1[64];
     uint8_t p2[64];
@@ -112,7 +113,7 @@ static void test_tag_view_and_write(void)
     make_tag(NFC_TECH_NTAG213, 0x00, true, recs, 2);
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("ntag_two_records", UINT64_C(0x36ce2a4121ca7db6));
+    pin("ntag_two_records", UINT64_C(0x7ecb9aa204f7990a));
 
     /* Write URI is the only selectable row */
     press(AKN_KEY_OK);
@@ -191,10 +192,11 @@ static void test_tags_that_cannot_be_written(void)
     s_tag.tag.atqa = 0x0004;
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("classic", UINT64_C(0x72468f90a6a7ef28));
+    pin("classic", UINT64_C(0xa6bdf9e03b590609));
     ui_port_reset_records();
-    press(AKN_KEY_OK); /* nothing selectable */
+    press(AKN_KEY_OK); /* MIFARE tools is the only action for a Classic card */
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
+    press(AKN_KEY_BACK); /* MIFARE tools -> tag view */
 
     uint8_t p[64];
     ndef_record_t r;
@@ -202,9 +204,11 @@ static void test_tags_that_cannot_be_written(void)
     make_tag(NFC_TECH_NTAG213, 0x00, false, &r, 1); /* read-only */
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("read_only", UINT64_C(0xb351d5553b9eea57));
-    press(AKN_KEY_OK);
+    pin("read_only", UINT64_C(0x40df948c4af1baae));
+    ui_port_storage_set(AKN_STORAGE_ABSENT, 0, 0);
+    press(AKN_KEY_OK); /* Write URI is disabled; Save dump refuses without a card */
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: save refused: no card"));
 
     make_tag(NFC_TECH_NTAG213, 0x00, true, NULL, 0); /* no NDEF yet, but formatted */
     s_tag.read_err = AKN_ERR_NOT_FOUND;            /* the read stopped */
@@ -259,15 +263,37 @@ static void test_mifare_flow(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: mifare saved mf_0001.mfd"));
     const char *mf = ui_port_storage_file("mf_0001.mfd");
     TEST_ASSERT_NOT_NULL(mf);
-    TEST_ASSERT_NOT_NULL(strstr(mf, "akn-mifare 1\n"));
-    TEST_ASSERT_NOT_NULL(strstr(mf, "sector 0 key A 0 FFFFFFFFFFFF\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "akn-mifare 2\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "date uptime 42s\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "keys 1\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "failed 15\n"));
+    TEST_ASSERT_NOT_NULL(strstr(mf, "sector 0 key A 0 FFFFFFFFFFFF ok\n"));
     TEST_ASSERT_NOT_NULL(strstr(mf, "block 0 000102030405060708090A0B0C0D0E0F\n"));
+    static mifare_dump_t back;
+    TEST_ASSERT_EQUAL(AKN_OK, mifare_dump_parse(mf, strlen(mf), &back));
+    TEST_ASSERT_EQUAL_HEX32(42, back.uptime_s);
+    TEST_ASSERT_EQUAL(1, back.sectors_authed);
+    TEST_ASSERT_EQUAL(15, back.sectors_failed);
+    TEST_ASSERT_EQUAL(64, back.n_blocks);
 
-    /* Data block 4: one confirmation, unarmed write. */
-    press(AKN_KEY_DOWN); /* Save dump -> MIFARE tools */
+    /* Read data block 4: dictionary auth, no confirmation. */
+    press(AKN_KEY_DOWN); /* view: only MIFARE tools is selectable */
     press(AKN_KEY_OK);
-    for (int i = 0; i < 5; i++) {
-        press(AKN_KEY_DOWN); /* Dump -> Block 4 */
+    for (int i = 0; i < 9; i++) {
+        press(AKN_KEY_DOWN); /* Dump -> Read block 4 */
+    }
+    press(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_EQUAL(1, ui_port_nfc_mifare_reads());
+    TEST_ASSERT_EQUAL_HEX8(4, ui_port_nfc_last_mifare_read_block());
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "nfcapp: mifare read block 4 404142434445464748494A4B4C4D4E4F"));
+
+    /* Data block 4 write: one confirmation, unarmed write. */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK); /* view -> MIFARE tools (the read returned to the view) */
+    for (int i = 0; i < 10; i++) {
+        press(AKN_KEY_DOWN); /* Dump -> Write block 4 */
     }
     press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("write block 4"));
@@ -286,8 +312,8 @@ static void test_mifare_flow(void)
     /* Trailer block 7: first confirm, then an explicit ARM confirm. */
     press(AKN_KEY_DOWN);
     press(AKN_KEY_OK);
-    for (int i = 0; i < 8; i++) {
-        press(AKN_KEY_DOWN); /* Dump -> Block 7 (trailer) */
+    for (int i = 0; i < 16; i++) {
+        press(AKN_KEY_DOWN); /* Dump -> Write block 7 trailer */
     }
     press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("SECTOR TRAILER"));
