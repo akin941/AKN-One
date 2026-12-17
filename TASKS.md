@@ -373,6 +373,45 @@ device, bench measurement, report export on internal FAT). ADR-0055.
 
 ---
 
+### AKN-0026 — Two-level launcher and priority ordering
+
+**Status.** HOST_VERIFIED (HIL not run) — launcher is now a two-level plain list without
+visual redesign: top `AKN ONE` category rows in fixed order WiFi → Bluetooth → NFC/RFID →
+Infrared → Network → System → Tools → Developer with available-app counts (`WiFi (5)`),
+empty categories hidden, unavailable apps dimmed; OK pushes the category app list (title =
+category) ordered by the fixed id priority table (WiFi: deauth, beacon, eviltwin, pmkid,
+wifi; System: storage, settings, diagnostics, modules, hid, fwupdate, selftest, about;
+Tools: crypto, subghz, uart, i2c, spi, gpio; Developer alphabetical; unknown ids after known
+alphabetically). BACK returns to categories with the category selected, app exit returns to
+the list with the app selected (`ui_menu_select`), last category kept in RAM, boot row 0;
+`WiFi/BLE` renamed `WiFi: Survey` (id `wifi` unchanged). Tests: `test_app_catalog` (14 tests)
+for order/priority/naming/empty-category hiding; new `test_ui_narrow_launcher` (8 top rows,
+WiFi order, Bluetooth, BACK/app-exit selection, all category lists at 240×240); updated
+`test_ui_launcher`, `test_ui_apps`, `test_ui_narrow`, `test_ui_app_caps` goldens. Emulator:
+all `test/emu/**/*.toml` navigation/sel expectations remapped to two-level flow (e.g.
+`WiFi → (category) → WiFi: Deauth`); hw-log fixture + `test_check_hw_log.py` updated; **not
+executed in this environment**. Docs updated (V1_USER_GUIDE, README, ARCHITECTURE,
+VALIDATION §3.18, HIL_CHECKLIST, V1_PLAN, DEVELOPMENT, TESTING, ADR-0070); host 170/170,
+firmware + kit builds and `scripts/check.sh` 30/30. HIL not run. ADR-0070.
+**Goal.** Put the frequently used category/apps first with fewer keystrokes while keeping
+the existing plain list style.
+**Files.** `components/akn_app/{app_catalog.c,app_internal.h,app_manager.c,include/akn_app.h}`,
+`components/akn_ui/{include/ui_menu.h,ui_menu.c}`, `apps/app_wifi/app_wifi.c`, host tests,
+`test/emu/**/*.toml`, `scripts/test_check_hw_log.py`, `scripts/testdata/emu-v0-boot-and-menu.log`,
+docs, `DECISIONS.md`, `TASKS.md`.
+**Deps.** AKN-0020.
+**AC.**
+1. Top level has 8 fixed category rows with available counts, empty categories hidden; OK
+   opens the category app list in the priority table order; OK launches; BACK and app exit
+   keep selections; last category remembered in RAM.
+2. `WiFi/BLE` is renamed `WiFi: Survey`; catalog/narrow/render tests and emulator TOMLs are
+   updated with no stale `menu: sel=` expectations.
+3. Host tests, check and firmware/kit builds pass; emulator and HIL status stated honestly.
+**Tests.** HOST · EMU (remapped, not run here) · HIL.
+**Out of scope.** Tile/grid or visual redesign; extra keyboard shortcut.
+
+---
+
 ## V1.1 extensions (same hardware, later)
 
 ### AKN-0022 — Raw L2 frame engine + ARP spoofing/poisoning

@@ -1,7 +1,7 @@
 # AKN-0017 on the radio test image (ADR-0066): the Network Toolkit pure cores plus the
 # fake station/socket port (test/emu/radio_image/components/akn_net_toolkit) answer one
 # canned HTTP 200 response and one canned certificate chain. The scenario opens Net:
-# Toolkit (one UP from About wraps to the last app), confirms the STA connect, runs the
+# Toolkit (DOWN x3 to Network, OK enters, OK launches), confirms the STA connect, runs the
 # HTTP GET tool (method/URL confirm, 200 + 5-byte body) and the TLS inspect tool
 # (host:port confirm, chain + key summary, verify=inspection), then leaves the app and
 # closes the station. Integration evidence only: no sockets, DNS or TLS handshake are
@@ -11,14 +11,11 @@ name = "emu-v10-net-http-tls"
 image = "radio"
 end_ms = 8200
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "OK", at_ms = 900, hold_ms = 60 },  # open the app
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },
+    { key = "OK", at_ms = 800, hold_ms = 60 },
+    { key = "OK", at_ms = 900, hold_ms = 60 },
     { key = "DOWN", at_ms = 1200, hold_ms = 60 },  # SSID -> Password
     { key = "DOWN", at_ms = 1350, hold_ms = 60 },  # Password -> Connect
     { key = "OK", at_ms = 1500, hold_ms = 60 },  # Connect confirm dialog
@@ -43,7 +40,9 @@ presses = [
     { key = "BACK", at_ms = 6700, hold_ms = 60 },  # leave the app
 ]
 expect = [
-    'menu: sel=14 "Net: Toolkit"',
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "Infrared (1)"',
+    'menu: sel=3 "Network (1)"',
     "app: start nettool",
     "nettool: connected",
     "nettool: http start method=GET",

@@ -1,7 +1,7 @@
 # AKN-0404 and AKN-0505 on the production image (ROADMAP V0.4 exit 3, software
 # half): esp-emu has no PN532, so detection finds no module, the NFC capability is
-# never confirmed and the launcher dims the row: walking UP from About skips it
-# (Storage, Settings, Modules, WiFi/BLE, UART, SPI, then IR 14) and the app can never start, so no RF
+# never confirmed and the launcher dims the row: the NFC/RFID
+# category is hidden (both NFC and RFID/1-Wire need a module) and the app can never start, so no RF
 # field. The app's own no-module screen stays covered by test_ui_nfc.c and by a
 # module lost while it is open (storage/v04-nfc-app).
 name = "emu-v04-nfc-absent"
@@ -23,7 +23,7 @@ presses = [
 expect = [
     "nfc: no module (Not found)",
     "module: caps 0x00000003",
-    'menu: sel=12 "IR"',
-    'menu: sel=19 "Modules"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=4 "System (8)"',
 ]
-forbid = ['menu: sel=9 "NFC"', "app: start nfc", "nfc: field on", "nfc: tag", "nfcapp: confirm"]
+forbid = ["NFC/RFID", "app: start nfc", "nfc: field on", "nfc: tag", "nfcapp: confirm"]

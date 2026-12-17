@@ -269,8 +269,8 @@ Plus the passive buzzer (AKN-0020): `bz`, `wokwi-buzzer` (`volume: "0.1"`) from 
 to GND, driven by `akn_buzzer` on LEDC channel 0 — a 20 ms click on each menu
 selection change, a 60 ms low buzz on BACK at the root.
 
-The launcher ("AKN ONE") lists the V0 apps: About, Buzzer Test, Display Test,
-Input Test — OK launches, BACK returns.
+The two-level launcher ("AKN ONE") lists categories first; OK opens a category's app
+list, OK launches, BACK returns and keeps the category/app selection.
 
 ### 6.5 PSRAM Note
 

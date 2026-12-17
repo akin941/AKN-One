@@ -1,5 +1,5 @@
 # AKN-0105 (ROADMAP V0.1 exit 2): the modal confirm dialog on the
-# production image, through App Test (row 5: three DOWNs from About). Cancel
+# production image, through App Test (UP to Developer, OK, OK). Cancel
 # with BACK, confirm with OK — which opens a "Done" alert from the confirm's
 # result — then an alert closed with OK. The held-key rule and the overlay
 # pixels are asserted on the host UI port (test/host/test_ui_dialog.c).
@@ -7,11 +7,8 @@ name = "emu-v01-dialog"
 end_ms = 3950
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 35 },
-    { key = "UP", at_ms = 592, hold_ms = 35 },
-    { key = "UP", at_ms = 684, hold_ms = 35 },
-    { key = "UP", at_ms = 776, hold_ms = 35 },
-    { key = "UP", at_ms = 868, hold_ms = 35 },
+    { key = "UP", at_ms = 750, hold_ms = 60 },
+    { key = "OK", at_ms = 850, hold_ms = 60 },
     { key = "OK", at_ms = 950, hold_ms = 60 },
     { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "BACK", at_ms = 1550, hold_ms = 60 },
@@ -24,7 +21,7 @@ presses = [
     { key = "BACK", at_ms = 3550, hold_ms = 60 },
 ]
 expect = [
-    'menu: sel=32 "App Test"',
+    'menu: sel=6 "Developer (5)"',
     "app: start apptest",
     'dialog: open "Confirm"',
     "dialog: cancel",

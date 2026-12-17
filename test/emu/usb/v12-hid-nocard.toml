@@ -13,18 +13,15 @@ pokes = [
 ]
 presses = [
     { key = "OK", at_ms = 900, hold_ms = 60 },  # close the system "SD card removed" alert
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1210, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1320, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1430, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1540, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1760, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1870, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1980, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2090, hold_ms = 60 },
-    { key = "OK", at_ms = 2340, hold_ms = 60 },  # open the app
-    { key = "OK", at_ms = 2740, hold_ms = 60 },  # Script: list
+    { key = "UP", at_ms = 1940, hold_ms = 60 },
+    { key = "UP", at_ms = 2040, hold_ms = 60 },
+    { key = "UP", at_ms = 2140, hold_ms = 60 },
+    { key = "OK", at_ms = 2240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2340, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2440, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2640, hold_ms = 60 },
+    { key = "OK", at_ms = 2740, hold_ms = 60 },
     { key = "OK", at_ms = 3140, hold_ms = 60 },  # close "No card"
     { key = "DOWN", at_ms = 3340, hold_ms = 60 },  # Details
     { key = "DOWN", at_ms = 3460, hold_ms = 60 },  # Arm

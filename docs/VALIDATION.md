@@ -6,12 +6,12 @@
 > [PROJECT.md](../PROJECT.md), [TASKS.md](../TASKS.md), [V1_PLAN.md](V1_PLAN.md) and
 > [V1_USER_GUIDE.md](V1_USER_GUIDE.md). The **current physical checklist** is
 > [HIL_CHECKLIST.md](HIL_CHECKLIST.md); archived checklists under `docs/archive/legacy-bringup/`
-> are historical and not current requirements. The AKN-0001…0020 evidence matrix is §3.17.
+> are historical and not current requirements. The AKN-0001…0026 evidence matrix is §3.17.
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **169/169**, `scripts/check.sh` **30/30**,
+`HOST_VERIFIED` (host tests pass — current snapshot **170/170**, `scripts/check.sh` **30/30**,
 **29** apps in the launcher, **40** components), `EMU` (emulator scenarios written/remapped for
-the 37-row category layout — **not executed in this environment**; where an earlier task
+the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
 re-claimed here), and `HIL_OPEN` (physical hardware check not yet run; execute
 [HIL_CHECKLIST.md](HIL_CHECKLIST.md), all result boxes blank). Historical **V0.x** sections
@@ -150,18 +150,17 @@ peripheral, deferred to HIL.
 | # | Wokwi assertion | Cat. | Replacement evidence |
 | --- | --- | --- | --- |
 | 1 | `boot: ui_ready in ` | 2 | emu `expect` |
-| 2 | DOWN → the next launcher item (`menu: sel=<n> "<label>"`, rows as the launcher lists them) | 3 | emu (injected at `input_core_update`, then core → bus → menu) + host `test_input_sample.c` (GPIO 5 low → DOWN bit) + `check_pins.py` (diagram ↔ pin map) |
-| 3 | UP → back one row | 3 | as #2 (GPIO 4) |
-| 4 | OK short → `app: start about` | 3 | as #2 (GPIO 15); the SHORT semantics are also host-tested (`test_input_core.c`) |
-| 5 | BACK short → `app: stop about` | 3 | as #2 (GPIO 16) |
-| 6 | runner: heap, no panic | 2 | emu `heap_min`, default `forbid` |
+| 2 | OK on the WiFi category opens its list; UP wraps to WiFi: Survey → `menu: sel=4 "WiFi: Survey"` | 3 | emu (injected at `input_core_update`, then core → bus → menu) + host `test_input_sample.c` (GPIO 4/15 low → UP/OK bits) + `check_pins.py` (diagram ↔ pin map) |
+| 3 | OK short → `app: start wifi` | 3 | as #2 (GPIO 15); the SHORT semantics are also host-tested (`test_input_core.c`) |
+| 4 | BACK short → `app: stop wifi` | 3 | as #2 (GPIO 16) |
+| 5 | runner: heap, no panic | 2 | emu `heap_min`, default `forbid` |
 | — | the simulated push-button pulling a real pad low | 4 | HIL, V1 (switch wiring, pull-up, bounce — TESTING §5 item 5) |
 
 **`v0-input-matrix`** → `test/emu/v0-input-matrix.toml`
 
 | # | Wokwi assertion | Cat. | Replacement evidence |
 | --- | --- | --- | --- |
-| 1 | UP from WiFi/BLE wraps to Input Test (row 36, under the Developer header), OK → `app: start inputtest` | 3 | emu `expect` (`menu: sel=36 "Input Test"`, `app: start inputtest`) + host pad test |
+| 1 | From the WiFi category, UP wraps to Developer (row 6), OK opens its list, UP wraps to Input Test (row 4), OK → `app: start inputtest` | 3 | emu `expect` (`menu: sel=6 "Developer (5)"`, `menu: sel=4 "Input Test"`, `app: start inputtest`) + host pad test |
 | 2–19 | for UP, DOWN, LEFT, RIGHT, OK, BACK: `key: <K> press`, `key: <K> release`, `key: <K> short` in order | 3 | emu `expect` (all 18 lines, in order, logged by the production input service) + host `test_input_sample.c` (each of GPIO 4/5/6/7/15/16 maps to its bit, active-low, pull-up idle) + host `test_input_core.c` (press/release/short semantics, 100 % lines) |
 | 20 | `app: stop inputtest` after BACK | 3 | emu `expect` |
 | 21 | runner: heap, no panic | 2 | emu `heap_min`, default `forbid` |
@@ -171,7 +170,8 @@ Every assertion that was mandatory in Wokwi now has free replacement evidence or
 explicitly deferred to HIL. Mutation checks when the tier was introduced: five broken
 scenarios (missing line, wrong order, missing press, forbidden output, heap gate)
 all fail with a precise message, and a real firmware regression (UP/DOWN swapped in
-`ui_menu.c`) fails `emu-v0-boot-and-menu` (`menu: sel=3` instead of `sel=1`).
+`ui_menu.c`) fails `emu-v0-boot-and-menu` (`menu: sel=1 "WiFi: Beacon/Probe"` instead of
+`sel=4`).
 
 ### 3.2 V0 evidence that was gathered manually in Wokwi (task-level, never in CI)
 
@@ -979,7 +979,8 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
   (unknown categories follow after, in registry first-appearance order) and sorts app
   titles case-insensitively inside a category. Developer holds the test/example apps
   (App Test, Buzzer Test, Display Test, Hello, Input Test) and sorts last. The registry
-  contains 29 apps; all baseline apps still launch.
+  contains 29 apps; all baseline apps still launch. (AKN-0026 later made the launcher
+  two-level and replaced title sorting with the priority table; see §3.18.)
 * **Launcher render/layout tests.** `test_app_catalog` covers the fixed order, unknown
   categories and per-category title sorting; `test_ui_apps` and `test_ui_narrow` pin the
   launcher's first frame and category header at 320×240 and 240×240 (golden updated in
@@ -1000,12 +1001,12 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
   receiver/transmitter, SD card, radio on-air, USB) remain **HIL_OPEN** and were not
   run for this task.
 
-### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0021
+### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0026
 
-**Snapshot:** host tests **169/169**, repository checks **30/30**, **29** apps (launcher
+**Snapshot:** host tests **170/170**, repository checks **30/30**, **29** apps (launcher
 registry), **40** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
 the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
-written or remapped (37-row category layout + V1 smoke) but **were not executed in this
+written or remapped (two-level category/app layout + V1 smoke) but **were not executed in this
 environment** — `EMU` below means written/remapped, not a fresh pass; earlier recorded runs
 remain as described in each TASKS status. **HIL:** no physical check has been run for any task;
 all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
@@ -1033,12 +1034,57 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0017 | Feature 10 — HTTP client + TLS inspection | ✅ `test_net_http_tls`, UI suites | radio `v10-net-http-tls` (not run here) | HIL_OPEN (HIL-22) |
 | AKN-0018 | Feature 11 — System / Files / Crypto | ✅ `test_storage_files_core`, `test_crypto_core`, `test_sysmon_view`, UI suites | storage `v02-file-manager`, `v01-system-crypto` (not run here) | HIL_OPEN (HIL-23/26/27/28/29) |
 | AKN-0021 | V1 documentation and HIL checklist review (this task) | ✅ DOC review: relative links checked, counts/labels aligned; host 169/169 and check 30/30 re-verified | n/a (docs) | HIL_OPEN (checklist delivered, not executed) |
+| AKN-0026 | Two-level launcher + priority ordering | ✅ `test_app_catalog` (category order, priority table, empty-category hiding), `test_ui_narrow_launcher`, updated launcher goldens/UI tests; 170/170 host | all emulator TOMLs remapped to category → app flow (not run here) | HIL_OPEN (launcher navigation on kit) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
 LED, CP2102 UART, native USB export, factory reset) is blank/unverified in
 [HIL_CHECKLIST.md](HIL_CHECKLIST.md) until the owner runs it. The SD card row there is
 `BLOCKED` (no card owned, not a V1 blocker) and battery is N/A (no battery in V1).
+
+---
+
+### 3.18 V1 fix — two-level launcher and priority order (AKN-0026)
+
+**Status: HOST_VERIFIED; emulator scenarios remapped (not run here); HIL_OPEN.**
+
+* **Two-level plain list.** The top-level `AKN ONE` menu lists the fixed categories in
+  order **WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools → Developer**
+  as `"<category> (<available apps>)"` rows (for example `WiFi (5)`). OK pushes a reusable
+  category menu titled with the category name; its rows are the category's apps in the
+  priority order from `app_catalog`: WiFi (deauth, beacon, eviltwin, pmkid, wifi), Bluetooth
+  (ble), NFC/RFID (nfc, lf), Infrared (ir), Network (nettool), System (storage, settings,
+  diagnostics, modules, hid, fwupdate, selftest, about), Tools (crypto, subghz, uart, i2c,
+  spi, gpio), Developer (alphabetical). Unknown ids follow known ones alphabetically; equal
+  keys keep registry order. The list style, row height and icons are unchanged; no tile or
+  grid view was added (ADR-0070).
+* **Navigation and selection.** OK launches the app. BACK from a category list returns to the
+  top list with the same category selected; closing an app returns to its category list with
+  the same app selected (`ui_menu_select()`); BACK on the top list is the root no-op. The
+  last used category is remembered in RAM; boot selects row 0 (WiFi). No extra keyboard
+  shortcut was added.
+* **Capabilities.** `app_catalog_categories()` counts only available apps and omits a
+  category whose apps are all unavailable; unavailable apps are dimmed inside a category.
+  `akn_app_set_caps()` refreshes both menus when no app is open.
+* **Naming.** The `wifi` app's title changed from `WiFi/BLE` to `WiFi: Survey` (id unchanged
+  so settings, logs and tests keep using `wifi`); no `WiFi/BLE` references remain.
+* **Tests.** `test_app_catalog` (14 tests) covers category order, within-category priority,
+  unknown-id ordering, naming and empty-category hiding; `test_ui_narrow_launcher` covers all
+  eight top rows and labels, the WiFi 5-row order, the Bluetooth list, BACK to categories,
+  selection preserved on app exit and every category list at 240×240. `test_ui_launcher`,
+  `test_ui_apps`, `test_ui_narrow` and `test_ui_app_caps` were updated with new goldens.
+* **Emulator flow.** Scenarios select category then app: for example from boot, `OK` on
+  `WiFi (5)` opens the WiFi list, `UP` wraps to `WiFi: Survey` (`menu: sel=4 "WiFi:
+  Survey"`), `OK` launches it. The shorthand **WiFi → (category) → WiFi: Deauth** is `OK`
+  on `WiFi (5)`, then `sel=0 "WiFi: Deauth"`, then `OK`; System (8) → `Settings` /
+  `Diagnostics` / `Modules` / `HID Keyboard`; Tools (5) → `Crypto` / `UART` / `I2C` / `SPI` /
+  `GPIO`; Developer (5) → `Input Test` / `Hello`. All `test/emu/**/*.toml` press schedules,
+  `menu: sel=` expectations and comments were remapped to this two-level flow and
+  `scripts/testdata/emu-v0-boot-and-menu.log` / `test_check_hw_log.py` updated. The emulator
+  scenarios were **not executed in this environment**; earlier recorded runs remain as
+  described in their task statuses.
+* **HIL.** Physical launcher navigation, count labels and selection memory remain
+  **HIL_OPEN** (HIL-04, HIL-05, HIL-08).
 
 ---
 

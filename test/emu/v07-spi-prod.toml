@@ -3,21 +3,19 @@
 # the SPI app lists both with their reason, OK on either is refused with an alert, no lease is
 # claimed and no transfer is made. The real transport guard and the real module table are in the
 # loop; the SPI device is not modelled here (nothing answers on a bus in the emulator), which the
-# test image's v07-spi scenario covers. UP from About wraps to Storage; the walk is Storage,
-# Settings, Modules, UART, SPI (NFC and Sub-GHz are dimmed without a module). Not connector
+# test image's v07-spi scenario covers. Launcher: UP to Developer, UP to Tools, OK opens the
+# category; UP wraps to GPIO then SPI (Sub-GHz is dimmed without a module). Not connector
 # evidence: no pad moves in the emulator.
 name = "emu-v07-spi-prod"
 end_ms = 6150
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },
-    { key = "UP", at_ms = 520, hold_ms = 60 },
-    { key = "UP", at_ms = 640, hold_ms = 60 },
-    { key = "UP", at_ms = 760, hold_ms = 60 },
-    { key = "UP", at_ms = 880, hold_ms = 60 },
-    { key = "UP", at_ms = 1000, hold_ms = 60 },
-    { key = "UP", at_ms = 1120, hold_ms = 60 },
-    { key = "OK", at_ms = 1650, hold_ms = 60 },  # open the app: both slots listed
+    { key = "UP", at_ms = 1150, hold_ms = 60 },
+    { key = "UP", at_ms = 1250, hold_ms = 60 },
+    { key = "OK", at_ms = 1350, hold_ms = 60 },
+    { key = "UP", at_ms = 1450, hold_ms = 60 },
+    { key = "UP", at_ms = 1550, hold_ms = 60 },
+    { key = "OK", at_ms = 1650, hold_ms = 60 },
     { key = "OK", at_ms = 2150, hold_ms = 60 },  # Slot 0: refused (generic module), an alert
     { key = "OK", at_ms = 2850, hold_ms = 60 },  # close the alert
     { key = "DOWN", at_ms = 3150, hold_ms = 60 },  # Slot 1
@@ -27,7 +25,10 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=28 "SPI"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=5 "GPIO"',
+    'menu: sel=4 "SPI"',
     "spiapp: home",
     "app: start spi",
     "spiapp: slot 0 refused: generic module",

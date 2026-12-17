@@ -2,7 +2,7 @@
 # confirm -> `storage: ejected`. While the ejected card still answers it is
 # never mounted by itself; Mount mounts it at once. Ejected again and then
 # pulled, the state becomes `no card`, so putting it back mounts it.
-# Launcher: UP from About wraps to the last row, Storage (Device category).
+# Launcher: UP wraps through Developer and Tools to System, OK; Storage is row 0.
 name = "emu-v02-eject"
 image = "storage"
 end_ms = 12700
@@ -12,18 +12,10 @@ pokes = [
     { at_ms = 9400, var = "emu_medium_present", value = 1 },
 ]
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 35 },
-    { key = "UP", at_ms = 460, hold_ms = 35 },
-    { key = "UP", at_ms = 520, hold_ms = 35 },
-    { key = "UP", at_ms = 580, hold_ms = 35 },
-    { key = "UP", at_ms = 640, hold_ms = 35 },
-    { key = "UP", at_ms = 700, hold_ms = 35 },
-    { key = "UP", at_ms = 760, hold_ms = 35 },
-    { key = "UP", at_ms = 820, hold_ms = 35 },
-    { key = "UP", at_ms = 880, hold_ms = 35 },
-    { key = "UP", at_ms = 940, hold_ms = 35 },
-    { key = "UP", at_ms = 1000, hold_ms = 35 },
-    { key = "UP", at_ms = 1060, hold_ms = 35 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "UP", at_ms = 950, hold_ms = 60 },
+    { key = "UP", at_ms = 1050, hold_ms = 60 },
+    { key = "OK", at_ms = 1150, hold_ms = 60 },
     { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "OK", at_ms = 1550, hold_ms = 60 },
     { key = "OK", at_ms = 1850, hold_ms = 60 },
@@ -35,7 +27,9 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=22 "Storage"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (5)"',
+    'menu: sel=5 "System (8)"',
     "storageapp: status mounted",  # built with the screen, before the launch is logged
     "app: start storage",
     'dialog: open "Eject card?"',

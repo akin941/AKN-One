@@ -1,7 +1,7 @@
 # AKN-0305 on the storage test image: opening the IR app turns the
 # receiver on and leaving it turns it off (receive-first, SECURITY_SCOPE
 # §4.1); with nothing captured `Save last` is refused; the launcher reaches
-# IR on row 12 (Lab). Capturing a real frame needs a transmitter — in the
+# IR through the Infrared category (row 3). Capturing a real frame needs a transmitter — in the
 # emulator that is the app's own replay through the RMT loopback
 # (AKN-0306).
 name = "emu-v03-ir-app"
@@ -9,13 +9,10 @@ image = "storage"
 end_ms = 4000
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 620, hold_ms = 60 },
-    { key = "DOWN", at_ms = 740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 860, hold_ms = 60 },
-    { key = "DOWN", at_ms = 980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1220, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Save last (row 1, after Learn)
     { key = "OK", at_ms = 1700, hold_ms = 60 },    # Save last
@@ -23,7 +20,9 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=12 "IR"',
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "NFC/RFID (1)"',
+    'menu: sel=3 "Infrared (1)"',
     "ir: rx on",
     "irapp: learn start",
     "app: start ir",

@@ -1,23 +1,21 @@
 # Tier 3 replacement for test/scenarios/v0-boot-and-menu.yaml (ROADMAP V0
-# exit 2): boot -> navigate -> launch an app -> BACK. The launcher (AKN-0107)
-# has a header row per category, in registry order: System (About,
-# Diagnostics), Tests (App Test, Buzzer Test, Display Test, Input Test),
-# Examples (Hello); the selection starts on About (row 1).
+# exit 2): boot -> navigate -> launch an app -> BACK. The two-level launcher
+# (AKN-0026) starts on the WiFi category (row 0); OK opens its app list, UP
+# wraps to WiFi: Survey (row 4), OK launches it.
 name = "emu-v0-boot-and-menu"
 end_ms = 3200
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "OK", at_ms = 800, hold_ms = 60 },
+    { key = "UP", at_ms = 900, hold_ms = 60 },
     { key = "OK", at_ms = 1000, hold_ms = 60 },
     { key = "BACK", at_ms = 2500, hold_ms = 60 },
 ]
 expect = [
     "boot: ui_ready in ",
-    "key: DOWN press",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    "key: OK short",
     "key: UP press",
-    'menu: sel=1 "WiFi/BLE"',
+    'menu: sel=4 "WiFi: Survey"',
     "key: OK short",
     "app: start wifi",
     "key: BACK short",

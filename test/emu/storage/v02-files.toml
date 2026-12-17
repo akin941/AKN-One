@@ -10,19 +10,11 @@ image = "storage"
 end_ms = 14550
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 35 },
-    { key = "UP", at_ms = 460, hold_ms = 35 },
-    { key = "UP", at_ms = 520, hold_ms = 35 },
-    { key = "UP", at_ms = 580, hold_ms = 35 },
-    { key = "UP", at_ms = 640, hold_ms = 35 },
-    { key = "UP", at_ms = 700, hold_ms = 35 },
-    { key = "UP", at_ms = 760, hold_ms = 35 },
-    { key = "UP", at_ms = 820, hold_ms = 35 },
-    { key = "UP", at_ms = 880, hold_ms = 35 },
-    { key = "UP", at_ms = 940, hold_ms = 35 },
-    { key = "UP", at_ms = 1000, hold_ms = 35 },
-    { key = "UP", at_ms = 1060, hold_ms = 35 },
-    { key = "OK", at_ms = 1150, hold_ms = 60 },  # open Storage
+    { key = "UP", at_ms = 750, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "UP", at_ms = 950, hold_ms = 60 },
+    { key = "OK", at_ms = 1050, hold_ms = 60 },
+    { key = "OK", at_ms = 1150, hold_ms = 60 },
     { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Mount
     { key = "DOWN", at_ms = 1650, hold_ms = 60 },  # Write test
     { key = "OK", at_ms = 1950, hold_ms = 60 },  # write test 1

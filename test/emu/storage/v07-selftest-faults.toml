@@ -21,19 +21,12 @@ pokes = [
     { at_ms = 2200, var = "emu_mod_fault", value = 3 },  # ... and every module probe times out
 ]
 presses = [
-    { key = "DOWN", at_ms = 1200, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1260, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1320, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1380, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1440, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1500, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1560, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1620, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1680, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1740, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1800, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1860, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1920, hold_ms = 35 },
+    { key = "UP", at_ms = 1600, hold_ms = 60 },
+    { key = "UP", at_ms = 1700, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "OK", at_ms = 1900, hold_ms = 60 },
+    { key = "UP", at_ms = 2000, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
     { key = "OK", at_ms = 2200, hold_ms = 60 },
     { key = "OK", at_ms = 3100, hold_ms = 60 },
     { key = "OK", at_ms = 3600, hold_ms = 60 },
@@ -47,7 +40,11 @@ presses = [
     { key = "BACK", at_ms = 9500, hold_ms = 60  },  # leave the app
 ]
 expect = [
-    'menu: sel=20 "Self-Test"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (5)"',
+    'menu: sel=5 "System (8)"',
+    'menu: sel=7 "About"',
+    'menu: sel=6 "Self-Test"',
     "selftestapp: run all",
     "selftest: ram pass ",
     "selftest: flash pass ",

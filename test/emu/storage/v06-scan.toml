@@ -1,8 +1,8 @@
 # AKN-0602 on the test image, whose akn_subghz_transport is the test-only fake
 # CC1101 (ADR-0022 §3). The CC1101 module (catalogue entry 32) is in slot 0 and
 # answers; the air holds one carrier at 433.920 MHz, -40 dBm. The production
-# service, app and UI run unchanged: Sub-GHz is opened from the launcher (row 14,
-# after NFC), the RSSI meter follows the level the scenario moves (-40, -70, -55;
+# service, app and UI run unchanged: Sub-GHz is opened from the launcher through the
+# Tools category (row 6), the RSSI meter follows the level the scenario moves (-40, -70, -55;
 # logged because each moved by more than 3 dB), BACK returns the radio to idle
 # (`subghz: idle`, said only once the chip reports MARCSTATE IDLE), the band scan
 # finds the carrier's channel (`peak 433.925 MHz -40 dBm`) and leaves the radio idle
@@ -22,13 +22,10 @@ pokes = [
     { at_ms = 13300, var = "emu_sg_level", value = -40 },   # back to -40 for the sweep
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },
-    { key = "UP", at_ms = 5420, hold_ms = 60 },
-    { key = "UP", at_ms = 5540, hold_ms = 60 },
-    { key = "UP", at_ms = 5660, hold_ms = 60 },
-    { key = "UP", at_ms = 5780, hold_ms = 60 },
-    { key = "UP", at_ms = 5900, hold_ms = 60 },
-    { key = "UP", at_ms = 6020, hold_ms = 60 },
+    { key = "UP", at_ms = 6300, hold_ms = 60 },
+    { key = "UP", at_ms = 6400, hold_ms = 60 },
+    { key = "OK", at_ms = 6500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6600, hold_ms = 60 },
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "OK", at_ms = 7400, hold_ms = 60 },     # RSSI meter
     { key = "BACK", at_ms = 12900, hold_ms = 60 },  # meter -> home
@@ -40,7 +37,9 @@ presses = [
 expect = [
     "subghz: cc1101 version 0x14",
     "module: caps 0x00000027",
-    'menu: sel=29 "Sub-GHz"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (6)"',
+    'menu: sel=1 "Sub-GHz"',
     "app: start subghz",
     "subghz: meter 433.920 MHz",
     "subghz: rssi -40 dBm",

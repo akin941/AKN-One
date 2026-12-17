@@ -5,7 +5,7 @@ apps. This guide is the operator-facing companion to
 [SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
 [TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 
-> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 169/169, repository checks 30/30).
+> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 170/170, repository checks 30/30).
 > Emulator scenarios were written/remapped but were **not executed in this environment**
 > (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
 > [VALIDATION.md](VALIDATION.md) §3.17.
@@ -17,12 +17,34 @@ target, has a duration limit and a visible stop path. See
 
 ## 1. Navigation and the in-app scope text
 
-The launcher groups the 29 apps in this fixed order:
+The launcher is a two-level plain list for the 29 apps (AKN-0026, ADR-0070). The top level,
+titled **AKN ONE**, lists the fixed categories in this order, each labelled with its count of
+available apps:
 
 **WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools → Developer**
 
-Developer last holds the test/example apps (App Test, Buzzer Test, Display Test, Hello, Input
-Test). The installed hardware in V1 is the breadboard kit described in
+A category with no available app is hidden, and unavailable apps are dimmed inside their
+category. OK opens the selected category's app list (the title is the category name); OK on
+an app launches it. BACK from the app list returns to the top categories with that category
+selected; closing an app returns to its category list with that app selected. BACK on the
+top list is the root no-op. The last used category is remembered in RAM; after boot row 0
+(WiFi) is selected.
+
+The order inside each category is fixed by use priority (unknown app ids follow known ones
+alphabetically):
+
+- **WiFi:** Deauth, Beacon/Probe, Evil Twin, PMKID/Handshake, Survey
+- **Bluetooth:** BLE Scanner/Spam
+- **NFC/RFID:** NFC, RFID/1-Wire
+- **Infrared:** IR
+- **Network:** Net Toolkit
+- **System:** Storage, Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About
+- **Tools:** Crypto, Sub-GHz, UART, I2C, SPI, GPIO
+- **Developer:** App Test, Buzzer Test, Display Test, Hello, Input Test (alphabetical)
+
+Menu paths below read **Launcher → category → app** (for example Launcher → **WiFi** →
+**WiFi: Deauth** enters the WiFi category with OK and launches the app with a second OK).
+Developer last holds the test/example apps. The installed hardware in V1 is the breadboard kit described in
 [HARDWARE.md](../HARDWARE.md): ESP32-S3-DevKitC-1 N16R8, GMT130 1.3" 240×240 ST7789, six keys
 (UP/DOWN/LEFT/RIGHT/OK/BACK), passive buzzer, heartbeat LED, MFRC522/RC522 set with test
 cards, 38 kHz IR receiver module + IR LED/BC337-40 driver, ESP32-C3 Super Mini, HW-131 USB
@@ -88,7 +110,7 @@ These apply across features and are stated on the relevant screens:
 
 ## 3. Feature 1 — Wi-Fi Survey & Security Analyzer
 
-**App / menu path:** Launcher → **WiFi** → **WiFi/BLE**. The app starts a passive Wi-Fi survey
+**App / menu path:** Launcher → **WiFi** → **WiFi: Survey**. The app starts a passive Wi-Fi survey
 and a passive BLE scan on entry. Home rows: `Wi-Fi`, `APs`, `Frames`, `BLE`, `Devices`,
 `Save to card`, `History`.
 
@@ -417,12 +439,15 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **169/169** (`scripts/test_host.sh`).
+- Host tests: **170/170** (`scripts/test_host.sh`).
 - Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
 - Apps in the registry/launcher: **29**; reusable components: **40**.
+- Launcher tests: `test_app_catalog` (category order, within-category priority, naming,
+  empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi order, Bluetooth
+  list, BACK/app-exit selection preservation at 240×240).
 - Firmware and kit builds: clean (per AKN-0020 handoff evidence; see
   [VALIDATION.md](VALIDATION.md) §3.17).
-- Emulator: scenarios written/remapped for the 37-row category layout and V1 smoke; **not
+- Emulator: scenarios remapped for the two-level category/app layout and V1 smoke; **not
   executed in this environment** (`EMU` pending).
 - Physical: **HIL_OPEN** — follow [HIL_CHECKLIST.md](HIL_CHECKLIST.md) on the real kit. No
   physical check is claimed by host tests, builds or documentation review.

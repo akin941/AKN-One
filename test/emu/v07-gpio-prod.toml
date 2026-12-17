@@ -4,23 +4,18 @@
 # emulator is verified to read as high (docs/VALIDATION.md §2: it reads every unconnected input
 # high, so the pull-down is not exercised here; the host tests own it). Nothing is driven: an
 # input needs no confirmation and no dialog may open. BACK releases the pin, BACK at home leaves
-# the app, and the service logs `lab: released all`. UP from About wraps to Storage; the walk
-# is Storage, Settings, Modules, UART, IR (NFC and Sub-GHz are dimmed without a module), I2C and GPIO,
-# the first row of Lab. Not connector evidence: no pad moves in the emulator.
+# the app, and the service logs `lab: released all`. Launcher: UP to Developer, UP to Tools,
+# OK; UP wraps within Tools to GPIO (Sub-GHz is dimmed without a module). Not connector
+# evidence: no pad moves in the emulator.
 name = "emu-v07-gpio-prod"
 end_ms = 5950
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1300, hold_ms = 60 },     # IR
-    { key = "UP", at_ms = 1450, hold_ms = 60 },    # I2C (AKN-0704)
-    { key = "UP", at_ms = 1600, hold_ms = 60 },    # GPIO
-    { key = "OK", at_ms = 1800, hold_ms = 60 },    # open the app
+    { key = "UP", at_ms = 1400, hold_ms = 60 },
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "OK", at_ms = 1600, hold_ms = 60 },
+    { key = "UP", at_ms = 1700, hold_ms = 60 },
+    { key = "OK", at_ms = 1800, hold_ms = 60 },
     { key = "OK", at_ms = 2050, hold_ms = 60 },    # pin 38
     { key = "RIGHT", at_ms = 2450, hold_ms = 60 }, # Mode: Input
     { key = "DOWN", at_ms = 2850, hold_ms = 60 },  # Pull
@@ -32,7 +27,9 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=26 "GPIO"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=5 "GPIO"',
     "gpioapp: home 38 39",
     "app: start gpio",
     "gpioapp: open pin 38 LAB_UART_TX",

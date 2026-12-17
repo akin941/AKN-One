@@ -13,17 +13,15 @@ mem_min = 200000
 mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
 mem_points = ["boot", "hid-open", "hid-stop"]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 497, hold_ms = 35 },
-    { key = "DOWN", at_ms = 594, hold_ms = 35 },
-    { key = "DOWN", at_ms = 691, hold_ms = 35 },
-    { key = "DOWN", at_ms = 788, hold_ms = 35 },
-    { key = "DOWN", at_ms = 885, hold_ms = 35 },
-    { key = "DOWN", at_ms = 982, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1079, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1176, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1273, hold_ms = 35 },
-    { key = "OK", at_ms = 1360, hold_ms = 60 },  # open the app
+    { key = "UP", at_ms = 560, hold_ms = 60 },
+    { key = "UP", at_ms = 660, hold_ms = 60 },
+    { key = "UP", at_ms = 760, hold_ms = 60 },
+    { key = "OK", at_ms = 860, hold_ms = 60 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1060, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1160, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1260, hold_ms = 60 },
+    { key = "OK", at_ms = 1360, hold_ms = 60 },
     { key = "OK", at_ms = 1760, hold_ms = 60 },  # Script: list
     { key = "DOWN", at_ms = 2260, hold_ms = 60 },  # Script 2
     { key = "DOWN", at_ms = 2380, hold_ms = 60 },  # Script 3
@@ -49,7 +47,16 @@ presses = [
     { key = "OK", at_ms = 79340, hold_ms = 60 },  # confirm: type
     { key = "BACK", at_ms = 82340, hold_ms = 700 },  # held: the app stops mid-run
 ]
-expect = [ "power: screen off after 2 min", 'menu: sel=18 "HID Keyboard"' ]
+expect = [
+    "power: screen off after 2 min",
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=1 "Settings"',
+    'menu: sel=2 "Diagnostics"',
+    'menu: sel=3 "Modules"',
+    'menu: sel=4 "HID Keyboard"',
+]
 expect_re = [
     'hidapp: list start',
     'power: hold n=1',

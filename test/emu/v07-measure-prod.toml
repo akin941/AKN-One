@@ -6,21 +6,16 @@
 # That is all the emulator can show here (it cannot stimulate a pad from outside); the arithmetic
 # is proven on the host against the Python reference and the edges on the test image. The
 # interrupt is installed and removed again on the way, and the pin is released on leaving.
-# UP from About wraps to Storage; the walk is Storage, Settings, Modules, UART, IR, I2C and GPIO.
+# Launcher: UP to Developer, UP to Tools, OK; UP wraps within Tools to GPIO.
 name = "emu-v07-measure-prod"
 end_ms = 10650
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1300, hold_ms = 60 },     # IR
-    { key = "UP", at_ms = 1450, hold_ms = 60 },    # I2C (AKN-0704)
-    { key = "UP", at_ms = 1600, hold_ms = 60 },    # GPIO
-    { key = "OK", at_ms = 1800, hold_ms = 60 },    # open the app
+    { key = "UP", at_ms = 1400, hold_ms = 60 },
+    { key = "UP", at_ms = 1500, hold_ms = 60 },
+    { key = "OK", at_ms = 1600, hold_ms = 60 },
+    { key = "UP", at_ms = 1700, hold_ms = 60 },
+    { key = "OK", at_ms = 1800, hold_ms = 60 },
     { key = "OK", at_ms = 2050, hold_ms = 60 },    # pin 38
     { key = "RIGHT", at_ms = 2450, hold_ms = 60 }, # Mode: Input
     { key = "DOWN", at_ms = 2850, hold_ms = 60 },  # Pull
@@ -33,7 +28,9 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=26 "GPIO"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=5 "GPIO"',
     "gpioapp: open pin 38 LAB_UART_TX",
     "gpioapp: pin 38 IN H",
     "gpioapp: pin 38 measuring",

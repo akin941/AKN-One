@@ -28,13 +28,10 @@ pokes = [
     { at_ms = 17900, var = "emu_sg_own_rx", value = 1 }, # GDO0 is heard on GDO2
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },
-    { key = "UP", at_ms = 5420, hold_ms = 60 },
-    { key = "UP", at_ms = 5540, hold_ms = 60 },
-    { key = "UP", at_ms = 5660, hold_ms = 60 },
-    { key = "UP", at_ms = 5780, hold_ms = 60 },
-    { key = "UP", at_ms = 5900, hold_ms = 60 },
-    { key = "UP", at_ms = 6020, hold_ms = 60 },
+    { key = "UP", at_ms = 6300, hold_ms = 60 },
+    { key = "UP", at_ms = 6400, hold_ms = 60 },
+    { key = "OK", at_ms = 6500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6600, hold_ms = 60 },
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "DOWN", at_ms = 7400, hold_ms = 60 },    # Band scan
     { key = "DOWN", at_ms = 7700, hold_ms = 60 },    # Capture
@@ -75,7 +72,9 @@ presses = [
 ]
 expect = [
     "subghz: cc1101 version 0x14",
-    'menu: sel=29 "Sub-GHz"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (6)"',
+    'menu: sel=1 "Sub-GHz"',
     "app: start subghz",
     "subghz: capture 192 sym hash 0x78a82ac5",
     "subghzapp: saved rf_0001.rf (192 sym) hash 0x78a82ac5",

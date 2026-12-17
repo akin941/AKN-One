@@ -18,19 +18,11 @@ pokes = [
     { at_ms = 17350, var = "emu_medium_present", value = 1 },
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 40 },
-    { key = "UP", at_ms = 570, hold_ms = 40 },
-    { key = "UP", at_ms = 640, hold_ms = 40 },
-    { key = "UP", at_ms = 710, hold_ms = 40 },
-    { key = "UP", at_ms = 780, hold_ms = 40 },
-    { key = "UP", at_ms = 850, hold_ms = 40 },
-    { key = "UP", at_ms = 920, hold_ms = 40 },
-    { key = "UP", at_ms = 990, hold_ms = 40 },
-    { key = "UP", at_ms = 1060, hold_ms = 40 },
-    { key = "UP", at_ms = 1130, hold_ms = 40 },
-    { key = "UP", at_ms = 1200, hold_ms = 40 },
-    { key = "UP", at_ms = 1270, hold_ms = 40 },
-    { key = "OK", at_ms = 1450, hold_ms = 60 },  # open Storage
+    { key = "UP", at_ms = 1050, hold_ms = 60 },
+    { key = "UP", at_ms = 1150, hold_ms = 60 },
+    { key = "UP", at_ms = 1250, hold_ms = 60 },
+    { key = "OK", at_ms = 1350, hold_ms = 60 },
+    { key = "OK", at_ms = 1450, hold_ms = 60 },
     { key = "DOWN", at_ms = 1750, hold_ms = 60 },
     { key = "DOWN", at_ms = 1950, hold_ms = 60 },
     { key = "OK", at_ms = 2250, hold_ms = 60 },  # write test 1
@@ -42,7 +34,7 @@ presses = [
     { key = "DOWN", at_ms = 9850, hold_ms = 60 },  # Mount
     { key = "OK", at_ms = 10150, hold_ms = 60 },
     { key = "BACK", at_ms = 10850, hold_ms = 60 },
-    { key = "UP", at_ms = 11150, hold_ms = 60 },  # Settings
+    { key = "DOWN", at_ms = 11350, hold_ms = 60 },
     { key = "OK", at_ms = 11450, hold_ms = 60 },
     { key = "LEFT", at_ms = 11750, hold_ms = 60 },
     { key = "LEFT", at_ms = 12050, hold_ms = 60 },
@@ -56,16 +48,18 @@ presses = [
     { key = "OK", at_ms = 14050, hold_ms = 60 },  # confirm
     { key = "BACK", at_ms = 14350, hold_ms = 60 },
     { key = "OK", at_ms = 16850, hold_ms = 60 },  # close "SD card removed"
-    { key = "DOWN", at_ms = 20850, hold_ms = 60 },  # Storage
+    { key = "UP", at_ms = 21050, hold_ms = 60 },
     { key = "OK", at_ms = 21150, hold_ms = 60 },
     { key = "DOWN", at_ms = 21450, hold_ms = 60 },
     { key = "DOWN", at_ms = 21650, hold_ms = 60 },
     { key = "OK", at_ms = 21950, hold_ms = 60 },  # write test 3
     { key = "BACK", at_ms = 25850, hold_ms = 60 },
-    { key = "DOWN", at_ms = 26150, hold_ms = 60 },  # wraps to About
+    { key = "UP", at_ms = 26350, hold_ms = 60 },
     { key = "OK", at_ms = 26450, hold_ms = 60 },
     { key = "BACK", at_ms = 27450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 27750, hold_ms = 60 },  # Diagnostics
+    { key = "DOWN", at_ms = 27750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27950, hold_ms = 60 },
     { key = "OK", at_ms = 28050, hold_ms = 60 },
     { key = "BACK", at_ms = 30850, hold_ms = 60 },
 ]

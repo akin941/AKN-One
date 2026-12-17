@@ -36,35 +36,29 @@ pokes = [
     { at_ms = 50600, var = "emu_mod_slot1", value = 0 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35 },
-    { key = "DOWN", at_ms = 880, hold_ms = 35 },
-    { key = "DOWN", at_ms = 940, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1000, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1060, hold_ms = 35 },
-    { key = "OK", at_ms = 1250, hold_ms = 60 },  # open Modules
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 650, hold_ms = 60 },
+    { key = "UP", at_ms = 750, hold_ms = 60 },
+    { key = "OK", at_ms = 850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 950, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1150, hold_ms = 60 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "DOWN", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # Slot 0
     { key = "OK", at_ms = 1800, hold_ms = 60 },  # its details
     { key = "BACK", at_ms = 54300, hold_ms = 60 },
     { key = "BACK", at_ms = 54600, hold_ms = 60 },
-    { key = "UP", at_ms = 54900, hold_ms = 60 },
-    { key = "UP", at_ms = 55100, hold_ms = 60 },
-    { key = "UP", at_ms = 55300, hold_ms = 60 },
-    { key = "UP", at_ms = 55500, hold_ms = 60 },
-    { key = "UP", at_ms = 55700, hold_ms = 60 },
-    { key = "UP", at_ms = 55900, hold_ms = 60 },
-    { key = "OK", at_ms = 56500, hold_ms = 60 },  # open NFC
+    { key = "BACK", at_ms = 56000, hold_ms = 60 },
+    { key = "UP", at_ms = 56100, hold_ms = 60 },
+    { key = "UP", at_ms = 56200, hold_ms = 60 },
+    { key = "UP", at_ms = 56300, hold_ms = 60 },
+    { key = "OK", at_ms = 56400, hold_ms = 60 },
+    { key = "OK", at_ms = 56500, hold_ms = 60 },
     { key = "BACK", at_ms = 58300, hold_ms = 60 },
     { key = "DOWN", at_ms = 58600, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
     { key = "DOWN", at_ms = 58900, hold_ms = 60 },  # UART (AKN-0705): crossed on the way down
-    { key = "DOWN", at_ms = 59200, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way down
+    { key = "DOWN", at_ms = 59200, hold_ms = 60 },  # WiFi: Survey (AKN-1007): crossed on the way down
     { key = "DOWN", at_ms = 59600, hold_ms = 60 },  # Modules
     { key = "DOWN", at_ms = 59800, hold_ms = 60 },  # Settings
     { key = "DOWN", at_ms = 60000, hold_ms = 60 },  # Storage

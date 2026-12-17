@@ -25,14 +25,12 @@ pokes = [
     { at_ms = 15440, var = "emu_mod_slot0", value = 0 },  # and pulled
 ]
 presses = [
-    { key = "UP", at_ms = 2540, hold_ms = 60 },
-    { key = "UP", at_ms = 2660, hold_ms = 60 },
-    { key = "UP", at_ms = 2780, hold_ms = 60 },
-    { key = "UP", at_ms = 2900, hold_ms = 60 },
-    { key = "UP", at_ms = 3020, hold_ms = 60 },
-    { key = "UP", at_ms = 3140, hold_ms = 60 },
-    { key = "UP", at_ms = 3260, hold_ms = 60 },
-    { key = "OK", at_ms = 3910, hold_ms = 60 },  # open the app
+    { key = "UP", at_ms = 3410, hold_ms = 60 },
+    { key = "UP", at_ms = 3510, hold_ms = 60 },
+    { key = "OK", at_ms = 3610, hold_ms = 60 },
+    { key = "UP", at_ms = 3710, hold_ms = 60 },
+    { key = "UP", at_ms = 3810, hold_ms = 60 },
+    { key = "OK", at_ms = 3910, hold_ms = 60 },
     { key = "OK", at_ms = 4440, hold_ms = 60 },  # Slot 0: SPI breakout: the setup
     { key = "DOWN", at_ms = 4740, hold_ms = 60 },  # Clock, Mode, 3 presets, Bytes, Nibble, Byte 0-3, Send (1 of 11)
     { key = "DOWN", at_ms = 4880, hold_ms = 60 },  # Clock, Mode, 3 presets, Bytes, Nibble, Byte 0-3, Send (2 of 11)

@@ -1,7 +1,7 @@
 # AKN-1007 on the radio test image (ADR-0032): the production firmware with only the
 # Wi-Fi and BLE transports replaced by fakes (esp-emu models neither radio, ADR-0031 §6).
 # Both fakes stream: four access points on channels 1/6/11 and three BLE advertisers.
-# The app opens from the launcher (About, UP x10: Net: Toolkit, Storage, Settings, Modules, BLE: Scanner/Spam, WiFi attack apps, WiFi/BLE),
+# The app opens from the launcher (OK enters WiFi, UP wraps to WiFi: Survey),
 # both services come up, the survey and device counts reach 4 and 3 through the event
 # path and the UI tick, and BACK stops both radios with every open paired with a close.
 # Internal RAM stays >= 200000 at every measured point (int_min is the all-time low).
@@ -18,7 +18,9 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
-    { key = "OK", at_ms = 2000, hold_ms = 60 },   # open the app
+    { key = "OK", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1900, hold_ms = 60 },
+    { key = "OK", at_ms = 2000, hold_ms = 60 },
     { key = "BACK", at_ms = 4500, hold_ms = 60 }, # leave it
 ]
 expect = [

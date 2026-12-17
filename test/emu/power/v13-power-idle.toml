@@ -11,17 +11,17 @@ mem_min = 200000
 mem_points = ["boot"]
 presses = [
     { key = "DOWN", at_ms = 125000, hold_ms = 60 },  # on the dark screen: wakes it, consumed
-    { key = "DOWN", at_ms = 126500, hold_ms = 60 },  # acts: About -> Diagnostics
+    { key = "DOWN", at_ms = 126500, hold_ms = 60 },  # acts: WiFi -> Bluetooth
 ]
 expect = [
     "power: screen off after 2 min",
     "power: dim",
     "power: off",
     "power: wake (key consumed)",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
 ]
-forbid = [ 'menu: sel=3 "WiFi: Deauth"', "task_wdt" ]
+forbid = [ 'menu: sel=2 "Infrared (1)"', "task_wdt" ]
 forbid_between = [
     { after = "power: off", before = "power: wake (key consumed)", text = "menu: sel=" },
-    { after = "power: wake (key consumed)", before = 'menu: sel=2 "WiFi: Beacon/Probe"', text = "menu: sel=" },
+    { after = "power: wake (key consumed)", before = 'menu: sel=1 "Bluetooth (1)"', text = "menu: sel=" },
 ]

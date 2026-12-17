@@ -599,7 +599,8 @@ end, `akn_ui_status_set_storage()` — none, absent, mounted, error, ejected —
 composition root, repainting only its own rectangle; battery and clock arrive with their
 tasks) and
 **list menu** (`ui_menu_t` in `ui_menu.h`: items, scroll window, selection,
-wrap-around; since AKN-0107 also category header rows and 16×16 icons; since AKN-0205 an
+wrap-around; since AKN-0107 also category header rows (a generic widget feature; the
+launcher itself moved to two levels in AKN-0026) and 16×16 icons; since AKN-0205 an
 optional right-aligned value column (`value`) and LEFT/RIGHT `adjust` hook — menus without
 them render exactly as before). The menu
 *model* (selection movement, scroll window arithmetic, paging) lives in `ui_menu_model.c` as pure code with host tests; the
@@ -613,7 +614,9 @@ between visible rows invalidates exactly those two rows (adjacent rows merge int
 rect, distant ones stay two since AKN-0101); a move that scrolls the window or pages
 invalidates the list.
 Each change logs `menu: sel=<n> "<label>"` (INFO; the 0-based row index, header rows
-included).
+included). With the two-level launcher the top list logs category rows such as
+`sel=0 "WiFi (5)"` and the category list logs app rows such as `sel=4 "WiFi: Survey"`
+(AKN-0026).
 
 AKN-0107 specifics: an item may be a **header** (`ui_menu_item_t.header`): drawn in
 `AKN_THEME_ACCENT`, never selected or activated, skipped by moves and paging like a
@@ -698,12 +701,23 @@ is not V0's problem (ADR-0009 revisit trigger: ~15 apps, or apps living outside 
 repository).
 
 AKN-0019 specifics: `akn_app_init()` logs `app: registry n=<N> <id>,…` (registry
-order), builds the launcher — the root `ui_menu_t`, "AKN ONE": a header row per
-category, the categories in the fixed V1 order **WiFi, Bluetooth, NFC/RFID, Infrared, Network,
-System, Tools, Developer** (unknown categories follow in registry first-appearance order;
-AKN-0020), apps by title within each, with their icons
-(`app_catalog_sort()` / `app_catalog_layout()`, pure and host-tested; AKN-0107) — and
-pushes it. `akn_app_launch()`
+order), builds the launcher — the root `ui_menu_t`, "AKN ONE": since AKN-0026 a
+two-level plain list. The top level has one row per category with at least one available
+app, in the fixed V1 order **WiFi, Bluetooth, NFC/RFID, Infrared, Network, System, Tools,
+Developer** (unknown categories follow in registry first-appearance order; AKN-0020),
+labelled with the available-app count (`WiFi (5)`). OK pushes a reusable category
+`ui_menu_t` titled with the category name; its rows are that category's apps in the fixed
+id priority order: WiFi (deauth, beacon, eviltwin, pmkid, wifi), Bluetooth (ble), NFC/RFID
+(nfc, lf), Infrared (ir), Network (nettool), System (storage, settings, diagnostics,
+modules, hid, fwupdate, selftest, about), Tools (crypto, subghz, uart, i2c, spi, gpio) and
+Developer (alphabetical: App Test, Buzzer Test, Display Test, Hello, Input Test). Unknown
+ids follow known ones alphabetically; equal keys keep registry order
+(`app_catalog_sort()`, `app_catalog_categories()`, `app_catalog_in_category()`, pure and
+host-tested; AKN-0107, AKN-0026). Empty categories are hidden, unavailable apps are dimmed,
+and only available apps count. BACK returns to the top list with that category selected;
+leaving an app returns to the category list with that app selected (restored with
+`ui_menu_select()`); BACK on the top list is the root no-op. The last used category is kept
+in RAM and boot selects row 0. Pushes it. `akn_app_launch()`
 runs `on_start`, pushes the app's screen and logs `app: start <id>`; popping that screen
 (BACK) calls `on_stop` and logs `app: stop <id>` — the manager chains onto the screen's
 `on_exit` for the duration. A failing `on_start` (or a NULL screen) logs

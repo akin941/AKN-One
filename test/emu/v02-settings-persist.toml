@@ -2,7 +2,7 @@
 # Settings -> brightness down twice, volume down once -> BACK commits both to
 # NVS -> reboot (phase 1, same flash) -> loaded and applied. Then Restore
 # defaults (confirmed) -> BACK -> reboot (phase 2) -> defaults loaded from
-# NVS. Launcher: UP from About wraps to Storage, UP again is Settings.
+# NVS. Launcher: three UP wrap to System, OK; DOWN is Settings.
 name = "emu-v02-settings-persist"
 end_ms = 4200
 heap_min = 200000
@@ -11,38 +11,22 @@ control = [
     { at_ms = 4200, phase = 1, command = "reset" },
 ]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35 },
-    { key = "DOWN", at_ms = 880, hold_ms = 35 },
-    { key = "DOWN", at_ms = 940, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1000, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1060, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1120, hold_ms = 35 },
+    { key = "UP", at_ms = 750, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "UP", at_ms = 950, hold_ms = 60 },
+    { key = "OK", at_ms = 1050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1150, hold_ms = 60 },
     { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "LEFT", at_ms = 1550, hold_ms = 60 },
     { key = "LEFT", at_ms = 1750, hold_ms = 60 },
     { key = "DOWN", at_ms = 1950, hold_ms = 60 },
     { key = "LEFT", at_ms = 2150, hold_ms = 60 },
     { key = "BACK", at_ms = 2450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 400, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 880, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 940, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 1000, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 1060, hold_ms = 35, phase = 1 },
-    { key = "DOWN", at_ms = 1120, hold_ms = 35, phase = 1 },
+    { key = "UP", at_ms = 750, hold_ms = 60, phase = 1 },
+    { key = "UP", at_ms = 850, hold_ms = 60, phase = 1 },
+    { key = "UP", at_ms = 950, hold_ms = 60, phase = 1 },
+    { key = "OK", at_ms = 1050, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1150, hold_ms = 60, phase = 1 },
     { key = "OK", at_ms = 1250, hold_ms = 60, phase = 1 },
     { key = "UP", at_ms = 1550, hold_ms = 60, phase = 1 },
     { key = "OK", at_ms = 1850, hold_ms = 60, phase = 1 },
@@ -51,7 +35,10 @@ presses = [
 ]
 expect = [
     "settings: loaded brightness=100 volume=3 repeat=1 loglvl=2 (defaults)",
-    'menu: sel=21 "Settings"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=1 "Settings"',
     "app: start settings",
     "settings: brightness=90",
     "settings: applied brightness=90",

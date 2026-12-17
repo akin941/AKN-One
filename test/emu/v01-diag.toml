@@ -1,5 +1,5 @@
 # AKN-0109 (ROADMAP V0.1 exit 4) on the production image: Diagnostics
-# (row 2) refreshes once a second from akn_diag's sample — two
+# (System category, row 2) refreshes once a second from akn_diag's sample — two
 # `diagnostics: heap=… fps=…` lines — and akn_diag's periodic line reports
 # drops=0 (every scenario is checked for that). The screen's pixels are
 # asserted on the host UI port (test/host/test_ui_diagnostics.c).
@@ -7,21 +7,22 @@ name = "emu-v01-diag"
 end_ms = 4200
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35 },
-    { key = "DOWN", at_ms = 880, hold_ms = 35 },
-    { key = "OK", at_ms = 960, hold_ms = 60 },  # launch Diagnostics
+    { key = "UP", at_ms = 360, hold_ms = 60 },
+    { key = "UP", at_ms = 460, hold_ms = 60 },
+    { key = "UP", at_ms = 560, hold_ms = 60 },
+    { key = "OK", at_ms = 660, hold_ms = 60 },
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },
+    { key = "DOWN", at_ms = 860, hold_ms = 60 },
+    { key = "OK", at_ms = 960, hold_ms = 60 },
     { key = "BACK", at_ms = 3800, hold_ms = 60 },
 ]
 expect = [
     "diag: heap=",
-    'menu: sel=17 "Diagnostics"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=1 "Settings"',
+    'menu: sel=2 "Diagnostics"',
     "app: start diagnostics",
     "diagnostics: heap=",
     "diagnostics: heap=",

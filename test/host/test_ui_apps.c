@@ -65,18 +65,14 @@ static void test_app_frames(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, sizeof k_apps / sizeof k_apps[0]));
     akn_ui_tick();
-    /* The launcher with a category header and the apps' own icons (AKN-0107). */
-    check_frame("launcher_icons", UINT64_C(0x3918306e03c92700));
-    /* Row 0: the "Developer" header, in the accent colour. */
-    size_t accent = 0;
-    for (int y = AKN_THEME_STATUSBAR_H; y < AKN_THEME_STATUSBAR_H + AKN_THEME_ROW_H; y++) {
-        for (int x = 0; x < UI_PORT_W; x++) {
-            accent += ui_port_pixel(x, y) == AKN_THEME_ACCENT ? 1u : 0u;
-        }
-    }
-    TEST_ASSERT_TRUE(accent > 50);
-    /* Row 2 (Buzzer Test, unselected): its icon, bit for bit, at the text inset. */
-    const int iy = AKN_THEME_STATUSBAR_H + 2 * AKN_THEME_ROW_H + (AKN_THEME_ROW_H - 16) / 2;
+    /* The top level is the category list: one "Developer (4)" row (AKN-0026). */
+    check_frame("launcher_categories", UINT64_C(0xe15dacf66db5eb4b));
+    ui_port_short(AKN_KEY_OK); /* open the Developer category */
+    akn_ui_tick();
+    /* The category's app list, with the apps' own icons (AKN-0107). */
+    check_frame("launcher_icons", UINT64_C(0x27332da066d3a94f));
+    /* Row 1 (Buzzer Test, unselected): its icon, bit for bit, at the text inset. */
+    const int iy = AKN_THEME_STATUSBAR_H + 1 * AKN_THEME_ROW_H + (AKN_THEME_ROW_H - 16) / 2;
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             bool bit = (app_buzzertest.icon[y * 2 + x / 8] >> (7 - x % 8)) & 1u;

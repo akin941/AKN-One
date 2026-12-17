@@ -10,11 +10,8 @@ end_ms = 14350
 heap_min = 200000
 rmt_loopback = "0:4"
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },
-    { key = "UP", at_ms = 605, hold_ms = 60 },
-    { key = "UP", at_ms = 710, hold_ms = 60 },
-    { key = "UP", at_ms = 815, hold_ms = 60 },
-    { key = "UP", at_ms = 920, hold_ms = 60 },
+    { key = "UP", at_ms = 800, hold_ms = 60 },
+    { key = "OK", at_ms = 900, hold_ms = 60 },
     { key = "OK", at_ms = 1000, hold_ms = 60 },
     { key = "UP", at_ms = 1250, hold_ms = 60 },     # wraps to IR self-test
     { key = "OK", at_ms = 1450, hold_ms = 60 },

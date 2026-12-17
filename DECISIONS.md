@@ -5536,3 +5536,78 @@ client target over broadcast.
 **Revisit trigger.** HIL still shows no frames on air in STA mode (driver policy or
 regulatory restriction), a future ESP-IDF version changes the `esp_wifi_80211_tx`
 preconditions, or another attack flow needs a different interface mode.
+
+---
+
+## ADR-0070 — Two-level launcher: categories first, attacks first inside; plain list, tiles deferred
+
+**Status:** accepted (AKN-0026). V1 fix.
+
+**Context.** The V1 launcher was one flat `ui_menu_t` with a header row per category and
+29 app rows (37 rows total at the full registry). On the 240×240 panel only nine rows are
+visible, so common Wi-Fi attack apps (Deauth, Beacon/Probe, Evil Twin, PMKID/Handshake) sat
+deep in the list and inside WiFi the alphabetical title order put `WiFi: Survey` and the
+attack apps in an order unrelated to use priority; the title `WiFi/BLE` also no longer
+described the V1 survey app. A visual grid/tile redesign was explicitly out of scope: the
+task keeps the plain list style and existing widget.
+
+**Decision.**
+1. **Top level is categories only.** The root menu titled `AKN ONE` lists one row per
+   category that has at least one available app, in the fixed V1 order **WiFi, Bluetooth,
+   NFC/RFID, Infrared, Network, System, Tools, Developer** (unknown categories after, in
+   registry first-appearance order). Each label is `"<category> (<available apps>)"`
+   (`WiFi (5)`, `System (8)`); the label fits the existing `ui_menu_item_t` label buffer.
+   An all-unavailable category is hidden and unavailable apps inside a category are dimmed;
+   the count reflects available apps only.
+2. **OK pushes the category app list.** The category menu reuses the existing list style
+   (`ui_menu_t`; same rows, icons and scroll window) with the category name as title. Rows
+   follow a fixed id priority table, not alphabetical titles: WiFi — deauth, beacon,
+   eviltwin, pmkid, wifi (attacks first, survey last); Bluetooth — ble; NFC/RFID — nfc, lf;
+   Infrared — ir; Network — nettool; System — storage, settings, diagnostics, modules, hid,
+   fwupdate, selftest, about; Tools — crypto, subghz, uart, i2c, spi, gpio; Developer —
+   alphabetical (apptest, buzzertest, displaytest, hello, inputtest). Unknown ids follow
+   known ids alphabetically and equal keys keep registry order.
+3. **Navigation and selection memory.** OK on an app launches it. BACK from the category
+   list pops to the top list with the same category selected; closing an app returns to its
+   category list with the same app selected (the manager restores it silently with the new
+   `ui_menu_select()`); BACK on the top list is the root no-op. The last used category is
+   remembered in RAM (not NVS) and boot selects row 0 (WiFi); no extra keyboard shortcut is
+   added.
+4. **Pure catalog API.** `app_catalog.c` exposes `app_catalog_sort()` (category rank then
+   priority rank then title), `app_catalog_categories()` (available-only counts, omitting
+   empty categories) and `app_catalog_in_category()` (the category's apps in priority
+   order); all are host-tested without ESP-IDF. `akn_app_set_caps()` refreshes both menus
+   when no app is open.
+5. **Naming.** The `wifi` app title becomes `WiFi: Survey` (id `wifi` unchanged so stored
+   settings, logs (`app: start wifi`) and emulator expectations keep working); docs, host
+   tests and emulator TOMLs are renamed consistently.
+6. **Evidence and scope.** `test_app_catalog` covers category order, priority, naming and
+   empty-category hiding; new `test_ui_narrow_launcher` covers the 8 top rows/labels, the
+   WiFi order, Bluetooth list, BACK/app-exit selection and every category list at 240×240;
+   launcher goldens are updated. All emulator TOMLs (press schedules, `menu: sel=`
+   expectations, paths such as `WiFi → (category) → WiFi: Deauth`) are remapped
+   mechanically and the hardware-log fixture refreshed, but the emulator is not run in this
+   environment. No visual grid/tile work is done here.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep one flat list with category headers | 37 rows scroll on a nine-row 240×240 panel; attack apps stay deep and the ordering is title-driven, not use-priority. |
+| Add a tile/grid home screen | Visual/frontend redesign explicitly out of scope and would not fit the plain-list/narrow-panel constraints; deferred to a later UI task. |
+| Rename the `wifi` app id too | Breaks stored settings, logs and scenarios keyed on `wifi`; the title is the user-facing label only. |
+| Sort attacks alphabetically inside WiFi | Puts Survey ahead of Deauth/PMKID; a deterministic id table encodes the workflow priority independent of titles or registry order. |
+| Show every category even when empty | Wastes top-level rows and suggests unavailable hardware; hiding empty categories with available counts is honest and shorter. |
+| Persist the last category in NVS | The task asks for RAM memory only; avoids settings schema/flash writes. |
+
+**Consequences.** The root screen shrinks to the present categories (8 at full registry,
+7 on the V1 production image with NFC/RFID hidden), Wi-Fi attacks are the first rows after
+one OK, and the survey is last in WiFi; System keeps storage/settings/diagnostics first.
+One reusable category `ui_menu_t` is pushed/popped on the existing UI stack; the plain list
+style is unchanged. The title rename and two-level navigation change all launcher-related
+render goldens and emulator `menu: sel=` expectations. Host tests, firmware and kit builds
+and repository checks pass; the emulator scenarios are remapped but not executed here and
+physical HIL remains open.
+
+**Revisit trigger.** A later UI task adopts tiles/grid; a category grows beyond the visible
+nine-row window on 240×240; or product needs a persistent shortcut / NVS category memory.

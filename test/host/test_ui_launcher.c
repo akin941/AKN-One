@@ -1,7 +1,8 @@
 /*
  * test_ui_launcher.c — host UI test port (Tier 4B, docs/VALIDATION.md): the
- * production launcher, list menu, status bar and screen stack, driven by key
- * events, asserted on pixels, render areas, log lines and buzzer calls.
+ * production two-level launcher (AKN-0026), list menu, status bar and screen
+ * stack, driven by key events, asserted on pixels, render areas, log lines
+ * and buzzer calls.
  *
  * This replaces the Wokwi screenshots of V0 at the display boundary: what is
  * checked is exactly what the firmware hands to akn_display_render(). The
@@ -72,8 +73,6 @@ static const akn_app_t *const k_apps[] = {&k_about, &k_input, &k_display, &k_buz
 /* ---- helpers ---------------------------------------------------------- */
 
 #define ROW_Y(i) (AKN_THEME_STATUSBAR_H + (i) * AKN_THEME_ROW_H)
-/* Row 0 is the "System" category header (AKN-0107); app i is on row i + 1. */
-#define APP_Y(i) ROW_Y((i) + 1)
 
 static void frame(void)
 {
@@ -94,7 +93,7 @@ static void assert_area(size_t i, int x, int y, int w, int h)
 static void assert_selected_row(int row)
 {
     for (int i = 0; i < 4; i++) {
-        uint16_t bg = ui_port_pixel(UI_PORT_W - 2, APP_Y(i) + 1);
+        uint16_t bg = ui_port_pixel(UI_PORT_W - 2, ROW_Y(i) + 1);
         TEST_ASSERT_EQUAL_HEX16_MESSAGE(i == row ? AKN_THEME_SEL_BG : AKN_THEME_BG, bg,
                                         "row background (selection inverted)");
     }
@@ -113,10 +112,10 @@ static void assert_no_poison(void)
     }
 }
 
-/* The committed golden of the V0 launcher's first frame (reviewed as
+/* The committed golden of the two-level launcher's first frame (reviewed as
  * build-host/ui_launcher.ppm when it was recorded). A deliberate visual
  * change updates it in the same commit. */
-#define LAUNCHER_GOLDEN UINT64_C(0x912391742d8398d4) /* AKN-0107: "System" header row */
+#define LAUNCHER_GOLDEN UINT64_C(0x501c0dac9ba2b7fb) /* AKN-0026: "System (4)" category row */
 
 void setUp(void)
 {}
@@ -139,7 +138,7 @@ static void test_launcher_story(void)
         ui_port_log_contains("app: registry n=4 about,inputtest,displaytest,buzzertest"));
     s_app_screen = (akn_screen_t){.name = "App", .on_render = app_render};
 
-    /* First frame: one full-screen render, every pixel drawn. */
+    /* First frame: the category menu ("System (4)"), one full-screen render. */
     ui_port_reset_records();
     frame();
     TEST_ASSERT_EQUAL_UINT(1, ui_port_render_count());
@@ -161,28 +160,37 @@ static void test_launcher_story(void)
     frame();
     TEST_ASSERT_EQUAL_UINT(0, ui_port_render_count());
 
+    /* OK on the category pushes its app list, titled "System". */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_EQUAL_UINT(1, ui_port_render_count());
+    assert_area(0, 0, 0, UI_PORT_W, UI_PORT_H);
+    assert_selected_row(0);
+
     /* DOWN: sel 0 -> 1, the two adjacent rows repaint (one union rect). */
+    ui_port_reset_records();
     ui_port_key(AKN_KEY_DOWN, AKN_KEY_PRESS);
     frame();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=2 \"Buzzer Test\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"Buzzer Test\""));
     TEST_ASSERT_EQUAL_INT(1, ui_port_buzzer_clicks());
     TEST_ASSERT_EQUAL_UINT(1, ui_port_render_count());
-    assert_area(0, 0, APP_Y(0), UI_PORT_W, 2 * AKN_THEME_ROW_H);
+    assert_area(0, 0, ROW_Y(0), UI_PORT_W, 2 * AKN_THEME_ROW_H);
     assert_selected_row(1);
 
-    /* UP twice: back to About, then wrap past the header to the last row. The wrap repaints the
-     * two rows involved, not the list between them (AKN-0101). */
+    /* UP twice: back to About, then wrap past the top to the last row. The
+     * wrap repaints the two rows involved, not the list between them (AKN-0101). */
     ui_port_reset_records();
     ui_port_key(AKN_KEY_UP, AKN_KEY_PRESS);
     frame();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"About\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"About\""));
     ui_port_reset_records();
     ui_port_key(AKN_KEY_UP, AKN_KEY_PRESS);
     frame();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=4 \"Input Test\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=3 \"Input Test\""));
     TEST_ASSERT_EQUAL_UINT(2, ui_port_render_count());
-    assert_area(0, 0, APP_Y(0), UI_PORT_W, AKN_THEME_ROW_H);
-    assert_area(1, 0, APP_Y(3), UI_PORT_W, AKN_THEME_ROW_H);
+    assert_area(0, 0, ROW_Y(0), UI_PORT_W, AKN_THEME_ROW_H);
+    assert_area(1, 0, ROW_Y(3), UI_PORT_W, AKN_THEME_ROW_H);
     assert_selected_row(3);
 
     /* OK (short) launches the selected app; its screen and title redraw. */
@@ -194,9 +202,9 @@ static void test_launcher_story(void)
     assert_area(0, 0, 0, UI_PORT_W, UI_PORT_H);
     TEST_ASSERT_EQUAL_HEX16(GFX_RGB565(0, 0, 255), ui_port_pixel(160, 120));
 
-    /* BACK (short) stops it; the launcher returns, selection kept, and the
-     * full redraw with a different band height is pixel-identical to the
-     * earlier frame at that selection (band boundaries leave no seams). */
+    /* BACK (short) stops it; the category list returns, selection kept on the
+     * app's row, and the full redraw with a different band height is
+     * pixel-identical to the earlier frame at that selection. */
     ui_port_reset_records();
     ui_port_set_band_h(7);
     ui_port_short(AKN_KEY_BACK);
@@ -216,6 +224,15 @@ static void test_launcher_story(void)
     TEST_ASSERT_EQUAL_HEX64(banded7, ui_port_fb_hash());
     ui_port_set_band_h(40);
 
+    /* BACK from the category list returns to the categories with the same
+     * category selected. */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_BACK);
+    frame();
+    TEST_ASSERT_EQUAL_UINT(1, ui_port_render_count());
+    assert_area(0, 0, 0, UI_PORT_W, UI_PORT_H);
+    assert_selected_row(0);
+
     /* BACK at the root: nothing to pop, a reject buzz, no render. */
     ui_port_reset_records();
     ui_port_short(AKN_KEY_BACK);
@@ -224,6 +241,8 @@ static void test_launcher_story(void)
     TEST_ASSERT_EQUAL_UINT(0, ui_port_render_count());
 
     /* A failed render is reported and counted, never fatal. */
+    ui_port_short(AKN_KEY_OK); /* enter "System" again (selection resets to row 0) */
+    frame();
     akn_ui_stats_t before, after;
     TEST_ASSERT_EQUAL(AKN_OK, akn_ui_stats(&before));
     ui_port_reset_records();
@@ -240,6 +259,7 @@ static void test_launcher_story(void)
 /* Frame statistics on the fake clock (AKN-0101). Budget: 1 000 000 / 30 µs. */
 static void test_frame_statistics(void)
 {
+    /* The story left the category list open on "Buzzer Test" (row 1). */
     akn_ui_stats_t s0, s1;
     TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_ui_stats(NULL));
     TEST_ASSERT_EQUAL(AKN_OK, akn_ui_stats(&s0));

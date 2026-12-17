@@ -15,18 +15,14 @@ heap_min = 200000
 mem_min = 200000
 mem_points = ["boot", "fw-open", "fw-check", "fw-apply"]
 presses = [
-    { key = "UP", at_ms = 600, hold_ms = 60 },
-    { key = "UP", at_ms = 708, hold_ms = 60 },
-    { key = "UP", at_ms = 816, hold_ms = 60 },
-    { key = "UP", at_ms = 924, hold_ms = 60 },
-    { key = "UP", at_ms = 1032, hold_ms = 60 },
-    { key = "UP", at_ms = 1140, hold_ms = 60 },
-    { key = "UP", at_ms = 1248, hold_ms = 60 },
-    { key = "UP", at_ms = 1356, hold_ms = 60 },
-    { key = "UP", at_ms = 1464, hold_ms = 60 },
-    { key = "UP", at_ms = 1572, hold_ms = 60 },
-    { key = "UP", at_ms = 1680, hold_ms = 60 },
-    { key = "OK", at_ms = 1760, hold_ms = 60 },     # open the app
+    { key = "UP", at_ms = 1060, hold_ms = 60 },
+    { key = "UP", at_ms = 1160, hold_ms = 60 },
+    { key = "UP", at_ms = 1260, hold_ms = 60 },
+    { key = "OK", at_ms = 1360, hold_ms = 60 },
+    { key = "UP", at_ms = 1460, hold_ms = 60 },
+    { key = "UP", at_ms = 1560, hold_ms = 60 },
+    { key = "UP", at_ms = 1660, hold_ms = 60 },
+    { key = "OK", at_ms = 1760, hold_ms = 60 },
     { key = "DOWN", at_ms = 2100, hold_ms = 60 },   # Arm
     { key = "OK", at_ms = 2300, hold_ms = 60 },     # arm: the host stages good.bin
     { key = "OK", at_ms = 3300, hold_ms = 60 },     # close "Armed"
@@ -38,22 +34,23 @@ presses = [
     { key = "OK", at_ms = 8900, hold_ms = 60 },     # confirm: install (about 3.5 s)
     { key = "OK", at_ms = 15000, hold_ms = 60 },    # "Installed": restart now
     # the new slot's first boot
-    { key = "UP", at_ms = 600, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 708, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 816, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 924, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1032, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1140, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1248, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1356, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1464, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1572, hold_ms = 60, boot = 1 },
-    { key = "UP", at_ms = 1680, hold_ms = 60, boot = 1 },
-    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 1 },   # open the app again
+    { key = "UP", at_ms = 1060, hold_ms = 60, boot = 1 },
+    { key = "UP", at_ms = 1160, hold_ms = 60, boot = 1 },
+    { key = "UP", at_ms = 1260, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 1360, hold_ms = 60, boot = 1 },
+    { key = "UP", at_ms = 1460, hold_ms = 60, boot = 1 },
+    { key = "UP", at_ms = 1560, hold_ms = 60, boot = 1 },
+    { key = "UP", at_ms = 1660, hold_ms = 60, boot = 1 },
+    { key = "OK", at_ms = 1760, hold_ms = 60, boot = 1 },
 ]
 expect = [
     "fwupdate: boot slot=ota_0 state=normal",
-    'menu: sel=23 "Update firmware"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=7 "About"',
+    'menu: sel=6 "Self-Test"',
+    'menu: sel=5 "Update firmware"',
     "fwapp: open running=",
     "fwapp: arm start",
     "emu-msc: host staged good.bin",

@@ -50,7 +50,7 @@ class Check(unittest.TestCase):
         # a missing line, a wrong order, a panic, a drop, a low heap all fail
         self.assertTrue(hw.check(self.scenario, self.log.replace("app: stop wifi", "")))
         lines = self.log.splitlines()
-        i, j = lines.index("app: start wifi"), lines.index('menu: sel=2 "WiFi: Beacon/Probe"')
+        i, j = lines.index("app: start wifi"), lines.index('menu: sel=4 "WiFi: Survey"')
         lines[i], lines[j] = lines[j], lines[i]
         self.assertTrue(hw.check(self.scenario, "\n".join(lines)))
         self.assertTrue(hw.check(self.scenario, self.log + "Guru Meditation Error\n"))
@@ -152,7 +152,7 @@ class Cli(unittest.TestCase):
     def test_steps_and_list(self):
         code, out, _ = run("--steps", str(SCENARIO))
         self.assertEqual(code, 0)
-        self.assertIn(" 3. Press DOWN.", out)
+        self.assertIn(" 3. Press OK.", out)
         code, out, _ = run("--list")
         self.assertEqual(code, 0)
         self.assertIn("test/emu/v03-ir-loopback.toml", out)

@@ -16,13 +16,10 @@ pokes = [
     { at_ms = 8000, var = "emu_lf_scene", value = 4 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1620, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1860, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1980, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
-    { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
+    { key = "OK", at_ms = 2600, hold_ms = 60 },
+    { key = "OK", at_ms = 2700, hold_ms = 60 },
     { key = "DOWN", at_ms = 3300, hold_ms = 60 },  # Tag
     { key = "DOWN", at_ms = 3450, hold_ms = 60 },  # 1-Wire scan
     { key = "OK", at_ms = 3650, hold_ms = 60 },    # scan
@@ -40,7 +37,8 @@ presses = [
     { key = "BACK", at_ms = 10500, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=10 "RFID/1-Wire"',
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "NFC/RFID (1)"',
     "app: start lf",
     'menu: sel=2 "1-Wire scan"',
     "lfapp: scan start",

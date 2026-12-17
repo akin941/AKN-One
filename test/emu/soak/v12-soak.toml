@@ -31,17 +31,15 @@ pokes = [
     { at_ms = 44260, var = "emu_usb_scene", value = 0 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 600, hold_ms = 60 },
-    { key = "DOWN", at_ms = 700, hold_ms = 60 },
-    { key = "DOWN", at_ms = 800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 900, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
-    { key = "OK", at_ms = 1510, hold_ms = 60 },  # pass 1: open the app
+    { key = "UP", at_ms = 710, hold_ms = 60 },
+    { key = "UP", at_ms = 810, hold_ms = 60 },
+    { key = "UP", at_ms = 910, hold_ms = 60 },
+    { key = "OK", at_ms = 1010, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1110, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1210, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1310, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1410, hold_ms = 60 },
+    { key = "OK", at_ms = 1510, hold_ms = 60 },
     { key = "OK", at_ms = 1860, hold_ms = 60 },  # Script: list
     { key = "DOWN", at_ms = 2360, hold_ms = 60 },  # Script 2
     { key = "DOWN", at_ms = 2480, hold_ms = 60 },  # Script 3
@@ -161,7 +159,15 @@ presses = [
     { key = "OK", at_ms = 44260, hold_ms = 60 },  # close "Aborted"
     { key = "BACK", at_ms = 44560, hold_ms = 60 },  # leave the app
 ]
-expect = [ 'menu: sel=18 "HID Keyboard"' ]
+expect = [
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=1 "Settings"',
+    'menu: sel=2 "Diagnostics"',
+    'menu: sel=3 "Modules"',
+    'menu: sel=4 "HID Keyboard"',
+]
 expect_re = [
     'app: start hid',
     'hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5',

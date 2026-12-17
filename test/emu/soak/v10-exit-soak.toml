@@ -22,7 +22,9 @@ pokes = [
 ]
 presses = [
     # pass 1
-    { key = "OK", at_ms = 1100, hold_ms = 60 },     # open the app
+    { key = "OK", at_ms = 900, hold_ms = 60 },
+    { key = "UP", at_ms = 1000, hold_ms = 60 },
+    { key = "OK", at_ms = 1100, hold_ms = 60 },
     { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # APs
     { key = "OK", at_ms = 2700, hold_ms = 60 },     # the AP list
     { key = "DOWN", at_ms = 2900, hold_ms = 60 },   # AP 2

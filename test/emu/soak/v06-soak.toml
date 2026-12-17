@@ -39,14 +39,11 @@ pokes = [
     { at_ms = 38600, var = "emu_mod_slot0", value = 32 },   # plugged back in: found, claimed and identified again
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },
-    { key = "UP", at_ms = 5500, hold_ms = 60 },
-    { key = "UP", at_ms = 5700, hold_ms = 60 },
-    { key = "UP", at_ms = 5900, hold_ms = 60 },
-    { key = "UP", at_ms = 6100, hold_ms = 60 },
     { key = "UP", at_ms = 6300, hold_ms = 60 },
-    { key = "UP", at_ms = 6500, hold_ms = 60 },
-    { key = "OK", at_ms = 6700, hold_ms = 60 },  # open Sub-GHz: the home list
+    { key = "UP", at_ms = 6400, hold_ms = 60 },
+    { key = "OK", at_ms = 6500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6600, hold_ms = 60 },
+    { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "OK", at_ms = 7400, hold_ms = 60 },  # RSSI meter
     { key = "DOWN", at_ms = 15300, hold_ms = 60 },  # Band scan
     { key = "OK", at_ms = 15600, hold_ms = 60 },  # the sweep
@@ -112,7 +109,9 @@ expect = [
     "module: slot 0 claimed by subghz",
     "subghz: cc1101 version 0x14",
     "module: caps 0x00000027",
-    'menu: sel=29 "Sub-GHz"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (6)"',
+    'menu: sel=1 "Sub-GHz"',
     # pass 1
     "app: start subghz",
     "subghz: meter 433.920 MHz",

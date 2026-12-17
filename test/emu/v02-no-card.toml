@@ -5,67 +5,72 @@
 # Test, Input Test, Hello, IR (receiving), Modules, Settings (a value changed and
 # changed back, committed) and Storage (shows mounted with space on the flash-FAT partition). No drops,
 # heap above the gate. NFC is dimmed with no reader, so the walk skips it (AKN-0505). The
-# WiFi/BLE app (AKN-1007) is walked past, not opened: esp-emu models no BLE controller, so its
+# WiFi: Survey app (AKN-1007) is walked past, not opened: esp-emu models no BLE controller, so its
 # real radios cannot start here (ADR-0031 §7); the radio test image covers the app (ADR-0032).
 name = "emu-v02-no-card"
 end_ms = 17090
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35 },
-    { key = "OK", at_ms = 950, hold_ms = 60 },  # About
+    { key = "UP", at_ms = 450, hold_ms = 60 },
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 650, hold_ms = 60 },
+    { key = "OK", at_ms = 750, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "OK", at_ms = 950, hold_ms = 60 },
     { key = "BACK", at_ms = 1450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # Diagnostics
+    { key = "DOWN", at_ms = 1750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1950, hold_ms = 60 },
     { key = "OK", at_ms = 2050, hold_ms = 60 },
     { key = "BACK", at_ms = 2750, hold_ms = 60 },
-    { key = "DOWN", at_ms = 3050, hold_ms = 60 },  # Self-Test
+    { key = "DOWN", at_ms = 2950, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3150, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3250, hold_ms = 60 },
     { key = "OK", at_ms = 3350, hold_ms = 60 },
     { key = "BACK", at_ms = 3850, hold_ms = 60 },
-    { key = "DOWN", at_ms = 4150, hold_ms = 60 },  # App Test
+    { key = "BACK", at_ms = 4050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4150, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4250, hold_ms = 60 },
+    { key = "OK", at_ms = 4350, hold_ms = 60 },
     { key = "OK", at_ms = 4450, hold_ms = 60 },
     { key = "BACK", at_ms = 4950, hold_ms = 60 },
-    { key = "DOWN", at_ms = 5250, hold_ms = 60 },  # Buzzer Test
+    { key = "DOWN", at_ms = 5450, hold_ms = 60 },
     { key = "OK", at_ms = 5550, hold_ms = 60 },
     { key = "BACK", at_ms = 6050, hold_ms = 60 },
-    { key = "DOWN", at_ms = 6350, hold_ms = 60 },  # Display Test
+    { key = "DOWN", at_ms = 6550, hold_ms = 60 },
     { key = "OK", at_ms = 6650, hold_ms = 60 },
     { key = "BACK", at_ms = 7350, hold_ms = 60 },
-    { key = "DOWN", at_ms = 7650, hold_ms = 60 },  # Input Test
+    { key = "DOWN", at_ms = 7750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7850, hold_ms = 60 },
     { key = "OK", at_ms = 7950, hold_ms = 60 },
     { key = "BACK", at_ms = 8450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 8750, hold_ms = 60 },  # Hello
+    { key = "UP", at_ms = 8950, hold_ms = 60 },
     { key = "OK", at_ms = 9050, hold_ms = 60 },
     { key = "BACK", at_ms = 9750, hold_ms = 60 },
-    { key = "DOWN", at_ms = 9850, hold_ms = 50 },
-    { key = "DOWN", at_ms = 9940, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10030, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10120, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10210, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10300, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10390, hold_ms = 50 },
-    { key = "DOWN", at_ms = 10480, hold_ms = 50 },
-    { key = "OK", at_ms = 10590, hold_ms = 60 },  # IR
+    { key = "BACK", at_ms = 10090, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10290, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10390, hold_ms = 60 },
+    { key = "OK", at_ms = 10490, hold_ms = 60 },
+    { key = "OK", at_ms = 10590, hold_ms = 60 },
     { key = "BACK", at_ms = 10890, hold_ms = 60 },
-    { key = "DOWN", at_ms = 11190, hold_ms = 60 },
-    { key = "DOWN", at_ms = 11340, hold_ms = 60 },
-    { key = "DOWN", at_ms = 11490, hold_ms = 60 },
-    { key = "DOWN", at_ms = 11640, hold_ms = 60 },
+    { key = "BACK", at_ms = 11690, hold_ms = 60 },
     { key = "DOWN", at_ms = 11790, hold_ms = 60 },
-    { key = "OK", at_ms = 12390, hold_ms = 60 },  # Modules
+    { key = "DOWN", at_ms = 11890, hold_ms = 60 },
+    { key = "OK", at_ms = 11990, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12090, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12290, hold_ms = 60 },
+    { key = "OK", at_ms = 12390, hold_ms = 60 },
     { key = "BACK", at_ms = 12690, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12990, hold_ms = 60 },
-    { key = "DOWN", at_ms = 13140, hold_ms = 60 },
-    { key = "OK", at_ms = 13290, hold_ms = 60 },  # Settings
+    { key = "UP", at_ms = 13090, hold_ms = 60 },
+    { key = "UP", at_ms = 13190, hold_ms = 60 },
+    { key = "OK", at_ms = 13290, hold_ms = 60 },
     { key = "LEFT", at_ms = 13590, hold_ms = 60 },
     { key = "RIGHT", at_ms = 13890, hold_ms = 60 },
     { key = "BACK", at_ms = 14190, hold_ms = 60 },
-    { key = "DOWN", at_ms = 14490, hold_ms = 60 },  # Storage
+    { key = "UP", at_ms = 14690, hold_ms = 60 },
     { key = "OK", at_ms = 14790, hold_ms = 60 },
     { key = "DOWN", at_ms = 15090, hold_ms = 60 },
     { key = "DOWN", at_ms = 15290, hold_ms = 60 },

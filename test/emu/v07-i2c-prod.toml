@@ -5,22 +5,19 @@
 # is blank since esp-emu 1.x; 0.44.0 read zeros). A write to it is refused by the service before
 # the bus is touched, even though
 # the emulator's EEPROM would accept it (VALIDATION §2: it stores writes): the refusal is the
-# firmware's alone, and the second read proves the register is still blank. The walk: UP from About
-# wraps to Storage, Settings, Modules, UART, IR (NFC and Sub-GHz are dimmed without a module), I2C. Not
+# firmware's alone, and the second read proves the register is still blank. Launcher: UP to
+# Developer, UP to Tools, OK; DOWN to UART then I2C (Sub-GHz is dimmed without a module). Not
 # device evidence: the emulator has no second device and no waveform.
 name = "emu-v07-i2c-prod"
 end_ms = 17950
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },      # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },      # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },      # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1300, hold_ms = 60 },      # IR
-    { key = "UP", at_ms = 1450, hold_ms = 60 },     # I2C
-    { key = "OK", at_ms = 1750, hold_ms = 60 },     # open the app
+    { key = "UP", at_ms = 1250, hold_ms = 60 },
+    { key = "UP", at_ms = 1350, hold_ms = 60 },
+    { key = "OK", at_ms = 1450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1550, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
+    { key = "OK", at_ms = 1750, hold_ms = 60 },
     { key = "OK", at_ms = 2250, hold_ms = 60 },     # Scan: 112 probes through the real driver
     { key = "OK", at_ms = 3250, hold_ms = 60 },     # open 0x50
     { key = "OK", at_ms = 3750, hold_ms = 60 },     # Read
@@ -62,7 +59,10 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=27 "I2C"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=2 "UART"',
+    'menu: sel=3 "I2C"',
     "i2capp: home",
     "app: start i2c",
     "lab: i2c scan found 0x50",

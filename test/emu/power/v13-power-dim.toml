@@ -14,6 +14,6 @@ expect = [
     "power: screen off after 2 min",
     "power: dim",
     "power: wake",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
 ]
 forbid = [ "power: off", "power: wake (key consumed)", "task_wdt" ]

@@ -12,12 +12,9 @@ pokes = [
     { at_ms = 6500, var = "emu_nfc_tag", value = 5 },  # Ultralight
 ]
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 620, hold_ms = 60 },
-    { key = "DOWN", at_ms = 740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 860, hold_ms = 60 },
-    { key = "DOWN", at_ms = 980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # Write URI
     { key = "DOWN", at_ms = 3100, hold_ms = 60 },  # https://example.org/lab

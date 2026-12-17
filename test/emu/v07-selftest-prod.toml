@@ -12,7 +12,7 @@
 # skip. The heap after leaving the app is the heap before it (`heap_delta_max`): the 1.2 kB of menu
 # state is freed by on_stop, the 27.5 kB RAM block and the transient buffers by the checks. The
 # flash check passing here shows the check's logic against the emulated flash, not the chip's (V1).
-# Two DOWN presses from About reach Self-Test (row 3, after Diagnostics). The app is opened after
+# Launcher: UP x3 to System, OK; UP wraps to About then Self-Test. The app is opened after
 # the first `diag:` line (the heap baseline at 1 s), so the gate compares the heap with the app
 # closed against the heap before it was ever opened.
 name = "emu-v07-selftest-prod"
@@ -20,18 +20,12 @@ end_ms = 15500
 heap_min = 200000
 heap_delta_max = 1024
 presses = [
-    { key = "DOWN", at_ms = 1300, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1360, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1420, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1480, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1540, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1600, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1660, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1720, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1780, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1840, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1900, hold_ms = 35 },
-    { key = "DOWN", at_ms = 1960, hold_ms = 35 },
+    { key = "UP", at_ms = 1700, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1900, hold_ms = 60 },
+    { key = "OK", at_ms = 2000, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "UP", at_ms = 2200, hold_ms = 60 },
     { key = "OK", at_ms = 2300, hold_ms = 60 },
     { key = "OK", at_ms = 2900, hold_ms = 60 },
     { key = "UP", at_ms = 6400, hold_ms = 60  },  # Buttons: UP
@@ -47,7 +41,11 @@ presses = [
 ]
 expect = [
     "app: registry n=29 ",
-    'menu: sel=20 "Self-Test"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=7 "About"',
+    'menu: sel=6 "Self-Test"',
     "selftestapp: home",
     "app: start selftest",
     "selftestapp: run all",

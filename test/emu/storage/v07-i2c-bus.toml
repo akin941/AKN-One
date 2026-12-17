@@ -14,15 +14,12 @@ image = "storage"
 end_ms = 17840
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 540, hold_ms = 60 },
-    { key = "UP", at_ms = 660, hold_ms = 60 },
-    { key = "UP", at_ms = 780, hold_ms = 60 },
-    { key = "UP", at_ms = 900, hold_ms = 60 },
-    { key = "UP", at_ms = 1020, hold_ms = 60 },
-    { key = "UP", at_ms = 1140, hold_ms = 60 },
-    { key = "UP", at_ms = 1260, hold_ms = 60 },
-    { key = "UP", at_ms = 1380, hold_ms = 60 },
-    { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
+    { key = "UP", at_ms = 1530, hold_ms = 60 },
+    { key = "UP", at_ms = 1630, hold_ms = 60 },
+    { key = "OK", at_ms = 1730, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1830, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1930, hold_ms = 60 },
+    { key = "OK", at_ms = 2030, hold_ms = 60 },
     { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: 0x23 0x24 0x3c 0x48 0x50 0x68 0x76
     { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x24
     { key = "OK", at_ms = 2620, hold_ms = 60 },  # open the PN532

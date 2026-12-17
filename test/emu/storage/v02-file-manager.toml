@@ -1,6 +1,6 @@
 # AKN-0018 on the storage test image: the Storage app's file manager and log
-# export. Launcher: from About, UP wraps to the new Tools row (Crypto), UP
-# again reaches Net: Toolkit, a third UP reaches Storage (Device). Then
+# export. Launcher: UP wraps through Developer and Tools to System, OK;
+# Storage is row 0. Then
 # Browse files -> captures list, back out, Export log -> logs/export_0001.txt
 # and its alert, then leave the app. Written with the pure/UI host tests as
 # the reference; not executed in this environment (emulator run pending).
@@ -9,19 +9,11 @@ image = "storage"
 end_ms = 7800
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 35 },
-    { key = "UP", at_ms = 460, hold_ms = 35 },
-    { key = "UP", at_ms = 520, hold_ms = 35 },
-    { key = "UP", at_ms = 580, hold_ms = 35 },
-    { key = "UP", at_ms = 640, hold_ms = 35 },
-    { key = "UP", at_ms = 700, hold_ms = 35 },
-    { key = "UP", at_ms = 760, hold_ms = 35 },
-    { key = "UP", at_ms = 820, hold_ms = 35 },
-    { key = "UP", at_ms = 880, hold_ms = 35 },
-    { key = "UP", at_ms = 940, hold_ms = 35 },
-    { key = "UP", at_ms = 1000, hold_ms = 35 },
-    { key = "UP", at_ms = 1060, hold_ms = 35 },
-    { key = "OK", at_ms = 1250, hold_ms = 60 },  # open Storage
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "UP", at_ms = 950, hold_ms = 60 },
+    { key = "UP", at_ms = 1050, hold_ms = 60 },
+    { key = "OK", at_ms = 1150, hold_ms = 60 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Mount
     { key = "DOWN", at_ms = 1800, hold_ms = 60 },  # Write test
     { key = "DOWN", at_ms = 2000, hold_ms = 60 },  # USB export
@@ -37,7 +29,9 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=22 "Storage"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (5)"',
+    'menu: sel=5 "System (8)"',
     "app: start storage",
     "storageapp: files open",
     "storageapp: files list dir=captures n=",

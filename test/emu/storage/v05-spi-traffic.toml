@@ -20,9 +20,9 @@ presses = [
 expect = [
     "module: slot 0 SPI lab module",
     "module: slot 0 claimed by emu",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
-    'menu: sel=3 "WiFi: Deauth"',
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "NFC/RFID (1)"',
+    'menu: sel=1 "Bluetooth (1)"',
     "module: slot 0 no id",
     "stopped: Invalid state",
 ]

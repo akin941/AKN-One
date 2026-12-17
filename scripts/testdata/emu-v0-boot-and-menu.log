@@ -78,12 +78,11 @@ I (189) main_task: Returned from app_main()
 display: full refresh 9 ms
 app: caps 0x00000003
 storage: no card
-key: DOWN press
-menu: sel=2 "WiFi: Beacon/Probe"
-key: DOWN release
-key: DOWN short
+key: OK press
+key: OK release
+key: OK short
 key: UP press
-menu: sel=1 "WiFi/BLE"
+menu: sel=4 "WiFi: Survey"
 key: UP release
 key: UP short
 key: OK press

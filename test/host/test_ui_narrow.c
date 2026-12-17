@@ -72,28 +72,37 @@ static void test_the_panel_and_the_text_columns(void)
     TEST_ASSERT_EQUAL_INT16(37, akn_ui_text_cols(gfx_font_mono10.w, false));
 }
 
-/* The launcher and the status bar: the header, the four apps past their icons, the selection. */
+/* The launcher and the status bar: the category list, then Developer's apps past their icons. */
 static void test_the_launcher_and_the_status_bar(void)
 {
     const char *s = "launcher";
     ui_port_narrow_assert_inside(s, true);
     title_is(s, "AKN ONE");
-    ui_port_narrow_assert_text(s, &gfx_font_mono16, AKN_THEME_TEXT_X,
-                               AKN_THEME_STATUSBAR_H + AKN_THEME_ROW_TEXT_Y, "Developer",
-                               AKN_THEME_ACCENT, AKN_THEME_BG);
-    ui_port_narrow_assert_row(s, 1, ICON_LABEL_X, "App Test", NULL, true, false);
-    ui_port_narrow_assert_row(s, 2, ICON_LABEL_X, "Buzzer Test", NULL, false, false);
-    ui_port_narrow_assert_row(s, 3, ICON_LABEL_X, "Display Test", NULL, false, false);
-    ui_port_narrow_assert_row(s, 4, ICON_LABEL_X, "Input Test", NULL, false, false);
+    ui_port_narrow_assert_row(s, 0, AKN_THEME_TEXT_X, "Developer (4)", NULL, true, false);
+
+    ui_port_reset_records();
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("developer", true);
+    title_is("developer", "Developer");
+    ui_port_narrow_assert_row("developer", 0, ICON_LABEL_X, "App Test", NULL, true, false);
+    ui_port_narrow_assert_row("developer", 1, ICON_LABEL_X, "Buzzer Test", NULL, false, false);
+    ui_port_narrow_assert_row("developer", 2, ICON_LABEL_X, "Display Test", NULL, false, false);
+    ui_port_narrow_assert_row("developer", 3, ICON_LABEL_X, "Input Test", NULL, false, false);
 
     ui_port_reset_records();
     press(AKN_KEY_DOWN);
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=2 \"Buzzer Test\""));
-    ui_port_narrow_assert_row(s, 1, ICON_LABEL_X, "App Test", NULL, false, false);
-    ui_port_narrow_assert_row(s, 2, ICON_LABEL_X, "Buzzer Test", NULL, true, false);
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"Buzzer Test\""));
+    ui_port_narrow_assert_row("developer", 0, ICON_LABEL_X, "App Test", NULL, false, false);
+    ui_port_narrow_assert_row("developer", 1, ICON_LABEL_X, "Buzzer Test", NULL, true, false);
     press(AKN_KEY_UP);
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"App Test\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"App Test\""));
+    ui_port_narrow_assert_inside("developer", true);
+
+    /* BACK pops to the category list with its selection kept. */
+    press(AKN_KEY_BACK);
     ui_port_narrow_assert_inside(s, true);
+    title_is(s, "AKN ONE");
+    ui_port_narrow_assert_row(s, 0, AKN_THEME_TEXT_X, "Developer (4)", NULL, true, false);
 }
 
 static void test_the_buzzer_test_list(void)

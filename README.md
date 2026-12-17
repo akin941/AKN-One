@@ -40,7 +40,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (169/169, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (170/170, repository checks
 > 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -99,6 +99,15 @@ The launcher groups apps under fixed categories in this order: **WiFi, Bluetooth
 NFC/RFID, Infrared, Network, System, Tools, Developer**. Test/example apps (App Test,
 Buzzer Test, Display Test, Hello, Input Test) are grouped last under **Developer**.
 
+The launcher is two-level (AKN-0026, ADR-0070): the top-level **AKN ONE** list shows
+those categories in that fixed order with the number of available apps (`WiFi (5)`,
+`System (8)`), hiding a category whose apps are all unavailable. OK opens the selected
+category's app list in priority order (WiFi: Deauth, Beacon/Probe, Evil Twin,
+PMKID/Handshake, WiFi: Survey; System: Storage, Settings, Diagnostics, Modules, HID
+Keyboard, Update firmware, Self-Test, About; Tools: Crypto, Sub-GHz, UART, I2C, SPI,
+GPIO; Developer alphabetical); OK launches, BACK returns with the category and app
+selection kept, and unavailable apps are dimmed.
+
 | App | Actual function |
 | --- | --- |
 | About | Firmware, IDF, chip, flash, board, heap and uptime |
@@ -118,7 +127,7 @@ Buzzer Test, Display Test, Hello, Input Test) are grouped last under **Developer
 | NFC | ISO14443A toolkit: tag view with UID/length, ATQA/SAK and inferred type (`unknown`/unsupported never guessed); Type 2 NDEF read/write with capacity and error status (`too big`, `protected`, `verify failed`), dump/save; MIFARE Classic 13-key dictionary auth, per-block read/write (trailers double-confirmed), metadata dump `mf_NNNN.mfd` read back and verified; states `No card emulation (MFRC522)` and `Nested/hardnested: PC only` (feature 8, AKN-0014) |
 | IR | Learn/decode NEC/NECX/RC5/RC6/SIRC and raw (`unknown (raw)`), protocol/address/command and scrollable raw timing detail view; learn timeout/cancel; replay of saved profiles with confirmation, guard limits, `Stop TX` stop path and on-screen/logged result; `.ir` profile manager (list, save-as, rename, delete, name/conflict/exported errors); honest `IR receiver/transmitter not detected`, `IR HW optional` and `Flying Fish not IR RX` rows (feature 9, AKN-0015) |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
-| WiFi/BLE | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
+| WiFi: Survey | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
 | WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007) |
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
@@ -139,7 +148,7 @@ checks remain **HIL_OPEN** and are listed in the HIL checklists.
 
 | # | App / feature |
 | --- | --- |
-| 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) — delivered as the WiFi/BLE app's V1 analyzer (AKN-0005, ADR-0056) |
+| 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) — delivered as the WiFi: Survey app's V1 analyzer (AKN-0005, ADR-0056) |
 | 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) — delivered as the `WiFi: Deauth` app and pure controller/port (AKN-0006, ADR-0057) |
 | 3 | Beacon Spam / Probe Request Flood — delivered as the `WiFi: Beacon/Probe` app with pure builders and controller (AKN-0007, ADR-0058) |
 | 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) — delivered as the `WiFi: Evil Twin` app with pure portal/DNS/controller cores and the AP/HTTP/DNS port (AKN-0008, ADR-0059) |
@@ -163,7 +172,7 @@ screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
 
 | Feature | Where | Key flow (details in the user guide) | Honestly unsupported in V1 |
 | --- | --- | --- | --- |
-| 1 Wi-Fi Survey | WiFi → WiFi/BLE | Passive scan → APs/detail, History, BLE Devices, Save to card | WPS attack, active probing, 5 GHz, PMF bypass |
+| 1 Wi-Fi Survey | WiFi → WiFi: Survey | Passive scan → APs/detail, History, BLE Devices, Save to card | WPS attack, active probing, 5 GHz, PMF bypass |
 | 2 Deauth/Dissoc | WiFi → WiFi: Deauth | Select target/client/broadcast → configure → confirm (PMF warning) → run/stop | PMF/WPA3 deauth, 5 GHz, jamming |
 | 3 Beacon/Probe | WiFi → WiFi: Beacon/Probe | Choose mode/channel/rate/duration → confirm → run/stop | Continuous RF jamming, SDR, 5 GHz |
 | 4 Evil Twin | WiFi → WiFi: Evil Twin | SSID/channel/security/template → confirm → phone portal POST → `captures/portal_NNNN.txt` | HTTPS interception, transparent capture, simultaneous AP + deauth/monitor |

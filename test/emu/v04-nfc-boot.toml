@@ -13,6 +13,6 @@ expect = [
     "boot: ui_ready in ",
     "ir: init rx=48 tx=47",
     "nfc: no module (Not found)",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
 ]
 forbid = ["nfc init failed", "nfc: pn532", "nfc: not fitted", "nfc: unexpected chip"]

@@ -749,7 +749,7 @@ static akn_err_t wifi_on_start(void **state)
     (void)akn_ble_start();
     akn_diag_log_memory("wifi-start");
 
-    ui_menu_init(&s_menu, "WiFi/BLE", k_items, ROW_COUNT, home_activate, NULL);
+    ui_menu_init(&s_menu, "WiFi: Survey", k_items, ROW_COUNT, home_activate, NULL);
     s_menu.value = value_of;
     s_menu_event = s_menu.screen.on_event;
     s_menu.screen.on_event = wifi_event;
@@ -777,7 +777,7 @@ static akn_screen_t *wifi_screen(void *state)
 
 const akn_app_t app_wifi = {
     .id = "wifi",
-    .title = "WiFi/BLE",
+    .title = "WiFi: Survey",
     .category = "WiFi",
     .on_start = wifi_on_start,
     .on_stop = wifi_on_stop,

@@ -15,6 +15,8 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
+    { key = "OK", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1900, hold_ms = 60 },
     { key = "OK", at_ms = 2000, hold_ms = 60 },
     { key = "BACK", at_ms = 3000, hold_ms = 60 },
     { key = "OK", at_ms = 3600, hold_ms = 60 },

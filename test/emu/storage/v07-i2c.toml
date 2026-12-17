@@ -12,15 +12,12 @@ image = "storage"
 end_ms = 15350
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 540, hold_ms = 60 },
-    { key = "UP", at_ms = 660, hold_ms = 60 },
-    { key = "UP", at_ms = 780, hold_ms = 60 },
-    { key = "UP", at_ms = 900, hold_ms = 60 },
-    { key = "UP", at_ms = 1020, hold_ms = 60 },
-    { key = "UP", at_ms = 1140, hold_ms = 60 },
-    { key = "UP", at_ms = 1260, hold_ms = 60 },
-    { key = "UP", at_ms = 1380, hold_ms = 60 },
-    { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
+    { key = "UP", at_ms = 1530, hold_ms = 60 },
+    { key = "UP", at_ms = 1630, hold_ms = 60 },
+    { key = "OK", at_ms = 1730, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1830, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1930, hold_ms = 60 },
+    { key = "OK", at_ms = 2030, hold_ms = 60 },
     { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: the five devices (the PN532 is off: emu_nfc_fault)
     { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (1 of 3)
     { key = "DOWN", at_ms = 2560, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (2 of 3)
@@ -92,7 +89,10 @@ pokes = [
 ]
 expect = [
     "lab: pins 38 39 40 41 42",
-    'menu: sel=27 "I2C"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=2 "UART"',
+    'menu: sel=3 "I2C"',
     "i2capp: home",
     "app: start i2c",
     "lab: i2c scan found 0x23 0x3c 0x48 0x68 0x76",

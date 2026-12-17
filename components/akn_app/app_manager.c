@@ -1,16 +1,23 @@
 /*
  * app_manager.c — app lifecycle and the launcher (TASKS.md AKN-0019,
- * ARCHITECTURE.md §6.8). Runs on the UI task, like every screen callback.
+ * AKN-0026, ARCHITECTURE.md §6.8). Runs on the UI task, like every screen
+ * callback.
  *
- * The launcher is the root menu, built once at init from the registry in
- * category/title order. Its tables are sized by the registry and allocated
- * at init (ARCHITECTURE §8), so adding an app never touches this file.
+ * The launcher is two levels (ADR-0070): the root menu lists the categories
+ * in fixed order with each category's available app count ("WiFi (5)");
+ * choosing one pushes that category's app list, in priority order, whose
+ * title is the category name. BACK pops the category list back to the
+ * categories with the selection kept, and an app leaves back to its category
+ * with the selection on that app. Its tables are sized by the registry and
+ * allocated at init (ARCHITECTURE §8), so adding an app never touches this
+ * file.
  */
 #include "akn_app.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "app_internal.h"
 #include "akn_event.h"
 #include "akn_log.h"
@@ -18,17 +25,29 @@
 #include "ui_menu.h"
 
 #define LAUNCHER_TITLE "AKN ONE"
+#define CATEGORY_LABEL_MAX 24
 
 static const akn_app_t *const *s_apps; /* the registry, from akn_app_init() */
 static size_t s_app_count;
 static const akn_app_t **s_sorted;
 static size_t s_count;
-/* Launcher rows (a header per category, then its apps) and, per row, the
- * app it launches — NULL for a header. */
-static ui_menu_item_t *s_items;
-static const akn_app_t **s_row_app;
-static size_t s_rows;
+static bool *s_available; /* scratch per sorted app, refilled from caps */
+
+/* Top-level category menu: one row per category with an available app. */
+static ui_menu_item_t *s_cat_items;
+static app_catalog_category_t *s_cats;
+static char (*s_cat_labels)[CATEGORY_LABEL_MAX];
+static size_t s_cat_count;
 static ui_menu_t s_launcher;
+static bool s_launcher_inited;
+
+/* Category submenu: the selected category's apps, in priority order. */
+static ui_menu_item_t *s_sub_items;
+static const akn_app_t **s_sub_apps;
+static size_t s_sub_count;
+static ui_menu_t s_submenu;
+static bool s_sub_on; /* the submenu is on the stack */
+
 static bool s_ready;
 static uint32_t s_caps; /* effective capabilities (AKN-0502) */
 
@@ -60,7 +79,13 @@ static void log_registry(const akn_app_t *const *apps, size_t n)
         len += w > 0 ? (size_t)w : 0;
     }
     AKN_LOGI("app", "registry n=%u%s%s%s", (unsigned)n, n > 0 ? " " : "", ids,
-               len >= sizeof ids ? "..." : "");
+             len >= sizeof ids ? "..." : "");
+}
+
+static void on_submenu_exit(akn_screen_t *screen)
+{
+    (void)screen;
+    s_sub_on = false;
 }
 
 /* akn_ui pops the app screen (BACK, or akn_app_stop_current()). */
@@ -84,7 +109,8 @@ static void on_app_screen_exit(akn_screen_t *screen)
             app->on_stop(state);
         }
         AKN_LOGI("app", "stop %s", app->id);
-        ui_menu_refresh(&s_launcher); /* capability changes it sat out (akn_app_set_caps) */
+        /* capability changes it sat out (akn_app_set_caps) */
+        ui_menu_refresh(s_sub_on ? &s_submenu : &s_launcher);
     }
 }
 
@@ -123,6 +149,63 @@ static void launch_fail(const char *id, akn_err_t err)
     AKN_LOGE("app", "start %s failed: %s", id, akn_err_str(err));
 }
 
+static void on_launcher_activate(size_t index, void *ctx);
+
+/*
+ * Rebuild the top-level rows from the current capabilities: a category is
+ * shown only while at least one of its apps is available, and its count
+ * counts available apps. The selected category keeps its selection (or the
+ * first enabled row is used when it disappeared).
+ */
+static void update_categories(void)
+{
+    if (s_count > 0 && (s_cat_items == NULL || s_cats == NULL || s_cat_labels == NULL)) {
+        return; /* allocation at init failed; init returned NO_MEM */
+    }
+    const char *selected = NULL;
+    if (s_launcher_inited && ui_menu_model_has_selection(&s_launcher.model)) {
+        size_t old = ui_menu_model_selected(&s_launcher.model);
+        if (old < s_cat_count) {
+            selected = s_cats[old].category;
+        }
+    }
+    size_t old_count = s_cat_count;
+    for (size_t i = 0; i < s_count; i++) {
+        s_available[i] = akn_app_available(s_sorted[i]);
+    }
+    s_cat_count = app_catalog_categories(s_sorted, s_count, s_available, s_cats, s_count);
+    for (size_t i = 0; i < s_cat_count; i++) {
+        (void)snprintf(s_cat_labels[i], CATEGORY_LABEL_MAX, "%s (%u)", s_cats[i].category,
+                       (unsigned)s_cats[i].app_count);
+        s_cat_items[i] = (ui_menu_item_t){.label = s_cat_labels[i]};
+    }
+    bool count_changed = s_cat_count != old_count;
+    if (!s_launcher_inited) {
+        ui_menu_init(&s_launcher, LAUNCHER_TITLE, s_cat_items, s_cat_count, on_launcher_activate,
+                     NULL);
+        s_launcher_inited = true;
+    } else if (count_changed) {
+        ui_menu_init(&s_launcher, LAUNCHER_TITLE, s_cat_items, s_cat_count, on_launcher_activate,
+                     NULL);
+        if (selected != NULL) {
+            for (size_t i = 0; i < s_cat_count; i++) {
+                if (strcmp(s_cats[i].category, selected) == 0) {
+                    (void)ui_menu_select(&s_launcher, i);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/* Update the open category's dimmed rows after a capability change. */
+static void update_submenu(void)
+{
+    for (size_t i = 0; i < s_sub_count; i++) {
+        s_sub_items[i].disabled = !akn_app_available(s_sub_apps[i]);
+    }
+}
+
 void akn_app_set_caps(uint32_t caps)
 {
     if (caps == s_caps) {
@@ -130,16 +213,13 @@ void akn_app_set_caps(uint32_t caps)
     }
     s_caps = caps;
     AKN_LOGI("app", "caps 0x%08x", (unsigned)caps);
-    for (size_t i = 0; i < s_rows; i++) {
-        if (s_row_app[i] != NULL) {
-            s_items[i].disabled = !akn_app_available(s_row_app[i]);
-        }
-    }
+    update_submenu();
+    update_categories();
     /* NOTE: with an app open the launcher is not on screen. Its selection is left alone
      * until the app leaves (on_app_screen_exit), so a reader that drops out and comes back
      * while its app is open does not move the cursor off that app's row. */
     if (s_ready && s_current == NULL) {
-        ui_menu_refresh(&s_launcher);
+        ui_menu_refresh(s_sub_on ? &s_submenu : &s_launcher);
     }
 }
 
@@ -207,11 +287,33 @@ void akn_app_stop_current(void)
     }
 }
 
+static void on_sub_activate(size_t index, void *ctx)
+{
+    (void)ctx;
+    if (index < s_sub_count) {
+        (void)akn_app_launch(s_sub_apps[index]->id); /* failures are logged inside */
+    }
+}
+
+/* OK on a category row: push that category's app list. */
 static void on_launcher_activate(size_t index, void *ctx)
 {
     (void)ctx;
-    if (index < s_rows && s_row_app[index] != NULL) {
-        (void)akn_app_launch(s_row_app[index]->id); /* failures are logged inside */
+    if (index >= s_cat_count) {
+        return;
+    }
+    const char *category = s_cats[index].category;
+    s_sub_count = app_catalog_in_category(s_sorted, s_count, category, s_sub_apps, s_count);
+    for (size_t i = 0; i < s_sub_count; i++) {
+        const akn_app_t *app = s_sub_apps[i];
+        s_sub_items[i] = (ui_menu_item_t){.label = app->title,
+                                          .icon = app->icon,
+                                          .disabled = !akn_app_available(app)};
+    }
+    ui_menu_init(&s_submenu, category, s_sub_items, s_sub_count, on_sub_activate, NULL);
+    s_submenu.screen.on_exit = on_submenu_exit;
+    if (akn_ui_push(&s_submenu.screen) == AKN_OK) {
+        s_sub_on = true;
     }
 }
 
@@ -247,40 +349,37 @@ akn_err_t akn_app_init(const akn_app_t *const *apps, size_t n)
     s_app_count = n;
     log_registry(apps, n);
 
-    app_catalog_row_t *rows = NULL;
     if (n > 0) {
         /* NOLINTNEXTLINE(bugprone-sizeof-expression): an array of pointers, sized as one */
         s_sorted = (const akn_app_t **)calloc(n, sizeof *s_sorted);
-        s_items = calloc(2 * n, sizeof *s_items);
+        s_available = calloc(n, sizeof *s_available);
+        s_cat_items = calloc(n, sizeof *s_cat_items);
+        s_cats = calloc(n, sizeof *s_cats);
+        s_cat_labels = calloc(n, sizeof *s_cat_labels);
+        s_sub_items = calloc(n, sizeof *s_sub_items);
         /* NOLINTNEXTLINE(bugprone-sizeof-expression): an array of pointers, sized as one */
-        s_row_app = (const akn_app_t **)calloc(2 * n, sizeof *s_row_app);
-        rows = calloc(2 * n, sizeof *rows);
-        if (s_sorted == NULL || s_items == NULL || s_row_app == NULL || rows == NULL) {
+        s_sub_apps = (const akn_app_t **)calloc(n, sizeof *s_sub_apps);
+        if (s_sorted == NULL || s_available == NULL || s_cat_items == NULL || s_cats == NULL ||
+            s_cat_labels == NULL || s_sub_items == NULL || s_sub_apps == NULL) {
             free((void *)s_sorted);
-            free(s_items);
-            free((void *)s_row_app);
-            free(rows);
+            free(s_available);
+            free(s_cat_items);
+            free(s_cats);
+            free(s_cat_labels);
+            free(s_sub_items);
+            free((void *)s_sub_apps);
             s_sorted = NULL;
-            s_items = NULL;
-            s_row_app = NULL;
+            s_available = NULL;
+            s_cat_items = NULL;
+            s_cats = NULL;
+            s_cat_labels = NULL;
+            s_sub_items = NULL;
+            s_sub_apps = NULL;
             return AKN_ERR_NO_MEM;
         }
     }
     s_count = app_catalog_sort(apps, n, s_sorted, n);
-    s_rows = app_catalog_layout(s_sorted, s_count, rows, 2 * n);
-    for (size_t i = 0; i < s_rows; i++) {
-        if (rows[i].app == NULL) {
-            s_items[i] = (ui_menu_item_t){.label = rows[i].header, .header = true};
-        } else {
-            s_items[i] = (ui_menu_item_t){.label = rows[i].app->title,
-                                          .icon = rows[i].app->icon,
-                                          .disabled = !akn_app_available(rows[i].app)};
-        }
-        s_row_app[i] = rows[i].app;
-    }
-    free(rows); /* init-time scratch (ARCHITECTURE §8: allocation at init only) */
-
-    ui_menu_init(&s_launcher, LAUNCHER_TITLE, s_items, s_rows, on_launcher_activate, NULL);
+    update_categories();
     s_ready = true;
     akn_err_t err = akn_ui_push(&s_launcher.screen);
     if (err != AKN_OK) {

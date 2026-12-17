@@ -19,18 +19,14 @@ pokes = [
     { at_ms = 8200, var = "emu_fw_file", value = 2 },  # its second: other.bin
 ]
 presses = [
-    { key = "UP", at_ms = 600, hold_ms = 60 },
-    { key = "UP", at_ms = 708, hold_ms = 60 },
-    { key = "UP", at_ms = 816, hold_ms = 60 },
-    { key = "UP", at_ms = 924, hold_ms = 60 },
-    { key = "UP", at_ms = 1032, hold_ms = 60 },
-    { key = "UP", at_ms = 1140, hold_ms = 60 },
-    { key = "UP", at_ms = 1248, hold_ms = 60 },
-    { key = "UP", at_ms = 1356, hold_ms = 60 },
-    { key = "UP", at_ms = 1464, hold_ms = 60 },
-    { key = "UP", at_ms = 1572, hold_ms = 60 },
-    { key = "UP", at_ms = 1680, hold_ms = 60 },
-    { key = "OK", at_ms = 1760, hold_ms = 60 },     # open the app
+    { key = "UP", at_ms = 1060, hold_ms = 60 },
+    { key = "UP", at_ms = 1160, hold_ms = 60 },
+    { key = "UP", at_ms = 1260, hold_ms = 60 },
+    { key = "OK", at_ms = 1360, hold_ms = 60 },
+    { key = "UP", at_ms = 1460, hold_ms = 60 },
+    { key = "UP", at_ms = 1560, hold_ms = 60 },
+    { key = "UP", at_ms = 1660, hold_ms = 60 },
+    { key = "OK", at_ms = 1760, hold_ms = 60 },
     { key = "DOWN", at_ms = 2100, hold_ms = 60 },   # Arm
     { key = "OK", at_ms = 2300, hold_ms = 60 },     # arm: the host stages badhash.bin
     { key = "OK", at_ms = 3300, hold_ms = 60 },     # close "Armed"

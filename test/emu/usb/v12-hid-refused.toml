@@ -13,17 +13,15 @@ mem_min = 200000
 mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
 mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-stop"]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 506, hold_ms = 60 },
-    { key = "DOWN", at_ms = 612, hold_ms = 60 },
-    { key = "DOWN", at_ms = 718, hold_ms = 60 },
-    { key = "DOWN", at_ms = 824, hold_ms = 60 },
-    { key = "DOWN", at_ms = 930, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1036, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1142, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1248, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1354, hold_ms = 60 },
-    { key = "OK", at_ms = 1440, hold_ms = 60 },    # open the app
+    { key = "UP", at_ms = 640, hold_ms = 60 },
+    { key = "UP", at_ms = 740, hold_ms = 60 },
+    { key = "UP", at_ms = 840, hold_ms = 60 },
+    { key = "OK", at_ms = 940, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1040, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1140, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1340, hold_ms = 60 },
+    { key = "OK", at_ms = 1440, hold_ms = 60 },
     { key = "OK", at_ms = 1800, hold_ms = 60 },  # Script: list
     { key = "OK", at_ms = 2300, hold_ms = 60 },  # load big.txt
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # close "Refused"

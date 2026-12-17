@@ -18,7 +18,9 @@ pokes = [
 ]
 presses = [
     { key = "OK", at_ms = 2500, hold_ms = 60  },  # close "SD card removed"
-    { key = "OK", at_ms = 3900, hold_ms = 60  },  # open the app (10 UP from About -> WiFi/BLE)
+    { key = "OK", at_ms = 3600, hold_ms = 60  },  # enter the WiFi category
+    { key = "UP", at_ms = 3700, hold_ms = 60  },  # wrap to WiFi: Survey
+    { key = "OK", at_ms = 3900, hold_ms = 60  },  # open the app
     { key = "DOWN", at_ms = 4500, hold_ms = 60  },  # APs
     { key = "DOWN", at_ms = 4650, hold_ms = 60  },  # Frames
     { key = "DOWN", at_ms = 4800, hold_ms = 60  },  # BLE
@@ -34,6 +36,7 @@ expect = [
     "storage: card removed",
     'dialog: open "SD card removed"',
     "dialog: ok",
+    'menu: sel=4 "WiFi: Survey"',
     "app: start wifi",
     'menu: sel=5 "Save to card"',
     "wifi: capture refused (",

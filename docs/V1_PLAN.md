@@ -184,7 +184,9 @@ width-driven layout rules; no hardcoded coordinates outside layout helpers.
 **Status (AKN-0020).** Implemented and **HOST_VERIFIED**. Launcher categories use the
 fixed order WiFi, Bluetooth, NFC/RFID, Infrared, Network, System, Tools, Developer;
 test/example apps (App Test, Buzzer Test, Display Test, Hello, Input Test) sort last
-under Developer. `app_catalog` unit tests pin the order and unknown-category fallback;
+under Developer. AKN-0026 later made this a two-level launcher (top category rows with
+available counts and per-category app lists in priority order; §4.1). `app_catalog` unit
+tests pin the order and unknown-category fallback;
 the launcher render tests cover 320×240 and 240×240. Every V1 run screen exposes a
 visible stop action and a post-stop result/summary; unavailable hardware (no
 RC522/PN532, no IR, no card, no network) renders an explicit message without a crash
@@ -201,7 +203,7 @@ Physical checks remain **HIL_OPEN** and were not run.
 
 **Goal.** Passive AP survey with channel/RSSI history and security-configuration audit.
 **Hardware.** ESP32-S3 Wi-Fi (2.4 GHz), display.
-**Existing code.** Receive-only Wi-Fi service, survey core, frame dissector, WiFi/BLE app.
+**Existing code.** Receive-only Wi-Fi service, survey core, frame dissector, WiFi: Survey app.
 **Build.** Extend survey with channel/RSSI history and full-frame fields; pure security-audit
 core parsing RSN/WPA IEs (cipher suites, AKM, PMF/802.11w, WEP/open), WPS IE presence/enabled;
 new V1 app view; save/read survey from V1 storage.
@@ -215,7 +217,7 @@ save/read works; identifier privacy rules hold.
 **Status (AKN-0005, ADR-0056).** Implemented as a host-verified core + app extension: pure
 `sec_audit.c` parses RSN/WPA/WPS elements and capability (cipher/AKM/PMF/WPS/open/WEP,
 observation-only findings); `survey.c` keeps a bounded 32-entry AP table (SSID copy, channel,
-band/PHY, RSSI, first/last capture timestamp, audit); the Wi-Fi/BLE app (launcher category
+band/PHY, RSSI, first/last capture timestamp, audit); the `WiFi: Survey` app (launcher category
 `WiFi`) shows the AP list, AP detail screen, the history bar graph, keeps the BLE views and
 saves/reads back the survey v2 file (`wifi_log.c` + `wifi_log_parse_line()`) to V1 storage with
 no identifiers on the console. Host suites `test_sec_audit`, `test_wifi_log`, `test_wifi_survey`,
@@ -583,13 +585,14 @@ release behaviour holds.
 ### 4.1 V1 user flows, limits and unsupported notes
 
 Operator-facing step-by-step menu paths are in **[V1_USER_GUIDE.md](V1_USER_GUIDE.md)**.
-Summary of the flow, limits and honest boundaries for every V1 feature (menu paths use the
-launcher categories WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools →
-Developer):
+Summary of the flow, limits and honest boundaries for every V1 feature (the launcher is
+two-level: select a category, OK, then the app; menu paths read category → app, e.g.
+WiFi → WiFi: Deauth, with the categories in order WiFi → Bluetooth → NFC/RFID → Infrared →
+Network → System → Tools → Developer):
 
 | # | Feature / app path | User flow | Limits | Unsupported in V1 |
 | --- | --- | --- | --- | --- |
-| 1 | Wi-Fi Survey — WiFi → WiFi/BLE | Passive scan starts → APs/detail (RSN/WPS/cipher/PMF) → History → BLE Devices → Save to card → BACK stops radios | Receive-only; 2.4 GHz; 32-entry AP table; findings are observations of advertised IEs | WPS attack, active probing, 5 GHz, PMF/PMKID bypass, true radiotap monitor |
+| 1 | Wi-Fi Survey — WiFi → WiFi: Survey | Passive scan starts → APs/detail (RSN/WPS/cipher/PMF) → History → BLE Devices → Save to card → BACK stops radios | Receive-only; 2.4 GHz; 32-entry AP table; findings are observations of advertised IEs | WPS attack, active probing, 5 GHz, PMF/PMKID bypass, true radiotap monitor |
 | 2 | Deauth/Dissoc — WiFi → WiFi: Deauth | Target (AP/AP+client/broadcast) → configure mode/reason/interval/duration → confirm naming target + PMF warning → run counters → BACK/OK stop → summary | Interval 50 ms–5 s; duration ≤60 s; ≤4 tracked client MACs per AP; stops/radio close immediate | PMF/WPA3 deauth (PMF blocks it), 5 GHz, continuous RF jamming, background run |
 | 3 | Beacon/Probe — WiFi → WiFi: Beacon/Probe | Choose mode (beacon fixed/random, probe wildcard/list), SSIDs, channel/hop, rate, duration → confirm → run/stop summary | Rate 10 ms–1 s; duration ≤60 s; fixed presets or generated neutral SSIDs; channel 1–14 or hop 1/6/11 or 1–13 | Continuous RF jamming/SDR (frame-level spam only), 5 GHz, real brand-name spoofing (generated names are neutral/lab presets), hidden background flood |
 | 4 | Evil Twin — WiFi → WiFi: Evil Twin | SSID/channel/security/password/template → confirm (storage + single-radio warnings) → phone joins, DNS A→192.168.4.1, portal POST → captures/portal_NNNN.txt → BACK stops AP/HTTP/DNS | Open or WPA2-PSK (8–63 printable); channel 1–14; two built-in templates; POST body/fields bounded (≤2048 bytes) | HTTPS interception, transparent credential capture, simultaneous AP + deauth/monitor, 5 GHz, auto-run |
@@ -682,7 +685,7 @@ V1 is successful when, with **existing hardware**:
 3. Emulator scenarios pass where a port seam exists (`scripts/test_emu.sh`); `idf.py build`
    and `scripts/fmt.sh --check` clean.
 4. HIL checklist on the breadboard kit passes for the owned hardware: display/input/buzzer/LED,
-   IR receiver module + LED, RC522 with verified cards, CP2102 lab UART, WiFi/BLE observation
+   IR receiver module + LED, RC522 with verified cards, CP2102 lab UART, Wi-Fi/BLE survey observation
    and owned-target attack tests. SD card item is recorded `BLOCKED` (no card) without
    blocking V1.
 5. Storage works end-to-end on internal flash and exports files to a PC over USB MSC.

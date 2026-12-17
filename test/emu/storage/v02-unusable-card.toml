@@ -13,16 +13,12 @@ pokes = [
 ]
 presses = [
     { key = "OK", at_ms = 3000, hold_ms = 60 },
-    { key = "DOWN", at_ms = 4000, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4060, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4120, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4180, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4240, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4300, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4360, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4420, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4480, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4540, hold_ms = 35 },
+    { key = "UP", at_ms = 5700, hold_ms = 60 },
+    { key = "UP", at_ms = 5800, hold_ms = 60 },
+    { key = "UP", at_ms = 5900, hold_ms = 60 },
+    { key = "OK", at_ms = 6000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6200, hold_ms = 60 },
     { key = "OK", at_ms = 6300, hold_ms = 60 },
 ]
 expect = [
@@ -31,6 +27,10 @@ expect = [
     'dialog: open "SD card removed"',
     "dialog: ok",
     "storage: unusable card: Not supported",
-    'menu: sel=17 "Diagnostics"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (5)"',
+    'menu: sel=5 "System (8)"',
+    'menu: sel=1 "Settings"',
+    'menu: sel=2 "Diagnostics"',
     "app: start diagnostics",
 ]

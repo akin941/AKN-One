@@ -70,3 +70,12 @@ void ui_menu_init(ui_menu_t *m, const char *title, const ui_menu_item_t *items, 
  * (logged like any move), and the list repaints.
  */
 void ui_menu_refresh(ui_menu_t *m);
+
+/*
+ * Puts the selection on `index` when that row is enabled (AKN-0026: the
+ * launcher restores the selected category after a capability change rebuilt
+ * its rows). Silent — no click buzz and no `menu: sel=` line — and repaints
+ * the list; true when the selection moved or became valid. A disabled or
+ * out-of-range index changes nothing and returns false.
+ */
+bool ui_menu_select(ui_menu_t *m, size_t index);

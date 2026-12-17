@@ -6,9 +6,9 @@
 # read confirm, shows the read result and disconnects cleanly on BACK/GATT
 # confirmation, then resumes the passive scan. No address or device name is
 # printed on the console.
-# NOTE: this scenario is written for the current launcher layout (sorted
-# categories/titles -> BLE: Scanner/Spam at row 30, five UP from About (Net: Toolkit added at the end)); it
-# was not executed in this environment (see TASKS.md AKN-0012 status).
+# The scenario starts on the WiFi category: DOWN to Bluetooth, OK opens the
+# category, OK launches BLE: Scanner/Spam (AKN-0026). It was not executed in
+# this environment (see TASKS.md AKN-0012 status).
 name = "emu-v10-ble-gatt"
 image = "radio"
 end_ms = 6500
@@ -18,12 +18,9 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 520, hold_ms = 60 },
-    { key = "DOWN", at_ms = 640, hold_ms = 60 },
-    { key = "DOWN", at_ms = 760, hold_ms = 60 },
-    { key = "DOWN", at_ms = 880, hold_ms = 60 },
-    { key = "OK", at_ms = 1200, hold_ms = 60 },   # open BLE: Scanner/Spam
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
+    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "OK", at_ms = 2300, hold_ms = 60 },   # device 1 detail
     { key = "OK", at_ms = 2600, hold_ms = 60 },   # GATT connect confirm dialog
     { key = "OK", at_ms = 2900, hold_ms = 60 },   # confirm connect
@@ -38,7 +35,7 @@ presses = [
     { key = "BACK", at_ms = 5600, hold_ms = 60 }, # leave app
 ]
 expect = [
-    'menu: sel=7 "BLE: Scanner/Spam"',
+    'menu: sel=1 "Bluetooth (1)"',
     "app: start ble",
     "ble: detail dev 1",
     "ble: gatt confirm dev=1 type=1",

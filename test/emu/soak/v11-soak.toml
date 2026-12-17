@@ -32,13 +32,10 @@ pokes = [
     { at_ms = 25500, var = "emu_lf_scene", value = 3 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1950, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2250, hold_ms = 60 },
-    { key = "OK", at_ms = 2700, hold_ms = 60 },  # open the app
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
+    { key = "OK", at_ms = 2600, hold_ms = 60 },
+    { key = "OK", at_ms = 2700, hold_ms = 60 },
     { key = "OK", at_ms = 3500, hold_ms = 60 },  # Read tag (EM4100)
     { key = "OK", at_ms = 4700, hold_ms = 60 },  # Read tag (HID)
     { key = "DOWN", at_ms = 5900, hold_ms = 60 },  # Tag
@@ -76,7 +73,10 @@ presses = [
     { key = "OK", at_ms = 29300, hold_ms = 60 },  # close "Saved"
     { key = "BACK", at_ms = 29600, hold_ms = 60 },  # leave the app
 ]
-expect = [ 'menu: sel=10 "RFID/1-Wire"' ]
+expect = [
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "NFC/RFID (1)"',
+]
 expect_re = [
     'app: start lf',
     'emu-lf: carrier on',
@@ -105,7 +105,6 @@ expect_re = [
     'emu-lf: close opens=1 closes=1',
     'lf: module lost slot 0',
     'lf: module ready slot 0 1-wire idle',
-    'menu: sel=10 "RFID/1-Wire"',
     'app: start lf',
     'emu-lf: carrier on',
     'emu-lf: carrier off',

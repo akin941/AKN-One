@@ -17,14 +17,11 @@ heap_min = 200000
 heap_delta_max = 1024
 rmt_loopback = "0:4"
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 50 },
-    { key = "DOWN", at_ms = 590, hold_ms = 50 },
-    { key = "DOWN", at_ms = 680, hold_ms = 50 },
-    { key = "DOWN", at_ms = 770, hold_ms = 50 },
-    { key = "DOWN", at_ms = 860, hold_ms = 50 },
-    { key = "DOWN", at_ms = 950, hold_ms = 50 },
-    { key = "DOWN", at_ms = 1040, hold_ms = 50 },
-    { key = "OK", at_ms = 1300, hold_ms = 60 },  # open IR
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
+    { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Browse saved
     { key = "OK", at_ms = 1800, hold_ms = 60 },  # 9 files, on lab_nec.ir
     { key = "OK", at_ms = 2300, hold_ms = 60 },  # replay 1: lab_nec.ir
@@ -62,36 +59,27 @@ presses = [
     { key = "BACK", at_ms = 19700, hold_ms = 60 },  # receive view
     { key = "OK", at_ms = 20000, hold_ms = 60 },  # Save last -> ir_0002.ir (NEC)
     { key = "BACK", at_ms = 20500, hold_ms = 60 },  # leave IR: RX off
-    { key = "UP", at_ms = 20750, hold_ms = 60 },
-    { key = "UP", at_ms = 20850, hold_ms = 60 },
-    { key = "UP", at_ms = 20950, hold_ms = 60 },
-    { key = "UP", at_ms = 21050, hold_ms = 60 },
-    { key = "UP", at_ms = 21150, hold_ms = 60 },
-    { key = "UP", at_ms = 21250, hold_ms = 60 },
-    { key = "UP", at_ms = 21350, hold_ms = 60 },
-    { key = "UP", at_ms = 21450, hold_ms = 60 },
-    { key = "UP", at_ms = 21550, hold_ms = 60 },
-    { key = "UP", at_ms = 21650, hold_ms = 60 },
-    { key = "UP", at_ms = 21750, hold_ms = 60 },
-    { key = "UP", at_ms = 21850, hold_ms = 60 },
-    { key = "OK", at_ms = 22040, hold_ms = 60 },  # open App Test
+    { key = "BACK", at_ms = 21440, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21740, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21840, hold_ms = 60 },
+    { key = "OK", at_ms = 21940, hold_ms = 60 },
+    { key = "OK", at_ms = 22040, hold_ms = 60 },
     { key = "UP", at_ms = 22340, hold_ms = 60 },  # wraps to IR self-test
     { key = "OK", at_ms = 22540, hold_ms = 60 },
     { key = "OK", at_ms = 22840, hold_ms = 60 },  # confirm: 7 frames
     { key = "BACK", at_ms = 36740, hold_ms = 60 },  # leave App Test
-    { key = "UP", at_ms = 36850, hold_ms = 60 },
-    { key = "UP", at_ms = 36940, hold_ms = 60 },
-    { key = "UP", at_ms = 37030, hold_ms = 60 },
-    { key = "UP", at_ms = 37120, hold_ms = 60 },
-    { key = "UP", at_ms = 37210, hold_ms = 60 },
-    { key = "UP", at_ms = 37300, hold_ms = 60 },
-    { key = "UP", at_ms = 37390, hold_ms = 60 },
-    { key = "OK", at_ms = 37740, hold_ms = 60 },  # open Storage
+    { key = "BACK", at_ms = 37340, hold_ms = 60 },
+    { key = "UP", at_ms = 37440, hold_ms = 60 },
+    { key = "UP", at_ms = 37540, hold_ms = 60 },
+    { key = "OK", at_ms = 37640, hold_ms = 60 },
+    { key = "OK", at_ms = 37740, hold_ms = 60 },
     { key = "DOWN", at_ms = 38040, hold_ms = 60 },
     { key = "DOWN", at_ms = 38240, hold_ms = 60 },
     { key = "OK", at_ms = 38540, hold_ms = 60 },  # write test
     { key = "BACK", at_ms = 41740, hold_ms = 60 },
-    { key = "UP", at_ms = 42040, hold_ms = 60 },  # Settings
+    { key = "DOWN", at_ms = 42240, hold_ms = 60 },
     { key = "OK", at_ms = 42340, hold_ms = 60 },
     { key = "LEFT", at_ms = 42640, hold_ms = 60 },  # brightness down
     { key = "RIGHT", at_ms = 43040, hold_ms = 60 },  # and back

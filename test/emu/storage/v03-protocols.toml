@@ -13,13 +13,10 @@ end_ms = 26500
 heap_min = 200000
 rmt_loopback = "0:4"
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 620, hold_ms = 60 },
-    { key = "DOWN", at_ms = 740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 860, hold_ms = 60 },
-    { key = "DOWN", at_ms = 980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1220, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },
     { key = "DOWN", at_ms = 1700, hold_ms = 60 },

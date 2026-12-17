@@ -8,17 +8,15 @@ pokes = [
     { at_ms = 300, var = "emu_mod_slot0", value = 35 },
 ]
 presses = [
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1950, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2250, hold_ms = 60 },  # RFID/1-Wire (row 10)
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
+    { key = "OK", at_ms = 2600, hold_ms = 60 },
     { key = "OK", at_ms = 2700, hold_ms = 60 },
     { key = "BACK", at_ms = 4500, hold_ms = 60 },
 ]
 expect = [
-    'menu: sel=10 "RFID/1-Wire"',
+    'menu: sel=1 "Bluetooth (1)"',
+    'menu: sel=2 "NFC/RFID (1)"',
     "app: start lf",
     "app: stop lf",
 ]

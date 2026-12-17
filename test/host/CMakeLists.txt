@@ -332,6 +332,17 @@ target_compile_options(run_ui_launcher_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_launcher_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_ui_launcher_tests PRIVATE unity)
 
+# The two-level launcher with the full 29-app registry on the 240x240 panel (AKN-0026).
+add_executable(run_ui_narrow_launcher_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_narrow_launcher.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_narrow_launcher_tests BEFORE PRIVATE ${UI_PORT_INCLUDES})
+target_compile_options(run_ui_narrow_launcher_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_narrow_launcher_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_narrow_launcher_tests PRIVATE unity)
+
 # The real inspector on the UI port (AKN-0505) with a fake akn_module.
 add_executable(run_ui_modules_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_modules.c
@@ -1381,6 +1392,7 @@ add_test(NAME akn_menu_model_tests COMMAND run_menu_model_tests)
 add_test(NAME akn_ui_damage_tests COMMAND run_ui_damage_tests)
 add_test(NAME akn_app_catalog_tests COMMAND run_app_catalog_tests)
 add_test(NAME akn_ui_launcher_tests COMMAND run_ui_launcher_tests)
+add_test(NAME akn_ui_narrow_launcher_tests COMMAND run_ui_narrow_launcher_tests)
 add_test(NAME akn_ui_displaytest_tests COMMAND run_ui_displaytest_tests)
 add_test(NAME akn_ui_apps_tests COMMAND run_ui_apps_tests)
 add_test(NAME akn_dialog_layout_tests COMMAND run_dialog_layout_tests)

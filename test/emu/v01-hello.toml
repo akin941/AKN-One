@@ -1,19 +1,23 @@
 # AKN-0104: the hello app — added in one new directory plus one registry
-# line in main/ (ADR-0016) — is listed, launches (under Examples: UP from
-# About wraps to the last row, Storage; then Settings, Modules, WiFi/BLE, UART, SPI, IR, I2C, GPIO, Hello), refreshes its uptime once a
+# line in main/ (ADR-0016) — is listed, launches (UP to Developer, OK, UP
+# wraps to Input Test, UP to Hello), refreshes its uptime once a
 # second on the production image, and leaves cleanly.
 name = "emu-v01-hello"
 end_ms = 4600
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },
-    { key = "UP", at_ms = 620, hold_ms = 60 },
+    { key = "UP", at_ms = 1600, hold_ms = 60 },
+    { key = "OK", at_ms = 1700, hold_ms = 60 },
+    { key = "UP", at_ms = 1800, hold_ms = 60 },
+    { key = "UP", at_ms = 1900, hold_ms = 60 },
     { key = "OK", at_ms = 2000, hold_ms = 60 },
     { key = "BACK", at_ms = 4200, hold_ms = 60 },
 ]
 expect = [
     "app: registry n=29 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,wifi_attack,wifi_beacon,wifi_evil_t...",
-    'menu: sel=35 "Hello"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=4 "Input Test"',
+    'menu: sel=3 "Hello"',
     "hello: uptime=00:00:02",    # on_start (launched ~2 s in), before the launch is logged
     "app: start hello",
     "hello: uptime=00:00:03",    # the once-a-second refresh, twice

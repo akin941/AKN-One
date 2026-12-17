@@ -2,14 +2,15 @@
 # the six keys produces its press/release/short lines, exercised inside Input
 # Test so no key launches anything; BACK last, which also leaves the app.
 # The GPIO pad -> key bit step is host-tested (test/host/test_input_sample.c).
-# Six DOWN presses from About (row 1) reach Input Test, past Self-Test (row 3, AKN-0707) and
-# the Tests header.
+# UP to Developer (row 6), OK into the category, UP wraps to Input Test (row 4), OK.
 name = "emu-v0-input-matrix"
 end_ms = 3700
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },
-    { key = "OK", at_ms = 1660, hold_ms = 60  },
+    { key = "UP", at_ms = 1360, hold_ms = 60 },
+    { key = "OK", at_ms = 1460, hold_ms = 60 },
+    { key = "UP", at_ms = 1560, hold_ms = 60 },
+    { key = "OK", at_ms = 1660, hold_ms = 60 },
     { key = "UP", at_ms = 2020, hold_ms = 80  },
     { key = "DOWN", at_ms = 2250, hold_ms = 80  },
     { key = "LEFT", at_ms = 2480, hold_ms = 80  },
@@ -19,7 +20,8 @@ presses = [
 ]
 expect = [
     "boot: ui_ready in ",
-    'menu: sel=36 "Input Test"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=4 "Input Test"',
     "app: start inputtest",
     "key: UP press",
     "key: UP release",

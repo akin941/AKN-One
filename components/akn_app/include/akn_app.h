@@ -28,10 +28,12 @@ typedef struct {
  * Takes the registry — the explicit static array the composition root
  * defines (main/app_registry.c, ADR-0009/ADR-0016); it must outlive the
  * firmware — logs it (`app: registry n=<N> <id>,<id>,…`, registry order),
- * builds the launcher — the root menu: a header row per category, fixed V1
- * category order (WiFi, Bluetooth, NFC/RFID, Infrared, Network, System, Tools,
- * Developer; unknown categories after, in registry order), apps by title
- * within each, with their icons (AKN-0107, AKN-0020) — and pushes it. Call
+ * builds the two-level launcher (AKN-0026) — the root category menu "AKN ONE"
+ * in the fixed V1 order (WiFi, Bluetooth, NFC/RFID, Infrared, Network, System,
+ * Tools, Developer; unknown categories after, in registry order) with an
+ * available-app count per row; OK opens a category's app list in priority
+ * order (unknown ids after known by title, icons included; AKN-0107, AKN-0020)
+ * — and pushes it. Empty categories are hidden, unavailable apps dimmed. Call
  * after akn_ui_init().
  * AKN_ERR_STATE if already initialised; AKN_ERR_INVALID_ARG for a NULL array with n > 0 or
  * an entry (or its id) that is NULL.
@@ -41,8 +43,8 @@ akn_err_t akn_app_init(const akn_app_t *const *apps, size_t n);
 /* The registered app with this id, or NULL. */
 const akn_app_t *akn_app_find(const char *id);
 
-/* Copies up to max apps, in launcher order (headers excluded), to out;
- * returns how many exist. */
+/* Copies up to max apps, in launcher order (category order, priority within
+ * each), to out; returns how many exist. */
 size_t akn_app_list(const akn_app_t **out, size_t max);
 
 /*

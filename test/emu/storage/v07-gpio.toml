@@ -13,16 +13,11 @@ image = "storage"
 end_ms = 18000
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },
-    { key = "UP", at_ms = 520, hold_ms = 60 },
-    { key = "UP", at_ms = 640, hold_ms = 60 },
-    { key = "UP", at_ms = 760, hold_ms = 60 },
-    { key = "UP", at_ms = 880, hold_ms = 60 },
-    { key = "UP", at_ms = 1000, hold_ms = 60 },
-    { key = "UP", at_ms = 1120, hold_ms = 60 },
-    { key = "UP", at_ms = 1240, hold_ms = 60 },
-    { key = "UP", at_ms = 1360, hold_ms = 60 },
-    { key = "OK", at_ms = 2400, hold_ms = 60 },  # open the app
+    { key = "UP", at_ms = 2000, hold_ms = 60 },
+    { key = "UP", at_ms = 2100, hold_ms = 60 },
+    { key = "OK", at_ms = 2200, hold_ms = 60 },
+    { key = "UP", at_ms = 2300, hold_ms = 60 },
+    { key = "OK", at_ms = 2400, hold_ms = 60 },
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # open pin 38
     { key = "RIGHT", at_ms = 3200, hold_ms = 60 },  # Mode: Input, Output (1 of 2)
     { key = "RIGHT", at_ms = 3500, hold_ms = 60 },  # Mode: Input, Output (2 of 2)
@@ -58,7 +53,9 @@ pokes = [
 ]
 expect = [
     "lab: pins 38 39 40 41 42",
-    'menu: sel=26 "GPIO"',
+    'menu: sel=7 "Developer (5)"',
+    'menu: sel=6 "Tools (5)"',
+    'menu: sel=5 "GPIO"',
     "gpioapp: home 38 39 40 41 42",
     "app: start gpio",
     "gpioapp: open pin 38 LAB_UART_TX",

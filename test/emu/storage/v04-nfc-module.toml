@@ -12,6 +12,6 @@ presses = [
 expect = [
     "boot: ui_ready in ",
     "nfc: pn532 fw 1.6",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
 ]
 forbid = ["nfc init failed", "nfc: no module", "nfc: unexpected chip"]

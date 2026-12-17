@@ -115,46 +115,55 @@ static void pin(const char *name, uint64_t want)
     TEST_ASSERT_EQUAL_HEX64(want, h);
 }
 
-/* After test_gating: rows are T header 0, Free 1, Need 2. */
+/* After test_gating: the category list has one row "T (1)" (Need needs caps). */
 static void test_launcher_rows(void)
 {
     akn_app_set_caps(0);
     akn_ui_tick();
-    pin("need_dimmed", UINT64_C(0x6eafcbacd036ff07));
-    ui_port_short(AKN_KEY_DOWN); /* one enabled row: nothing to move to */
+    pin("need_dimmed", UINT64_C(0xda5eb2ac0c219c97)); /* "T (1)" */
+    ui_port_short(AKN_KEY_OK); /* open the T category */
     akn_ui_tick();
-    ui_port_short(AKN_KEY_OK);
+    ui_port_short(AKN_KEY_DOWN); /* Free 0 -> Need 1 (dimmed, skipped) */
+    akn_ui_tick();
+    ui_port_short(AKN_KEY_OK); /* launches Free */
     akn_ui_tick();
     TEST_ASSERT_TRUE(ui_port_log_contains("app: start free"));
     akn_app_stop_current();
     akn_ui_tick();
-
-    akn_app_set_caps(CAP_A | CAP_B); /* restored: selectable */
+    ui_port_short(AKN_KEY_BACK); /* back to the category list */
     akn_ui_tick();
-    pin("need_enabled", UINT64_C(0x42e674c4d5883dec));
+
+    akn_app_set_caps(CAP_A | CAP_B); /* restored: selectable, count now 2 */
+    akn_ui_tick();
+    ui_port_short(AKN_KEY_OK); /* enter T: Free 0, Need 1 */
+    akn_ui_tick();
+    pin("need_enabled", UINT64_C(0x53a8fbb3af558087)); /* T list with Need enabled */
     ui_port_reset_records();
     ui_port_short(AKN_KEY_DOWN);
     akn_ui_tick();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=2 \"Need\""));
-
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"Need\""));
     ui_port_reset_records();
     akn_app_set_caps(CAP_A); /* dimmed under the selection: it moves, silently */
     akn_ui_tick();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"Free\""));
-    pin("selection_moved", UINT64_C(0x6eafcbacd036ff07));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"Free\""));
+    pin("selection_moved", UINT64_C(0x15dee0022867e554)); /* T list, Free selected */
     ui_port_short(AKN_KEY_OK);
     akn_ui_tick();
     TEST_ASSERT_TRUE(ui_port_log_contains("app: start free"));
     akn_app_stop_current();
     akn_ui_tick();
+    ui_port_short(AKN_KEY_BACK); /* back to the category list */
+    akn_ui_tick();
 }
 
-/* After test_launcher_rows: selection on Free 1, caps CAP_A. */
+/* After test_launcher_rows: category list open, selection on T row 0, caps CAP_A. */
 static void test_selection_behind_an_open_app(void)
 {
     akn_app_set_caps(CAP_A | CAP_B);
     akn_ui_tick();
-    ui_port_short(AKN_KEY_DOWN);
+    ui_port_short(AKN_KEY_OK); /* enter T */
+    akn_ui_tick();
+    ui_port_short(AKN_KEY_DOWN); /* Need */
     akn_ui_tick();
     ui_port_short(AKN_KEY_OK);
     akn_ui_tick();
@@ -180,7 +189,7 @@ static void test_selection_behind_an_open_app(void)
     TEST_ASSERT_FALSE(ui_port_log_contains("menu: sel="));
     akn_app_stop_current();
     akn_ui_tick();
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=1 \"Free\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"Free\""));
 }
 
 int main(void)

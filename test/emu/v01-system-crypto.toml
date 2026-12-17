@@ -1,33 +1,26 @@
 # AKN-0018 on the production image: the Diagnostics system monitor (System and
-# Tasks pages, 1 s sample) and the new Crypto app (last launcher row, Tools
-# category): launch, SHA-256 default "abc" through the editor, then Random
+# Tasks pages, 1 s sample) and the new Crypto app (Tools category, row 0):
+# launch, SHA-256 default "abc" through the editor, then Random
 # bytes from the platform RNG. Written with the pure/UI host tests as the
 # reference; not executed in this environment (emulator run pending).
 name = "emu-v01-system-crypto"
 end_ms = 7600
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 35 },
-    { key = "DOWN", at_ms = 460, hold_ms = 35 },
-    { key = "DOWN", at_ms = 520, hold_ms = 35 },
-    { key = "DOWN", at_ms = 580, hold_ms = 35 },
-    { key = "DOWN", at_ms = 640, hold_ms = 35 },
-    { key = "DOWN", at_ms = 700, hold_ms = 35 },
-    { key = "DOWN", at_ms = 760, hold_ms = 35 },
-    { key = "DOWN", at_ms = 820, hold_ms = 35 },
-    { key = "DOWN", at_ms = 880, hold_ms = 35 },
-    { key = "OK", at_ms = 960, hold_ms = 60 },  # launch Diagnostics
+    { key = "UP", at_ms = 360, hold_ms = 60 },
+    { key = "UP", at_ms = 460, hold_ms = 60 },
+    { key = "UP", at_ms = 560, hold_ms = 60 },
+    { key = "OK", at_ms = 660, hold_ms = 60 },
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },
+    { key = "DOWN", at_ms = 860, hold_ms = 60 },
+    { key = "OK", at_ms = 960, hold_ms = 60 },
     { key = "RIGHT", at_ms = 2600, hold_ms = 60 },  # System -> Tasks page
     { key = "LEFT", at_ms = 3200, hold_ms = 60 },  # Tasks -> System page
     { key = "BACK", at_ms = 3700, hold_ms = 60 },  # leave Diagnostics
-    { key = "DOWN", at_ms = 4050, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4110, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4170, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4230, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4290, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4350, hold_ms = 35 },
-    { key = "DOWN", at_ms = 4410, hold_ms = 35 },
-    { key = "OK", at_ms = 4550, hold_ms = 60 },  # launch Crypto
+    { key = "BACK", at_ms = 4250, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4350, hold_ms = 60 },
+    { key = "OK", at_ms = 4450, hold_ms = 60 },
+    { key = "OK", at_ms = 4550, hold_ms = 60 },
     { key = "OK", at_ms = 4900, hold_ms = 60 },  # SHA-256: editor
     { key = "OK", at_ms = 5150, hold_ms = 60 },  # run default "abc"
     { key = "OK", at_ms = 5500, hold_ms = 60 },  # result -> menu
@@ -37,13 +30,17 @@ presses = [
     { key = "BACK", at_ms = 6700, hold_ms = 60 },  # leave Crypto
 ]
 expect = [
-    'menu: sel=17 "Diagnostics"',
+    'menu: sel=6 "Developer (5)"',
+    'menu: sel=5 "Tools (5)"',
+    'menu: sel=4 "System (8)"',
+    'menu: sel=1 "Settings"',
+    'menu: sel=2 "Diagnostics"',
     "app: start diagnostics",
     "diagnostics: heap=",
     "diagnostics: page=tasks",
     "diagnostics: page=system",
     "app: stop diagnostics",
-    'menu: sel=25 "Crypto"',
+    'menu: sel=5 "Tools (5)"',
     "app: start crypto",
     "crypto: edit sha256",
     "crypto: sha256 len=3",

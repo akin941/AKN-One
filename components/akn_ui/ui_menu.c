@@ -248,6 +248,25 @@ void ui_menu_init(ui_menu_t *m, const char *title, const ui_menu_item_t *items, 
     ui_menu_model_init(&m->model, m->count, visible_rows(), item_enabled, m);
 }
 
+bool ui_menu_select(ui_menu_t *m, size_t index)
+{
+    if (m == NULL || index >= m->count || !item_enabled(index, m)) {
+        return false;
+    }
+    bool changed = !ui_menu_model_has_selection(&m->model) ||
+                   ui_menu_model_selected(&m->model) != index;
+    m->model.sel = index;
+    m->model.has_sel = true;
+    size_t visible = m->model.visible > 0 ? m->model.visible : 1;
+    if (index < m->model.top) {
+        m->model.top = index;
+    } else if (index >= m->model.top + visible) {
+        m->model.top = index + 1 - visible;
+    }
+    akn_ui_invalidate(&m->screen, list_rect());
+    return changed;
+}
+
 void ui_menu_refresh(ui_menu_t *m)
 {
     bool has = ui_menu_model_has_selection(&m->model);

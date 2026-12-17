@@ -12,6 +12,6 @@ presses = [
 expect = [
     "boot: ui_ready in ",
     "storage: mounted emu-flashfat total=",
-    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=1 "Bluetooth (1)"',
 ]
 forbid = ["storage: no card", "storage: unusable card", "storage: card removed"]
