@@ -27,7 +27,14 @@ WIFI_ATTACK_OK = """
 void tx(const uint8_t *f, size_t n)
 {
     (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA); /* unassociated station for TX (ADR-0069) */
     (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+}
+"""
+WIFI_AP_OK = """
+void ap(void)
+{
+    (void)esp_wifi_set_mode(WIFI_MODE_AP);
 }
 """
 WIFI_ATTACK_CORE_OK = """
@@ -57,6 +64,7 @@ class Tree:
         self.put("components/akn_wifi_transport/wifi_transport.c", WIFI_OK)
         self.put("components/akn_ble_transport/ble_transport.c", BLE_OK)
         self.put("components/akn_wifi_attack/port/wifi_attack_port.c", WIFI_ATTACK_OK)
+        self.put("components/akn_wifi_attack/port/wifi_ap_port.c", WIFI_AP_OK)
         self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
         self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
 
@@ -106,7 +114,8 @@ class CheckRadioPolicy(unittest.TestCase):
 
     def test_softap_control_allowed_only_in_wifi_attack_port(self):
         self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
-                   "void ap(void) { esp_wifi_set_config(WIFI_IF_AP, &wc); "
+                   "void ap(void) { (void)esp_wifi_set_mode(WIFI_MODE_AP); "
+                   "esp_wifi_set_config(WIFI_IF_AP, &wc); "
                    "esp_wifi_ap_get_sta_list(&list); }\n")
         self.assertEqual(self.t.findings(), [])
         self.t.put("components/akn_wifi_transport/x.c",
@@ -239,9 +248,36 @@ class CheckRadioPolicy(unittest.TestCase):
         self.assertTrue(any("WIFI_MODE_NULL only" in f for f in found))
         self.t.put("components/akn_wifi_transport/wifi_transport.c", WIFI_OK)
         self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
-                   "void ap(void) { esp_netif_init(); esp_netif_create_default_wifi_ap(); "
+                   "void ap(void) { (void)esp_wifi_set_mode(WIFI_MODE_AP); "
+                   "esp_netif_init(); esp_netif_create_default_wifi_ap(); "
                    "esp_wifi_set_config(WIFI_IF_AP, &wc); }\n")
         self.assertEqual(self.t.findings(), [])
+
+    def test_attack_tx_port_must_be_station_mode(self):
+        self.t.put("components/akn_wifi_attack/port/wifi_attack_port.c",
+                   WIFI_ATTACK_OK.replace("WIFI_MODE_STA", "WIFI_MODE_NULL"))
+        found = self.t.findings()
+        self.assertTrue(any("wifi_attack_port.c" in f and "WIFI_MODE_STA only" in f
+                            for f in found))
+        self.t.put("components/akn_wifi_attack/port/wifi_attack_port.c",
+                   "void tx(const uint8_t *f, size_t n) { "
+                   "(void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("wifi_attack_port.c" in f and
+                            "esp_wifi_set_mode must be WIFI_MODE_STA only" in f
+                            for f in found))
+
+    def test_ap_port_must_be_ap_mode(self):
+        self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
+                   WIFI_AP_OK.replace("WIFI_MODE_AP", "WIFI_MODE_STA"))
+        found = self.t.findings()
+        self.assertTrue(any("wifi_ap_port.c" in f and "WIFI_MODE_AP only" in f
+                            for f in found))
+        self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
+                   WIFI_AP_OK.replace("WIFI_MODE_AP", "WIFI_MODE_NULL"))
+        found = self.t.findings()
+        self.assertTrue(any("wifi_ap_port.c" in f and "WIFI_MODE_AP only" in f
+                            for f in found))
 
     def test_unlisted_radio_call_refused(self):
         self.t.put("components/akn_wifi_transport/x.c",

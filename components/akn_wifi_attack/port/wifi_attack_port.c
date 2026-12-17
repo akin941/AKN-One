@@ -1,13 +1,15 @@
 /*
  * wifi_attack_port.c — the ESP32-S3 Wi-Fi port for akn_wifi_attack (AKN-0001;
- * AKN-0006, ADR-0057). Target-only: it is the only code here that touches
- * esp_wifi, and it is not host-tested. It opens a bare radio lazily in
- * WIFI_MODE_NULL (no station, no AP, no association), tunes one channel,
- * sends built management frames with esp_wifi_80211_tx, toggles promiscuous
- * receive symmetrically, counts TX outcomes and always leaves the radio
- * stopped and deinitialised on close. The pure builder in dot11_mgmt.c and
- * the pure controller in deauth_ctrl.c own byte construction and scheduling;
- * this port owns the radio.
+ * AKN-0006, ADR-0057; AKN-0025, ADR-0069). Target-only: it is the only code
+ * here that touches esp_wifi, and it is not host-tested. It opens a bare
+ * radio lazily in WIFI_MODE_STA as an unassociated station interface (no
+ * connection, never calls esp_wifi_connect, writes no station config; RAM
+ * storage only): esp_wifi_80211_tx requires STA/AP/APSTA mode (ADR-0069).
+ * It tunes one channel, sends built management frames with
+ * esp_wifi_80211_tx, toggles promiscuous receive symmetrically, counts TX
+ * outcomes and always leaves the radio stopped and deinitialised on close.
+ * The pure builder in dot11_mgmt.c and the pure controller in deauth_ctrl.c
+ * own byte construction and scheduling; this port owns the radio.
  */
 #include "akn_wifi_attack_port.h"
 
@@ -121,7 +123,9 @@ akn_err_t akn_wifi_attack_open(uint8_t channel)
         return AKN_ERR_IO;
     }
     (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    e = esp_wifi_set_mode(WIFI_MODE_NULL); /* no station, no AP, no association */
+    /* Unassociated station interface: esp_wifi_80211_tx precondition is
+     * STA/AP/APSTA (ADR-0069). No esp_wifi_connect(), no config written. */
+    e = esp_wifi_set_mode(WIFI_MODE_STA);
     if (e != ESP_OK) {
         (void)esp_wifi_deinit();
         return AKN_ERR_IO;

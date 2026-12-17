@@ -356,6 +356,23 @@ device, bench measurement, report export on internal FAT). ADR-0055.
 
 ---
 
+## V1 fixes
+
+### AKN-0025 — Wi-Fi raw TX fix: attack port WIFI_MODE_STA + TX diagnostics
+
+**Status.** HOST_VERIFIED (HIL not run: field deauth retest pending) — `components/akn_wifi_attack/port/wifi_attack_port.c` now opens `WIFI_MODE_STA` as an unassociated station interface (no `esp_wifi_connect`, no station config, `WIFI_STORAGE_RAM`) because `esp_wifi_80211_tx` requires STA/AP/APSTA mode and `WIFI_MODE_NULL` returned `ESP_ERR_WIFI_MODE`/`ESP_ERR_WIFI_IF` (root cause of field deauth failure; also affected beacon/probe flood and PMKID trigger). Receive transport stays `WIFI_MODE_NULL`, evil-twin port stays `WIFI_MODE_AP`, net toolkit port stays `WIFI_MODE_STA`; `scripts/check_radio_policy.py` now pins `wifi_attack_port.c` to `WIFI_MODE_STA` only and `wifi_ap_port.c` to `WIFI_MODE_AP` only with unit tests (`test_check_radio_policy.py`). Deauth/beacon/PMKID-trigger UIs show `akn_err_str` radio open/start error alerts (`radio error: <reason>`), `TX ok: N  err: M` port counters from `akn_wifi_attack_port_stats`, and a one-time `TX failing: <reason>` / `(radio mode/policy)` warning; deauth run screen keeps the PMF warning and adds `for phones pick AP + client,` / `not broadcast`; host UI tests updated (`test_ui_wifi_attack`, `test_ui_wifi_beacon`, `test_ui_wifi_pmkid` incl. trigger TX failure). PMKID capture promiscuous RX verified unchanged on the STA interface. Docs updated: ADR-0069, ADR-0049/0057 amendments, ARCHITECTURE, SECURITY_SCOPE §3.1/§3.2, HIL-09 retest note. Verified: host tests, firmware + kit builds, `scripts/check.sh`. NOT run: physical field retest of deauth/beacon/PMKID trigger; HIL must also check PMF/WPA3 and prefer unicast client targets. ADR-0069.
+**Goal.** Restore real over-the-air 802.11 TX on the ESP32-S3 attack port and make TX failures visible.
+**Files.** `components/akn_wifi_attack/port/wifi_attack_port.c`, `include/akn_wifi_attack_port.h`, `scripts/check_radio_policy.py`, `scripts/test_check_radio_policy.py`, `apps/app_wifi_attack/app_wifi_attack.c`, `apps/app_wifi_beacon/app_wifi_beacon.c`, `apps/app_wifi_pmkid/app_wifi_pmkid.c`, host UI fake `test/host/port/ui_port_wifi_attack.c`, UI tests, `DECISIONS.md`, `ARCHITECTURE.md`, `docs/SECURITY_SCOPE.md`, `docs/HIL_CHECKLIST.md`.
+**Deps.** AKN-0006, AKN-0007, AKN-0009, AKN-0001.
+**AC.**
+1. `esp_wifi_set_mode(WIFI_MODE_STA)` on the attack TX port with no association/connect/config; radio policy pins attack TX port STA, AP port AP, transport NULL.
+2. Radio open/start errors show the `akn_err_str` reason on screen; run screens show `TX ok`/`err` and a one-time TX failure warning; deauth shows PMF warning and unicast hint.
+3. Host tests and repository checks pass; field HIL deauth retest is explicitly pending.
+**Tests.** HOST · HIL.
+**Out of scope.** New attack features.
+
+---
+
 ## V1.1 extensions (same hardware, later)
 
 ### AKN-0022 — Raw L2 frame engine + ARP spoofing/poisoning

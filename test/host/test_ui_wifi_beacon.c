@@ -220,7 +220,9 @@ static void test_fixed_beacon_run_and_user_stop(void)
                                "rate=100ms dur=10s", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 0 elapsed=0.0s rem=10.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
-    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80, "BACK stops now",
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 0  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92, "BACK stops now",
                                AKN_THEME_FG, AKN_THEME_BG);
     assert_footer();
 
@@ -243,6 +245,8 @@ static void test_fixed_beacon_run_and_user_stop(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want_lab, ui_port_wifi_attack_last_frame(), sizeof want_lab);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 1 elapsed=0.1s rem=9.9s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     publish_tick(150000u);
     TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_tx_count());
 
@@ -255,6 +259,8 @@ static void test_fixed_beacon_run_and_user_stop(void)
                        "AKN-Guest"));
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 2 elapsed=0.2s rem=9.8s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 2  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* BACK stops immediately and returns the radio to a safe state. */
     press(AKN_KEY_BACK);
@@ -273,8 +279,10 @@ static void test_fixed_beacon_run_and_user_stop(void)
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 2 elapsed=0.2s rem=9.8s", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
-                               "rate=100ms dur=10s", AKN_THEME_FG, AKN_THEME_BG);
+                               "TX ok: 2  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "rate=100ms dur=10s", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
                                "OK/BACK: setup", AKN_THEME_FG, AKN_THEME_BG);
     assert_footer();
     TEST_ASSERT_TRUE(ui_port_log_contains("beacon: stop reason=user sent=2 elapsed=200 remaining=9800"));
@@ -328,7 +336,9 @@ static void test_probe_wildcard_hop_and_duration_end(void)
                                "rate=100ms dur=5s", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 0 elapsed=0.0s rem=5.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
-    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80, "BACK stops now",
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 0  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92, "BACK stops now",
                                AKN_THEME_FG, AKN_THEME_BG);
     assert_footer();
 
@@ -369,6 +379,8 @@ static void test_probe_wildcard_hop_and_duration_end(void)
                                "CH 1 hop=1,6,11", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 49 elapsed=4.9s rem=0.1s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 49  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* Duration end at 5 s: done, radio closed, tick stopped, no extra send. */
     publish_tick(5000000u);
@@ -388,8 +400,10 @@ static void test_probe_wildcard_hop_and_duration_end(void)
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 49 elapsed=5.0s rem=0.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
-                               "rate=100ms dur=5s", AKN_THEME_FG, AKN_THEME_BG);
+                               "TX ok: 49  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "rate=100ms dur=5s", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
                                "OK/BACK: setup", AKN_THEME_FG, AKN_THEME_BG);
     assert_footer();
     TEST_ASSERT_TRUE(ui_port_log_contains("beacon: stop reason=done sent=49 elapsed=5000 remaining=0"));
@@ -522,6 +536,12 @@ static void test_probe_list_random_errors_and_exit(void)
                                AKN_THEME_ERROR, AKN_THEME_BG);
     ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
                                "sent 0 elapsed=0.1s rem=9.9s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "TX ok: 0  err: 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 116,
+                               "TX failing: I/O error", AKN_THEME_ERROR, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 128,
+                               "(radio mode/policy)", AKN_THEME_ERROR, AKN_THEME_BG);
     TEST_ASSERT_TRUE(ui_port_log_contains("beacon: stop reason=error sent=0 elapsed=100 remaining=9900"));
 
     press(AKN_KEY_BACK); /* stopped -> setup */
@@ -530,7 +550,7 @@ static void test_probe_list_random_errors_and_exit(void)
     press(AKN_KEY_OK); /* confirm dialog */
     press(AKN_KEY_OK); /* confirm -> open fails */
     ui_port_narrow_assert_dialog("open_fail", "Radio error",
-                                 "The Wi-Fi radio could not start.", "OK: close");
+                                 "radio error: I/O error", "OK: close");
     press(AKN_KEY_OK); /* close alert */
     TEST_ASSERT_EQUAL_INT(3, ui_port_wifi_attack_opens()); /* the earlier successful runs */
     TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());

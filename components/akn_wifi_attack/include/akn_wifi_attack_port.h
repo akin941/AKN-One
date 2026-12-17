@@ -11,7 +11,7 @@
  * scripts/check_radio_policy.py): the app opens the radio lazily for one
  * confirmed attack on one channel, sends frames, and always closes it on
  * stop or app exit, returning the radio to a safe (stopped, non-promiscuous,
- * non-associated) state.
+ * unassociated) state.
  */
 #pragma once
 
@@ -35,8 +35,10 @@ typedef struct {
 
 /*
  * Open the radio lazily on `channel` (1..14): default event loop (tolerating
- * one already created), esp_wifi_init with RAM storage, WIFI_MODE_NULL (no
- * station, no AP, no association), start, promiscuous off, tune channel.
+ * one already created), esp_wifi_init with RAM storage, WIFI_MODE_STA as an
+ * unassociated station interface (no connection, never calls esp_wifi_connect,
+ * writes no station config; esp_wifi_80211_tx requires STA/AP/APSTA mode,
+ * ADR-0069), start, promiscuous off, tune channel.
  * Idempotent when already open: retunes like akn_wifi_attack_set_channel().
  * AKN_ERR_INVALID_ARG for a channel outside 1..14; AKN_ERR_IO when the radio
  * does not come up (the radio is left deinitialised).

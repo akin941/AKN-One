@@ -28,8 +28,11 @@ shown on the device screen and written to the operator's own storage; console lo
   reason code, interval (50 ms–5 s) and bounded duration (≤60 s). The UI requires an explicit
   confirmation naming the target BSSID/client MAC (or broadcast channel) and parameters, shows
   frames sent / elapsed / remaining / channel / active mode, warns that WPA3/802.11w PMF
-  prevents deauth, and stops immediately on BACK/OK or app exit, closing the radio (no hidden
-  background run).
+  prevents deauth (and suggests a unicast AP+client target for phones rather than broadcast),
+  shows `TX ok`/`err` port counters and a one-time failure warning, and stops immediately on
+  BACK/OK or app exit, closing the radio (no hidden background run). The attack port opens an
+  unassociated station interface (`WIFI_MODE_STA`, never connects or writes station config)
+  because `esp_wifi_80211_tx` requires STA/AP/APSTA mode (AKN-0025, ADR-0069).
 - Beacon spam and probe request flood (AKN-0007, ADR-0058): fixed preset SSID list, generated
   random SSID/BSSID, wildcard probe requests or fixed-SSID probe list; single channel or
   hopping preset (1/6/11 or 1–13); rate 10 ms–1 s and bounded duration ≤60 s enforced in the
@@ -78,7 +81,9 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   (screen and user storage only, `captures/net_NNNN.txt`, `docs/net-format.md`). The port
   is the only `esp_wifi`/`esp_netif`/lwIP/mbedTLS caller for the toolkit
   (`check_radio_policy.py`, which also confines mbedTLS/PSA client calls to that port);
-  receive transports stay receive-only and `WIFI_MODE_NULL`, attack ports stay unchanged.
+  receive transports stay receive-only and `WIFI_MODE_NULL`; the attack Wi-Fi TX port runs
+  an unassociated `WIFI_MODE_STA` interface (`WIFI_MODE_AP` for the evil-twin port, ADR-0069)
+  and both modes are pinned by the radio policy check.
   AKN-0017 (ADR-0066) adds bounded HTTP GET/HEAD and TLS certificate inspection only for
   authorised endpoints: explicit confirmation (`authorised endpoints only`), 5 s connect/read
   and 3 s DNS timeouts, 512-byte preview with honest long/binary/chunked marks and a stop

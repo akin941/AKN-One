@@ -37,6 +37,7 @@
 
 #define HONEST_LINE1 "frame-level spam"
 #define HONEST_LINE2 "not continuous RF jamming"
+#define TX_FAIL_HINT "(radio mode/policy)"
 #define BEACON_HOP_DWELL_MS 500u
 
 typedef enum {
@@ -95,6 +96,10 @@ static size_t s_rate_sel;
 static size_t s_duration_sel;
 static flood_cfg_t s_pending_cfg;
 static flood_ctrl_t s_ctrl;
+static uint32_t s_tx_ok;
+static uint32_t s_tx_err;
+static bool s_tx_warn;
+static char s_tx_warn_line[40];
 static char s_val[24];
 
 /* ---- helpers ----------------------------------------------------------------------------- */
@@ -102,6 +107,31 @@ static char s_val[24];
 static void alert(const char *title, const char *text)
 {
     (void)akn_ui_dialog_alert(title, text, NULL, NULL);
+}
+
+static void alert_error(const char *title, const char *what, akn_err_t err)
+{
+    char msg[64];
+    (void)snprintf(msg, sizeof msg, "%s: %s", what, akn_err_str(err));
+    alert(title, msg);
+}
+
+static void refresh_tx_stats(void)
+{
+    akn_wifi_attack_port_stats_t st;
+    akn_wifi_attack_port_stats(&st);
+    s_tx_ok = st.tx_ok;
+    s_tx_err = st.tx_err;
+}
+
+static void note_tx_failure(akn_err_t err)
+{
+    if (s_tx_warn) {
+        return;
+    }
+    s_tx_warn = true;
+    (void)snprintf(s_tx_warn_line, sizeof s_tx_warn_line, "TX failing: %s", akn_err_str(err));
+    AKN_LOGW("beacon", "TX failing: %s (radio mode/policy)", akn_err_str(err));
 }
 
 static void invalidate_all(void)
@@ -388,6 +418,7 @@ static akn_err_t app_channel(void *ctx, uint8_t channel)
 
 static void finish_run(void)
 {
+    refresh_tx_stats();
     beacon_tick_stop();
     akn_wifi_attack_close();
     s_running = false;
@@ -414,25 +445,30 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
         AKN_LOGI("beacon", "start cancelled");
         return;
     }
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
     akn_err_t err = akn_wifi_attack_open(s_pending_cfg.channels[0]);
     if (err != AKN_OK) {
         AKN_LOGW("beacon", "radio open failed: %s", akn_err_str(err));
-        alert("Radio error", "The Wi-Fi radio could not start.");
+        alert_error("Radio error", "radio error", err);
         return;
     }
+    refresh_tx_stats();
     flood_ctrl_init(&s_ctrl);
     err = flood_ctrl_confirm(&s_ctrl, &s_pending_cfg);
     if (err != AKN_OK) {
         akn_wifi_attack_close();
         AKN_LOGW("beacon", "setup refused: %s", akn_err_str(err));
-        alert("Invalid setup", "Check the mode and parameters.");
+        alert_error("Invalid setup", "setup error", err);
         return;
     }
     err = flood_ctrl_start(&s_ctrl, akn_hal_now_us());
     if (err != AKN_OK) {
         akn_wifi_attack_close();
         AKN_LOGW("beacon", "start failed: %s", akn_err_str(err));
-        alert("Invalid setup", "The flood could not start.");
+        alert_error("Start error", "start error", err);
         return;
     }
     err = beacon_tick_start();
@@ -440,7 +476,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
         (void)flood_ctrl_stop_user(&s_ctrl, akn_hal_now_us());
         akn_wifi_attack_close();
         AKN_LOGW("beacon", "timer failed: %s", akn_err_str(err));
-        alert("Timer error", "The flood timer could not start.");
+        alert_error("Timer error", "timer error", err);
         return;
     }
     s_running = true;
@@ -510,15 +546,22 @@ static void ask_start(void)
 static void step_flood(void)
 {
     akn_err_t err = flood_ctrl_tick(&s_ctrl, akn_hal_now_us(), app_tx, app_channel, NULL);
+    refresh_tx_stats();
     if (s_ctrl.state == FLOOD_STATE_STOPPED) {
         if (err != AKN_OK) {
             AKN_LOGW("beacon", "flood failed: %s", akn_err_str(err));
+            if (s_ctrl.tx_errors > 0u) {
+                note_tx_failure(err);
+            }
         }
         finish_run();
         return;
     }
     if (err != AKN_OK) {
         AKN_LOGW("beacon", "tick failed: %s", akn_err_str(err));
+        if (s_ctrl.tx_errors > 0u) {
+            note_tx_failure(err);
+        }
     }
     invalidate_all();
 }
@@ -580,6 +623,16 @@ static void running_render(akn_screen_t *self, gfx_surface_t *s)
                    (unsigned long)s_ctrl.frames_sent, el, rem);
     draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
     y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                   (unsigned long)s_tx_err);
+    draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
+    if (s_tx_warn) {
+        draw_run_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+        draw_run_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+    }
     draw_run_line(s, x, y, cols, "BACK stops now", AKN_THEME_FG);
 
     draw_honest_footer(s, c);
@@ -621,11 +674,22 @@ static void stopped_render(akn_screen_t *self, gfx_surface_t *s)
                    (unsigned long)s_ctrl.frames_sent, el, rem);
     draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
     y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                   (unsigned long)s_tx_err);
+    draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
     (void)snprintf(line, sizeof line, "rate=%ums dur=%us", (unsigned)s_pending_cfg.interval_ms,
                    (unsigned)(s_pending_cfg.duration_ms / 1000u));
     draw_run_line(s, x, y, cols, line, AKN_THEME_FG);
     y = (int16_t)(y + 12);
     draw_run_line(s, x, y, cols, "OK/BACK: setup", AKN_THEME_FG);
+    y = (int16_t)(y + 12);
+    if (s_tx_warn) {
+        draw_run_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+        draw_run_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+    }
 
     draw_honest_footer(s, c);
 }
@@ -758,6 +822,10 @@ static akn_err_t app_on_start(void **state)
     s_channel_sel = CHANNEL_DEFAULT;
     s_rate_sel = RATE_DEFAULT;
     s_duration_sel = DURATION_DEFAULT;
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
 
     akn_diag_log_memory("beacon-open");
     AKN_LOGI("beacon", "open mode=%s", mode_label());

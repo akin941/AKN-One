@@ -35,6 +35,9 @@
 #include "ui_dialog.h"
 
 #define PMF_WARNING "WPA3/802.11w PMF blocks deauth"
+#define PMF_HINT1 "for phones pick AP + client,"
+#define PMF_HINT2 "not broadcast"
+#define TX_FAIL_HINT "(radio mode/policy)"
 #define TARGET_ROW_H 30
 
 typedef enum {
@@ -103,6 +106,10 @@ static uint8_t s_channel;
 
 static deauth_cfg_t s_pending_cfg;
 static deauth_ctrl_t s_ctrl;
+static uint32_t s_tx_ok;
+static uint32_t s_tx_err;
+static bool s_tx_warn;
+static char s_tx_warn_line[40];
 static char s_val[24];
 
 /* ---- helpers ----------------------------------------------------------------------------- */
@@ -110,6 +117,31 @@ static char s_val[24];
 static void alert(const char *title, const char *text)
 {
     (void)akn_ui_dialog_alert(title, text, NULL, NULL);
+}
+
+static void alert_error(const char *title, const char *what, akn_err_t err)
+{
+    char msg[64];
+    (void)snprintf(msg, sizeof msg, "%s: %s", what, akn_err_str(err));
+    alert(title, msg);
+}
+
+static void refresh_tx_stats(void)
+{
+    akn_wifi_attack_port_stats_t st;
+    akn_wifi_attack_port_stats(&st);
+    s_tx_ok = st.tx_ok;
+    s_tx_err = st.tx_err;
+}
+
+static void note_tx_failure(akn_err_t err)
+{
+    if (s_tx_warn) {
+        return;
+    }
+    s_tx_warn = true;
+    (void)snprintf(s_tx_warn_line, sizeof s_tx_warn_line, "TX failing: %s", akn_err_str(err));
+    AKN_LOGW("deauth", "TX failing: %s (radio mode/policy)", akn_err_str(err));
 }
 
 static void invalidate_all(void)
@@ -479,6 +511,7 @@ static akn_err_t app_tx(void *ctx, const uint8_t *frame, size_t len)
 
 static void finish_run(void)
 {
+    refresh_tx_stats();
     attack_tick_stop();
     akn_wifi_attack_close();
     s_running = false;
@@ -510,25 +543,30 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
         akn_wifi_stop();
         s_wifi_started = false;
     }
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
     akn_err_t err = akn_wifi_attack_open(s_pending_cfg.channel);
     if (err != AKN_OK) {
         AKN_LOGW("deauth", "radio open failed: %s", akn_err_str(err));
-        alert("Radio error", "The Wi-Fi radio could not start.");
+        alert_error("Radio error", "radio error", err);
         return;
     }
+    refresh_tx_stats();
     deauth_ctrl_init(&s_ctrl);
     err = deauth_ctrl_confirm(&s_ctrl, &s_pending_cfg);
     if (err != AKN_OK) {
         akn_wifi_attack_close();
         AKN_LOGW("deauth", "setup refused: %s", akn_err_str(err));
-        alert("Invalid setup", "Check the target and parameters.");
+        alert_error("Invalid setup", "setup error", err);
         return;
     }
     err = deauth_ctrl_start(&s_ctrl, akn_hal_now_us());
     if (err != AKN_OK) {
         akn_wifi_attack_close();
         AKN_LOGW("deauth", "start failed: %s", akn_err_str(err));
-        alert("Invalid setup", "The attack could not start.");
+        alert_error("Start error", "start error", err);
         return;
     }
     err = attack_tick_start();
@@ -536,7 +574,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
         (void)deauth_ctrl_stop_user(&s_ctrl, akn_hal_now_us());
         akn_wifi_attack_close();
         AKN_LOGW("deauth", "timer failed: %s", akn_err_str(err));
-        alert("Timer error", "The attack timer could not start.");
+        alert_error("Timer error", "timer error", err);
         return;
     }
     s_running = true;
@@ -620,15 +658,22 @@ static void choose_target(void)
 static void step_attack(void)
 {
     akn_err_t err = deauth_ctrl_tick(&s_ctrl, akn_hal_now_us(), app_tx, NULL);
+    refresh_tx_stats();
     if (s_ctrl.state == DEAUTH_STATE_STOPPED) {
         if (err != AKN_OK) {
             AKN_LOGW("deauth", "tx failed: %s", akn_err_str(err));
+            if (s_ctrl.tx_errors > 0u) {
+                note_tx_failure(err);
+            }
         }
         finish_run();
         return;
     }
     if (err != AKN_OK) {
         AKN_LOGW("deauth", "tick failed: %s", akn_err_str(err));
+        if (s_ctrl.tx_errors > 0u) {
+            note_tx_failure(err);
+        }
     }
     invalidate_all();
 }
@@ -642,6 +687,21 @@ static void draw_run_line(gfx_surface_t *s, int16_t x, int16_t y, int16_t cols, 
     (void)snprintf(line, sizeof line, "%s", text);
     fit_ascii(line, cols);
     (void)gfx_text(s, &gfx_font_mono10, x, y, line, fg, AKN_THEME_BG, true);
+}
+
+static void draw_pmf_footer(gfx_surface_t *s, gfx_rect_t c, bool hint)
+{
+    int16_t y2 = (int16_t)(c.y + c.h - gfx_font_mono10.h - 2);
+    if (hint) {
+        int16_t y1 = (int16_t)(y2 - 12);
+        int16_t y0 = (int16_t)(y1 - 12);
+        (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y0, PMF_HINT1, AKN_THEME_FG,
+                       AKN_THEME_BG, true);
+        (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y1, PMF_HINT2, AKN_THEME_FG,
+                       AKN_THEME_BG, true);
+    }
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y2, PMF_WARNING, AKN_THEME_FG,
+                   AKN_THEME_BG, true);
 }
 
 static void running_render(akn_screen_t *self, gfx_surface_t *s)
@@ -694,11 +754,19 @@ static void running_render(akn_screen_t *self, gfx_surface_t *s)
                    (unsigned long)s_ctrl.frames_sent, el, rem);
     draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
     y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                   (unsigned long)s_tx_err);
+    draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
+    if (s_tx_warn) {
+        draw_run_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+        draw_run_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+    }
     draw_run_line(s, x, y, cols, "BACK stops now", AKN_THEME_FG);
 
-    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X,
-                   (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), PMF_WARNING, AKN_THEME_FG,
-                   AKN_THEME_BG, true);
+    draw_pmf_footer(s, c, true);
 }
 
 static void stopped_render(akn_screen_t *self, gfx_surface_t *s)
@@ -751,15 +819,24 @@ static void stopped_render(akn_screen_t *self, gfx_surface_t *s)
                    (unsigned long)s_ctrl.frames_sent, el, rem);
     draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
     y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                   (unsigned long)s_tx_err);
+    draw_run_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
     (void)snprintf(line, sizeof line, "reason=%u interval=%ums",
                    (unsigned)s_pending_cfg.reason_code, (unsigned)s_pending_cfg.interval_ms);
     draw_run_line(s, x, y, cols, line, AKN_THEME_FG);
     y = (int16_t)(y + 12);
     draw_run_line(s, x, y, cols, "OK/BACK: setup", AKN_THEME_FG);
+    y = (int16_t)(y + 12);
+    if (s_tx_warn) {
+        draw_run_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+        draw_run_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+        y = (int16_t)(y + 12);
+    }
 
-    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X,
-                   (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), PMF_WARNING, AKN_THEME_FG,
-                   AKN_THEME_BG, true);
+    draw_pmf_footer(s, c, true);
 }
 
 /* ---- events ------------------------------------------------------------------------------ */
@@ -956,6 +1033,10 @@ static akn_err_t app_on_start(void **state)
     s_duration_sel = DURATION_DEFAULT;
     s_channel = 6u;
     s_setup_row = 0u;
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
 
     akn_diag_log_memory("deauth-open");
     s_wifi_started = akn_wifi_start() == AKN_OK;

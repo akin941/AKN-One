@@ -231,8 +231,14 @@ static void test_targeted_disassoc_run_and_user_stop(void)
                                "ch=6 reason=8 interval=100ms", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 0 elapsed=0.0s rem=10.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
-    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92, "BACK stops now",
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 0  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 104, "BACK stops now",
                                AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 204,
+                               "for phones pick AP + client,", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 216,
+                               "not broadcast", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 228,
                                "WPA3/802.11w PMF blocks deauth", AKN_THEME_FG, AKN_THEME_BG);
 
@@ -247,12 +253,16 @@ static void test_targeted_disassoc_run_and_user_stop(void)
     assert_frame(want_disassoc, sizeof want_disassoc);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 1 elapsed=0.1s rem=9.9s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     publish_tick(150000u);
     TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_tx_count());
     publish_tick(200000u);
     TEST_ASSERT_EQUAL_INT(2, ui_port_wifi_attack_tx_count());
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 2 elapsed=0.2s rem=9.8s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 2  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* BACK stops immediately and returns the radio to a safe state. */
     press(AKN_KEY_BACK);
@@ -267,8 +277,10 @@ static void test_targeted_disassoc_run_and_user_stop(void)
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 2 elapsed=0.2s rem=9.8s", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
-                               "reason=8 interval=100ms", AKN_THEME_FG, AKN_THEME_BG);
+                               "TX ok: 2  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
+                               "reason=8 interval=100ms", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 116,
                                "OK/BACK: setup", AKN_THEME_FG, AKN_THEME_BG);
     TEST_ASSERT_TRUE(ui_port_log_contains("deauth: stop reason=user sent=2 elapsed=200 remaining=9800"));
 
@@ -340,6 +352,8 @@ static void test_broadcast_on_channel_and_duration_end(void)
     assert_frame(want_bcast, sizeof want_bcast);
     ui_port_narrow_assert_text("running_bcast", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 1 elapsed=0.0s rem=5.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running_bcast", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* Duration end: done at 5 s, the radio closes and no further tick sends. */
     publish_tick(5000000u);
@@ -351,6 +365,8 @@ static void test_broadcast_on_channel_and_duration_end(void)
                                AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("done", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 1 elapsed=5.0s rem=0.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("done", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
     TEST_ASSERT_TRUE(ui_port_log_contains("deauth: stop reason=done sent=1 elapsed=5000 remaining=0"));
     publish_tick(6000000u);
     TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_tx_count());
@@ -384,14 +400,20 @@ static void test_error_paths_and_exit_while_running(void)
                                AKN_THEME_ERROR, AKN_THEME_BG);
     ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
                                "sent 0 elapsed=0.0s rem=5.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 0  err: 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 128,
+                               "TX failing: I/O error", AKN_THEME_ERROR, AKN_THEME_BG);
+    ui_port_narrow_assert_text("error", &gfx_font_mono10, AKN_THEME_TEXT_X, 140,
+                               "(radio mode/policy)", AKN_THEME_ERROR, AKN_THEME_BG);
 
-    /* Radio open failure: alert, nothing runs, setup stays. */
+    /* Radio open failure: alert naming the reason, nothing runs, setup stays. */
     press(AKN_KEY_BACK); /* stopped -> setup */
     ui_port_wifi_attack_fail_open(AKN_ERR_IO);
     press(AKN_KEY_OK); /* start row */
     press(AKN_KEY_OK); /* confirm */
     ui_port_narrow_assert_dialog("open_fail", "Radio error",
-                                 "The Wi-Fi radio could not start.", "OK: close");
+                                 "radio error: I/O error", "OK: close");
     press(AKN_KEY_OK); /* close alert */
     TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_opens()); /* the earlier run's open */
     TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());

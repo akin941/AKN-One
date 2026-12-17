@@ -21,6 +21,7 @@ static unsigned s_closes;
 static akn_err_t s_fail_open;
 static akn_err_t s_fail_tx;
 static unsigned s_tx_count;
+static unsigned s_tx_err;
 static size_t s_last_len;
 static uint8_t s_last_frame[DOT11_FRAME_MAX];
 
@@ -70,6 +71,7 @@ void ui_port_wifi_attack_reset(void)
     s_fail_open = AKN_OK;
     s_fail_tx = AKN_OK;
     s_tx_count = 0u;
+    s_tx_err = 0u;
     s_last_len = 0u;
     memset(s_last_frame, 0, sizeof s_last_frame);
     ui_port_wifi_attack_rx_clear();
@@ -140,6 +142,7 @@ akn_err_t akn_wifi_attack_open(uint8_t channel)
     s_monitor = false;
     s_channel = channel;
     s_tx_count = 0u;
+    s_tx_err = 0u;
     s_last_len = 0u;
     memset(s_last_frame, 0, sizeof s_last_frame);
     return AKN_OK;
@@ -174,6 +177,7 @@ akn_err_t akn_wifi_attack_tx(const uint8_t *frame, size_t len)
         return AKN_ERR_INVALID_ARG;
     }
     if (s_fail_tx != AKN_OK) {
+        s_tx_err++;
         return s_fail_tx;
     }
     memcpy(s_last_frame, frame, len);
@@ -220,7 +224,7 @@ void akn_wifi_attack_port_stats(akn_wifi_attack_port_stats_t *out)
     out->monitor = s_monitor;
     out->channel = s_channel;
     out->tx_ok = s_tx_count;
-    out->tx_err = 0u;
+    out->tx_err = s_tx_err;
 }
 
 akn_err_t attack_tick_start(void)

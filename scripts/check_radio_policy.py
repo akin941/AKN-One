@@ -15,6 +15,13 @@ every transmit primitive in the tree. The policy is:
     802.11 transmit call (`esp_wifi_80211_tx`) and the BLE advertising/data/identity calls
     (`ble_gap_adv_*`, `ble_hs_*`, ADR-0053) are allowed in those attack ports alone;
     anywhere else they are findings.
+  * Wi-Fi attack port modes (AKN-0025, ADR-0069): the raw-802.11 TX port
+    `components/akn_wifi_attack/port/wifi_attack_port.c` must call `esp_wifi_set_mode`
+    with `WIFI_MODE_STA` only (an unassociated station interface, never connecting,
+    required by the `esp_wifi_80211_tx` precondition); the evil-twin port
+    `components/akn_wifi_attack/port/wifi_ap_port.c` must call it with `WIFI_MODE_AP`
+    only; the receive transport stays `WIFI_MODE_NULL` and the net toolkit port stays
+    `WIFI_MODE_STA`.
   * The BLE GATT client port (`components/akn_ble_gatt/port/`, AKN-0012, ADR-0062) is the
     only place allowed to call the connection/GATT-client primitives: `ble_gap_connect`,
     `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`, `ble_gattc_*` and the
@@ -52,6 +59,8 @@ GATT_DIR = "components/akn_ble_gatt"
 GATT_PORT = GATT_DIR + "/port"
 NET_TOOLKIT_DIR = "components/akn_net_toolkit"
 NET_TOOLKIT_PORT = NET_TOOLKIT_DIR + "/port"
+ATTACK_STA_PORT = ATTACK_DIRS[0] + "/port/wifi_attack_port.c"
+ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
 
 # Receive-side call set: name -> transport directory it may live in.
 RX_CALLS = {
@@ -312,6 +321,17 @@ def check(root):
         if not modes or any(m != "WIFI_MODE_STA" for m in modes):
             findings.append(f"{NET_TOOLKIT_PORT}/net_toolkit_port.c: esp_wifi_set_mode must be "
                             f"WIFI_MODE_STA only (found {modes or 'none'})")
+    for rel, want in ((ATTACK_STA_PORT, "WIFI_MODE_STA"),
+                      (ATTACK_AP_PORT, "WIFI_MODE_AP")):
+        port = root / rel
+        if not port.is_file():
+            findings.append(f"{rel}: missing")
+            continue
+        code = strip(port.read_text(encoding="utf-8"))
+        modes = re.findall(r"esp_wifi_set_mode\s*\(\s*([A-Za-z0-9_]+)\s*\)", code)
+        if not modes or any(m != want for m in modes):
+            findings.append(f"{rel}: esp_wifi_set_mode must be {want} only "
+                            f"(found {modes or 'none'})")
     return findings
 
 
@@ -328,7 +348,9 @@ def main(argv=None):
     print(f"OK: radio policy ({len(RX_CALLS)} receive calls in their transports, "
           f"{len(TX_CALLS)} transmit calls in the attack ports only, "
           f"{len(STA_CALLS)} station calls in the net toolkit port only, "
-          f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only).")
+          f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only; "
+          f"modes: rx=WIFI_MODE_NULL, attack_tx=WIFI_MODE_STA, "
+          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA).")
     return 0
 
 

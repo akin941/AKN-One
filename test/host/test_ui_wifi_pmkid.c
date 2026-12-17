@@ -514,6 +514,8 @@ static void test_trigger_handshake_export(void)
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
                                "deauth 0/2s", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
+                               "TX ok: 0  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 116,
                                "BACK stops now", AKN_THEME_FG, AKN_THEME_BG);
     assert_setup_footer();
 
@@ -530,6 +532,8 @@ static void test_trigger_handshake_export(void)
     TEST_ASSERT_EQUAL_UINT8(0x07u, frame[24]);
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
                                "deauth 1/2s", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* Inject M1 (no PMKID) + M2: handshake pairs and exports. */
     uint8_t f1[256];
@@ -553,6 +557,8 @@ static void test_trigger_handshake_export(void)
                                "path captures/", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
                                "AKN-Test_4455_hs_0001.22000", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 116,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
 
     /* Exact WPA*02 line: MIC M2, AP/STA, ESSID hex, ANonce M1, M2 EAPOL, pair 00. */
     char mic_hex[33];
@@ -617,6 +623,8 @@ static void test_trigger_broadcast_and_timeout_done(void)
     TEST_ASSERT_TRUE(ui_port_wifi_attack_is_open());
     TEST_ASSERT_TRUE(ui_port_wifi_attack_tick_running());
     ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "TX ok: 1  err: 0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("running", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
                                "BACK stops now", AKN_THEME_FG, AKN_THEME_BG);
     publish_tick(5250000u);
     TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());
@@ -639,7 +647,7 @@ static void test_trigger_open_failure_and_exit_while_running(void)
     press(AKN_KEY_OK);
     ui_port_wifi_attack_fail_open(AKN_ERR_IO);
     press(AKN_KEY_OK);
-    ui_port_narrow_assert_dialog("alert", "Capture error", "The radio could not start.",
+    ui_port_narrow_assert_dialog("alert", "Capture error", "radio error: I/O error",
                                  "OK: close");
     TEST_ASSERT_EQUAL_UINT(0u, ui_port_wifi_attack_opens());
     TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());
@@ -715,6 +723,35 @@ static void test_no_target_ap_refused(void)
     assert_no_identifiers_in_log();
 }
 
+static void test_trigger_tx_failure_warning(void)
+{
+    begin();
+    press(AKN_KEY_DOWN);  /* Channel */
+    press(AKN_KEY_DOWN);  /* Mode */
+    press(AKN_KEY_RIGHT); /* Trigger */
+    press(AKN_KEY_DOWN);  /* Trigger row */
+    press(AKN_KEY_DOWN);  /* Start capture */
+    press(AKN_KEY_OK);
+    ui_port_wifi_attack_fail_tx(AKN_ERR_IO);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_wifi_attack_is_open());
+    TEST_ASSERT_TRUE(ui_port_wifi_attack_tick_running());
+    publish_tick(250000u);
+    TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());
+    TEST_ASSERT_FALSE(ui_port_wifi_attack_tick_running());
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_wifi_attack_closes());
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 32,
+                               "STOPPED: error", AKN_THEME_ERROR, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
+                               "TX ok: 0  err: 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 116,
+                               "TX failing: I/O error", AKN_THEME_ERROR, AKN_THEME_BG);
+    ui_port_narrow_assert_text("stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 128,
+                               "(radio mode/policy)", AKN_THEME_ERROR, AKN_THEME_BG);
+    TEST_ASSERT_TRUE(ui_port_log_contains("pmkid: TX failing: I/O error (radio mode/policy)"));
+    assert_no_identifiers_in_log();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -723,6 +760,7 @@ int main(void)
     RUN_TEST(test_trigger_handshake_export);
     RUN_TEST(test_trigger_broadcast_and_timeout_done);
     RUN_TEST(test_trigger_open_failure_and_exit_while_running);
+    RUN_TEST(test_trigger_tx_failure_warning);
     RUN_TEST(test_storage_exported_error_path);
     RUN_TEST(test_no_target_ap_refused);
     return UNITY_END();

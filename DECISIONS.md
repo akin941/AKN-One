@@ -3997,6 +3997,15 @@ Every other place is a finding, including the GATT component's pure core, the re
 transports and the attack ports. The receive transport's passive scan check and receive-only
 call set are unchanged.
 
+**Amendment (AKN-0025, ADR-0069).** The Wi-Fi attack TX/monitor port
+(`components/akn_wifi_attack/port/wifi_attack_port.c`) now opens the radio in
+`WIFI_MODE_STA` as an unassociated station interface (no `esp_wifi_connect`, no station
+config written, RAM storage) because ESP-IDF's `esp_wifi_80211_tx` precondition requires
+station, AP or station/AP mode; `WIFI_MODE_NULL` silently refused raw TX on the field
+device. The receive transport stays receive-only and `WIFI_MODE_NULL`, the evil-twin AP
+port stays `WIFI_MODE_AP` and the net toolkit port stays station-only. The radio policy
+script now pins each port's mode as well as its call set.
+
 **Revisit trigger.** A component outside the attack directories needs a transmit call, or a V2
 companion radio changes the policy.
 
@@ -4597,9 +4606,11 @@ setter or TX counters.
    `akn_wifi_attack_monitor(enable)`, `akn_wifi_attack_monitor_exit()` and a stats snapshot
    (open/monitor/channel/tx_ok/tx_err). `port/wifi_attack_port.c` remains the only caller of
    `esp_wifi_*` TX/lifecycle calls: open creates the default event loop if needed, initialises
-   Wi-Fi in `WIFI_MODE_NULL` with RAM storage, starts it, disables promiscuous and sets the
-   channel; close disables promiscuous, stops and deinitialises in reverse order, and any failure
-   path tears down what was opened. Monitor enable requires an open port and is idempotent;
+   Wi-Fi in `WIFI_MODE_STA` as an unassociated station interface (no `esp_wifi_connect`, no
+   station config written; changed from `WIFI_MODE_NULL` by AKN-0025/ADR-0069 so
+   `esp_wifi_80211_tx` meets its STA/AP/APSTA precondition) with RAM storage, starts it,
+   disables promiscuous and sets the channel; close disables promiscuous, stops and
+   deinitialises in reverse order, and any failure path tears down what was opened. Monitor enable requires an open port and is idempotent;
    disabling it is safe when already off. TX validates open state, length 1…2346 and counts
    successes/errors. No new TX call types were added to `check_radio_policy.py`; the existing
    allowance for `akn_wifi_attack` port owns them.
@@ -5462,3 +5473,66 @@ checklists.
 **Revisit trigger.** A user-facing category edit that cannot be represented in the fixed
 table, a V2 feature requiring a new top-level category, or HIL feedback that the launcher
 grouping does not match the physical device workflow.
+
+---
+
+## ADR-0069 — Raw 802.11 TX needs an associated-capable interface mode: attack port runs WIFI_MODE_STA unassociated, receive transport stays WIFI_MODE_NULL
+
+**Status:** accepted (AKN-0025; amends ADR-0049 and ADR-0057). V1 fix.
+
+**Context.** Field testing reported that Wi-Fi deauthentication did not work. The attack
+port (`components/akn_wifi_attack/port/wifi_attack_port.c`) opened the radio in
+`WIFI_MODE_NULL` with the comment "no station, no AP, no association". ESP-IDF's
+"Wi-Fi Vendor Features → Wi-Fi 80211 Packet Send → Preconditions" states that
+`esp_wifi_80211_tx` requires the Wi-Fi mode to be station, AP or station/AP; in
+`WIFI_MODE_NULL` the call fails with `ESP_ERR_WIFI_MODE`/`ESP_ERR_WIFI_IF`, so deauth
+(AKN-0006), beacon/probe flood (AKN-0007) and the PMKID trigger (AKN-0009) never put a
+frame on the air. The same port is not used by the evil-twin app, which opens
+`WIFI_MODE_AP` in `wifi_ap_port.c`.
+
+**Decision.**
+1. **Attack TX port runs unassociated STA.** `wifi_attack_port.c` calls
+   `esp_wifi_set_mode(WIFI_MODE_STA)` instead of `WIFI_MODE_NULL`. It remains a bare
+   radio: `WIFI_STORAGE_RAM` only, no `esp_wifi_connect()`, no `esp_wifi_set_config()`,
+   no association; promiscuous receive stays off until requested, the channel is tuned
+   after start, the monitor RX callback/filter are unchanged, and close still stops and
+   deinitialises the radio. The PMKID capture path continues to run promiscuous RX on
+   this interface without change.
+2. **Other ports keep their modes.** The Wi-Fi receive transport stays receive-only in
+   `WIFI_MODE_NULL`. The evil-twin port stays `WIFI_MODE_AP`. The net toolkit port stays
+   station-only in `WIFI_MODE_STA` (ADR-0065).
+3. **Radio policy pins modes per port.** `scripts/check_radio_policy.py` now requires
+   `components/akn_wifi_attack/port/wifi_attack_port.c` to call `esp_wifi_set_mode` with
+   `WIFI_MODE_STA` only and `wifi_ap_port.c` with `WIFI_MODE_AP` only, in addition to the
+   existing `WIFI_MODE_NULL` rule for `wifi_transport.c` and the `WIFI_MODE_STA` rule for
+   `net_toolkit_port.c`; unit tests cover a NULL-mode attack port and an STA-mode AP port.
+4. **TX diagnostics in the apps.** Deauth, beacon/probe and PMKID-trigger flows show an
+   alert with the error text (`akn_err_str`, e.g. `radio error: I/O error`) when the radio
+   fails to open/start rather than logging only; running/stopped screens show the port
+   counters `TX ok: N  err: M` from `akn_wifi_attack_port_stats`; the first TX failure
+   shows a one-time honest warning (`TX failing: <reason>` / `(radio mode/policy)`) and
+   logs it once; the deauth run screen keeps the PMF warning and adds the unicast hint
+   (`for phones pick AP + client,` / `not broadcast`).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep `WIFI_MODE_NULL` and call `esp_wifi_80211_tx` anyway | Violates the documented ESP-IDF precondition; TX fails silently from the user's point of view (the field bug). |
+| Connect the station to an AP to satisfy the precondition | Needs credentials/target and mutates device state; association is not required — an unassociated STA interface is an allowed TX mode. |
+| Enable AP mode in the attack port | Conflicts with the evil-twin AP port and the single-radio guarantees; STA is the minimal mode that satisfies the precondition. |
+| Leave the check implicit | Without a per-port mode rule a later edit could silently restore `WIFI_MODE_NULL`; the policy check now pins it with tests. |
+| Add a controller-side error counter instead of port stats | `deauth_ctrl`/`flood_ctrl` already count TX errors and the port already exposes `tx_ok`/`tx_err`; using the port snapshot keeps the UI honest about actual radio calls. |
+
+**Consequences.** `esp_wifi_80211_tx` meets its mode precondition and deauth/flood/PMKID
+trigger can transmit on the real radio; the receive transport and its `WIFI_MODE_NULL`
+lock are untouched. Host tests cover the policy rule, the TX counters (success and
+failure), the error alerts, the first-TX-failure warning and the deauth PMF/unicast
+guidance; builds (production and kit) and `scripts/check.sh` pass. Real over-the-air
+deauth/beacon/trigger behavior is **not** verified by host tests: field HIL retest is
+required, including checking the target AP's PMF/WPA3 state and preferring a unicast
+client target over broadcast.
+
+**Revisit trigger.** HIL still shows no frames on air in STA mode (driver policy or
+regulatory restriction), a future ESP-IDF version changes the `esp_wifi_80211_tx`
+preconditions, or another attack flow needs a different interface mode.

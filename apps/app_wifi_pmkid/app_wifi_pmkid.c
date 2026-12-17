@@ -44,6 +44,7 @@
 
 #define TRIGGER_INTERVAL_MS 250u
 #define TRIGGER_GRACE_US   3000000u
+#define TX_FAIL_HINT "(radio mode/policy)"
 static const uint32_t k_trigger_durations_ms[] = {1000u, 2000u, 3000u};
 #define TRIGGER_DURATION_COUNT 3u
 #define TRIGGER_DURATION_DEFAULT 1u /* 2 s */
@@ -117,6 +118,10 @@ static eapol_handshake_t s_hs;
 static uint64_t s_last_ring_ts;
 static uint32_t s_frames_seen;
 static uint32_t s_eapol_seen;
+static uint32_t s_tx_ok;
+static uint32_t s_tx_err;
+static bool s_tx_warn;
+static char s_tx_warn_line[40];
 static bool s_record_ready;
 static bool s_export_waiting;
 static pmkid_stop_reason_t s_stop_reason;
@@ -128,6 +133,31 @@ static akn_wifi_attack_rx_frame_t s_rx_frame; /* PSRAM via linker.lf */
 static void alert(const char *title, const char *text)
 {
     (void)akn_ui_dialog_alert(title, text, NULL, NULL);
+}
+
+static void alert_error(const char *title, const char *what, akn_err_t err)
+{
+    char msg[64];
+    (void)snprintf(msg, sizeof msg, "%s: %s", what, akn_err_str(err));
+    alert(title, msg);
+}
+
+static void refresh_tx_stats(void)
+{
+    akn_wifi_attack_port_stats_t st;
+    akn_wifi_attack_port_stats(&st);
+    s_tx_ok = st.tx_ok;
+    s_tx_err = st.tx_err;
+}
+
+static void note_tx_failure(akn_err_t err)
+{
+    if (s_tx_warn) {
+        return;
+    }
+    s_tx_warn = true;
+    (void)snprintf(s_tx_warn_line, sizeof s_tx_warn_line, "TX failing: %s", akn_err_str(err));
+    AKN_LOGW("pmkid", "TX failing: %s (radio mode/policy)", akn_err_str(err));
 }
 
 static void invalidate_all(void)
@@ -351,6 +381,10 @@ static void reset_capture_state(void)
     s_last_ring_ts = 0u;
     s_frames_seen = 0u;
     s_eapol_seen = 0u;
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
     s_record_ready = false;
     s_export_waiting = false;
     s_trigger_active = false;
@@ -471,6 +505,7 @@ static void finish_run(pmkid_stop_reason_t reason)
     if (!s_running) {
         return;
     }
+    refresh_tx_stats();
     s_running = false;
     uint64_t now = akn_hal_now_us();
     if (s_trigger_active) {
@@ -543,16 +578,17 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
         err = akn_wifi_attack_open(s_channel);
         if (err != AKN_OK) {
             AKN_LOGW("pmkid", "radio open failed: %s", akn_err_str(err));
-            alert("Capture error", "The radio could not start.");
+            alert_error("Capture error", "radio error", err);
             return;
         }
         s_port_open = true;
+        refresh_tx_stats();
         err = akn_wifi_attack_monitor(1);
         if (err != AKN_OK) {
             akn_wifi_attack_close();
             s_port_open = false;
             AKN_LOGW("pmkid", "monitor failed: %s", akn_err_str(err));
-            alert("Capture error", "Monitor capture could not start.");
+            alert_error("Capture error", "monitor error", err);
             return;
         }
         trigger_cfg_t cfg;
@@ -573,7 +609,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
             akn_wifi_attack_close();
             s_port_open = false;
             AKN_LOGW("pmkid", "trigger refused: %s", akn_err_str(err));
-            alert("Invalid setup", "The trigger configuration was refused.");
+            alert_error("Invalid setup", "setup error", err);
             return;
         }
         err = trigger_ctrl_start(&s_trigger, now);
@@ -581,7 +617,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
             akn_wifi_attack_close();
             s_port_open = false;
             AKN_LOGW("pmkid", "trigger start failed: %s", akn_err_str(err));
-            alert("Capture error", "The trigger could not start.");
+            alert_error("Capture error", "start error", err);
             return;
         }
         s_trigger_active = true;
@@ -590,7 +626,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
             err = akn_wifi_start();
             if (err != AKN_OK) {
                 AKN_LOGW("pmkid", "survey radio failed: %s", akn_err_str(err));
-                alert("Capture error", "The radio could not start.");
+                alert_error("Capture error", "radio error", err);
                 return;
             }
             s_wifi_started = true;
@@ -611,7 +647,7 @@ static void start_confirmed(akn_dialog_result_t result, void *ctx)
             s_wifi_pinned = false;
         }
         AKN_LOGW("pmkid", "timer failed: %s", akn_err_str(err));
-        alert("Timer error", "The capture timer could not start.");
+        alert_error("Timer error", "timer error", err);
         return;
     }
     s_running = true;
@@ -748,8 +784,34 @@ static void draw_status_lines(akn_screen_t *self, gfx_surface_t *s, bool running
             draw_line(s, x, y, cols, line, AKN_THEME_FG);
             y = (int16_t)(y + 12);
         }
+        if (s_run_mode == CAP_MODE_TRIGGER &&
+            (s_trigger_active || s_tx_ok > 0u || s_tx_err > 0u)) {
+            (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                           (unsigned long)s_tx_err);
+            draw_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+            y = (int16_t)(y + 12);
+        }
+        if (s_tx_warn) {
+            draw_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+            y = (int16_t)(y + 12);
+            draw_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+            y = (int16_t)(y + 12);
+        }
         draw_line(s, x, y, cols, "BACK stops now", AKN_THEME_FG);
     } else {
+        if (s_run_mode == CAP_MODE_TRIGGER &&
+            (s_tx_ok > 0u || s_tx_err > 0u || s_tx_warn)) {
+            (void)snprintf(line, sizeof line, "TX ok: %lu  err: %lu", (unsigned long)s_tx_ok,
+                           (unsigned long)s_tx_err);
+            draw_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+            y = (int16_t)(y + 12);
+        }
+        if (s_tx_warn) {
+            draw_line(s, x, y, cols, s_tx_warn_line, AKN_THEME_ERROR);
+            y = (int16_t)(y + 12);
+            draw_line(s, x, y, cols, TX_FAIL_HINT, AKN_THEME_ERROR);
+            y = (int16_t)(y + 12);
+        }
         draw_line(s, x, y, cols, "cracking is a PC task", AKN_THEME_FG);
         y = (int16_t)(y + 12);
         draw_line(s, x, y, cols, "OK/BACK: setup", AKN_THEME_FG);
@@ -789,7 +851,9 @@ static void step_capture(void)
         drain_rx_queue();
         if (!s_record_ready && s_trigger_active) {
             akn_err_t err = trigger_ctrl_tick(&s_trigger, now, trigger_tx, NULL);
+            refresh_tx_stats();
             if (err != AKN_OK) {
+                note_tx_failure(err);
                 finish_run(STOP_ERROR);
                 return;
             }
@@ -973,6 +1037,10 @@ static akn_err_t app_on_start(void **state)
     s_trigger_sel = TRIGGER_DURATION_DEFAULT;
     s_frames_seen = 0u;
     s_eapol_seen = 0u;
+    s_tx_ok = 0u;
+    s_tx_err = 0u;
+    s_tx_warn = false;
+    s_tx_warn_line[0] = '\0';
     s_record_ready = false;
     s_export_waiting = false;
     s_stop_reason = STOP_NONE;
