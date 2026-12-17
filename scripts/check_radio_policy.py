@@ -12,8 +12,9 @@ every transmit primitive in the tree. The policy is:
     `WIFI_MODE_NULL` (a promiscuous receiver, no station and no access point).
   * Transmit-capable attack ports: components/akn_wifi_attack and components/akn_ble_attack
     may call the radio TX/control primitives on the TX_CALLS list, and only there. The raw
-    802.11 transmit call (`esp_wifi_80211_tx`) and the BLE advertising calls are allowed in
-    those attack ports alone; anywhere else they are findings.
+    802.11 transmit call (`esp_wifi_80211_tx`) and the BLE advertising/data/identity calls
+    (`ble_gap_adv_*`, `ble_hs_*`, ADR-0053) are allowed in those attack ports alone;
+    anywhere else they are findings.
   * Pure attack cores (an attack component outside its `port/` directory) must stay free of
     ESP-IDF headers and radio calls: they build bytes and nothing else.
   * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
@@ -64,14 +65,22 @@ TX_CALLS = {
     "esp_wifi_set_promiscuous": ATTACK_DIRS[0],
     "esp_wifi_set_promiscuous_rx_cb": ATTACK_DIRS[0],
     "esp_wifi_set_promiscuous_filter": ATTACK_DIRS[0],
-    # BLE attack port (AKN-0010)
+    # BLE attack port (AKN-0010, ADR-0053)
     "ble_gap_adv_start": ATTACK_DIRS[1],
     "ble_gap_adv_stop": ATTACK_DIRS[1],
     "ble_gap_adv_active": ATTACK_DIRS[1],
+    "ble_gap_adv_set_data": ATTACK_DIRS[1],
+    "ble_gap_adv_rsp_set_data": ATTACK_DIRS[1],
+    "ble_gap_adv_set_fields": ATTACK_DIRS[1],
+    "ble_gap_adv_rsp_set_fields": ATTACK_DIRS[1],
+    "ble_hs_synced": ATTACK_DIRS[1],
+    "ble_hs_id_infer_auto": ATTACK_DIRS[1],
+    "ble_hs_id_copy_addr": ATTACK_DIRS[1],
+    "esp_bt_controller_get_status": ATTACK_DIRS[1],
 }
 
 RADIO_CALL = re.compile(
-    r"\b((?:esp_wifi|esp_now|ble_gap|ble_gattc|ble_gatts|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
+    r"\b((?:esp_wifi|esp_now|ble_gap|ble_gattc|ble_gatts|ble_hs|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
 )
 
 # Primitives that must never appear in a receive transport.

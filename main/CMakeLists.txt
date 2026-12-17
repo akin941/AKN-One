@@ -65,6 +65,7 @@ idf_component_register(
         akn_storage
         akn_subghz
         akn_ble
+        akn_ble_attack
         akn_wifi
         akn_wifi_attack
         akn_ui

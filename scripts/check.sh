@@ -123,9 +123,10 @@ check "ota-adapter-only" bash -c '
 
 # --- Radio policy: receive-only transports, TX only in attack ports (AKN-0001 AC 4) ----
 # Receive transports stay receive-only (only the receive call set, BLE discovery passive,
-# Wi-Fi in WIFI_MODE_NULL); transmit primitives (esp_wifi_80211_tx, BLE advertising, ...) are
-# allowed only inside components/akn_wifi_attack and components/akn_ble_attack; their pure
-# cores carry no ESP-IDF header and no radio call (ADR-0049, SECURITY_SCOPE §3).
+# Wi-Fi in WIFI_MODE_NULL); transmit primitives (esp_wifi_80211_tx, BLE advertising/data,
+# ...) are allowed only inside components/akn_wifi_attack and components/akn_ble_attack;
+# their pure cores carry no ESP-IDF header and no radio call (ADR-0049, ADR-0053,
+# SECURITY_SCOPE §3).
 check "radio-policy" python3 scripts/check_radio_policy.py
 
 # --- RFID / 1-Wire read-only by construction (V2 RFID/1-Wire exit 4, AKN-1107) --------------

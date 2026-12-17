@@ -77,7 +77,7 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0010 — BLE TX / advertising infrastructure
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — new L3 `components/akn_ble_attack`: pure `adv_build` (Flags, 16/128-bit UUID lists, Local Name, Manufacturer Data, Service Data, iBeacon, Eddystone-URL/UID; 31-octet bound) and pure `adv_policy` (fixed interval/duration/burst/start-rate limits + single-radio scan-vs-adv arbiter), NimBLE non-connectable advertising port in `port/` (lazy, never at boot, symmetric stop), radio policy `TX_CALLS`/`ble_hs_` update and ADR-0049 amendment, sdkconfig broadcaster + controller-adv enable, ADR-0053; radio emulator image fourth substitution (`akn_ble_attack` fake port seam, ADR-0032/0033 amended). Verified: firmware + kit + radio emulator builds, host tests (builders byte vectors + policy/arbiter), `scripts/check.sh`; NOT run: HIL/phone observation (on-air gate belongs to AKN-0011), emulator scenario run (no new scenario file).
 **Goal.** Add a thin BLE transmit/advertising port and pure advertisement builders so BLE spam/spoofing features can transmit valid advertisements while keeping existing scan-only behavior intact.
 **Files.** existing BLE service/transport; new pure advertising builder; BLE TX port; policy/limit core; host tests; emulator tests; update radio lock in ADR.
 **Deps.** none.

@@ -132,15 +132,17 @@ class Config(unittest.TestCase):
         self.assertEqual(len(chk.compare_partitions(prod, "nvs, data, nvs, , 8K,\n")), 1)
 
 
-def radio_desc(build_dir, wifi_dir, ble_dir, nfc_dir, medium_dir):
+def radio_desc(build_dir, wifi_dir, ble_dir, attack_dir, nfc_dir, medium_dir):
     return {
         "build_dir": build_dir,
         "build_components": ["akn_ui", "akn_wifi_transport", "akn_ble_transport",
-                             "akn_nfc_transport", "akn_storage_medium", "main", ""],
+                             "akn_ble_attack", "akn_nfc_transport", "akn_storage_medium",
+                             "main", ""],
         "build_component_info": {
             "akn_ui": comp(REPO + "/components/akn_ui", [REPO + "/components/akn_ui/a.c"]),
             "akn_wifi_transport": comp(wifi_dir, [wifi_dir + "/w.c"]),
             "akn_ble_transport": comp(ble_dir, [ble_dir + "/b.c"]),
+            "akn_ble_attack": comp(attack_dir, [attack_dir + "/a.c"]),
             "akn_nfc_transport": comp(nfc_dir, [nfc_dir + "/t.c"]),
             "akn_storage_medium": comp(medium_dir, [medium_dir + "/m.c"]),
             "main": comp(REPO + "/main", [build_dir + "/gen.c"]),
@@ -151,20 +153,23 @@ def radio_desc(build_dir, wifi_dir, ble_dir, nfc_dir, medium_dir):
 RADIO = chk.contract("radio")["dirs"]
 RPROD = radio_desc("/p/build", REPO + "/components/akn_wifi_transport",
                    REPO + "/components/akn_ble_transport",
+                   REPO + "/components/akn_ble_attack",
                    REPO + "/components/akn_nfc_transport",
                    REPO + "/components/akn_storage_medium")
 REMU = radio_desc("/p/build/emu-radio", REPO + "/" + RADIO["akn_wifi_transport"],
                   REPO + "/" + RADIO["akn_ble_transport"],
+                  REPO + "/" + RADIO["akn_ble_attack"],
                   REPO + "/components/akn_nfc_transport",
                   REPO + "/test/emu/storage_image/components/akn_storage_medium")
 
 
 class RadioContract(unittest.TestCase):
-    """ADR-0032/ADR-0033: the radio image has its own allowlist of exactly three."""
+    """ADR-0032/ADR-0033/ADR-0053: the radio image has its own allowlist of exactly four."""
 
-    def test_exactly_the_radio_transports_and_the_medium(self):
+    def test_exactly_the_radio_transports_attack_port_and_the_medium(self):
         self.assertEqual(chk.contract("radio")["names"],
-                         ("akn_wifi_transport", "akn_ble_transport", "akn_storage_medium"))
+                         ("akn_wifi_transport", "akn_ble_transport", "akn_ble_attack",
+                          "akn_storage_medium"))
         self.assertEqual(chk.compare_components(RPROD, REMU, REPO, "radio"), [])
 
     def test_the_medium_comes_from_the_storage_image_dir_only(self):
@@ -208,14 +213,21 @@ class RadioContract(unittest.TestCase):
         msg = " ".join(chk.compare_components(RPROD, emu, REPO, "radio"))
         self.assertIn("akn_wifi_transport not substituted", msg)
 
-    def test_a_fourth_name_is_refused(self):
+    def test_a_fifth_name_is_refused(self):
         listed = chk.RADIO_SUBSTITUTED
         try:
             chk.RADIO_SUBSTITUTED = listed + ("akn_nfc_transport",)
             msg = " ".join(chk.compare_components(RPROD, REMU, REPO, "radio"))
         finally:
             chk.RADIO_SUBSTITUTED = listed
-        self.assertIn("ADR-0032/ADR-0033 allows at most 3", msg)
+        self.assertIn("ADR-0032/ADR-0033/ADR-0053 allows at most 4", msg)
+
+    def test_the_ble_attack_port_is_substituted(self):
+        emu = copy.deepcopy(REMU)
+        emu["build_component_info"]["akn_ble_attack"] = copy.deepcopy(
+            RPROD["build_component_info"]["akn_ble_attack"])
+        msg = " ".join(chk.compare_components(RPROD, emu, REPO, "radio"))
+        self.assertIn("akn_ble_attack not substituted", msg)
 
     def test_storage_image_refuses_radio_substitutes(self):
         emu = copy.deepcopy(EMU)
@@ -328,7 +340,7 @@ class LfContract(unittest.TestCase):
 
     def test_other_contracts_unchanged(self):
         self.assertEqual(len(chk.contract("storage")["names"]), 5)
-        self.assertEqual(len(chk.contract("radio")["names"]), 3)
+        self.assertEqual(len(chk.contract("radio")["names"]), 4)
         self.assertNotIn("akn_lf_transport", chk.contract("radio")["names"])
         self.assertNotIn("akn_lf_transport", chk.contract("storage")["names"])
 
@@ -430,7 +442,7 @@ class UsbContract(unittest.TestCase):
 
     def test_other_contracts_unchanged(self):
         self.assertEqual(len(chk.contract("storage")["names"]), 5)
-        self.assertEqual(len(chk.contract("radio")["names"]), 3)
+        self.assertEqual(len(chk.contract("radio")["names"]), 4)
         self.assertEqual(len(chk.contract("lf")["names"]), 3)
         for image in ("storage", "radio", "lf"):
             self.assertNotIn("akn_usb_transport", chk.contract(image)["names"])

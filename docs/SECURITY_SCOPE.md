@@ -38,6 +38,11 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
 - BLE advertising spam, UUID/device-name spoofing, iBeacon/Eddystone broadcast
 - BLE GATT explorer (connect, enumerate services/characteristics on owned devices)
 - V1.1: BLE connection flood. BLE in-connection sniffing/eavesdropping is **not supported** in V1.
+- BLE advertising TX (AKN-0010, ADR-0053) is non-connectable and non-discoverable only, explicitly
+  started from its app (never at boot), bounded by fixed interval (100 ms–10.24 s), duration (≤60 s),
+  burst (≤32 payloads), start-rate (≤8 runs/60 s) and cool-down (1 s) limits, and refused while the
+  passive scanner owns the radio. Only the pure builders and the audited `akn_ble_attack` port may
+  advertise; the scan transport stays passive.
 
 ### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
 - UID / ATQA / SAK identification and tag-type detection

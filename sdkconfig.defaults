@@ -78,15 +78,18 @@ CONFIG_FATFS_SECTOR_512=y
 CONFIG_WL_SECTOR_SIZE_512=y
 CONFIG_WL_SECTOR_MODE_SAFE=y
 
-# --- Bluetooth: NimBLE observer for the BLE analysis family (AKN-1006, ADR-0027/0028) ---
-# NimBLE (not Bluedroid): far lighter for a receive-only observer. The controller
-# is brought up lazily by the analysis app (ADR-0028), never at boot.
+# --- Bluetooth: NimBLE observer + broadcaster for the BLE family (AKN-1006, ADR-0027/0028;
+# AKN-0010, ADR-0053) ---
+# NimBLE (not Bluedroid): far lighter than Bluedroid. The observer is receive-only;
+# the broadcaster role exists only for the non-connectable advertising port
+# (akn_ble_attack, never started at boot). The controller is brought up lazily,
+# never at boot (ADR-0028/ADR-0053).
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
 # CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set
 # CONFIG_BT_NIMBLE_ROLE_PERIPHERAL is not set
-# CONFIG_BT_NIMBLE_ROLE_BROADCASTER is not set
 # NimBLE host pools (mbufs, msys) from PSRAM (ADR-0031).
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 
@@ -100,11 +103,12 @@ CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
 # CONFIG_ESP_WIFI_IRAM_OPT is not set
 # CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
 # CONFIG_ESP_PHY_IRAM_OPT is not set
-# Controller features an observer never uses (ADR-0029: observer role only).
+# Controller features the observer never uses; legacy advertising is enabled for
+# the AKN-0010 non-connectable port (ADR-0053), still never at boot.
 # CONFIG_BT_CTRL_DTM_ENABLE is not set
 # CONFIG_BT_CTRL_BLE_MASTER is not set
 # CONFIG_BT_CTRL_BLE_SECURITY_ENABLE is not set
-# CONFIG_BT_CTRL_BLE_ADV is not set
+CONFIG_BT_CTRL_BLE_ADV=y
 CONFIG_BT_CTRL_BLE_MAX_ACT=2
 # SPI/I2C master ISRs from flash: a transfer simply waits out a flash write
 # (display, card, module and lab buses). RMT (IR) and GDMA stay in IRAM.

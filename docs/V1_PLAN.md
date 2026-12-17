@@ -141,9 +141,14 @@ PCAP file-export UI remains a feature task. It is still not a true radiotap moni
 
 ### 3.4 BLE TX infrastructure (AKN-0010)
 
-Add advertisement builders and a thin BLE advertising port (non-connectable, bounded
-interval/rate/duration). Keep existing passive scanning. BLE TX and Wi-Fi share the radio;
-arbiter refuses concurrent use with an explicit message.
+Pure legacy-advertising builders (Flags, 16/128-bit UUID lists, Local Name, Manufacturer
+Data, Service Data, iBeacon, Eddystone-URL/UID) and a pure policy/arbiter core: fixed
+limits (interval 100 ms–10.24 s, duration ≤60 s, burst ≤32, ≤8 starts/60 s, 1 s cool-down)
+and explicit refusal of advertising while the passive scan owns the shared radio. A thin
+NimBLE port starts/stops non-connectable, non-discoverable advertising lazily, never at
+boot; the passive scanner stays receive-only and untouched. Implemented in
+`components/akn_ble_attack/` (ADR-0053, `docs/ble-format.md`); FAKE port in the radio
+emulator image. The spam app UI/presets remain AKN-0011.
 
 ### 3.5 RC522 Crypto1/MFAuthent driver (AKN-0013)
 

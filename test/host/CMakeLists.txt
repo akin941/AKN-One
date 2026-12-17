@@ -745,6 +745,24 @@ foreach(wat_test dot11_mgmt)
     add_test(NAME akn_wat_dot11_mgmt_tests COMMAND run_${wat_test}_tests)
 endforeach()
 
+# akn_ble_attack's pure BLE advertising builders and policy/arbiter (AKN-0010,
+# ADR-0053). The builder suite also links akn_ble's receive dissector to
+# round-trip composed payloads through ble_adv_parse.
+set(BBA_INCLUDES ${AKN_COMPONENTS}/akn_ble_attack/include)
+set(BBA_SRC_ble_adv_build ${AKN_COMPONENTS}/akn_ble_attack/adv_build.c
+    ${AKN_COMPONENTS}/akn_ble/ble_adv.c)
+set(BBA_SRC_ble_adv_policy ${AKN_COMPONENTS}/akn_ble_attack/adv_policy.c)
+foreach(bba_test ble_adv_build ble_adv_policy)
+    add_executable(run_${bba_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${bba_test}.c
+        ${BBA_SRC_${bba_test}})
+    target_include_directories(run_${bba_test}_tests PRIVATE ${BBA_INCLUDES}
+        ${AKN_COMPONENTS}/akn_ble/include)
+    target_compile_options(run_${bba_test}_tests PRIVATE ${OUR_C_FLAGS})
+    target_link_options(run_${bba_test}_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+    target_link_libraries(run_${bba_test}_tests PRIVATE unity)
+    add_test(NAME akn_${bba_test}_tests COMMAND run_${bba_test}_tests)
+endforeach()
+
 # storage_core.c is linked only for akn_storage_state_str(); this copy is
 # built without coverage so the state machine's own suite owns its figure.
 add_library(storage_core_nocov OBJECT ${AKN_COMPONENTS}/akn_storage/storage_core.c)

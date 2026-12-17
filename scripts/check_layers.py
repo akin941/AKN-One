@@ -71,9 +71,12 @@ LAYERS = {
     # L2 pure cores (ble_adv dissector, ble_svc, AKN-1002/1006) + the L3 service
     # task akn_ble.c (AKN-1006, ADR-0028/0029), which binds them to the transport.
     "akn_ble": 3,
-    # The NimBLE observer port (AKN-1006, ADR-0029): the only NimBLE caller,
-    # receive-only. A plain L1 hardware port.
+    # The NimBLE observer port (AKN-1006, ADR-0029): the only NimBLE receive
+    # caller, receive-only. A plain L1 hardware port.
     "akn_ble_transport": 1,
+    # L2 pure BLE advertising builders and policy/arbiter + the NimBLE
+    # non-connectable advertising port (AKN-0010, ADR-0053).
+    "akn_ble_attack": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,

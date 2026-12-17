@@ -100,13 +100,14 @@ Scenario files (test/emu/*.toml):
                                         # has its own list, POKE_VARS)
   (always: every `diag:` line carrying drops= must read drops=0)
 
-Images (ADR-0018, ADR-0032, ADR-0033): "production" (default) is build/merged-binary.bin;
+Images (ADR-0018, ADR-0032, ADR-0033, ADR-0053): "production" (default) is build/merged-binary.bin;
 "storage" is the emulator storage test image build/emu-storage/ — the same
 firmware with the storage medium replaced by internal-flash FAT, whose
 scenarios live in test/emu/storage/; "radio" is the radio test image
-build/emu-radio/ — the same firmware with the Wi-Fi and BLE transports replaced
-by fakes and the storage medium by the storage image's own flash-FAT substitute
-(ADR-0032, ADR-0033), whose scenarios live in test/emu/radio/; "lf" is the LF test
+build/emu-radio/ — the same firmware with the Wi-Fi and BLE transports and the
+BLE advertising port replaced by fakes and the storage medium by the storage
+image's own flash-FAT substitute (ADR-0032, ADR-0033, ADR-0053), whose
+scenarios live in test/emu/radio/; "lf" is the LF test
 image build/emu-lf/ — the LF module transport, the module EEPROM transport and the medium
 replaced (ADR-0035), whose scenarios live in test/emu/lf/; "usb" is the USB test image
 build/emu-usb/ — the USB transport (a fake host) and the medium replaced (ADR-0037), whose

@@ -3979,6 +3979,15 @@ receive-only guarantees of the survey and scanner paths. The radio does not beco
 writable: only the attack ports may transmit, and they are covered by their own tests and the
 policy check.
 
+**Amendment (AKN-0010, ADR-0053).** The BLE advertising port's NimBLE calls are named in
+`TX_CALLS` for `components/akn_ble_attack` only: the advertising start/stop/active calls,
+the advertising data setters (`ble_gap_adv_set_data`, `ble_gap_adv_rsp_set_data`,
+`ble_gap_adv_set_fields`, `ble_gap_adv_rsp_set_fields`), the identity helpers
+(`ble_hs_synced`, `ble_hs_id_infer_auto`, `ble_hs_id_copy_addr`) and
+`esp_bt_controller_get_status`. The radio-call pattern now also covers the `ble_hs_` prefix,
+so identity calls outside that port are findings. The receive transport, its passive scan
+check and its receive-only call set are unchanged.
+
 **Revisit trigger.** A component outside the attack directories needs a transmit call, or a V2
 companion radio changes the policy.
 
@@ -4200,3 +4209,104 @@ the capture ring and service state live in the existing PSRAM linker fragment. T
 **Revisit trigger.** The documented maximum frame length changes, real-radio HIL shows the
 queue/staging internal budget threatening the 200 kB floor, or a capture feature needs a
 larger ring than 8 frames (then measure and revise the budget explicitly).
+
+---
+
+## ADR-0053 — BLE advertising TX infrastructure: pure builders, bounded policy/arbiter and a NimBLE non-connectable port
+
+**Status.** Accepted (AKN-0010 AC 1–5). Implements the transmit side permitted by ADR-0049
+without changing the receive-only BLE observer. Amends ADR-0049's TX call list and
+ADR-0032/ADR-0033's radio test-image substitution list by name (fourth name:
+`akn_ble_attack`).
+
+**Context.** AKN-0011 (BLE scanner + advertising spam) needs to transmit valid legacy BLE
+advertisements (flags, UUID lists, local names, manufacturer data, iBeacon, Eddystone) while
+keeping the existing passive scanner unchanged and bounded. The ESP32-S3 has one 2.4 GHz
+radio shared by Wi-Fi and BLE: scanning and advertising cannot own it concurrently, and an
+unbounded advertiser would be a hidden background transmitter. The observer-only NimBLE
+build had both the broadcaster role and the controller advertising feature disabled.
+ADR-0049 already reserved `components/akn_ble_attack` and `ble_gap_adv_start/stop/active`
+for this task; the remaining radio/build list entries and the emulator seam are added here.
+
+**Decision.**
+1. **New component `akn_ble_attack` (L3), split core/port.** Pure, host-tested cores live
+   in the component root (`adv_build.c`, `adv_policy.c`, no ESP-IDF headers, no radio call);
+   the only NimBLE caller is `port/ble_attack_port.c`. `scripts/check_layers.py` and
+   ARCHITECTURE.md §10 classify it at L3, with the same core/port rules as
+   `akn_wifi_attack`.
+2. **Pure advertising payload builders (`adv_build.c`).** Byte-level AD-structure builders
+   append Flags (0x01), 16-bit UUID lists (0x02/0x03, little-endian on air), 128-bit UUID
+   lists (0x06/0x07), Local Name (0x08/0x09), Manufacturer Specific Data (0xFF) and 16-bit
+   Service Data (0x16). Complete frame builders compose Flags (0x06) with Apple iBeacon
+   (`0x004C`, `0x0215`, 16-byte UUID, big-endian major/minor, signed TX power) and
+   Eddystone-URL/UID (`0xFEAA` service data, frame types `0x10`/`0x00`; URL scheme and
+   reserved-suffix encoding). Every builder refuses to exceed the caller's capacity or the
+   31-octet legacy advertising payload limit (`AKN_BLE_ADV_MAX`). Format details and test
+   vectors are in `docs/ble-format.md`.
+3. **Pure policy limits and single-radio arbiter (`adv_policy.c`).** Fixed header constants,
+   not runtime tunables: interval clamped to 100–10240 ms (160–16384 × 0.625 ms units,
+   rounded up), duration capped at 60 s, payload burst at 32 per run, at most 8 run starts
+   per 60 s window, and a 1 s restart cool-down. A zero request field is invalid rather than
+   a default; out-of-range values are clamped so callers cannot exceed the limits. The
+   arbiter owns one radio mode (IDLE/SCAN/ADV): `scan_begin` is refused with `AKN_ERR_BUSY`
+   while advertising owns the radio and `adv_begin` is refused while scanning (or already
+   advertising), and `scan_end` cannot release advertising's ownership. Duration expiry is a
+   deterministic timestamp check the caller must honour. The arbiter applies the policy
+   itself, so no caller-supplied interval/duration/burst reaches the port unchecked.
+4. **Thin NimBLE port (`port/ble_attack_port.c`).** Starts/stops non-connectable,
+   non-discoverable undirected advertising (`BLE_GAP_CONN_MODE_NON`/`BLE_GAP_DISC_MODE_NON`,
+   interval from the policy-clamped effective parameters, duration as the stack's
+   `duration_ms`), using `ble_gap_adv_set_data`, `ble_hs_id_infer_auto`,
+   `ble_gap_adv_start`, `ble_gap_adv_stop` and `ble_gap_adv_active`. Start is refused while
+   active or when the host is not synced; stop is symmetric and safe when inactive. The
+   stack is initialised lazily on first start, never at boot, and reuses the observer
+   transport's session if it already brought NimBLE up (`esp_bt_controller_get_status`).
+   `sdkconfig.defaults` enables `CONFIG_BT_NIMBLE_ROLE_BROADCASTER` and
+   `CONFIG_BT_CTRL_BLE_ADV`; central/peripheral roles stay off, so the port cannot create
+   connections. The existing `akn_ble_transport` is untouched and stays passive
+   (`params.passive = 1`).
+5. **Radio policy update (ADR-0049 amendment).** `scripts/check_radio_policy.py` adds the
+   NimBLE advertising data/identity and controller-status calls
+   (`ble_gap_adv_set_data`, `ble_gap_adv_rsp_set_data`, `ble_gap_adv_set_fields`,
+   `ble_gap_adv_rsp_set_fields`, `ble_hs_synced`, `ble_hs_id_infer_auto`,
+   `ble_hs_id_copy_addr`, `esp_bt_controller_get_status`) to `TX_CALLS` for
+   `components/akn_ble_attack` only, and extends the radio-call pattern with the `ble_hs_`
+   prefix so identity calls are policed too. The receive transport's receive-only set and
+   passive scan check are unchanged. ADR-0049 records the amendment.
+6. **Emulator fake seam.** The radio test image substitutes `akn_ble_attack` with a
+   test-only fake port (`test/emu/radio_image/components/akn_ble_attack/`) that implements
+   the same start/stop/active API without NimBLE, making the image's closed substitution
+   list four names (ADR-0032/ADR-0033 amended by name). The production firmware and the
+   radio image both compile the component; nothing calls the port at boot. The radio image
+   contract check and its unit tests are updated for the fourth name.
+7. **Tests.** Host suites cover every builder with byte vectors and a round-trip through
+   akn_ble's receive dissector, policy clamping/units/invalid inputs, and the arbiter's
+   mutual exclusion, expiry, burst, cool-down and rate-window boundaries. Firmware, kit and
+   radio emulator images build. No HIL/phone observation is claimed here (AKN-0011 and its
+   HIL gate cover on-air behaviour).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Expose the advertising port from `akn_ble_transport` | Breaks the receive-only transport guarantee and its policy lock; TX belongs in the attack component (ADR-0049). |
+| Let the app compute the interval/duration it sends to NimBLE | Callers could exceed the bounds and bypass host tests; the pure policy owns clamping and the arbiter applies it. |
+| Runtime tunable limits through Kconfig | A safety bound an operator could raise is not a bound; fixed constants keep host tests deterministic. |
+| Include iBeacon/Eddystone as NimBLE `ble_hs_adv_fields` only | The fields struct cannot express iBeacon's Apple header or Eddystone's service data; raw AD bytes make byte vectors exact and NimBLE-independent. |
+| Start advertising automatically at boot or from the port's init | ADR-0049/§8 requires explicit user action and no hidden background TX; the port is lazy and only the future app arms it. |
+| Allow scan and advertising together | One 2.4 GHz radio; concurrent ownership is undefined and would break the passive scan semantics. |
+| Keep the radio image at three substitutions and compile the real port only | The emulator has no BLE controller; a fake seam keeps the image runnable and lets AKN-0011 test UI flows without RF, matching the existing transport fakes. |
+
+**Consequences.** BLE spam/spoofing features can build valid payloads and start bounded
+non-connectable advertising through one audited port; the passive scanner remains
+receive-only and concurrency is refused by a pure arbiter. The firmware enables the NimBLE
+broadcaster role and controller advertising feature, raising BT code/RAM slightly (measured
+in the build; the 200 kB internal-RAM floor stays a build gate). All radio calls stay inside
+the attack port by `check_radio_policy.py`. `docs/ble-format.md` documents the payload
+layouts and limits; `docs/SECURITY_SCOPE.md` §3.3 notes the advertising-only, bounded,
+explicitly-started boundary.
+
+**Revisit trigger.** A V1.1 connection-flood task needs the peripheral/central role (new ADR
+and policy entries), real-radio HIL shows NimBLE interval/duration behaviour differs from
+the documented legacy mapping, or the limits need a feature-specific exception (new ADR,
+never a silent Kconfig change).

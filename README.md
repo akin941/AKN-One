@@ -7,13 +7,15 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Repository: https://github.com/akin941/AKN-One
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
-> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 37
+> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 38
 > reusable components and 22 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, etc.), plus the `wifi_attack`
-> attack-component skeleton (AKN-0001). V1 infrastructure now includes internal-flash storage
-> with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX buffer with channel/RSSI
-> history and PCAP writer core (AKN-0004, ADR-0052) and the TX-capable radio policy (ADR-0049).
-> V1 attack features (BLE TX, RC522 Crypto1, raw L2, survey/deauth apps) are still to be built.
+> and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
+> internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
+> buffer with channel/RSSI history and PCAP writer core (AKN-0004, ADR-0052), BLE advertising
+> TX builders + bounded policy/arbiter + NimBLE non-connectable port (AKN-0010, ADR-0053) and
+> the TX-capable radio policy (ADR-0049).
+> V1 attack features (BLE spam app, RC522 Crypto1, raw L2, survey/deauth apps) are still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -113,6 +115,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | [AGENTS.md](AGENTS.md) / [ARCHITECTURE.md](ARCHITECTURE.md) / [DECISIONS.md](DECISIONS.md) | Agent agreement; firmware layering and APIs; ADRs |
 | [TESTING.md](TESTING.md) / [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Test strategy and build/simulation guide |
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
+| [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone) and TX policy limits (AKN-0010, ADR-0053) |
 
 ## Safety and scope
 
