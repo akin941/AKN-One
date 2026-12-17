@@ -126,10 +126,18 @@ The SD medium remains selectable when hardware is present.
 
 ### 3.3 Full-frame promiscuous RX (AKN-0004)
 
-The ESP32-S3 promiscuous path truncates frames at 128 bytes by default. V1 adds a full-frame
-capture buffer (documented maximum), truncation flags, bounded channel/RSSI history and a
-zero-copy-ish path to parsers/export, within the internal-RAM budget. It is still not a true
-radiotap monitor: no 5 GHz, no raw RF sampling.
+Implemented (ADR-0052). The receive seam copies complete 802.11 frames up to 2346 octets
+(the documented maximum MPDU length) with `len`, on-air `wire_len`, RSSI, channel, an
+`esp_timer` timestamp and a `truncated` flag; a frame over the bound is flagged truncated
+and never handed to `dot11_parse`. A pure `capture_core` keeps an 8-slot full-frame ring
+inside the PSRAM-backed `wifi_svc_t` (20 KiB ring / 24 KiB service budget, compile-time
+checked); `history_core` keeps a deterministic 1..14 channel-hop schedule (`AKN_WIFI_HOP_MS`
+dwell, default 250 ms) and a 32-window per-channel RSSI/frame history in a bounded ring;
+`pcap_writer` emits classic little-endian PCAP (global header + packet records,
+`LINKTYPE_IEEE802_11 = 105`, truthful truncated lengths) from a sink or straight from the
+ring. Service consumers visit the ring in place without copying through the UI task; the
+PCAP file-export UI remains a feature task. It is still not a true radiotap monitor: no
+5 GHz, no raw RF sampling.
 
 ### 3.4 BLE TX infrastructure (AKN-0010)
 

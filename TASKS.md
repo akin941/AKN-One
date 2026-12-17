@@ -62,9 +62,9 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0004 — Full-frame promiscuous RX buffer and channel/RSSI history
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — full-frame RX up to 2346 octets (`AKN_WIFI_FRAME_MAX`) with `wire_len`/`truncated`/`esp_timer` timestamp, truncated captures flagged and never parsed; pure `capture_core` 8-slot record ring (20 KiB budget), `history_core` deterministic 1..14 channel hop + 32-window RSSI/frame history, `pcap_writer` (LINKTYPE_IEEE802_11=105, truthful incl/orig lengths) and service `akn_wifi_capture_visit` zero-copy consumer path; service hops channels with `AKN_WIFI_HOP_MS`; no TX added, radio policy green (ADR-0052). Verified: firmware + kit builds, radio emulator image build, 139/139 host tests, 30/30 checks, and all 6 radio emulator scenarios (fake transport, 154-byte full frames; int_min 224728/224736 >= 200000). NOT run: HIL real-radio capture; PCAP file-export UI (out of scope).
 **Goal.** Replace the 128-byte-truncated promiscuous receive assumption with a full-frame capture buffer and a channel/RSSI/acquisition history shared by Wi-Fi features.
-**Files.** existing Wi-Fi service/transport and receive dissector; new pure capture/history core; transport callback changes; host tests; emulator tests with fake frames.
+**Files.** existing Wi-Fi service/transport and receive dissector; new pure capture/history/PCAP cores (`capture_core.c`, `history_core.c`, `pcap_writer.c`); transport callback changes; host tests (`test_capture_core.c`, `test_history_core.c`, `test_pcap_writer.c`, `test_wifi_svc.c`); emulator fake transport update; ADR-0052.
 **Deps.** AKN-0001.
 **AC.**
 1. Promiscuous RX copies complete 802.11 frames up to the documented maximum frame length, not truncated at 128 bytes; truncated input is flagged, never silently parsed.

@@ -1,32 +1,40 @@
 /*
  * wifi_transport.c — the production Wi-Fi transport (AKN-1005, ADR-0027,
- * ADR-0028): the only esp_wifi caller. Promiscuous receive into a bounded
- * queue; the service drains it. Receive-only — there is no transmit path here
- * (ADR-0027 §3). Opened lazily by the service, never at boot (ADR-0028), so the
- * unmodelled RF path is not exercised in the emulator; the test image swaps
- * this file for a fake. Target-only.
+ * ADR-0028; AKN-0004, ADR-0052): the only esp_wifi caller. Promiscuous receive
+ * into a bounded queue of full frames (up to 2346 octets, AKN_WIFI_FRAME_MAX);
+ * the service drains it. Receive-only — there is no transmit path here
+ * (ADR-0027 §3, ADR-0049). Opened lazily by the service, never at boot
+ * (ADR-0028), so the unmodelled RF path is not exercised in the emulator; the
+ * test image swaps this file for a fake. Target-only.
+ *
+ * Memory budget (ADR-0052): one static callback staging frame (~2.3 KiB
+ * internal BSS) and a 4-slot RX queue (~9.5 KiB, allocated from PSRAM through
+ * the caps allocator with an internal fallback). The service's capture ring
+ * lives in its own extram_bss state.
  */
 #include "akn_wifi_transport.h"
 
 #include <string.h>
 
 #include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 
-/* A received frame handed from the promiscuous callback to the service task. */
-typedef struct {
-    uint8_t len;
-    int8_t rssi;
-    uint8_t channel;
-    uint8_t data[AKN_WIFI_FRAME_MAX];
-} wifi_rx_rec_t;
-
-#define WIFI_RX_QUEUE_LEN 16u
+_Static_assert(AKN_WIFI_RX_QUEUE_LEN * sizeof(akn_wifi_rx_frame_t) <=
+                   AKN_WIFI_RX_QUEUE_BUDGET_BYTES,
+               "RX queue exceeds ADR-0052's memory budget");
 
 static QueueHandle_t s_queue;
 static bool s_open;
+
+/* Filled by promisc_cb in the Wi-Fi task context and copied by xQueueSend
+ * before returning; the callback is not re-entered, so one staging frame
+ * suffices and keeps its ~2.3 KiB off the Wi-Fi task's stack. */
+static akn_wifi_rx_frame_t s_stage;
 
 /* Runs in the Wi-Fi task context (not an ISR). Drops frames when the queue is
  * full — a survey tolerates loss; it never blocks the radio. */
@@ -43,15 +51,21 @@ static void promisc_cb(void *buf, wifi_promiscuous_pkt_type_t type)
     if (n == 0u) {
         return;
     }
-    if (n > AKN_WIFI_FRAME_MAX) {
-        n = AKN_WIFI_FRAME_MAX;
+    uint32_t wire = (n > 0xFFFFu) ? 0xFFFFu : n;
+    size_t copy = n;
+    bool truncated = false;
+    if (copy > AKN_WIFI_FRAME_MAX) {
+        copy = AKN_WIFI_FRAME_MAX;
+        truncated = true;
     }
-    wifi_rx_rec_t rec;
-    rec.len = (uint8_t)n;
-    rec.rssi = (int8_t)pkt->rx_ctrl.rssi;
-    rec.channel = (uint8_t)pkt->rx_ctrl.channel;
-    memcpy(rec.data, pkt->payload, n);
-    (void)xQueueSend(s_queue, &rec, 0);
+    s_stage.timestamp_us = (uint64_t)esp_timer_get_time();
+    s_stage.len = (uint16_t)copy;
+    s_stage.wire_len = (uint16_t)wire;
+    s_stage.rssi = (int8_t)pkt->rx_ctrl.rssi;
+    s_stage.channel = (uint8_t)pkt->rx_ctrl.channel;
+    s_stage.truncated = truncated;
+    memcpy(s_stage.data, pkt->payload, copy);
+    (void)xQueueSend(s_queue, &s_stage, 0);
 }
 
 akn_err_t akn_wifi_transport_open(void)
@@ -60,7 +74,13 @@ akn_err_t akn_wifi_transport_open(void)
         return AKN_OK;
     }
     if (s_queue == NULL) {
-        s_queue = xQueueCreate(WIFI_RX_QUEUE_LEN, sizeof(wifi_rx_rec_t));
+        s_queue = xQueueCreateWithCaps((UBaseType_t)AKN_WIFI_RX_QUEUE_LEN,
+                                       (UBaseType_t)sizeof(akn_wifi_rx_frame_t),
+                                       (UBaseType_t)(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (s_queue == NULL) {
+            s_queue = xQueueCreate((UBaseType_t)AKN_WIFI_RX_QUEUE_LEN,
+                                   (UBaseType_t)sizeof(akn_wifi_rx_frame_t));
+        }
         if (s_queue == NULL) {
             return AKN_ERR_NO_MEM;
         }
@@ -101,6 +121,7 @@ void akn_wifi_transport_close(void)
     if (s_queue != NULL) {
         xQueueReset(s_queue);
     }
+    /* The queue stays allocated once created (bounded, ADR-0052). */
 }
 
 akn_err_t akn_wifi_transport_set_channel(uint8_t channel)
@@ -115,22 +136,10 @@ akn_err_t akn_wifi_transport_set_channel(uint8_t channel)
     return (e == ESP_OK) ? AKN_OK : AKN_ERR_IO;
 }
 
-size_t akn_wifi_transport_rx(uint8_t *buf, size_t cap, int8_t *rssi, uint8_t *channel,
-                               uint32_t timeout_ms)
+bool akn_wifi_transport_rx(akn_wifi_rx_frame_t *out, uint32_t timeout_ms)
 {
-    if (!s_open || s_queue == NULL || cap == 0u || buf == NULL || rssi == NULL || channel == NULL) {
-        return 0u;
+    if (!s_open || s_queue == NULL || out == NULL) {
+        return false;
     }
-    wifi_rx_rec_t rec;
-    if (xQueueReceive(s_queue, &rec, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
-        return 0u;
-    }
-    size_t n = rec.len;
-    if (n > cap) {
-        n = cap;
-    }
-    memcpy(buf, rec.data, n);
-    *rssi = rec.rssi;
-    *channel = rec.channel;
-    return n;
+    return xQueueReceive(s_queue, out, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 }

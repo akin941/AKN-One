@@ -98,7 +98,7 @@ a time (ADR-0051).
 ## 5. Hardware Constraints as Scope Boundaries
 
 - **ESP32-S3 radio**: 2.4 GHz Wi-Fi/BLE only; one radio (monitor, AP or STA; Wi-Fi/BLE shared).
-- **Promiscuous RX, not true monitor**: default 128-byte truncation; full-frame buffer is a V1 task.
+- **Promiscuous RX, not true monitor**: full frames are captured up to the 2346-octet 802.11 maximum (AKN-0004, ADR-0052); larger captures are flagged truncated and never parsed. No 5 GHz and no raw RF sampling; not a true radiotap monitor.
 - **No raw L2 in lwIP**: ARP/DNS/DHCP attacks use raw 802.11 frames (V1.1).
 - **MFRC522**: 13.56 MHz ISO14443A only, no emulation; RFID test-card types must be verified.
 - **Storage**: V1 uses the 16 MB internal flash "storage" partition + USB MSC export; HW-203 is

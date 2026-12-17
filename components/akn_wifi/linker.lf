@@ -1,12 +1,16 @@
-# ADR-0031: the Wi-Fi service's large, non-DMA, task-only state lives in PSRAM
-# (extram_bss) so the radio family keeps the 200 kB internal-RAM floor. The task
-# control block stays internal (FreeRTOS requires it); the stack may be external
-# (FREERTOS_TASK_CREATE_ALLOW_EXT_MEM) because this task never runs with the
-# cache disabled. Conditional, as ESP-IDF's own fragments: without PSRAM the
+# ADR-0031 / ADR-0052: the Wi-Fi service's large, non-DMA, task-only state lives
+# in PSRAM (extram_bss) so the radio family keeps the 200 kB internal-RAM floor.
+# The task control block stays internal (FreeRTOS requires it); the stack may be
+# external (FREERTOS_TASK_CREATE_ALLOW_EXT_MEM) because this task never runs with
+# the cache disabled. Conditional, as ESP-IDF's own fragments: without PSRAM the
 # symbols stay in ordinary internal .bss.
+# Safety audit (ADR-0031 §4): the akn_wifi task calls only its transport's rx,
+# the pure analysis step (including the capture ring and history), a mutex and
+# vTaskDelay — no flash, NVS, partition or ROM-flash call, no DMA, no ISR.
 [mapping:akn_wifi_extram]
 archive: libakn_wifi.a
 entries:
     if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
         akn_wifi:s_stack (extram_bss)
         akn_wifi:s_svc (extram_bss)
+        akn_wifi:s_rx_frame (extram_bss)

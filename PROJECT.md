@@ -56,7 +56,8 @@ real continuous 2.4 GHz RF jamming (only 802.11 frame flood / channel congestion
 call it a jammer); 5 GHz; GSM/IMSI; online WPA cracking (offline hash only).
 
 **Technical limits shaping the design:** one radio (monitor or AP or STA; Wi-Fi/BLE shared);
-no true radiotap monitor (promiscuous RX, 128-byte truncation → new full-frame buffer needed);
+no true radiotap monitor (promiscuous RX with full-frame capture up to 2346 octets and
+truncation flags, ADR-0052; no 5 GHz and no raw RF sampling);
 valid 802.11 frames via `esp_wifi_80211_tx`; lwIP lacks raw L2 (ARP/DNS/DHCP need raw 802.11);
 WPA3/802.11w PMF blocks deauth; MFRC522 supports Crypto1/MFAuthent but the current driver is
 deliberately read-only (new offensive driver required), cannot emulate cards, nested/hardnested

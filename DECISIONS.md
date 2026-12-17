@@ -4120,3 +4120,83 @@ plus wear-levelled FAT (ADR-0042's `fwstage` volume) with 512-byte sectors.
 
 **Revisit trigger.** V2 adds SD export, a larger capture store, live host/device sharing, or a
 requirement to expose `fwstage` and `storage` simultaneously.
+
+
+## ADR-0052 — Full-frame promiscuous RX, bounded capture/history rings and the PCAP writer
+
+**Status.** Accepted (AKN-0004). Extends ADR-0027/0028/0031 on the Wi-Fi analysis seam;
+reverses none of them and leaves ADR-0049's radio policy unchanged (no transmit path).
+
+**Context.** The receive seam copied only 128 bytes of each promiscuous frame
+(`AKN_WIFI_FRAME_MAX = 128`), silently cutting every larger 802.11 frame before the
+dissector. V1 needs complete frames for the survey/security audit, handshake capture and
+PCAP export, plus a channel-hopping/RSSI history shared by Wi-Fi features, within the
+200 kB internal-RAM floor (ADR-0031) and without copying captures through the UI task.
+
+**Decision.**
+1. **Complete frames up to 2346 octets.** The transport copies a frame up to
+   `AKN_WIFI_FRAME_MAX = 2346` — the documented 802.11 maximum MPDU length (2304-octet MSDU
+   plus MAC header, LLC/SNAP and FCS). `akn_wifi_rx_frame_t` carries `len` (captured),
+   `wire_len` (on-air, incl. FCS), `rssi`, `channel`, `truncated` and an `esp_timer`
+   `timestamp_us`. A frame longer than the bound (or than the caller's cap) is copied
+   truncated with `truncated = true` and the true `wire_len`; nothing is ever parsed from a
+   truncated capture. The RX queue is fixed at four frames (10 KiB budget) and allocated
+   from PSRAM through the caps allocator with an internal fallback; one static callback
+   staging frame keeps the 2.3 KiB copy off the Wi-Fi task's stack.
+2. **Full-frame capture record and ring (pure `capture_core`).** A record is
+   `{timestamp_us, len, wire_len, rssi, channel, truncated, data[2346]}`. The ring keeps 8
+   records, oldest overwritten, inside `wifi_svc_t`, which already lives in `extram_bss`
+   PSRAM (ADR-0031 §4). Fixed budget: 8 × `sizeof(record)` <= 20 KiB, checked with
+   `_Static_assert`, and the whole `wifi_svc_t` <= 24 KiB. Pushes copy straight into the
+   ring slot (`capture_ring_push_raw`), so the service never builds a 2.3 KiB temporary on
+   its task stack. A truncated capture is stored with its flag and counted in
+   `truncated_frames`/history, but is never handed to `dot11_parse` or the survey; a
+   complete frame is parsed once and feeds both the existing survey/summary path and the
+   full-frame ring.
+3. **Deterministic channel hopping and history (pure `history_core`).** The service scans
+   channels 1..14 with a dwell of `CONFIG_AKN_WIFI_HOP_MS` (default 250 ms), advancing from
+   the `esp_timer` microsecond timestamp rather than a tick count. Every elapsed dwell
+   window closes into a 32-entry bounded ring of `{timestamp_us, channel, frames,
+   rssi_min/max/last}`; empty windows are recorded too, the count saturates, and a large
+   clock jump does bounded work (only the last ring entries are computed). Host tests feed
+   a fake clock. The service retunes through the receive-only transport
+   `akn_wifi_transport_set_channel` only while running; start/stop remain explicit and
+   symmetric.
+4. **PCAP writer (pure `pcap_writer`).** Classic libpcap little-endian files: a 24-byte
+   global header (magic `0xa1b2c3d4`, version 2.4, snaplen 2346, `LINKTYPE_IEEE802_11 = 105`)
+   and 16-byte per-packet headers (`ts_sec`, `ts_usec`, `incl_len = len`, `orig_len =
+   wire_len`) followed by the raw captured octets. Truncated captures are truthful: the
+   original on-air length stays in `orig_len`. Encoding is byte-level host-tested; I/O is
+   a caller sink (storage writes the file via AKN-0002/0003 in the feature task). The PCAP
+   file-export UI is explicitly out of scope (TASKS.md).
+5. **Consumers read the ring in place.** `capture_ring_visit` / `pcap_write_ring` and the
+   service's `akn_wifi_capture_visit` hand record pointers to the parser/PCAP writer oldest
+   first without copying the ring through the UI task. The existing UI snapshot
+   (`akn_wifi_capture_copy`, summaries only) is unchanged.
+6. **Tests and emulator.** Host tests cover the record layout and truncation flag, ring
+   overwrite/visit math, history/hop determinism and large jumps, PCAP byte vectors, and
+   the complete/truncated service paths. The radio test image's fake transport uses the
+   full-frame API and appends a vendor IE so its stream beacons exceed the old 128-byte
+   bound; all six existing radio emulator scenarios pass on the rebuilt image (no new
+   scenario file and no HIL run is claimed here).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep an inline fixed field in the existing 64-entry summary ring | 64 × 2.3 KiB = ~150 KiB, far over budget and mostly empty; summaries stay separate from frames. |
+| Variable-length byte ring for frames | More complex overwrite/iteration math and consumer pointers can split records; fixed slots give compile-time budget and contiguous zero-copy records. |
+| Allocate frames per receive with malloc | Allocation on the RX path, fragmentation and leaks; rings are fixed and allocation-free after init. |
+| Timestamps from FreeRTOS ticks in the core | Tick-rate dependent and not host-testable; the core takes explicit microseconds, the port reads `esp_timer`. |
+| Copy frames to the app/UI before parsing or PCAP writing | Defeats the consumer path and puts 2.3 KiB frames through PSRAM-to-PSRAM snapshots; consumers visit the ring in place instead. |
+| Add a TX/channel-injection path here | Out of scope; ADR-0049 keeps the receive transport receive-only. |
+
+**Consequences.** The analysis path sees complete frames up to 2346 octets and flags
+anything larger; channel/RSSI history and the PCAP core are available to later Wi-Fi
+features. Internal RAM cost is one 2.3 KiB staging frame plus a bounded PSRAM-backed queue;
+the capture ring and service state live in the existing PSRAM linker fragment. The old
+128-byte truncation assumption is gone from the transport, service and docs.
+
+**Revisit trigger.** The documented maximum frame length changes, real-radio HIL shows the
+queue/staging internal budget threatening the 200 kB floor, or a capture feature needs a
+larger ring than 8 frames (then measure and revise the budget explicitly).

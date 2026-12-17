@@ -1,6 +1,6 @@
-# akn_wifi options (AKN-1005, ADR-0028), shown in the single AKN menu:
-# main/Kconfig.projbuild sources this file (ARCHITECTURE.md §9). The radio is
-# receive-only and brought up lazily by the analysis app, never at boot.
+# akn_wifi options (AKN-1005, ADR-0028; AKN-0004, ADR-0052), shown in the single
+# AKN menu: main/Kconfig.projbuild sources this file (ARCHITECTURE.md §9). The
+# radio is receive-only and brought up lazily by the analysis app, never at boot.
 
 config AKN_WIFI_POLL_MS
     int "Wi-Fi: receive poll timeout (ms)"
@@ -9,6 +9,15 @@ config AKN_WIFI_POLL_MS
     help
         How long the service task waits for a frame before looping while the
         radio is up. Below this it also notices a stop request promptly.
+
+config AKN_WIFI_HOP_MS
+    int "Wi-Fi: channel dwell time (ms)"
+    range 50 2000
+    default 250
+    help
+        How long the receive service dwells on each 2.4 GHz channel (1..14)
+        before hopping to the next channel and starting a new history window
+        (AKN-0004, ADR-0052). Deterministic timestamps come from esp_timer.
 
 config AKN_WIFI_TASK_PRIO
     int "Wi-Fi task priority"
@@ -21,3 +30,5 @@ config AKN_WIFI_TASK_STACK
     int "Wi-Fi task stack (bytes)"
     range 3072 8192
     default 4096
+    help
+        The task keeps its large RX/capture state off the stack (extram_bss).

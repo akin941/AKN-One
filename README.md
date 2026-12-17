@@ -10,11 +10,12 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 37
 > reusable components and 22 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, etc.), plus the `wifi_attack`
-> attack-component skeleton (AKN-0001, one commit). V1 attack features and supporting
-> infrastructure (internal-flash storage + USB MSC export, full-frame RX buffer, BLE TX, RC522
-> Crypto1, raw L2) are still to be built. Earlier history is legacy/dormant (archive:
-> `docs/archive/`). Documentation is updated for the new V1 scope; the authoritative inventory
-> is [Baslangıc.md](Baslangıc.md) §3.
+> attack-component skeleton (AKN-0001). V1 infrastructure now includes internal-flash storage
+> with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX buffer with channel/RSSI
+> history and PCAP writer core (AKN-0004, ADR-0052) and the TX-capable radio policy (ADR-0049).
+> V1 attack features (BLE TX, RC522 Crypto1, raw L2, survey/deauth apps) are still to be built.
+> Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
+> new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
 ## Hardware inventory (single source: Baslangıc.md §3)
 

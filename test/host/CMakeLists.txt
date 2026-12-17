@@ -606,12 +606,18 @@ endforeach()
 set(WIFI_INCLUDES ${AKN_COMPONENTS}/akn_wifi/include)
 set(WIFI_SRC_dot11_frame ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c)
 set(WIFI_SRC_wifi_survey ${AKN_COMPONENTS}/akn_wifi/survey.c)
+# AKN-0004: full-frame capture records/ring, channel/RSSI history and PCAP writer.
+set(WIFI_SRC_capture_core ${AKN_COMPONENTS}/akn_wifi/capture_core.c)
+set(WIFI_SRC_history_core ${AKN_COMPONENTS}/akn_wifi/history_core.c)
+set(WIFI_SRC_pcap_writer ${AKN_COMPONENTS}/akn_wifi/pcap_writer.c
+    ${AKN_COMPONENTS}/akn_wifi/capture_core.c)
 set(WIFI_SRC_wifi_svc ${AKN_COMPONENTS}/akn_wifi/wifi_svc.c
-    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c ${AKN_COMPONENTS}/akn_wifi/survey.c)
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${AKN_COMPONENTS}/akn_wifi/capture_core.c ${AKN_COMPONENTS}/akn_wifi/history_core.c)
 # AKN-1008: the survey file's Wi-Fi lines, names and checksum.
 set(WIFI_SRC_wifi_log ${AKN_COMPONENTS}/akn_wifi/wifi_log.c
     ${AKN_COMPONENTS}/akn_wifi/survey.c)
-foreach(wifi_test dot11_frame wifi_survey wifi_svc wifi_log)
+foreach(wifi_test dot11_frame wifi_survey wifi_svc wifi_log capture_core history_core pcap_writer)
     add_executable(run_${wifi_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${wifi_test}.c
         ${WIFI_SRC_${wifi_test}})
     target_include_directories(run_${wifi_test}_tests PRIVATE ${WIFI_INCLUDES})

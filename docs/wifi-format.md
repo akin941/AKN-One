@@ -73,3 +73,64 @@ ch=6 t=0/8 rssi=-42 bssid=00:11:22:33:44:55 seq=256
 ble devices=0 reports=0
 -- end --
 ```
+
+## Full-frame capture record (AKN-0004, ADR-0052)
+
+The survey log above keeps aggregate and header fields only. Alongside it the Wi-Fi service
+keeps a bounded in-memory ring of **raw frames** (`components/akn_wifi/capture_core.h`) for
+the frame parser and a PCAP export writer:
+
+| Field | Meaning |
+| --- | --- |
+| `timestamp_us` | capture time, monotonic `esp_timer` microseconds |
+| `len` | captured octets in `data` (1..2346) |
+| `wire_len` | on-air frame length reported by the radio, including FCS |
+| `rssi` | dBm |
+| `channel` | 2.4 GHz channel 1..14 |
+| `truncated` | capture is incomplete (`wire_len > len` or flagged by the transport) |
+| `data[2346]` | raw frame octets |
+
+The documented maximum is **2346 octets** (`WIFI_CAPTURE_FRAME_MAX`, the maximum 802.11
+MPDU length: 2304-octet MSDU plus MAC header, LLC/SNAP and FCS). A larger frame is copied
+truncated with `truncated = true` and the true `wire_len`; **truncated captures are never
+handed to `dot11_parse`** and never counted in the survey or the summary ring above. The
+ring holds 8 records (oldest overwritten) inside the PSRAM-backed service state (≤ 20 KiB
+ring budget, static-asserted; ADR-0052). A separate pure 32-window channel/RSSI history
+(`history_core`) records the channel-hop schedule (channels 1..14, `AKN_WIFI_HOP_MS` dwell,
+default 250 ms) with deterministic timestamps.
+
+The session's own capture log is written to the user's card only through the storage API;
+the console still carries counts and header fields, never raw frame octets or identifiers.
+The PCAP file-export UI is a later feature task; the writer core and the in-place ring
+consumer path are implemented and host-tested now.
+
+## PCAP export (`pcap_writer`)
+
+Classic libpcap file format, little-endian, microsecond timestamps, network
+`LINKTYPE_IEEE802_11 = 105`. Every file is:
+
+**Global header (24 bytes):**
+
+| Offset | Size | Field | Value |
+| --- | --- | --- | --- |
+| 0 | 4 | magic | `0xa1b2c3d4` (`d4 c3 b2 a1` on disk) |
+| 4 | 2 | version major | 2 |
+| 6 | 2 | version minor | 4 |
+| 8 | 4 | thiszone | 0 |
+| 12 | 4 | sigfigs | 0 |
+| 16 | 4 | snaplen | 2346 |
+| 20 | 4 | network | 105 (`LINKTYPE_IEEE802_11`) |
+
+**Packet record (16-byte header + `incl_len` bytes):**
+
+| Offset | Size | Field | Value |
+| --- | --- | --- | --- |
+| 0 | 4 | `ts_sec` | `timestamp_us / 1_000_000` |
+| 4 | 4 | `ts_usec` | `timestamp_us % 1_000_000` |
+| 8 | 4 | `incl_len` | captured octets (`len`) |
+| 12 | 4 | `orig_len` | on-air frame length (`wire_len`) |
+| 16 | `incl_len` | packet data | raw captured octets |
+
+Truncation is truthful: for a flagged capture `incl_len < orig_len`. `pcap_write_ring()`
+writes the global header and every held ring frame oldest-first through a byte sink without
+copying frames through the UI task (the storage layer supplies the sink).

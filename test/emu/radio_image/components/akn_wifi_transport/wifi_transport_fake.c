@@ -1,10 +1,14 @@
 /*
  * wifi_transport_fake.c — test substitute for components/akn_wifi_transport
- * (AKN-1007, ADR-0032): the receive-only API answered by spec-derived 802.11
- * beacons instead of the SoC radio, so the service, the app and the event path run
- * in the emulator with no RF. Radio test image only (test/emu/radio_image).
- * Integration evidence only — nothing here is on an antenna, and its memory
- * figures say nothing about the real esp_wifi stack (ADR-0031 §6).
+ * (AKN-1007, ADR-0032; AKN-0004, ADR-0052): the receive-only API answered by
+ * spec-derived 802.11 beacons instead of the SoC radio, so the service, the
+ * app and the event path run in the emulator with no RF. Radio test image only
+ * (test/emu/radio_image). Integration evidence only — nothing here is on an
+ * antenna, and its memory figures say nothing about the real esp_wifi stack
+ * (ADR-0031 §6).
+ *
+ * The steady-stream scene appends a vendor IE so each fake beacon exceeds the
+ * old 128-byte truncation bound and exercises the full-frame capture path.
  *
  * emu_wifi_scene (a GDB poke, scripts/test_emu.py) picks the behaviour:
  *   0  silence (open succeeds, no frame arrives)
@@ -19,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -26,8 +31,10 @@ volatile uint8_t emu_wifi_scene;
 
 enum { SCENE_SILENT = 0, SCENE_ONE = 1, SCENE_STREAM = 2, SCENE_OPEN_FAILS = 3 };
 
-#define STREAM_APS    4u
-#define STREAM_GAP_MS 20u
+#define STREAM_APS      4u
+#define STREAM_GAP_MS   20u
+#define STREAM_TAIL_TAG 0xDDu /* vendor-specific IE */
+#define STREAM_TAIL_LEN 100u
 
 static bool s_open;
 static bool s_delivered;
@@ -75,37 +82,53 @@ akn_err_t akn_wifi_transport_set_channel(uint8_t channel)
     return s_open ? AKN_OK : AKN_ERR_STATE;
 }
 
-static size_t put_beacon(uint8_t *buf, size_t cap, uint8_t ap, uint8_t *channel)
+static size_t put_beacon(uint8_t *buf, size_t cap, uint8_t ap, uint8_t *channel, bool long_frame)
 {
-    size_t n = sizeof k_beacon < cap ? sizeof k_beacon : cap;
+    size_t base = sizeof k_beacon;
+    size_t n = base < cap ? base : cap;
     memcpy(buf, k_beacon, n);
     if (n > 51u) {
         buf[15] = (uint8_t)(0x55u + ap);
         buf[21] = (uint8_t)(0x55u + ap);
         buf[51] = k_stream_channel[ap];
     }
+    if (long_frame && n == base && cap >= base + 2u + STREAM_TAIL_LEN) {
+        buf[base] = (uint8_t)STREAM_TAIL_TAG;
+        buf[base + 1u] = (uint8_t)STREAM_TAIL_LEN;
+        memset(buf + base + 2u, 0, STREAM_TAIL_LEN);
+        n += 2u + STREAM_TAIL_LEN; /* 154-byte valid beacon (> old 128 bound) */
+    }
     *channel = k_stream_channel[ap];
     return n;
 }
 
-size_t akn_wifi_transport_rx(uint8_t *buf, size_t cap, int8_t *rssi, uint8_t *channel,
-                               uint32_t timeout_ms)
+bool akn_wifi_transport_rx(akn_wifi_rx_frame_t *out, uint32_t timeout_ms)
 {
-    bool ok = s_open && buf != NULL && cap > 0u && rssi != NULL && channel != NULL;
+    if (out == NULL) {
+        return false;
+    }
+    bool ok = s_open;
     if (ok && emu_wifi_scene == SCENE_ONE && !s_delivered) {
         s_delivered = true;
-        size_t n = sizeof k_beacon < cap ? sizeof k_beacon : cap;
-        memcpy(buf, k_beacon, n);
-        *rssi = -42;
-        *channel = 6;
-        return n;
+        size_t n = put_beacon(out->data, AKN_WIFI_FRAME_MAX, 0, &out->channel, false);
+        out->len = (uint16_t)n;
+        out->wire_len = (uint16_t)n;
+        out->rssi = -42;
+        out->truncated = false;
+        out->timestamp_us = (uint64_t)esp_timer_get_time();
+        return true;
     }
     if (ok && emu_wifi_scene == SCENE_STREAM) {
         vTaskDelay(pdMS_TO_TICKS(STREAM_GAP_MS));
         uint8_t ap = (uint8_t)(s_seq++ % STREAM_APS);
-        *rssi = (int8_t)(-40 - (int)(ap * 7u));
-        return put_beacon(buf, cap, ap, channel);
+        size_t n = put_beacon(out->data, AKN_WIFI_FRAME_MAX, ap, &out->channel, true);
+        out->len = (uint16_t)n;
+        out->wire_len = (uint16_t)n;
+        out->rssi = (int8_t)(-40 - (int)(ap * 7u));
+        out->truncated = false;
+        out->timestamp_us = (uint64_t)esp_timer_get_time();
+        return true;
     }
     vTaskDelay(pdMS_TO_TICKS(timeout_ms)); /* mimic the real blocking wait on no frame */
-    return 0u;
+    return false;
 }
