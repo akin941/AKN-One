@@ -29,6 +29,7 @@ typedef struct {
     wifi_capture_ring_t frames; /* 8 full frames (AKN-0004, parser/PCAP) */
     wifi_history_t history;     /* channel hop + per-channel RSSI/frame history */
     uint32_t truncated_frames;  /* captures flagged truncated (never parsed) */
+    uint8_t pinned_channel;     /* 0 = hop schedule, 1..14 = fixed channel (AKN-0009) */
 } wifi_svc_t;
 
 /* Zero the survey, summary ring, full-frame ring, history and counters. */
@@ -36,6 +37,13 @@ void wifi_svc_init(wifi_svc_t *s);
 
 /* Set the channel dwell used by the history schedule (microseconds, > 0). */
 void wifi_svc_set_dwell(wifi_svc_t *s, uint32_t dwell_us);
+
+/*
+ * Pin the service to one channel (1..14) for targeted capture (AKN-0009);
+ * 0 (or out of range) resumes the deterministic hop schedule. While pinned,
+ * wifi_svc_advance() reports the pinned channel without advancing history.
+ */
+void wifi_svc_pin_channel(wifi_svc_t *s, uint8_t channel);
 
 /*
  * Advance the channel-hop schedule to now_us. When the channel changed, returns

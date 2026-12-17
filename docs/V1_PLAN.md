@@ -327,6 +327,27 @@ single radio; capture operates while promiscuous, not with AP/STA.
 **Acceptance.** PMKID and M1–M4 capture; valid hashcat 22000 + pcap files saved to storage;
 trigger bounded/confirmed; UI shows type and export path.
 
+**Delivered (AKN-0009, ADR-0060).** `components/akn_wifi` adds the pure `eapol_core` (data-frame
+LLC/SNAP `AA AA 03 00 00 00 88 8E` + EAPOL-Key dissection, M1–M4 classification from
+install/ack/secure/mic bits, replay counter, nonce, MIC, PMKID KDE extraction, AP/STA
+addresses from ToDS/FromDS, QoS header handling, protected/non-EAPOL/WPA3-SAE frames skipped,
+survey SSID lookup, and M1–M4 pairing with ANonce from M1/M3 and EAPOL/MIC from M2/M4) and
+`wpa22000` (hashcat mode 22000 PMKID/EAPOL line writer and strict read-back validator).
+`akn_wifi_attack` adds the pure `trigger_ctrl` wrapper over `deauth_ctrl` (short policy:
+100–1000 ms interval, 0.5–3 s duration, reason 7, same confirmation language and immediate
+stop) and the attack port now exposes a bounded promiscuous RX queue for trigger captures;
+the receive service gains a pinned-channel mode used by passive capture. The new
+`app_wifi_pmkid` (id `pmkid`, title `WiFi: PMKID/Handshake`, category `WiFi`) selects a
+survey AP/channel, chooses Passive or trigger mode (1/2/3 s), confirms with SSID/BSSID/channel/
+mode and the single-radio + PMF warnings, and shows frames/EAPOL counters, captured type
+(PMKID vs handshake) and export path; `pmkid_store` writes
+`captures/<ssid>_<bssid4>_<pmkid|hs>_NNNN.22000` and `.pcap` (existing `pcap_writer`) and
+reads both back to validate before reporting success. Host suites `test_eapol_core`,
+`test_wpa22000`, `test_trigger_ctrl` and `test_ui_wifi_pmkid` (240×240) cover the pure vectors,
+state/policy, passive/trigger paths, storage busy, timeout/error/user stops, export read-back
+and identifier-free logs. HIL on an owned WPA2 network (real PMKID/handshake capture, PC
+hashcat reading the export and pcap parsing) remains the gate.
+
 ### Feature 6 — BLE Scanner + Advertising Spam (AKN-0010, AKN-0011)
 
 **Goal.** Passive BLE scanner plus advertiser spam with adv/UUID/device spoofing and

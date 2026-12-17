@@ -1,0 +1,13 @@
+# The PMKID/handshake capture app's survey snapshot, target list, capture
+# frames/job and RX staging frame live in PSRAM: the 32-entry survey table and
+# the full-frame PCAP buffers are too large for internal BSS. Host tests ignore
+# this fragment.
+[mapping:app_wifi_pmkid_extram]
+archive: libapp_wifi_pmkid.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_wifi_pmkid:s_survey (extram_bss)
+        app_wifi_pmkid:s_targets (extram_bss)
+        app_wifi_pmkid:s_job (extram_bss)
+        app_wifi_pmkid:s_rx_frame (extram_bss)
+        pmkid_store:s_job (extram_bss)

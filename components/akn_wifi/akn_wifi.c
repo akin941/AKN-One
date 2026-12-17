@@ -130,6 +130,16 @@ bool akn_wifi_ready(void)
     return atomic_load(&s_ready);
 }
 
+void akn_wifi_pin_channel(uint8_t channel)
+{
+    if (s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    wifi_svc_pin_channel(&s_svc, channel);
+    xSemaphoreGive(s_lock);
+}
+
 void akn_wifi_survey_copy(wifi_survey_t *out)
 {
     if (out == NULL) {

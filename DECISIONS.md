@@ -4808,3 +4808,91 @@ and WPA2-PSK passwords are held only in the app configuration and never logged.
 responses or redirects, storage throughput/queue limits are too small for bursty submissions,
 or V1.1 wants user-stored portal templates, a client list view, or an emulator test image with
 a fake AP/HTTP/DNS port.
+
+## ADR-0060 — PMKID / EAPOL 4-way capture, trigger and hashcat-22000 / PCAP export
+
+**Context.** TASKS.md AKN-0009 (feature 5) needs passive PMKID / EAPOL 4-way handshake capture
+from the existing full-frame receive path, an optional short deauth trigger, and export of
+hashcat mode 22000 lines plus PCAP files to V1 storage, while keeping the receive-only
+transports untouched, the radio policy intact, pure cores ESP-IDF-free and every identity or
+key material off the console. Offline cracking must stay a PC task; WPA3/SAE is out of scope;
+the same radio cannot run capture/trigger and the evil-twin AP together.
+
+**Decision.**
+
+1. **Pure EAPOL/PMKID dissection in `components/akn_wifi`.** `eapol_core` parses a complete
+   802.11 Data/QoS-Data frame (ToDS xor FromDS, unprotected, header length incl. QoS/HT where
+   present), requires LLC/SNAP `AA AA 03 00 00 00 88 8E`, EAPOL type 2 and RSN descriptor
+   type 2, bounds-checks the declared EAPOL/Key Data lengths, classifies M1–M4 from Key Info
+   install/ack/secure/mic bits, reads replay counter, nonce, MIC, AP/STA MACs from the DS
+   bits, and extracts a PMKID KDE (`0xDD 0x14 00 0F AC 04` + 16 bytes) from Key Data.
+   Management frames (WPA3/SAE auth), protected/encrypted data, non-EAPOL payloads and other
+   descriptor types return `NOT_FOUND` (skipped); malformed/truncated frames return
+   `INVALID_ARG`; EAPOL frames over `EAPOL_MAX_LEN` (512) return `NOT_SUPPORTED`.
+   `eapol_handshake_t` pairs messages per (AP, STA), resetting on a peer change, and exports
+   the best available pair with ANonce from M1/M3 and MIC/EAPOL from M2/M4 using hashcat
+   message pair codes 00 (M1+M2), 01 (M1+M4), 02 (M2+M3), 03 (M3+M4). `eapol_survey_ssid()`
+   reads the ESSID for a BSSID from the existing survey snapshot.
+2. **Pure hashcat 22000 writer/validator.** `wpa22000` formats the PMKID form
+   `WPA*01*PMKID*MAC_AP*MAC_STA*ESSID***` and the EAPOL form
+   `WPA*02*MIC*MAC_AP*MAC_STA*ESSID*NONCE_AP*EAPOL*MESSAGEPAIR` with lowercase hex, fixed
+   field lengths (32/12/12/≤64/64/2·EAPOL/2), and validates lines on read-back (signature,
+   kind, field count, hex lengths, empty trailing fields on PMKID lines, message pair 0–3).
+   The EAPOL field is the complete EAPOL frame including its 4-octet header.
+3. **Trigger wrapper and capture radios.** `trigger_ctrl` (in `akn_wifi_attack`) wraps
+   `deauth_ctrl` with a short handshake-trigger policy: reason 7, interval 100–1000 ms and
+   duration 500–3000 ms (a 5 s deauth legal in AKN-0006 is refused), same MAC rules,
+   confirmation/PMF wording and immediate user stop; frames still come from
+   `dot11_mgmt_build()`. Passive capture keeps the survey receiver running and pins it to the
+   target channel (`akn_wifi_pin_channel`/`wifi_svc_pin_channel`) while the app visits the
+   full-frame ring (`akn_wifi_capture_visit`). Trigger mode stops the survey first, opens the
+   existing attack port (the only `esp_wifi` caller) on the channel, enables monitor mode and
+   polls a new bounded 4-frame RX queue filled by the port's promiscuous callback (PSRAM with
+   internal fallback; one staging frame in BSS) while the trigger sends its burst; both paths
+   close/unpin the receiver and stop the tick on stop or app exit. No new radio-policy call
+   is introduced (`set_promiscuous_rx_cb`/`set_promiscuous_filter` were already allowlisted
+   for the attack port).
+4. **Capture app and storage export.** `app_wifi_pmkid` (id `pmkid`, title
+   `WiFi: PMKID/Handshake`, category `WiFi`) selects a survey AP, channel 1–14, Passive or
+   Trigger (1/2/3 s), and confirms with SSID/channel/BSSID, bounded-deauth target (client or
+   broadcast), the AKN-0006 PMF warning, and `same radio: no AP mode`. Setup/running footers
+   state `single radio: no AP mode` and `cracking is a PC task`; the running/stopped screens
+   show frame/EAPOL counters, capture type `PMKID` vs `handshake`, and the export path, with
+   `BACK stops now`. A run finishes when a PMKID KDE or a pairable handshake is captured, or
+   after trigger duration + 3 s grace, on user stop, or on radio/trigger error.
+   `pmkid_store` writes `captures/<ssid up to 8 safe chars>_<bssid4>_<pmkid|hs>_NNNN.22000`
+   and the matching `.pcap` (existing `pcap_writer` core, LINKTYPE_IEEE802_11) through
+   `akn_storage`, then reads both back: the line is parsed/compared field by field and the
+   PCAP global/packet headers and EOF are checked; failures remove partial files and report
+   Busy/State/I/O. Logs carry counts, modes, capture type and error labels only — never
+   SSIDs, MACs, PMKIDs, MICs or EAPOL bytes.
+5. **Tests and emulator TOMLs.** `test_eapol_core`, `test_wpa22000`, `test_trigger_ctrl` and
+   `test_ui_wifi_pmkid` (240×240 with fake survey/attack/storage ports, export read-back and
+   no-identifier log scan) plus the pinned-channel check in `test_wifi_svc`; explicit
+   launcher-row references in emulator TOMLs were shifted for the added app row (Settings 30,
+   Storage 31, Modules 28). Emulator scenarios were not run.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Put EAPOL parsing or line formatting in the app | Pure cores in `akn_wifi` are host-testable without UI/radio and follow the existing dissector/writer layout; the app only orchestrates. |
+| Parse the EAPOL payload inside `dot11_frame` / the guarded survey path | The survey path intentionally never surfaces frame bodies; a separate pure core keeps SECURITY_SCOPE §2's survey rule and the radio policy checks intact. |
+| Pair handshake inside the port or UI callbacks | Pairing and message-pair selection are byte-level state that must be host-tested deterministically; `eapol_handshake_t` is pure and carrier-free. |
+| Reuse deauth_ctrl directly from the app with no wrapper | The trigger must enforce a shorter duration policy than general deauth and keep the same confirmation/stop language; `trigger_ctrl` makes that refusal host-testable. |
+| Add a second radio init path in the app | All `esp_wifi` calls stay in `akn_wifi_attack`'s port; adding the RX queue there reuses its lazy open/close symmetry and keeps the receive transport untouched. |
+| Emit hashcat lines from a partially captured EAPOL or without read-back | Hashcat silently rejects malformed lengths; strict field/hex validation, write + read-back comparison and PCAP header checks make a reported save trustworthy. |
+| Use a different PCAP writer for EAPOL frames | The existing `pcap_writer` already emits LINKTYPE_IEEE802_11 records with truthful lengths; reusing it avoids divergent formats. |
+
+**Consequences.** Feature 5 is host-verified (parser/writer/trigger vectors, pairing, UI on
+240×240 with sanitizers, firmware and kit Docker builds, 156 host tests, 30/30 checks,
+radio/layer policy green). HIL on an owned WPA2 network — real PMKID/M1–M4 capture, hashcat
+mode 22000 reading the exported file and a pcap tool parsing the `.pcap` — has not been run
+and is not claimed; the radio emulator image has no fake attack-port RX substitution, so
+emulator scenarios were not run. Key material stays in bounded RAM/PSRAM until exported and
+is never logged; offline cracking remains a PC task.
+
+**Revisit trigger.** HIL shows the single-port RX queue drops handshake messages (needs a
+larger/PPS-aware queue or a dedicated callback into the capture store), the 20 ms tick cannot
+service trigger sends promptly, hashcat rejects a field variation from real-world M1–M4
+frames, or the emulator gains a fake attack-port RX substitution to script the capture path.

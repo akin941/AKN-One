@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 38
-> reusable components and 24 apps (UI, display, input, event bus, storage, settings, log,
+> reusable components and 26 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -18,8 +18,9 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > dump and gated block-write driver with MIFARE app tools (AKN-0013, ADR-0054; Crypto1 in
 > the chip, no card emulation).
 > V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
-> (AKN-0007) and the evil twin + captive portal (AKN-0008, ADR-0059) are delivered as
-> host-verified apps; BLE spam app, PMKID and raw L2 are still to be built.
+> (AKN-0007), the evil twin + captive portal (AKN-0008, ADR-0059) and PMKID / EAPOL 4-way
+> capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060) are delivered as
+> host-verified apps; BLE spam app and raw L2 are still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -100,7 +101,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) — delivered as the `WiFi: Deauth` app and pure controller/port (AKN-0006, ADR-0057) |
 | 3 | Beacon Spam / Probe Request Flood — delivered as the `WiFi: Beacon/Probe` app with pure builders and controller (AKN-0007, ADR-0058) |
 | 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) — delivered as the `WiFi: Evil Twin` app with pure portal/DNS/controller cores and the AP/HTTP/DNS port (AKN-0008, ADR-0059) |
-| 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export |
+| 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export — delivered as the `WiFi: PMKID/Handshake` app with pure EAPOL/PMKID parser, 22000 writer and bounded trigger wrapper (AKN-0009, ADR-0060) |
 | 6 | BLE Scanner + Advertising Spam (adv/UUID/device spoofing, iBeacon/Eddystone) |
 | 7 | BLE GATT Explorer (connect, service/characteristic discovery) |
 | 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK, Type 2 NDEF, MIFARE Classic dictionary auth/dump; no emulation) |

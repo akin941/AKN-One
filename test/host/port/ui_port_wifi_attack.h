@@ -18,7 +18,13 @@ unsigned ui_port_wifi_attack_opens(void);
 unsigned ui_port_wifi_attack_closes(void);
 uint8_t ui_port_wifi_attack_channel(void);
 bool ui_port_wifi_attack_is_open(void);
+bool ui_port_wifi_attack_monitor_on(void);
 bool ui_port_wifi_attack_tick_running(void);
 unsigned ui_port_wifi_attack_tx_count(void);
 size_t ui_port_wifi_attack_last_len(void);
 const uint8_t *ui_port_wifi_attack_last_frame(void);
+
+/* Inject one received frame into the fake monitor RX queue (AKN-0009). */
+void ui_port_wifi_attack_rx_clear(void);
+void ui_port_wifi_attack_rx_push(const uint8_t *frame, size_t len, int8_t rssi, uint8_t channel,
+                                 uint64_t timestamp_us);

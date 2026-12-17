@@ -24,6 +24,41 @@ static unsigned s_tx_count;
 static size_t s_last_len;
 static uint8_t s_last_frame[DOT11_FRAME_MAX];
 
+#define RXQ_LEN 8
+static akn_wifi_attack_rx_frame_t s_rxq[RXQ_LEN];
+static unsigned s_rx_head;
+static unsigned s_rx_count;
+
+void ui_port_wifi_attack_rx_clear(void)
+{
+    s_rx_head = 0u;
+    s_rx_count = 0u;
+}
+
+void ui_port_wifi_attack_rx_push(const uint8_t *frame, size_t len, int8_t rssi, uint8_t channel,
+                                 uint64_t timestamp_us)
+{
+    if (frame == NULL || len == 0u || len > AKN_WIFI_ATTACK_RX_FRAME_MAX || s_rx_count >= RXQ_LEN) {
+        return;
+    }
+    unsigned idx = (s_rx_head + s_rx_count) % RXQ_LEN;
+    akn_wifi_attack_rx_frame_t *f = &s_rxq[idx];
+    memset(f, 0, sizeof(*f));
+    f->timestamp_us = timestamp_us;
+    f->len = (uint16_t)len;
+    f->wire_len = (uint16_t)len;
+    f->rssi = rssi;
+    f->channel = channel;
+    f->truncated = false;
+    memcpy(f->data, frame, len);
+    s_rx_count++;
+}
+
+bool ui_port_wifi_attack_monitor_on(void)
+{
+    return s_open && s_monitor;
+}
+
 void ui_port_wifi_attack_reset(void)
 {
     s_open = false;
@@ -37,6 +72,7 @@ void ui_port_wifi_attack_reset(void)
     s_tx_count = 0u;
     s_last_len = 0u;
     memset(s_last_frame, 0, sizeof s_last_frame);
+    ui_port_wifi_attack_rx_clear();
 }
 
 void ui_port_wifi_attack_fail_open(akn_err_t err)
@@ -164,6 +200,17 @@ void akn_wifi_attack_monitor_exit(void)
     akn_wifi_attack_close();
 }
 
+bool akn_wifi_attack_rx_poll(akn_wifi_attack_rx_frame_t *out)
+{
+    if (out == NULL || !s_open || !s_monitor || s_rx_count == 0u) {
+        return false;
+    }
+    *out = s_rxq[s_rx_head];
+    s_rx_head = (s_rx_head + 1u) % RXQ_LEN;
+    s_rx_count--;
+    return true;
+}
+
 void akn_wifi_attack_port_stats(akn_wifi_attack_port_stats_t *out)
 {
     if (out == NULL) {
@@ -196,6 +243,18 @@ akn_err_t beacon_tick_start(void)
 }
 
 void beacon_tick_stop(void)
+{
+    s_tick_running = false;
+}
+
+/* Tick source stubs for the Wi-Fi PMKID/Handshake capture app (AKN-0009). */
+akn_err_t capture_tick_start(void)
+{
+    s_tick_running = true;
+    return AKN_OK;
+}
+
+void capture_tick_stop(void)
 {
     s_tick_running = false;
 }

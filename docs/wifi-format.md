@@ -135,7 +135,9 @@ service's fixed state budget rose to 32 KiB in ADR-0056 to hold the AP/security 
 The session's own capture log is written to the user's card only through the storage API;
 the console still carries counts and header fields, never raw frame octets or identifiers.
 The PCAP file-export UI is a later feature task; the writer core and the in-place ring
-consumer path are implemented and host-tested now.
+consumer path are implemented and host-tested now. AKN-0009 (ADR-0060) adds the first app
+export path: the PMKID/handshake app writes its captured EAPOL frames through the same
+`pcap_writer` core as `captures/<name>.pcap` (see below).
 
 ## PCAP export (`pcap_writer`)
 
@@ -167,3 +169,45 @@ Classic libpcap file format, little-endian, microsecond timestamps, network
 Truncation is truthful: for a flagged capture `incl_len < orig_len`. `pcap_write_ring()`
 writes the global header and every held ring frame oldest-first through a byte sink without
 copying frames through the UI task (the storage layer supplies the sink).
+
+## PMKID / EAPOL handshake export — `captures/<name>.22000` and `.pcap` (AKN-0009, ADR-0060)
+
+The `WiFi: PMKID/Handshake` app captures EAPOL-Key frames on the selected AP/channel from
+the full 802.11 data frames and exports one capture as two files in `captures/`:
+
+```
+<ssid up to 8 safe chars>_<last 4 hex of BSSID>_<pmkid|hs>_<NNNN>.22000
+<same stem>.pcap
+```
+
+(`NNNN` is the next free `0001`…`9999` index found by scanning `captures/`; the SSID is
+reduced to `[A-Za-z0-9_-]` and `ap` when empty.) The `.22000` line is hashcat mode 22000
+(`WPA-PBKDF2-PMKID+EAPOL`), lowercase hex fields separated by `*`:
+
+```
+WPA*01*PMKID*MAC_AP*MAC_STA*ESSID***
+WPA*02*MIC*MAC_AP*MAC_STA*ESSID*NONCE_AP*EAPOL*MESSAGEPAIR
+```
+
+* PMKID/MIC are 16 bytes (32 hex), MACs 6 bytes (12 hex, no separators), ESSID 0–32 raw
+  bytes (hex), NONCE_AP = ANonce from M1/M3 (64 hex), EAPOL = the complete EAPOL frame
+  including its 4-octet header (hex), MESSAGEPAIR = `00` M1+M2, `01` M1+M4, `02` M2+M3,
+  `03` M3+M4. The PMKID form leaves the last three empty fields (`***` after the ESSID).
+* `eapol_core` accepts unprotected Data/QoS-Data frames with ToDS xor FromDS, LLC/SNAP
+  `AA AA 03 00 00 00 88 8E`, EAPOL type 2 and RSN descriptor type 2; management
+  (WPA3/SAE auth), protected/encrypted data frames and non-EAPOL payloads are skipped. It
+  classifies M1–M4 from the Key Info install/ack/secure/mic bits and extracts a PMKID KDE
+  (`0xDD 0x14 00 0F AC 04` + 16 bytes) from Key Data.
+* The `.pcap` uses the existing `pcap_writer` core (`LINKTYPE_IEEE802_11 = 105`,
+  little-endian, microsecond timestamps, truthful `incl_len`/`orig_len`) and contains the
+  captured EAPOL 802.11 frames oldest first.
+* `pmkid_store` writes both files atomically, then opens and reads each back: the `.22000`
+  line is parsed by `wpa22000_parse_line()` and compared field by field with the capture;
+  the `.pcap` global header, packet lengths and EOF are checked against the expected frame
+  list. Only a validated pair counts as saved; a failure removes partial files, reports the
+  error on screen (`save err: <label>`) and logs only `pmkid: saved type=<pmkid|hs> read back
+  match` / `save failed: <err>` — never the SSID, MACs or key material.
+* Offline cracking is a PC task (hashcat mode 22000); WPA3/SAE is out of scope. The UI
+  states the single-radio limit (capture/trigger and AP mode are not simultaneous) and the
+  trigger mode wraps the bounded AKN-0006 deauth policy. Real WPA2 capture and PC hashcat /
+  pcap verification remain the HIL gate.

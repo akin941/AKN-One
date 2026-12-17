@@ -14,6 +14,12 @@ static bool s_wifi_up = true;
 static bool s_wifi_running;
 static int s_wifi_starts;
 static int s_wifi_stops;
+static uint8_t s_pinned_channel;
+
+#define FRAME_RING_LEN 8
+static wifi_capture_frame_t s_frame_ring[FRAME_RING_LEN];
+static uint32_t s_frame_head;
+static uint32_t s_frame_count;
 
 static ble_svc_t s_ble;
 static bool s_ble_up = true;
@@ -30,6 +36,42 @@ void ui_port_wifi_reset(void)
     s_wifi_running = false;
     s_wifi_starts = 0;
     s_wifi_stops = 0;
+    s_pinned_channel = 0u;
+    s_frame_head = 0u;
+    s_frame_count = 0u;
+}
+
+uint8_t ui_port_wifi_pinned_channel(void)
+{
+    return s_pinned_channel;
+}
+
+void ui_port_wifi_ring_clear(void)
+{
+    s_frame_head = 0u;
+    s_frame_count = 0u;
+}
+
+akn_err_t ui_port_wifi_ring_push(const uint8_t *frame, size_t len, int8_t rssi, uint8_t channel,
+                                 uint64_t timestamp_us)
+{
+    if (frame == NULL || len == 0u || len > WIFI_CAPTURE_FRAME_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    wifi_capture_frame_t *f = &s_frame_ring[s_frame_head];
+    memset(f, 0, sizeof(*f));
+    f->timestamp_us = timestamp_us;
+    f->len = (uint16_t)len;
+    f->wire_len = (uint16_t)len;
+    f->rssi = rssi;
+    f->channel = channel;
+    f->truncated = false;
+    memcpy(f->data, frame, len);
+    s_frame_head = (s_frame_head + 1u) % FRAME_RING_LEN;
+    if (s_frame_count < FRAME_RING_LEN) {
+        s_frame_count++;
+    }
+    return AKN_OK;
 }
 
 void ui_port_wifi_set_up(bool up)
@@ -94,6 +136,11 @@ bool akn_wifi_ready(void)
     return s_wifi_running;
 }
 
+void akn_wifi_pin_channel(uint8_t channel)
+{
+    s_pinned_channel = (channel >= 1u && channel <= 14u) ? channel : 0u;
+}
+
 void akn_wifi_survey_copy(wifi_survey_t *out)
 {
     if (out != NULL) {
@@ -117,9 +164,19 @@ void akn_wifi_history_copy(wifi_history_t *out)
 
 uint32_t akn_wifi_capture_visit(wifi_capture_visit_fn fn, void *ctx)
 {
-    (void)fn;
-    (void)ctx;
-    return 0u;
+    if (fn == NULL || s_frame_count == 0u) {
+        return 0u;
+    }
+    uint32_t visited = 0u;
+    uint32_t start = (s_frame_head + FRAME_RING_LEN - s_frame_count) % FRAME_RING_LEN;
+    for (uint32_t i = 0u; i < s_frame_count; i++) {
+        uint32_t idx = (start + i) % FRAME_RING_LEN;
+        visited++;
+        if (!fn(&s_frame_ring[idx], ctx)) {
+            break;
+        }
+    }
+    return visited;
 }
 
 void ui_port_ble_reset(void)

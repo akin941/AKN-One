@@ -47,6 +47,12 @@ void akn_wifi_stop(void);
 /* True while the radio is up and receiving. Any task. */
 bool akn_wifi_ready(void);
 
+/*
+ * Pin the running receiver to one 2.4 GHz channel (1..14) for targeted
+ * capture (AKN-0009); 0 resumes the channel-hop schedule. Safe from any task.
+ */
+void akn_wifi_pin_channel(uint8_t channel);
+
 /* Copy a consistent snapshot of the survey for a reader (the app). out must be
  * non-NULL; zeros it when the service has no data yet. */
 void akn_wifi_survey_copy(wifi_survey_t *out);

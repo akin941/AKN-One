@@ -12,6 +12,8 @@ idf_component_register(
         "capture_core.c"
         "history_core.c"
         "pcap_writer.c"
+        "eapol_core.c"
+        "wpa22000.c"
         "wifi_log.c"
         "wifi_svc.c"
         "akn_wifi.c"

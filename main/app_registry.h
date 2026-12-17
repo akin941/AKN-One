@@ -28,6 +28,7 @@ extern const akn_app_t app_wifi;
 extern const akn_app_t app_wifi_attack;
 extern const akn_app_t app_wifi_beacon;
 extern const akn_app_t app_wifi_evil_twin;
+extern const akn_app_t app_wifi_pmkid;
 extern const akn_app_t app_lf;
 extern const akn_app_t app_hid;
 extern const akn_app_t app_fwupdate;

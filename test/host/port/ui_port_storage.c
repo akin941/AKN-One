@@ -102,7 +102,7 @@ akn_err_t akn_storage_export_result(void)
 
 /* ---- captures/ in memory ---- */
 #define FILES     20
-#define NAME_MAX_ 24
+#define NAME_MAX_ 40 /* akn_storage names are up to 32 chars + NUL */
 #define TEXT_MAX  16384 /* buffer; the default per-file limit stays 2048 for existing tests */
 static size_t s_text_max = 2048;
 
@@ -247,6 +247,22 @@ void akn_storage_discard(akn_file_t *f)
         s_files[f->idx].used = false;
         s_handle_open = false;
     }
+}
+
+akn_err_t akn_storage_remove(akn_dir_t dir, const char *name)
+{
+    if (name == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_state != AKN_STORAGE_MOUNTED) {
+        return AKN_ERR_STATE;
+    }
+    int i = find(dir, name);
+    if (i < 0) {
+        return AKN_ERR_NOT_FOUND;
+    }
+    s_files[i].used = false;
+    return AKN_OK;
 }
 
 akn_err_t akn_storage_list(akn_dir_t dir, akn_storage_list_fn fn, void *ctx)

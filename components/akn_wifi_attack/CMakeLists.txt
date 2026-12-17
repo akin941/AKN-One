@@ -13,6 +13,7 @@ idf_component_register(
         "portal_core.c"
         "captive_dns_core.c"
         "portal_ctrl.c"
+        "trigger_ctrl.c"
         "port/wifi_attack_port.c"
         "port/wifi_ap_port.c"
     INCLUDE_DIRS

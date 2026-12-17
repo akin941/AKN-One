@@ -750,7 +750,11 @@ set(WAT_SRC_flood_ctrl ${AKN_COMPONENTS}/akn_wifi_attack/flood_ctrl.c
 set(WAT_SRC_portal_core ${AKN_COMPONENTS}/akn_wifi_attack/portal_core.c)
 set(WAT_SRC_captive_dns_core ${AKN_COMPONENTS}/akn_wifi_attack/captive_dns_core.c)
 set(WAT_SRC_portal_ctrl ${AKN_COMPONENTS}/akn_wifi_attack/portal_ctrl.c)
-foreach(wat_test dot11_mgmt deauth_ctrl flood_ctrl portal_core captive_dns_core portal_ctrl)
+set(WAT_SRC_trigger_ctrl ${AKN_COMPONENTS}/akn_wifi_attack/trigger_ctrl.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/deauth_ctrl.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/dot11_mgmt.c)
+foreach(wat_test dot11_mgmt deauth_ctrl flood_ctrl portal_core captive_dns_core portal_ctrl
+                  trigger_ctrl)
     add_executable(run_${wat_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${wat_test}.c
         ${WAT_SRC_${wat_test}})
     target_include_directories(run_${wat_test}_tests PRIVATE ${WAT_INCLUDES})
@@ -759,6 +763,33 @@ foreach(wat_test dot11_mgmt deauth_ctrl flood_ctrl portal_core captive_dns_core 
     target_link_libraries(run_${wat_test}_tests PRIVATE unity)
     add_test(NAME akn_wat_${wat_test}_tests COMMAND run_${wat_test}_tests)
 endforeach()
+
+# akn_wifi's pure EAPOL/PMKID parser and hashcat-22000 writer (AKN-0009,
+# ADR-0060) against spec-derived vectors; the parser's survey lookup links the
+# survey core it reads.
+set(WIFI_CORE_INCLUDES ${AKN_COMPONENTS}/akn_wifi/include)
+add_executable(run_eapol_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_eapol_core.c
+    ${AKN_COMPONENTS}/akn_wifi/eapol_core.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+)
+target_include_directories(run_eapol_core_tests PRIVATE ${WIFI_CORE_INCLUDES})
+target_compile_options(run_eapol_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_eapol_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_eapol_core_tests PRIVATE unity)
+add_test(NAME akn_eapol_core_tests COMMAND run_eapol_core_tests)
+
+add_executable(run_wpa22000_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_wpa22000.c
+    ${AKN_COMPONENTS}/akn_wifi/wpa22000.c
+)
+target_include_directories(run_wpa22000_tests PRIVATE ${WIFI_CORE_INCLUDES})
+target_compile_options(run_wpa22000_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_wpa22000_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_wpa22000_tests PRIVATE unity)
+add_test(NAME akn_wpa22000_tests COMMAND run_wpa22000_tests)
 
 # akn_ble_attack's pure BLE advertising builders and policy/arbiter (AKN-0010,
 # ADR-0053). The builder suite also links akn_ble's receive dissector to
@@ -1507,6 +1538,42 @@ target_compile_options(run_ui_wifi_evil_twin_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_wifi_evil_twin_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_ui_wifi_evil_twin_tests PRIVATE unity)
 add_test(NAME akn_ui_wifi_evil_twin_tests COMMAND run_ui_wifi_evil_twin_tests)
+
+# The real Wi-Fi PMKID / 4-way handshake capture app on the 240x240 panel
+# (AKN-0009, ADR-0060): survey target/channel/mode/trigger setup, passive pin
+# ring capture, bounded trigger + monitor RX, hashcat 22000 + PCAP export with
+# read-back, storage busy, timeout/error/user stops, exit and no-identifier logs.
+add_executable(run_ui_wifi_pmkid_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_wifi_pmkid.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wifi_pmkid/app_wifi_pmkid.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wifi_pmkid/pmkid_store.c
+    ${AKN_COMPONENTS}/akn_wifi/eapol_core.c
+    ${AKN_COMPONENTS}/akn_wifi/wpa22000.c
+    ${AKN_COMPONENTS}/akn_wifi/pcap_writer.c
+    ${AKN_COMPONENTS}/akn_wifi/capture_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/trigger_ctrl.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/deauth_ctrl.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/dot11_mgmt.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wifi_attack.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wifi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_wifi_pmkid_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_wifi/include ${AKN_COMPONENTS}/akn_ble/include
+    ${AKN_COMPONENTS}/akn_wifi_attack/include
+    ${AKN_COMPONENTS}/akn_storage/include
+    ${AKN_COMPONENTS}/akn_storage_medium/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wifi_pmkid
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wifi_attack)
+target_compile_options(run_ui_wifi_pmkid_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_wifi_pmkid_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_wifi_pmkid_tests PRIVATE unity)
+add_test(NAME akn_ui_wifi_pmkid_tests COMMAND run_ui_wifi_pmkid_tests)
 
 # The gcovr report itself is generated by scripts/test_host.sh --coverage
 # (invoking gcovr directly) once --coverage has produced .gcda/.gcno files

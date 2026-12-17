@@ -23,6 +23,7 @@ void wifi_svc_init(wifi_svc_t *s)
         capture_ring_init(&s->frames);
         wifi_history_init(&s->history, 1u, WIFI_HISTORY_DWELL_US);
         s->truncated_frames = 0u;
+        s->pinned_channel = 0u;
     }
 }
 
@@ -33,9 +34,24 @@ void wifi_svc_set_dwell(wifi_svc_t *s, uint32_t dwell_us)
     }
 }
 
+void wifi_svc_pin_channel(wifi_svc_t *s, uint8_t channel)
+{
+    if (s == NULL) {
+        return;
+    }
+    s->pinned_channel = (channel >= 1u && channel <= WIFI_SURVEY_CHANNELS) ? channel : 0u;
+}
+
 bool wifi_svc_advance(wifi_svc_t *s, uint64_t now_us, uint8_t *channel)
 {
     if (s == NULL) {
+        return false;
+    }
+    if (s->pinned_channel >= 1u && s->pinned_channel <= WIFI_SURVEY_CHANNELS) {
+        survey_set_channel(&s->survey, s->pinned_channel);
+        if (channel != NULL) {
+            *channel = s->pinned_channel;
+        }
         return false;
     }
     bool changed = wifi_history_advance(&s->history, now_us);

@@ -17,6 +17,10 @@ void ui_port_wifi_set_capture(const wifi_capture_t *c);
 void ui_port_wifi_set_history(const wifi_history_t *h);
 int ui_port_wifi_starts(void);
 int ui_port_wifi_stops(void);
+uint8_t ui_port_wifi_pinned_channel(void);
+void ui_port_wifi_ring_clear(void);
+akn_err_t ui_port_wifi_ring_push(const uint8_t *frame, size_t len, int8_t rssi, uint8_t channel,
+                                 uint64_t timestamp_us);
 
 void ui_port_ble_reset(void);
 void ui_port_ble_set_up(bool up);

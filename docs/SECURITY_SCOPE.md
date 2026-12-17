@@ -48,7 +48,18 @@ shown on the device screen and written to the operator's own storage; console lo
   client address and field names/values; there is no HTTPS interception, no transparent
   credential capture and no auto-run. The running screen shows clients/captures/save errors
   and stops on BACK/OK or app exit, closing tick, AP, HTTP and DNS with no background run.
-- PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export
+- PMKID / EAPOL 4-way handshake capture and trigger (AKN-0009, ADR-0060): passive receive on
+  the selected survey AP/channel or a short bounded trigger deauth (wrapper over the AKN-0006
+  controller: reason 7, interval 100–1000 ms, duration 0.5–3 s, same PMF warning and immediate
+  stop), capturing EAPOL-Key M1–M4 from full 802.11 data frames and PMKID KDEs
+  (`0xDD 0x14 00 0F AC 04`) within M1; WPA3/SAE and encrypted/protected data frames are
+  skipped. Captures are exported as `captures/<ssid>_<bssid4>_<pmkid|hs>_NNNN.22000`
+  (hashcat mode 22000) and matching `.pcap` files (existing `pcap_writer`,
+  `LINKTYPE_IEEE802_11`), both read back and validated; the UI requires explicit confirmation
+  naming the target SSID/BSSID/channel/mode, states that offline cracking is a PC task and
+  that the same radio cannot run capture/trigger and AP mode together, shows the captured
+  type (PMKID vs handshake) and export path, and closes the radio/tick on stop or app exit.
+  No on-device cracking and no WPA3 SAE capture.
 - V1.1: WPS PIN brute force, probe/beacon variants
 - Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
 WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a PC. No 5 GHz.
@@ -105,8 +116,9 @@ No network-based remote code execution exploits; no CVE vulnerability scanner; f
 proximity and local network testing only.
 
 ### 4.3 Cryptographic Breakthroughs
-No real-time/online WPA/WPA2 cracking (offline hash export only), no RSA/ECC factorization or
-brute force; relies on protocol weaknesses, not crypto-breaking.
+No real-time/online WPA/WPA2 cracking (offline hash export only; PMKID/handshake files are
+for a PC with hashcat, never cracked on the device), no RSA/ECC factorization or brute force;
+relies on protocol weaknesses, not crypto-breaking. WPA3/SAE is out of scope.
 
 ### 4.4 Cellular/GSM and Satellite/Long-Range RF
 No IMSI catching / Stingray, SMS interception, cellular jamming, satellite interference or long-range RF beyond handheld range (~10 m Wi-Fi, ~1 m NFC).
@@ -131,6 +143,8 @@ boot, and only one USB volume (storage or the dormant `fwstage` staging volume) 
 a time (ADR-0051).
 
 ## 5. Hardware Constraints as Scope Boundaries
+- **Single radio**: Wi-Fi capture/trigger (PMKID, ADR-0060) is not simultaneous with softAP mode,
+  and evil-twin AP is not simultaneous with deauth/monitor; the UI states this.
 
 - **ESP32-S3 radio**: 2.4 GHz Wi-Fi/BLE only; one radio (monitor, AP or STA; Wi-Fi/BLE shared).
 - **Promiscuous RX, not true monitor**: full frames are captured up to the 2346-octet 802.11 maximum (AKN-0004, ADR-0052); larger captures are flagged truncated and never parsed. No 5 GHz and no raw RF sampling; not a true radiotap monitor.
@@ -174,7 +188,10 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    or app exit — never at boot and never continuing in the background. The evil twin and
    captive portal (ADR-0059) likewise start only after an explicit confirmation naming
    SSID/channel/security/template, refuse malformed/oversized form posts, and tear down the
-   softAP, HTTP server and DNS responder together on stop, failure or app exit.
+   softAP, HTTP server and DNS responder together on stop, failure or app exit. PMKID /
+   handshake capture (ADR-0060) is passive by default; its trigger mode wraps the AKN-0006
+   deauth controller with a shorter 0.5–3 s duration limit, sends only after confirmation with
+   the PMF warning, and stops the burst and closes the radio immediately on stop or app exit.
 
 ## 9. Relationship to Other Documents
 

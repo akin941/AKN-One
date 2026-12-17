@@ -688,6 +688,28 @@ builds pass; HIL real phone association and portal submission remain the HIL gat
 emulator image has no AP/HTTP/DNS fake substitution, so emulator scenarios were not run;
 explicit launcher-row references in five TOMLs were shifted for the added app row).
 
+AKN-0009 (ADR-0060) adds host-verified evidence for PMKID / EAPOL 4-way capture, trigger and
+export: `test_eapol_core` covers spec-derived 802.11 data-frame vectors (M1 with/without a
+PMKID KDE, M2/M3/M4, QoS and ToDS/FromDS address mapping, survey SSID lookup, all four
+hashcat message pairs, skip paths for WPA3/SAE/management, protected and non-EAPOL frames,
+and truncated/malformed/overlong EAPOL rejection); `test_wpa22000` checks exact field order
+and hex sizes for the PMKID and EAPOL lines, writer buffer/argument errors, round-trip parse
+with trailing newline and malformed line rejection; `test_trigger_ctrl` covers the short
+trigger policy bounds (interval 100–1000 ms, duration 0.5–3 s), delegation to the AKN-0006
+controller, the targeted/broadcast deauth byte vectors, counters, user stop and TX-error
+path; `test_wifi_svc` adds the pinned-channel capture mode. `test_ui_wifi_pmkid` drives the
+real `WiFi: PMKID/Handshake` app on 240×240 with fake Wi-Fi/attack/storage ports and clock:
+survey target/channel/mode/trigger setup, confirmation text with the single-radio and PMF
+lines, passive ring capture and export of `captures/<ssid>_<bssid4>_pmkid_NNNN.{22000,pcap}`
+with exact hashcat line and PCAP header/packet headers, trigger burst + monitor RX pairing
+M1+M2 into the `WPA*02` line and two-frame PCAP, broadcast trigger and 3 s grace timeout,
+open failure, storage-busy error display, user stop, exit while running, no-target refusal
+and no-identifier logs. Radio policy and layer checks pass unchanged; firmware/kit Docker
+builds pass. Real capture of a PMKID/handshake on an owned WPA2 network, PC hashcat reading
+the exported 22000 file and independent pcap parsing remain the HIL gate; emulator scenarios
+were not run (no fake attack-port RX substitution in the radio image), and the explicit
+launcher-row references in the emulator TOMLs were shifted for the added app row.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

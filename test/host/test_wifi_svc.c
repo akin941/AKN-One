@@ -200,6 +200,30 @@ static void test_hop_advance(void)
     TEST_ASSERT_EQUAL_UINT8(3u, s.survey.cur_channel);
 }
 
+static void test_pinned_channel_holds_for_capture(void)
+{
+    wifi_svc_t s;
+    wifi_svc_init(&s);
+    wifi_svc_set_dwell(&s, 1000u);
+    uint8_t ch = 0u;
+    wifi_svc_pin_channel(&s, 6u);
+    TEST_ASSERT_FALSE(wifi_svc_advance(&s, 5000u, &ch));
+    TEST_ASSERT_EQUAL_UINT8(6u, ch);
+    TEST_ASSERT_EQUAL_UINT8(6u, s.survey.cur_channel);
+    TEST_ASSERT_EQUAL_UINT32(0u, wifi_history_len(&s.history));
+    /* Out-of-range pin resumes hopping; 0 is an explicit unpin. */
+    wifi_svc_pin_channel(&s, 15u);
+    TEST_ASSERT_TRUE(wifi_svc_advance(&s, 6000u, &ch));
+    TEST_ASSERT_EQUAL_UINT8(0u, s.pinned_channel);
+    wifi_svc_pin_channel(&s, 9u);
+    TEST_ASSERT_FALSE(wifi_svc_advance(&s, 7000u, &ch));
+    TEST_ASSERT_EQUAL_UINT8(9u, ch);
+    TEST_ASSERT_EQUAL_UINT8(9u, s.survey.cur_channel);
+    wifi_svc_pin_channel(&s, 0u);
+    wifi_svc_pin_channel(NULL, 6u);
+    TEST_ASSERT_EQUAL_UINT8(0u, s.pinned_channel);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -210,5 +234,6 @@ int main(void)
     RUN_TEST(test_truncated_input_is_flagged_never_parsed);
     RUN_TEST(test_rx_validation_changes_nothing);
     RUN_TEST(test_hop_advance);
+    RUN_TEST(test_pinned_channel_holds_for_capture);
     return UNITY_END();
 }

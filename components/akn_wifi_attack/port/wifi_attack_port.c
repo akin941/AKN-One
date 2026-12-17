@@ -14,7 +14,12 @@
 #include <string.h>
 
 #include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "freertos/queue.h"
 #include "akn_wifi_attack.h"
 
 #define DOT11_IF_STA   WIFI_IF_STA
@@ -26,6 +31,57 @@ static uint8_t s_channel;
 static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
 
+/* Bounded RX queue for monitor capture (AKN-0009). The staging frame is
+ * copied into the queue inside the Wi-Fi task callback; the queue itself is
+ * allocated from PSRAM with an internal-RAM fallback (as the RX transport). */
+static QueueHandle_t s_rx_queue;
+static akn_wifi_attack_rx_frame_t s_rx_stage;
+
+static void promisc_cb(void *buf, wifi_promiscuous_pkt_type_t type)
+{
+    if (buf == NULL || s_rx_queue == NULL) {
+        return;
+    }
+    if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA && type != WIFI_PKT_CTRL) {
+        return;
+    }
+    const wifi_promiscuous_pkt_t *pkt = (const wifi_promiscuous_pkt_t *)buf;
+    uint32_t n = (uint32_t)pkt->rx_ctrl.sig_len;
+    if (n == 0u) {
+        return;
+    }
+    uint16_t wire = (n > 0xFFFFu) ? (uint16_t)0xFFFFu : (uint16_t)n;
+    size_t copy = n;
+    bool truncated = false;
+    if (copy > AKN_WIFI_ATTACK_RX_FRAME_MAX) {
+        copy = AKN_WIFI_ATTACK_RX_FRAME_MAX;
+        truncated = true;
+    }
+    s_rx_stage.timestamp_us = (uint64_t)esp_timer_get_time();
+    s_rx_stage.len = (uint16_t)copy;
+    s_rx_stage.wire_len = wire;
+    s_rx_stage.rssi = (int8_t)pkt->rx_ctrl.rssi;
+    s_rx_stage.channel = (uint8_t)pkt->rx_ctrl.channel;
+    s_rx_stage.truncated = truncated;
+    memcpy(s_rx_stage.data, pkt->payload, copy);
+    (void)xQueueSend(s_rx_queue, &s_rx_stage, 0);
+}
+
+static akn_err_t rx_queue_ensure(void)
+{
+    if (s_rx_queue != NULL) {
+        return AKN_OK;
+    }
+    s_rx_queue = xQueueCreateWithCaps((UBaseType_t)AKN_WIFI_ATTACK_RX_QUEUE_LEN,
+                                      (UBaseType_t)sizeof(akn_wifi_attack_rx_frame_t),
+                                      (UBaseType_t)(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (s_rx_queue == NULL) {
+        s_rx_queue = xQueueCreate((UBaseType_t)AKN_WIFI_ATTACK_RX_QUEUE_LEN,
+                                  (UBaseType_t)sizeof(akn_wifi_attack_rx_frame_t));
+    }
+    return (s_rx_queue != NULL) ? AKN_OK : AKN_ERR_NO_MEM;
+}
+
 /* Stop and deinitialise the radio; safe whether or not it is open. */
 static void radio_down(void)
 {
@@ -35,6 +91,9 @@ static void radio_down(void)
     (void)esp_wifi_set_promiscuous(false);
     (void)esp_wifi_stop();
     (void)esp_wifi_deinit();
+    if (s_rx_queue != NULL) {
+        xQueueReset(s_rx_queue);
+    }
     s_open = false;
     s_monitor = false;
     s_channel = 0u;
@@ -73,6 +132,19 @@ akn_err_t akn_wifi_attack_open(uint8_t channel)
         return AKN_ERR_IO;
     }
     (void)esp_wifi_set_promiscuous(false);
+    akn_err_t qerr = rx_queue_ensure();
+    if (qerr != AKN_OK) {
+        (void)esp_wifi_stop();
+        (void)esp_wifi_deinit();
+        return qerr;
+    }
+    xQueueReset(s_rx_queue);
+    const wifi_promiscuous_filter_t filter = {
+        .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA |
+                       WIFI_PROMIS_FILTER_MASK_CTRL,
+    };
+    (void)esp_wifi_set_promiscuous_filter(&filter);
+    (void)esp_wifi_set_promiscuous_rx_cb(promisc_cb);
     e = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
     if (e != ESP_OK) {
         (void)esp_wifi_stop();
@@ -159,6 +231,14 @@ akn_err_t akn_wifi_attack_monitor(int enable)
 void akn_wifi_attack_monitor_exit(void)
 {
     radio_down();
+}
+
+bool akn_wifi_attack_rx_poll(akn_wifi_attack_rx_frame_t *out)
+{
+    if (out == NULL || !s_open || !s_monitor || s_rx_queue == NULL) {
+        return false;
+    }
+    return xQueueReceive(s_rx_queue, out, 0) == pdTRUE;
 }
 
 void akn_wifi_attack_port_stats(akn_wifi_attack_port_stats_t *out)

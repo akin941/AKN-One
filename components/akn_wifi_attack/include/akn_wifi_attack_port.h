@@ -67,6 +67,27 @@ akn_err_t akn_wifi_attack_monitor(int enable);
  * akn_wifi_attack_close() and safe whether or not open (AKN-0001 API kept). */
 void akn_wifi_attack_monitor_exit(void);
 
+/* Full-frame capture from the open promiscuous monitor (AKN-0009, ADR-0060):
+ * while monitor mode is enabled the radio callback copies received frames
+ * (up to 2346 octets, with timestamp/wire_len/RSSI/channel/truncation) into a
+ * bounded queue. akn_wifi_attack_rx_poll() takes the oldest frame without
+ * blocking. Returns false when no frame is queued, when not monitoring, or
+ * for NULL out. */
+#define AKN_WIFI_ATTACK_RX_FRAME_MAX 2346u
+#define AKN_WIFI_ATTACK_RX_QUEUE_LEN 4u
+
+typedef struct {
+    uint64_t timestamp_us; /* monotonic esp_timer microseconds */
+    uint16_t len;          /* captured octets in data (1..MAX) */
+    uint16_t wire_len;     /* on-air frame length incl. FCS */
+    int8_t rssi;           /* dBm */
+    uint8_t channel;       /* 1..14 */
+    bool truncated;        /* capture incomplete (wire_len > len) */
+    uint8_t data[AKN_WIFI_ATTACK_RX_FRAME_MAX];
+} akn_wifi_attack_rx_frame_t;
+
+bool akn_wifi_attack_rx_poll(akn_wifi_attack_rx_frame_t *out);
+
 /* Copy a consistent snapshot of the port state and counters; out must be
  * non-NULL (NULL is ignored). */
 void akn_wifi_attack_port_stats(akn_wifi_attack_port_stats_t *out);
