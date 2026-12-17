@@ -1,4 +1,4 @@
-# STARK-0108 on the production image, through App Test: the demo worker
+# AKN-0108 on the production image, through App Test: the demo worker
 # reports progress and is joined BEFORE on_stop (`app: worker … joined` then
 # `app: stop`); a fault raised on the UI task, then one raised by the worker,
 # each unwind to the launcher with an "App stopped" alert; a worker that

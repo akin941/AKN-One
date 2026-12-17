@@ -1,5 +1,5 @@
 /*
- * selftest_sha256.h — a small SHA-256 (FIPS 180-4) for the flash check (TASKS.md STARK-0707).
+ * selftest_sha256.h — a small SHA-256 (FIPS 180-4) for the flash check (TASKS.md AKN-0707).
  * Pure: the check hashes the running image through plain reads, so it needs neither the hardware
  * accelerator (which the emulator does not model) nor mbedTLS (which nothing else here links).
  * Host-tested against the FIPS vectors.

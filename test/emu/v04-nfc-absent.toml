@@ -1,4 +1,4 @@
-# STARK-0404 and STARK-0505 on the production image (ROADMAP V0.4 exit 3, software
+# AKN-0404 and AKN-0505 on the production image (ROADMAP V0.4 exit 3, software
 # half): esp-emu has no PN532, so detection finds no module, the NFC capability is
 # never confirmed and the launcher dims the row: walking UP from About skips it
 # (Storage, Settings, Modules, WiFi/BLE, UART, SPI, then IR 14) and the app can never start, so no RF
@@ -11,14 +11,14 @@ presses = [
     { key = "UP", at_ms = 400, hold_ms = 60 },     # Storage
     { key = "UP", at_ms = 550, hold_ms = 60 },     # Settings
     { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 1300, hold_ms = 60 },     # IR: NFC 14 is dimmed, skipped
-    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # back past it to Modules
-    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # UART (STARK-0705): crossed on the way back
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # WiFi/BLE (STARK-1007) crossed, then Modules
+    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # UART (AKN-0705): crossed on the way back
+    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # WiFi/BLE (AKN-1007) crossed, then Modules
 ]
 expect = [
     "nfc: no module (Not found)",

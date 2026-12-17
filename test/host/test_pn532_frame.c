@@ -1,5 +1,5 @@
 /*
- * test_pn532_frame.c — PN532 frame build/parse (TASKS.md STARK-0402)
+ * test_pn532_frame.c — PN532 frame build/parse (TASKS.md AKN-0402)
  * against spec-derived vectors (UM0701-02 §6.2, scripts/gen_nfc_vectors.py).
  */
 #include <string.h>
@@ -35,7 +35,7 @@ static void test_parse_vectors(void)
         size_t dlen;
         TEST_ASSERT_EQUAL_MESSAGE(
             v->expect, pn532_frame_parse(v->frame, v->len, &kind, &data, &dlen), v->label);
-        if (v->expect != STARK_OK) {
+        if (v->expect != AKN_OK) {
             continue;
         }
         TEST_ASSERT_EQUAL_MESSAGE(v->kind, kind, v->label);
@@ -59,8 +59,8 @@ static void test_every_byte_corrupted(void)
             pn532_rx_t kind;
             const uint8_t *data;
             size_t dlen;
-            stark_err_t err = pn532_frame_parse(f, sizeof f, &kind, &data, &dlen);
-            TEST_ASSERT_FALSE(err == STARK_OK && kind == PN532_RX_DATA && dlen == 6 &&
+            akn_err_t err = pn532_frame_parse(f, sizeof f, &kind, &data, &dlen);
+            TEST_ASSERT_FALSE(err == AKN_OK && kind == PN532_RX_DATA && dlen == 6 &&
                               memcmp(data, fw + 5, 6) == 0);
         }
     }
@@ -79,7 +79,7 @@ static void test_round_trip_every_length(void)
         pn532_rx_t kind;
         const uint8_t *data;
         size_t dlen;
-        TEST_ASSERT_EQUAL(STARK_OK, pn532_frame_parse(out, len, &kind, &data, &dlen));
+        TEST_ASSERT_EQUAL(AKN_OK, pn532_frame_parse(out, len, &kind, &data, &dlen));
         TEST_ASSERT_EQUAL(PN532_RX_DATA, kind);
         TEST_ASSERT_EQUAL(n + 2, dlen);
         TEST_ASSERT_EQUAL_HEX8(PN532_TFI_HOST, data[0]);
@@ -102,8 +102,8 @@ static void test_build_rejects(void)
     pn532_rx_t kind;
     const uint8_t *data;
     size_t dlen;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, pn532_frame_parse(NULL, 6, &kind, &data, &dlen));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, pn532_frame_parse(out, 9, NULL, &data, &dlen));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, pn532_frame_parse(NULL, 6, &kind, &data, &dlen));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, pn532_frame_parse(out, 9, NULL, &data, &dlen));
 }
 
 int main(void)

@@ -1,5 +1,5 @@
 /*
- * gpio_views.c — the GPIO app's pin view (gpioapp.h, TASKS.md STARK-0702): which rows a mode
+ * gpio_views.c — the GPIO app's pin view (gpioapp.h, TASKS.md AKN-0702): which rows a mode
  * shows, what each says and what LEFT/RIGHT does to it. Pure: no service call, no UI call, no
  * allocation; every string is written into the caller's buffer or is a constant.
  */
@@ -12,7 +12,7 @@ static const char *const k_pull_text[] = {"None", "Up", "Down"};
 void gpioview_cfg_reset(gpioapp_cfg_t *c)
 {
     *c = (gpioapp_cfg_t){.mode = GPIOAPP_MODE_HIZ,
-                         .pull = STARK_LAB_PULL_NONE,
+                         .pull = AKN_LAB_PULL_NONE,
                          .level = false,
                          .hz = 1000u,
                          .duty_pct = 50u,
@@ -110,19 +110,19 @@ void gpioview_width_text(uint32_t us, char *buf, size_t n)
     }
 }
 
-void gpioview_state_text(const stark_lab_info_t *info, bool level_read, char *buf, size_t n)
+void gpioview_state_text(const akn_lab_info_t *info, bool level_read, char *buf, size_t n)
 {
     switch (info->mode) {
-        case STARK_LAB_MODE_IN:
+        case AKN_LAB_MODE_IN:
             (void)snprintf(buf, n, "IN %c", level_read ? 'H' : 'L');
             break;
-        case STARK_LAB_MODE_OUT:
+        case AKN_LAB_MODE_OUT:
             (void)snprintf(buf, n, "OUT %c", info->level ? 'H' : 'L');
             break;
-        case STARK_LAB_MODE_PWM:
+        case AKN_LAB_MODE_PWM:
             (void)snprintf(buf, n, "PWM");
             break;
-        case STARK_LAB_MODE_HIZ:
+        case AKN_LAB_MODE_HIZ:
         default:
             (void)snprintf(buf, n, "Hi-Z");
             break;
@@ -141,7 +141,7 @@ const char *gpioview_value(gpioview_row_t k, const gpioview_t *v, char *buf, siz
         case GPIOVIEW_ROW_MODE:
             return k_mode_text[c->mode < GPIOAPP_MODES ? c->mode : GPIOAPP_MODE_HIZ];
         case GPIOVIEW_ROW_PULL:
-            return k_pull_text[c->pull <= STARK_LAB_PULL_DOWN ? c->pull : STARK_LAB_PULL_NONE];
+            return k_pull_text[c->pull <= AKN_LAB_PULL_DOWN ? c->pull : AKN_LAB_PULL_NONE];
         case GPIOVIEW_ROW_LEVEL:
             return c->level ? "High" : "Low";
         case GPIOVIEW_ROW_FREQ:
@@ -186,12 +186,12 @@ bool gpioview_adjust(gpioapp_cfg_t *c, gpioview_row_t k, int dir)
             }
             return false;
         case GPIOVIEW_ROW_PULL:
-            if (dir > 0 && c->pull < STARK_LAB_PULL_DOWN) {
-                c->pull = (stark_lab_pull_t)(c->pull + 1);
+            if (dir > 0 && c->pull < AKN_LAB_PULL_DOWN) {
+                c->pull = (akn_lab_pull_t)(c->pull + 1);
                 return true;
             }
-            if (dir < 0 && c->pull > STARK_LAB_PULL_NONE) {
-                c->pull = (stark_lab_pull_t)(c->pull - 1);
+            if (dir < 0 && c->pull > AKN_LAB_PULL_NONE) {
+                c->pull = (akn_lab_pull_t)(c->pull - 1);
                 return true;
             }
             return false;
@@ -202,19 +202,19 @@ bool gpioview_adjust(gpioapp_cfg_t *c, gpioview_row_t k, int dir)
             }
             return false;
         case GPIOVIEW_ROW_FREQ: {
-            uint32_t hz = stark_lab_pwm_step_hz(c->hz, dir);
+            uint32_t hz = akn_lab_pwm_step_hz(c->hz, dir);
             bool changed = hz != c->hz;
             c->hz = hz;
             return changed;
         }
         case GPIOVIEW_ROW_DUTY: {
-            uint32_t duty = stark_lab_pwm_step_duty(c->duty_pct, dir);
+            uint32_t duty = akn_lab_pwm_step_duty(c->duty_pct, dir);
             bool changed = duty != c->duty_pct;
             c->duty_pct = duty;
             return changed;
         }
         case GPIOVIEW_ROW_WIDTH: {
-            uint32_t us = stark_lab_pulse_step(c->width_us, dir);
+            uint32_t us = akn_lab_pulse_step(c->width_us, dir);
             bool changed = us != c->width_us;
             c->width_us = us;
             return changed;
@@ -233,11 +233,11 @@ bool gpioview_adjust(gpioapp_cfg_t *c, gpioview_row_t k, int dir)
     }
 }
 
-void gpioview_meas_short(const stark_lab_meas_t *m, char *buf, size_t n)
+void gpioview_meas_short(const akn_lab_meas_t *m, char *buf, size_t n)
 {
     unsigned duty = m->duty_x10;
     switch (m->status) {
-        case STARK_LAB_MEAS_OK:
+        case AKN_LAB_MEAS_OK:
             if (m->hz_x100 >= 100000u) {
                 (void)snprintf(buf, n, "%u.%03ukHz %u.%u%%", (unsigned)(m->hz_x100 / 100000u),
                                (unsigned)((m->hz_x100 % 100000u) / 100u), duty / 10u, duty % 10u);
@@ -246,22 +246,22 @@ void gpioview_meas_short(const stark_lab_meas_t *m, char *buf, size_t n)
                                (unsigned)(m->hz_x100 % 100u), duty / 10u, duty % 10u);
             }
             break;
-        case STARK_LAB_MEAS_TOO_FAST:
+        case AKN_LAB_MEAS_TOO_FAST:
             (void)snprintf(buf, n, "> 50 kHz");
             break;
-        case STARK_LAB_MEAS_TOO_SLOW:
+        case AKN_LAB_MEAS_TOO_SLOW:
             (void)snprintf(buf, n, "< 1 Hz");
             break;
-        case STARK_LAB_MEAS_NO_SIGNAL:
+        case AKN_LAB_MEAS_NO_SIGNAL:
             (void)snprintf(buf, n, "%s", m->steady_high ? "steady high" : "steady low");
             break;
-        case STARK_LAB_MEAS_OVERFLOW:
+        case AKN_LAB_MEAS_OVERFLOW:
             (void)snprintf(buf, n, "too many edges");
             break;
-        case STARK_LAB_MEAS_GLITCH:
+        case AKN_LAB_MEAS_GLITCH:
             (void)snprintf(buf, n, "glitches");
             break;
-        case STARK_LAB_MEAS_INVALID:
+        case AKN_LAB_MEAS_INVALID:
         default:
             (void)snprintf(buf, n, "bad timestamps");
             break;

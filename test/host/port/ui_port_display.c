@@ -1,8 +1,8 @@
 /*
- * ui_port_display.c — host UI test port: stark_display.h over a 320x240
- * RGB565 framebuffer (a narrower panel, STARK-1602, reports a smaller width
+ * ui_port_display.c — host UI test port: akn_display.h over a 320x240
+ * RGB565 framebuffer (a narrower panel, AKN-1602, reports a smaller width
  * and fills only its left columns; the rest stay UI_PORT_POISON).
- * stark_display_render() walks the area with the
+ * akn_display_render() walks the area with the
  * production band arithmetic (display_bands.c), hands each band surface to
  * the callback exactly as the target does, then copies the band into the
  * framebuffer. Band buffers start poisoned, so a pixel a screen failed to
@@ -12,7 +12,7 @@
 #include "display_bands.h"
 #include "ppm_dump.h"
 #include "sdkconfig.h"
-#include "stark_display.h"
+#include "akn_display.h"
 #include "ui_port.h"
 
 #define MAX_RENDERS 256
@@ -22,8 +22,8 @@ static uint16_t s_fb[UI_PORT_W * UI_PORT_H];
 static uint16_t s_band[UI_PORT_W * UI_PORT_H];
 static gfx_rect_t s_renders[MAX_RENDERS];
 static size_t s_render_count;
-static int16_t s_band_h = CONFIG_STARK_DISPLAY_BAND_H;
-static int16_t s_w = UI_PORT_W; /* the width stark_display_width() reports */
+static int16_t s_band_h = CONFIG_AKN_DISPLAY_BAND_H;
+static int16_t s_w = UI_PORT_W; /* the width akn_display_width() reports */
 static bool s_fail_next;
 static bool s_ready;
 
@@ -36,20 +36,20 @@ void ui_port_display_reset(void)
     s_fail_next = false;
 }
 
-stark_err_t stark_display_init(void)
+akn_err_t akn_display_init(void)
 {
     if (s_ready) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     for (size_t i = 0; i < UI_PORT_W * UI_PORT_H; i++) {
         s_fb[i] = UI_PORT_POISON; /* until the first frame */
     }
     ui_port_display_reset();
     s_ready = true;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-int16_t stark_display_width(void)
+int16_t akn_display_width(void)
 {
     return s_w;
 }
@@ -59,31 +59,31 @@ void ui_port_set_width(int16_t w)
     s_w = w > 0 && w <= UI_PORT_W ? w : UI_PORT_W;
 }
 
-int16_t stark_display_height(void)
+int16_t akn_display_height(void)
 {
     return UI_PORT_H;
 }
 
-stark_err_t stark_display_set_backlight(uint8_t pct)
+akn_err_t akn_display_set_backlight(uint8_t pct)
 {
     (void)pct;
-    return s_ready ? STARK_OK : STARK_ERR_STATE;
+    return s_ready ? AKN_OK : AKN_ERR_STATE;
 }
 
-stark_err_t stark_display_render(gfx_rect_t area, stark_render_fn fn, void *ctx)
+akn_err_t akn_display_render(gfx_rect_t area, akn_render_fn fn, void *ctx)
 {
     if (!s_ready) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     if (fn == NULL) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     if (s_render_count < MAX_RENDERS) {
         s_renders[s_render_count++] = area;
     }
     if (s_fail_next) {
         s_fail_next = false;
-        return STARK_ERR_TIMEOUT;
+        return AKN_ERR_TIMEOUT;
     }
     gfx_rect_t bands[MAX_BANDS];
     size_t n = display_bands(area, s_w, UI_PORT_H, s_band_h, bands, MAX_BANDS);
@@ -101,7 +101,7 @@ stark_err_t stark_display_render(gfx_rect_t area, stark_render_fn fn, void *ctx)
                    &s_band[(size_t)row * (size_t)b->w], (size_t)b->w * sizeof(uint16_t));
         }
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 const uint16_t *ui_port_fb(void)

@@ -1,13 +1,13 @@
 /*
- * fake_lab.h — the test-only model of the lab's wires (TASKS.md STARK-0701, ADR-0023 §2, §9).
+ * fake_lab.h — the test-only model of the lab's wires (TASKS.md AKN-0701, ADR-0023 §2, §9).
  * Pads (hi-Z, input with a pull, output with a level), each with an external source the
  * harness sets and wires between pads, and the shared I2C bus with five known devices
- * (STARK-0704), the UART peer (STARK-0705) and the SPI devices on a module slot (STARK-0706).
+ * (AKN-0704), the UART peer (AKN-0705) and the SPI devices on a module slot (AKN-0706).
  * Spec-derived, never a recording of a device.
  *
- * It sits behind stark_lab_transport: the host tests bind the pure lab core to it directly,
+ * It sits behind akn_lab_transport: the host tests bind the pure lab core to it directly,
  * and the emulator test image's substituted transport (test/emu/storage_image/components/
- * stark_lab_transport) calls it from the pokes. It knows no pin policy: that is stark_board's
+ * akn_lab_transport) calls it from the pokes. It knows no pin policy: that is akn_board's
  * and the transport's guard. Not thread-safe: one caller at a time, like the transport.
  */
 #pragma once
@@ -15,7 +15,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_err.h"
+#include "akn_err.h"
 
 #define FAKE_LAB_PINS 49 /* GPIO 0..48 */
 
@@ -30,8 +30,8 @@ typedef enum {
     FAKE_LAB_FAULT_NONE,
     FAKE_LAB_FAULT_PAD_STUCK_LOW,  /* a read of the pad returns low whatever drives it */
     FAKE_LAB_FAULT_PAD_STUCK_HIGH, /* ... high */
-    FAKE_LAB_FAULT_CONFIG_ERROR,   /* pad_in, pad_out and pwm_start fail with STARK_ERR_IO */
-    FAKE_LAB_FAULT_SPI_ERROR,      /* an SPI transfer fails with STARK_ERR_IO (STARK-0706) */
+    FAKE_LAB_FAULT_CONFIG_ERROR,   /* pad_in, pad_out and pwm_start fail with AKN_ERR_IO */
+    FAKE_LAB_FAULT_SPI_ERROR,      /* an SPI transfer fails with AKN_ERR_IO (AKN-0706) */
     FAKE_LAB_FAULT_SPI_NO_ANSWER,  /* ... or the device does not answer: MISO reads all 0xFF */
     FAKE_LAB_FAULT_COUNT
 } fake_lab_fault_t;
@@ -59,26 +59,26 @@ void fake_lab_wire(int from, int to);
 /* The next `count` matching operations fail (-1: until cleared, 0: clear). pin -1: any pad. */
 void fake_lab_fault(fake_lab_fault_t fault, int pin, int count);
 
-/* The pad calls of stark_lab_transport.h, without its guard. STARK_ERR_INVALID_ARG outside 0..48.
+/* The pad calls of akn_lab_transport.h, without its guard. AKN_ERR_INVALID_ARG outside 0..48.
  */
-stark_err_t fake_lab_pad_in(int pin, uint8_t pull); /* 0 none, 1 up, 2 down */
-stark_err_t fake_lab_pad_out(int pin, bool level);
-stark_err_t fake_lab_pad_read(int pin, bool *level);
-stark_err_t fake_lab_pad_hiz(int pin);
+akn_err_t fake_lab_pad_in(int pin, uint8_t pull); /* 0 none, 1 up, 2 down */
+akn_err_t fake_lab_pad_out(int pin, bool level);
+akn_err_t fake_lab_pad_read(int pin, bool *level);
+akn_err_t fake_lab_pad_hiz(int pin);
 
 /*
- * The PWM and pulse calls of stark_lab_transport.h. A pad in PWM mode drives a square wave on
+ * The PWM and pulse calls of akn_lab_transport.h. A pad in PWM mode drives a square wave on
  * the pad and on any pad it is wired to; hz and duty are kept as given. fake_lab_pulse() leaves
  * the pad an output at the opposite level and counts the pulse (the fake has no waiting to do);
  * its width is recorded for the tests. A pulse is refused like a drive by FAULT_CONFIG_ERROR.
  */
-stark_err_t fake_lab_pwm_start(int pin, uint32_t hz, uint8_t duty_pct);
-stark_err_t fake_lab_pulse(int pin, bool level, uint32_t us);
+akn_err_t fake_lab_pwm_start(int pin, uint32_t hz, uint8_t duty_pct);
+akn_err_t fake_lab_pulse(int pin, bool level, uint32_t us);
 
 /*
- * Edge capture (STARK-0703): the stamps of the edges of whatever drives the pad over the next
+ * Edge capture (AKN-0703): the stamps of the edges of whatever drives the pad over the next
  * `window_us` from fake_lab_time_us(), at FAKE_LAB_TICK_HZ (240 MHz, 240 ticks to the
- * microsecond), the way stark_hal_gpio_edges() returns them: the first `cap` are stored in `ts`,
+ * microsecond), the way akn_hal_gpio_edges() returns them: the first `cap` are stored in `ts`,
  * `*seen` counts edges up to cap + 1 (FAKE_LAB_GATE_LIMIT when cap is 0), `*first_level` is the
  * level before the first one. A steady source gives no edge. The wave is anchored at tick 0 and
  * its period is FAKE_LAB_TICK_HZ / hz in whole ticks, so the frequency it models is that of
@@ -89,7 +89,7 @@ stark_err_t fake_lab_pulse(int pin, bool level, uint32_t us);
 #define FAKE_LAB_TICK_HZ      240000000u
 #define FAKE_LAB_TICKS_PER_US 240u
 #define FAKE_LAB_GATE_LIMIT   4096u
-stark_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t cap, size_t *n,
+akn_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t cap, size_t *n,
                                uint32_t *seen, bool *first_level);
 
 /* Imperfections for the capture, off at the reset: every edge displaced by up to +-jitter_ticks
@@ -114,7 +114,7 @@ unsigned fake_lab_pulses(void);        /* pulses done since the reset */
 uint32_t fake_lab_last_pulse_us(void); /* the width of the latest one */
 bool fake_lab_last_pulse_level(void);
 
-/* ---- the I2C bus (STARK-0704, ADR-0023 §5) -------------------------------------------------
+/* ---- the I2C bus (AKN-0704, ADR-0023 §5) -------------------------------------------------
  *
  * Five spec-derived devices at known addresses, chosen by a bitmask (bit i, the order below):
  *   0x23  light sensor class: a read returns the two bytes 0x01 0x23, then zeros; writes are
@@ -143,8 +143,8 @@ typedef enum {
 } fake_lab_i2c_fault_t;
 
 /* What answers at the addresses the five devices do not use (the module EEPROMs, the PN532). */
-typedef stark_err_t (*fake_lab_i2c_probe_fn)(uint8_t addr);
-typedef stark_err_t (*fake_lab_i2c_xfer_fn)(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r,
+typedef akn_err_t (*fake_lab_i2c_probe_fn)(uint8_t addr);
+typedef akn_err_t (*fake_lab_i2c_xfer_fn)(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r,
                                             size_t rn);
 void fake_lab_i2c_ext(fake_lab_i2c_probe_fn probe, fake_lab_i2c_xfer_fn xfer);
 
@@ -155,12 +155,12 @@ void fake_lab_i2c_devices(uint8_t mask);
  * DROP_DEVICE. */
 void fake_lab_i2c_fault(fake_lab_i2c_fault_t kind, int addr, int count);
 
-/* An address-only check: STARK_OK, or STARK_ERR_NOT_FOUND (NACK) / STARK_ERR_TIMEOUT. */
-stark_err_t fake_lab_i2c_probe(uint8_t addr);
+/* An address-only check: AKN_OK, or AKN_ERR_NOT_FOUND (NACK) / AKN_ERR_TIMEOUT. */
+akn_err_t fake_lab_i2c_probe(uint8_t addr);
 
 /* A write of `wn` bytes then a read of `rn` after a repeated start (either may be zero), as the
- * transport's i2c_xfer(). STARK_ERR_NOT_FOUND for an address that does not answer. */
-stark_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn);
+ * transport's i2c_xfer(). AKN_ERR_NOT_FOUND for an address that does not answer. */
+akn_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn);
 
 /* Inspection for tests: bus calls since the reset, write transactions that carried data bytes to a
  * device of the five, a stored register and the 0x48 registers. */
@@ -169,7 +169,7 @@ unsigned fake_lab_i2c_writes(void);
 uint8_t fake_lab_i2c_reg(uint8_t addr, uint8_t reg); /* 0x68 and 0x76 only; 0 otherwise */
 uint16_t fake_lab_i2c_word(uint8_t reg);             /* 0x48, reg 0..3 */
 
-/* ---- the UART peer (STARK-0705, ADR-0023 §7) -----------------------------------------------
+/* ---- the UART peer (AKN-0705, ADR-0023 §7) -----------------------------------------------
  *
  * What is on the other end of the lab UART, selected by a mode, in model time (fake_lab_time_us():
  * the fake never waits, so a character that has not finished crossing the wire by "now" has not
@@ -181,7 +181,7 @@ uint16_t fake_lab_i2c_word(uint8_t reg);             /* 0x48, reg 0..3 */
  *   ECHO    a peer that sends every character back, at its own baud and format: a baud more than
  *           3 % off or a different format garbles it in both directions (a deterministic bijection)
  *           and counts a framing error (a parity error when the receiver checks parity)
- *   TEXT    the peer talks, unasked: 50 lines "stark uart scene line NN\r\n" (1 300 bytes), once
+ *   TEXT    the peer talks, unasked: 50 lines "akn uart scene line NN\r\n" (1 300 bytes), once
  * from the moment the device opens, then silence; BINARY the same with 1 024 bytes (j * 7 + 3) &
  * 0xFF. The same peer is what auto-baud sees on the RX pad: the scene again and again from the
  * start of a capture (fake_lab_pad_edges() on the RX pin), its edges built bit by bit at the peer's
@@ -207,14 +207,14 @@ void fake_lab_uart_pins(int tx, int rx);
  * 3 8N2, 4 7E1). A mode past the list or a format past it is ignored. */
 void fake_lab_uart_peer(fake_lab_uart_mode_t mode, uint32_t baud, uint8_t fmt);
 
-/* The device's side: `tx` routes TX (writes work only then). STARK_ERR_INVALID_ARG for a zero baud,
- * a format past 4 or a zero buffer, STARK_ERR_STATE when already open. Opening restarts the scene.
+/* The device's side: `tx` routes TX (writes work only then). AKN_ERR_INVALID_ARG for a zero baud,
+ * a format past 4 or a zero buffer, AKN_ERR_STATE when already open. Opening restarts the scene.
  */
-stark_err_t fake_lab_uart_open(uint32_t baud, uint8_t fmt, size_t rx_buf, bool tx);
+akn_err_t fake_lab_uart_open(uint32_t baud, uint8_t fmt, size_t rx_buf, bool tx);
 void fake_lab_uart_close(void);
-/* A new device baud, the format and the characters in flight unchanged. STARK_ERR_STATE when not
- * open, STARK_ERR_INVALID_ARG for zero. */
-stark_err_t fake_lab_uart_set_baud(uint32_t baud);
+/* A new device baud, the format and the characters in flight unchanged. AKN_ERR_STATE when not
+ * open, AKN_ERR_INVALID_ARG for zero. */
+akn_err_t fake_lab_uart_set_baud(uint32_t baud);
 bool fake_lab_uart_is_open(void);
 bool fake_lab_uart_tx(void);
 
@@ -235,7 +235,7 @@ uint8_t fake_lab_uart_scene_byte(fake_lab_uart_mode_t mode, size_t j);
 uint32_t fake_lab_uart_bits(uint8_t fmt);
 unsigned fake_lab_uart_dropped(void);
 
-/* ---- the SPI devices (STARK-0706, ADR-0023 §6) ---------------------------------------------
+/* ---- the SPI devices (AKN-0706, ADR-0023 §6) ---------------------------------------------
  *
  * What answers on a module slot's chip select, chosen by a mode (the reset: NONE). One transfer is
  * a chip-select-framed exchange of n bytes, MISO as MOSI is clocked: NONE   nothing drives MISO: it
@@ -258,14 +258,14 @@ typedef enum {
     FAKE_LAB_SPI_MODES
 } fake_lab_spi_mode_t;
 
-typedef stark_err_t (*fake_lab_spi_ext_fn)(uint8_t slot, const uint8_t *tx, uint8_t *rx, size_t n);
+typedef akn_err_t (*fake_lab_spi_ext_fn)(uint8_t slot, const uint8_t *tx, uint8_t *rx, size_t n);
 
 void fake_lab_spi_device(fake_lab_spi_mode_t mode); /* a mode past the list is ignored */
 void fake_lab_spi_ext(fake_lab_spi_ext_fn fn);      /* NULL unbinds */
 
-/* One transfer of `n` bytes (1 to 32). STARK_ERR_INVALID_ARG for a NULL or a length outside that.
+/* One transfer of `n` bytes (1 to 32). AKN_ERR_INVALID_ARG for a NULL or a length outside that.
  */
-stark_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uint8_t *tx,
+akn_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uint8_t *tx,
                               uint8_t *rx, size_t n);
 
 /* Inspection for tests: transfers that reached the model since the reset, and the latest one's

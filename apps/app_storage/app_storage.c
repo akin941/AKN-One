@@ -1,17 +1,17 @@
 /*
- * app_storage.c — Storage (TASKS.md STARK-0202/0203): the card's state, with
+ * app_storage.c — Storage (TASKS.md AKN-0202/0203): the card's state, with
  * Eject (after a confirmation), Mount and the 100 kB write test
  * (storage_wtest.c, on the app worker). Eject and Mount are requests the storage task
- * carries out; the result comes back as STARK_SYS_STORAGE and the status row
+ * carries out; the result comes back as AKN_SYS_STORAGE and the status row
  * follows it. Every status the row shows is logged for the scenarios.
  */
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include "gfx_font.h"
-#include "stark_app.h"
-#include "stark_log.h"
-#include "stark_storage.h"
+#include "akn_app.h"
+#include "akn_log.h"
+#include "akn_storage.h"
 #include "storage_wtest.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
@@ -27,24 +27,24 @@ static ui_menu_item_t s_items[] = {
     [ROW_WTEST] = {.label = s_wtest},
 };
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
 
 /* Status text for a state; Mounted shows the space figures the storage task
  * cached at mount (never a card access from the UI task). */
 static void refresh_status(void)
 {
-    stark_storage_state_t state = stark_storage_state();
-    stark_medium_space_t space;
+    akn_storage_state_t state = akn_storage_state();
+    akn_medium_space_t space;
     switch (state) {
-        case STARK_STORAGE_MOUNTED:
-            if (stark_storage_space(&space) == STARK_OK) {
+        case AKN_STORAGE_MOUNTED:
+            if (akn_storage_space(&space) == AKN_OK) {
                 uint32_t free_mb = (uint32_t)(space.free_bytes >> 20);
                 uint32_t total_mb = (uint32_t)(space.total_bytes >> 20);
                 (void)snprintf(s_status, sizeof s_status,
                                "Mounted, %" PRIu32 " of %" PRIu32 " MB free", free_mb, total_mb);
-                if (strlen(s_status) > (size_t)stark_ui_text_cols(gfx_font_mono16.w, true)) {
+                if (strlen(s_status) > (size_t)akn_ui_text_cols(gfx_font_mono16.w, true)) {
                     /* NOTE: a 32 GB card's figures do not fit a 240-px row after "Mounted, "
-                     * (STARK-1602); the figures stay, and Eject says it is mounted. */
+                     * (AKN-1602); the figures stay, and Eject says it is mounted. */
                     (void)snprintf(s_status, sizeof s_status, "%" PRIu32 " of %" PRIu32 " MB free",
                                    free_mb, total_mb);
                 }
@@ -52,31 +52,31 @@ static void refresh_status(void)
                 (void)snprintf(s_status, sizeof s_status, "Mounted");
             }
             break;
-        case STARK_STORAGE_ABSENT:
+        case AKN_STORAGE_ABSENT:
             (void)snprintf(s_status, sizeof s_status, "No card");
             break;
-        case STARK_STORAGE_REMOVED:
+        case AKN_STORAGE_REMOVED:
             (void)snprintf(s_status, sizeof s_status, "Card removed");
             break;
-        case STARK_STORAGE_EJECTED:
+        case AKN_STORAGE_EJECTED:
             (void)snprintf(s_status, sizeof s_status, "Ejected - safe to remove");
             break;
-        case STARK_STORAGE_UNUSABLE:
+        case AKN_STORAGE_UNUSABLE:
             (void)snprintf(s_status, sizeof s_status, "Card not usable");
             break;
-        case STARK_STORAGE_NOT_FITTED:
+        case AKN_STORAGE_NOT_FITTED:
             (void)snprintf(s_status, sizeof s_status, "No card slot");
             break;
     }
-    STARK_LOGI("storageapp", "status %s", stark_storage_state_str(state));
+    AKN_LOGI("storageapp", "status %s", akn_storage_state_str(state));
 }
 
-static void eject_confirmed(stark_dialog_result_t result, void *ctx)
+static void eject_confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
-    if (result == STARK_DIALOG_OK) {
-        STARK_LOGI("storageapp", "eject requested");
-        (void)stark_storage_request_eject();
+    if (result == AKN_DIALOG_OK) {
+        AKN_LOGI("storageapp", "eject requested");
+        (void)akn_storage_request_eject();
     }
 }
 
@@ -84,36 +84,36 @@ static void activate(size_t index, void *ctx)
 {
     (void)ctx;
     if (index == ROW_EJECT) {
-        if (stark_storage_state() != STARK_STORAGE_MOUNTED) {
-            STARK_LOGI("storageapp", "eject: not mounted");
+        if (akn_storage_state() != AKN_STORAGE_MOUNTED) {
+            AKN_LOGI("storageapp", "eject: not mounted");
             return;
         }
-        (void)stark_ui_dialog_confirm("Eject card?", "Unmount the card so it can be removed.",
+        (void)akn_ui_dialog_confirm("Eject card?", "Unmount the card so it can be removed.",
                                       eject_confirmed, NULL);
     } else if (index == ROW_MOUNT) {
-        STARK_LOGI("storageapp", "mount requested");
-        (void)stark_storage_request_mount();
+        AKN_LOGI("storageapp", "mount requested");
+        (void)akn_storage_request_mount();
     } else if (index == ROW_WTEST) {
         storage_wtest_start();
     }
 }
 
-static bool storage_event(stark_screen_t *self, const stark_event_t *e)
+static bool storage_event(akn_screen_t *self, const akn_event_t *e)
 {
-    if (e->type == STARK_EVT_SYSTEM && e->system.id == STARK_SYS_STORAGE) {
+    if (e->type == AKN_EVT_SYSTEM && e->system.id == AKN_SYS_STORAGE) {
         refresh_status();
-        stark_ui_invalidate(self, stark_ui_content_rect());
+        akn_ui_invalidate(self, akn_ui_content_rect());
         return true;
     }
-    if (e->type == STARK_EVT_APP_REQUEST && e->app.id == STARK_APP_REQ_NOTIFY) {
+    if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY) {
         (void)snprintf(s_wtest, sizeof s_wtest, "Write test  %d%%", (int)e->app.arg);
-        stark_ui_invalidate(self, stark_ui_content_rect());
+        akn_ui_invalidate(self, akn_ui_content_rect());
         return true;
     }
     return s_menu_event(self, e);
 }
 
-static stark_screen_t *storage_screen(void *state)
+static akn_screen_t *storage_screen(void *state)
 {
     (void)state;
     refresh_status();
@@ -130,7 +130,7 @@ static const uint8_t k_icon[32] = {
     0xFF, 0xF8, 0xFF, 0xF8, 0xFF, 0xF8, 0xFF, 0xF8, 0xFF, 0xF8, 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00,
 };
 
-const stark_app_t app_storage = {
+const akn_app_t app_storage = {
     .id = "storage",
     .title = "Storage",
     .category = "Device",

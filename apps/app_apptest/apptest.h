@@ -11,5 +11,5 @@
 void apptest_run(size_t which);
 
 /* Asks for confirmation, then runs the IR self-test on the worker
- * (app_apptest_ir.c, STARK-0304). */
+ * (app_apptest_ir.c, AKN-0304). */
 void apptest_ir_self_test(void);

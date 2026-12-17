@@ -1,0 +1,4 @@
+# akn-hid v1
+# Our own test script (AKN-1206): harmless text, for our own machine only.
+TEXT ZQX
+DELAY 10001

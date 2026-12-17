@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+        "akn_hal_esp.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        akn_err
+        esp_driver_gpio
+        esp_driver_ledc
+        esp_timer
+        esp_rom
+)

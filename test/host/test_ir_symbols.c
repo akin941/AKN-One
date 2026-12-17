@@ -1,6 +1,6 @@
 /*
  * test_ir_symbols.c — RMT symbol words <-> timings and the capture ring
- * (TASKS.md STARK-0303/0304): every vector's nominal encoding survives
+ * (TASKS.md AKN-0303/0304): every vector's nominal encoding survives
  * timings -> symbols -> timings, levels are agnostic (an inverted receiver
  * decodes the same), long durations split and merge, limits hold.
  */

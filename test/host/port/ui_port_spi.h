@@ -1,11 +1,11 @@
 /*
  * ui_port_spi.h — host UI test port: the lab service's SPI group behind the SPI app (TASKS.md
- * STARK-0706). It is stark_lab.h's stark_lab_spi_*() implemented over the real rules
- * (components/stark_lab/lab_spi.c), the real module core and fake 24C02 (the slot states and the
+ * AKN-0706). It is akn_lab.h's akn_lab_spi_*() implemented over the real rules
+ * (components/akn_lab/lab_spi.c), the real module core and fake 24C02 (the slot states and the
  * lease), the host shim of the transport's SPI group (the production header's guard) and the
  * test-only SPI devices (test/fake/fake_lab.c), so the app is tested against the rules it ships
  * with and the bus it leaves can be inspected (fake_lab_spi_calls()). No lock: the host has one
- * thread. It also supplies stark_board_pins() and the module table to the guard.
+ * thread. It also supplies akn_board_pins() and the module table to the guard.
  */
 #pragma once
 

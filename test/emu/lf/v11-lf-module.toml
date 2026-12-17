@@ -1,7 +1,7 @@
-# STARK-1104 on the LF test image (ADR-0035), whose stark_lf_transport is a test-only fake
+# AKN-1104 on the LF test image (ADR-0035), whose akn_lf_transport is a test-only fake
 # and whose module EEPROM transport is the storage image's fake 24C02. Production discovery
 # and claim run unchanged: the module core reads catalogue entry 35 (the LF lab module,
-# 0x0C01, caps 0x318) and stark_lf, on the module change, claims the slot, opens the
+# 0x0C01, caps 0x318) and akn_lf, on the module change, claims the slot, opens the
 # transport and confirms LF125 and ONEWIRE (bits 8 and 9). Pulled, the lease dies, the
 # transport closes and both bits go; plugged back, it is claimed again. The carrier is never
 # on: no read is asked for. Internal RAM >= 200000 at boot; that image's figures only.

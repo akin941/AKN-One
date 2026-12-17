@@ -1,5 +1,5 @@
 /*
- * app_i2c.c — I2C (TASKS.md STARK-0704, ADR-0023 §5): scans the shared I2C bus (address-only, 0x08
+ * app_i2c.c — I2C (TASKS.md AKN-0704, ADR-0023 §5): scans the shared I2C bus (address-only, 0x08
  * to 0x77), names likely devices from a small generic table ("may be ...": a lookup by address,
  * nothing is probed to confirm it), reads and dumps registers, and writes them only after a
  * confirmation. Home: Scan and Speed (100 or 400 kHz). Scan lists what answered, or `No devices`
@@ -19,18 +19,18 @@
 #include "esp_attr.h"
 #include "gfx_font.h"
 #include "i2capp.h"
-#include "stark_app.h"
-#include "stark_event.h"
-#include "stark_input.h"
-#include "stark_lab.h"
-#include "stark_log.h"
+#include "akn_app.h"
+#include "akn_event.h"
+#include "akn_input.h"
+#include "akn_lab.h"
+#include "akn_log.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
 #define SCAN_ROWS_MAX                                                                              \
     24u /* a bus has a handful of devices; the rest is one line saying how many                    \
          */
-#define DUMP_ROWS_MAX (STARK_LAB_I2C_DUMP_SIZE / 8u) /* a dump on a narrow panel: 8 bytes a row */
+#define DUMP_ROWS_MAX (AKN_LAB_I2C_DUMP_SIZE / 8u) /* a dump on a narrow panel: 8 bytes a row */
 #define ITEMS_MAX     (SCAN_ROWS_MAX + 2u > DUMP_ROWS_MAX ? SCAN_ROWS_MAX + 2u : DUMP_ROWS_MAX)
 #define LABEL_MAX     12u /* "Device 0x68" */
 #define STATUS_MAX    16u
@@ -44,15 +44,15 @@ enum { DEV_HEADER, DEV_READ, DEV_DUMP, DEV_WRITE, DEV_ROWS };
 
 static view_t s_view;
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
-/* NOTE: view tables live in PSRAM (STARK-1605): the narrow layout grew them, and the
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
+/* NOTE: view tables live in PSRAM (AKN-1605): the narrow layout grew them, and the
  * 200000 B internal floor has no room left (ADR-0044 revisit trigger). */
 static EXT_RAM_BSS_ATTR ui_menu_item_t s_items[ITEMS_MAX];
 static EXT_RAM_BSS_ATTR char s_labels[ITEMS_MAX][LABEL_MAX];
 static size_t s_item_count;
 
-static uint32_t s_hz = STARK_LAB_I2C_SPEED_100K;
-static stark_lab_scan_t s_scan;
+static uint32_t s_hz = AKN_LAB_I2C_SPEED_100K;
+static akn_lab_scan_t s_scan;
 static bool s_scanned;
 static size_t s_scan_sel; /* the row opened, so BACK returns to it */
 static uint8_t s_addr;
@@ -63,12 +63,12 @@ static size_t s_row_count;
 static uint8_t s_result[I2CAPP_LEN_MAX];
 static size_t s_result_len;
 static char s_status[STATUS_MAX];
-static uint8_t s_dump[STARK_LAB_I2C_DUMP_SIZE];
+static uint8_t s_dump[AKN_LAB_I2C_DUMP_SIZE];
 static pending_t s_pending;
 
 static void show(view_t view, size_t sel);
-static bool i2c_event(stark_screen_t *self, const stark_event_t *e);
-static void i2c_exit(stark_screen_t *self);
+static bool i2c_event(akn_screen_t *self, const akn_event_t *e);
+static void i2c_exit(akn_screen_t *self);
 
 static i2capp_edit_t edit_kind(void)
 {
@@ -77,11 +77,11 @@ static i2capp_edit_t edit_kind(void)
 
 /* ---- rows of each view ------------------------------------------------------------------- */
 
-/* The cells a row has for its label, the gap and its value (STARK-1602: 37 on a 320-px panel, 27
+/* The cells a row has for its label, the gap and its value (AKN-1602: 37 on a 320-px panel, 27
  * on a 240-px one). */
 static size_t row_cols(void)
 {
-    return (size_t)stark_ui_text_cols(gfx_font_mono16.w, true);
+    return (size_t)akn_ui_text_cols(gfx_font_mono16.w, true);
 }
 
 static void fill_home(void)
@@ -103,7 +103,7 @@ static void fill_scan(void)
         (void)snprintf(s_labels[shown], LABEL_MAX, "+%u more", (unsigned)(s_scan.n - shown));
         s_items[s_item_count++] = (ui_menu_item_t){.label = s_labels[shown], .disabled = true};
     }
-    if (s_scan.status != STARK_OK) {
+    if (s_scan.status != AKN_OK) {
         s_items[s_item_count++] = (ui_menu_item_t){.label = "Bus error", .disabled = true};
     } else if (s_scan.n == 0u) {
         s_items[s_item_count++] = (ui_menu_item_t){.label = "No devices", .disabled = true};
@@ -140,7 +140,7 @@ static size_t dump_per_row(void)
 static void fill_dump(void)
 {
     size_t per = dump_per_row();
-    size_t rows = STARK_LAB_I2C_DUMP_SIZE / per;
+    size_t rows = AKN_LAB_I2C_DUMP_SIZE / per;
     for (size_t i = 0; i < rows; i++) {
         i2cview_dump_label_n(i, per, s_labels[i], LABEL_MAX);
         s_items[i] = (ui_menu_item_t){.label = s_labels[i]};
@@ -192,7 +192,7 @@ static const char *value_of(size_t index, void *ctx)
             return NULL;
         case VIEW_SCAN: {
             const char *hint = index < s_scan.n && index < SCAN_ROWS_MAX
-                                   ? stark_lab_i2c_hint(s_scan.addr[index])
+                                   ? akn_lab_i2c_hint(s_scan.addr[index])
                                    : NULL;
             size_t label = strlen(s_items[index].label) + 1u;
             if (hint == NULL || label >= row_cols()) {
@@ -213,7 +213,7 @@ static const char *value_of(size_t index, void *ctx)
                  * they do, as in the dump. */
                 size_t from = (size_t)s_rows[index].idx * 8u;
                 size_t left = from < s_result_len ? s_result_len - from : 0u;
-                (void)stark_lab_i2c_hex_packed(s_result + from, left < 8u ? left : 8u, buf,
+                (void)akn_lab_i2c_hex_packed(s_result + from, left < 8u ? left : 8u, buf,
                                                sizeof buf);
                 return buf;
             }
@@ -248,7 +248,7 @@ static bool adjust(size_t index, int dir, void *ctx);
  */
 static void show(view_t view, size_t sel)
 {
-    void (*on_exit)(stark_screen_t *) =
+    void (*on_exit)(akn_screen_t *) =
         s_menu.screen.on_exit != NULL ? s_menu.screen.on_exit : i2c_exit;
     s_view = view;
     fill(view);
@@ -260,7 +260,7 @@ static void show(view_t view, size_t sel)
     s_menu.screen.on_event = i2c_event;
     s_menu.screen.on_exit = on_exit;
     reselect(sel);
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 /*
@@ -286,21 +286,21 @@ static void rebuild(void)
 
 /* ---- actions ----------------------------------------------------------------------------- */
 
-static void alert_error(const char *title, stark_err_t err)
+static void alert_error(const char *title, akn_err_t err)
 {
     char msg[40];
     (void)snprintf(msg, sizeof msg, "%s.", i2cview_error_text(err));
-    (void)stark_ui_dialog_alert(title, msg, NULL, NULL);
+    (void)akn_ui_dialog_alert(title, msg, NULL, NULL);
 }
 
 static void do_scan(void)
 {
-    (void)stark_lab_i2c_scan(&s_scan);
+    (void)akn_lab_i2c_scan(&s_scan);
     s_scanned = true;
-    if (s_scan.status == STARK_OK) {
-        STARK_LOGI("i2capp", "scan %u found", (unsigned)s_scan.n);
+    if (s_scan.status == AKN_OK) {
+        AKN_LOGI("i2capp", "scan %u found", (unsigned)s_scan.n);
     } else {
-        STARK_LOGW("i2capp", "scan bus error after %u found", (unsigned)s_scan.n);
+        AKN_LOGW("i2capp", "scan bus error after %u found", (unsigned)s_scan.n);
     }
     show(VIEW_SCAN, NO_SEL);
 }
@@ -313,7 +313,7 @@ static void open_device(size_t index)
     s_scan_sel = index;
     s_addr = s_scan.addr[index];
     i2cview_cfg_reset(&s_cfg); /* another device: another register map */
-    STARK_LOGI("i2capp", "open 0x%02x", (unsigned)s_addr);
+    AKN_LOGI("i2capp", "open 0x%02x", (unsigned)s_addr);
     show(VIEW_DEVICE, NO_SEL);
 }
 
@@ -330,31 +330,31 @@ static void open_editor(view_t view)
  */
 static void refused(const char *what, const char *why)
 {
-    STARK_LOGW("i2capp", "%s refused: %s", what, why);
+    AKN_LOGW("i2capp", "%s refused: %s", what, why);
     char msg[64];
     (void)snprintf(msg, sizeof msg, "%s refused: %s.", what, why);
-    (void)stark_ui_dialog_alert("Refused", msg, NULL, NULL);
+    (void)akn_ui_dialog_alert("Refused", msg, NULL, NULL);
 }
 
 static void do_read(void)
 {
     char reg[8];
     i2cview_reg_text(s_cfg.reg, s_cfg.reg16, reg, sizeof reg);
-    stark_err_t err = stark_lab_i2c_read(s_addr, s_cfg.reg, s_cfg.reg16, s_result, s_cfg.len, s_hz);
-    if (err == STARK_OK) {
+    akn_err_t err = akn_lab_i2c_read(s_addr, s_cfg.reg, s_cfg.reg16, s_result, s_cfg.len, s_hz);
+    if (err == AKN_OK) {
         char data[3u * I2CAPP_LEN_MAX];
-        (void)stark_lab_i2c_hex(s_result, s_cfg.len, data, sizeof data);
+        (void)akn_lab_i2c_hex(s_result, s_cfg.len, data, sizeof data);
         s_result_len = s_cfg.len;
         s_status[0] = '\0';
-        STARK_LOGI("i2capp", "read 0x%02x reg %s len %u: %s", (unsigned)s_addr, reg,
+        AKN_LOGI("i2capp", "read 0x%02x reg %s len %u: %s", (unsigned)s_addr, reg,
                    (unsigned)s_cfg.len, data);
     } else {
         s_result_len = 0;
         (void)snprintf(s_status, sizeof s_status, "%s", i2cview_error_text(err));
-        const char *why = stark_lab_i2c_refusal(s_addr, s_cfg.reg16, false);
-        STARK_LOGW("i2capp", "read 0x%02x reg %s failed: %s", (unsigned)s_addr, reg,
-                   stark_err_str(err));
-        if (err == STARK_ERR_NOT_SUPPORTED && why != NULL) {
+        const char *why = akn_lab_i2c_refusal(s_addr, s_cfg.reg16, false);
+        AKN_LOGW("i2capp", "read 0x%02x reg %s failed: %s", (unsigned)s_addr, reg,
+                   akn_err_str(err));
+        if (err == AKN_ERR_NOT_SUPPORTED && why != NULL) {
             refused("Read", why);
         }
     }
@@ -362,40 +362,40 @@ static void do_read(void)
 }
 
 /* The confirmation was answered: OK arms exactly this call and makes it, BACK does nothing. */
-static void confirmed(stark_dialog_result_t result, void *ctx)
+static void confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
     pending_t what = s_pending;
     s_pending = PENDING_NONE;
-    if (result != STARK_DIALOG_OK) {
-        STARK_LOGI("i2capp", "cancelled %s 0x%02x", what == PENDING_DUMP ? "dump" : "write",
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("i2capp", "cancelled %s 0x%02x", what == PENDING_DUMP ? "dump" : "write",
                    (unsigned)s_addr);
         return;
     }
     if (what == PENDING_DUMP) {
-        (void)stark_lab_i2c_arm(stark_lab_i2c_dump_fingerprint(s_addr));
-        stark_err_t err = stark_lab_i2c_dump(s_addr, s_dump, s_hz);
-        if (err == STARK_OK) {
-            STARK_LOGI("i2capp", "dump 0x%02x ok", (unsigned)s_addr);
+        (void)akn_lab_i2c_arm(akn_lab_i2c_dump_fingerprint(s_addr));
+        akn_err_t err = akn_lab_i2c_dump(s_addr, s_dump, s_hz);
+        if (err == AKN_OK) {
+            AKN_LOGI("i2capp", "dump 0x%02x ok", (unsigned)s_addr);
             show(VIEW_DUMP, NO_SEL);
         } else {
-            STARK_LOGW("i2capp", "dump 0x%02x failed: %s", (unsigned)s_addr, stark_err_str(err));
+            AKN_LOGW("i2capp", "dump 0x%02x failed: %s", (unsigned)s_addr, akn_err_str(err));
             alert_error("Dump failed", err);
         }
     } else if (what == PENDING_WRITE) {
-        (void)stark_lab_i2c_arm(stark_lab_i2c_write_fingerprint(s_addr, s_cfg.reg, s_cfg.reg16,
+        (void)akn_lab_i2c_arm(akn_lab_i2c_write_fingerprint(s_addr, s_cfg.reg, s_cfg.reg16,
                                                                 s_cfg.data, s_cfg.count));
-        stark_err_t err =
-            stark_lab_i2c_write(s_addr, s_cfg.reg, s_cfg.reg16, s_cfg.data, s_cfg.count, s_hz);
+        akn_err_t err =
+            akn_lab_i2c_write(s_addr, s_cfg.reg, s_cfg.reg16, s_cfg.data, s_cfg.count, s_hz);
         char reg[8];
         char data[3u * I2CAPP_WRITE_MAX];
         i2cview_reg_text(s_cfg.reg, s_cfg.reg16, reg, sizeof reg);
-        (void)stark_lab_i2c_hex(s_cfg.data, s_cfg.count, data, sizeof data);
+        (void)akn_lab_i2c_hex(s_cfg.data, s_cfg.count, data, sizeof data);
         (void)snprintf(s_status, sizeof s_status, "%s",
-                       err == STARK_OK ? "ok" : i2cview_error_text(err));
-        STARK_LOGI("i2capp", "write 0x%02x reg %s: %s %s", (unsigned)s_addr, reg, data,
-                   err == STARK_OK ? "ok" : stark_err_str(err));
-        if (err != STARK_OK) {
+                       err == AKN_OK ? "ok" : i2cview_error_text(err));
+        AKN_LOGI("i2capp", "write 0x%02x reg %s: %s %s", (unsigned)s_addr, reg, data,
+                   err == AKN_OK ? "ok" : akn_err_str(err));
+        if (err != AKN_OK) {
             alert_error("Write failed", err);
         }
         rebuild();
@@ -405,17 +405,17 @@ static void confirmed(stark_dialog_result_t result, void *ctx)
 /* A dump or a write: refused up front when the service would refuse it, else asked. */
 static void request(pending_t what)
 {
-    const char *why = stark_lab_i2c_refusal(s_addr, s_cfg.reg16, what == PENDING_WRITE);
+    const char *why = akn_lab_i2c_refusal(s_addr, s_cfg.reg16, what == PENDING_WRITE);
     char title[24];
     char msg[160];
     if (why != NULL) {
         /* NOTE: the call is made anyway, unarmed: the service refuses it, which is the log line
          * `lab: i2c ... refused` and proof that the rule is its own and not only the app's. */
         if (what == PENDING_WRITE) {
-            (void)stark_lab_i2c_write(s_addr, s_cfg.reg, s_cfg.reg16, s_cfg.data, s_cfg.count,
+            (void)akn_lab_i2c_write(s_addr, s_cfg.reg, s_cfg.reg16, s_cfg.data, s_cfg.count,
                                       s_hz);
         } else {
-            (void)stark_lab_i2c_dump(s_addr, s_dump, s_hz);
+            (void)akn_lab_i2c_dump(s_addr, s_dump, s_hz);
         }
         refused(what == PENDING_WRITE ? "Write" : "Dump", why);
         return;
@@ -427,10 +427,10 @@ static void request(pending_t what)
         (void)snprintf(title, sizeof title, "Dump 0x%02x?", (unsigned)s_addr);
         i2cview_dump_message(s_addr, msg, sizeof msg);
     }
-    STARK_LOGI("i2capp", "confirm %s 0x%02x", what == PENDING_WRITE ? "write" : "dump",
+    AKN_LOGI("i2capp", "confirm %s 0x%02x", what == PENDING_WRITE ? "write" : "dump",
                (unsigned)s_addr);
     s_pending = what;
-    if (stark_ui_dialog_confirm(title, msg, confirmed, NULL) != STARK_OK) {
+    if (akn_ui_dialog_confirm(title, msg, confirmed, NULL) != AKN_OK) {
         s_pending = PENDING_NONE;
     }
 }
@@ -479,8 +479,8 @@ static bool adjust(size_t index, int dir, void *ctx)
             return false;
         }
         s_hz = i2cview_speed_step(s_hz);
-        STARK_LOGI("i2capp", "speed %s", i2cview_speed_text(s_hz));
-        stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+        AKN_LOGI("i2capp", "speed %s", i2cview_speed_text(s_hz));
+        akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
         return true;
     }
     if (index >= s_row_count || !i2cview_adjust(&s_cfg, &s_rows[index], dir)) {
@@ -492,7 +492,7 @@ static bool adjust(size_t index, int dir, void *ctx)
     return true;
 }
 
-/* BACK steps up one view; at home it is left to stark_ui (the app stops). */
+/* BACK steps up one view; at home it is left to akn_ui (the app stops). */
 static bool back(void)
 {
     switch (s_view) {
@@ -505,7 +505,7 @@ static bool back(void)
         case VIEW_READ:
         case VIEW_WRITE:
         case VIEW_DUMP:
-            stark_lab_i2c_disarm();
+            akn_lab_i2c_disarm();
             show(VIEW_DEVICE, NO_SEL);
             return true;
         case VIEW_HOME:
@@ -514,43 +514,43 @@ static bool back(void)
     }
 }
 
-static bool i2c_event(stark_screen_t *self, const stark_event_t *e)
+static bool i2c_event(akn_screen_t *self, const akn_event_t *e)
 {
-    if (e->type == STARK_EVT_KEY && e->key.key == STARK_KEY_BACK &&
-        e->key.action == STARK_KEY_SHORT && back()) {
+    if (e->type == AKN_EVT_KEY && e->key.key == AKN_KEY_BACK &&
+        e->key.action == AKN_KEY_SHORT && back()) {
         return true;
     }
     return s_menu_event(self, e);
 }
 
 /* Before the manager joins the worker (there is none): nothing armed outlives the screen. */
-static void i2c_exit(stark_screen_t *self)
+static void i2c_exit(akn_screen_t *self)
 {
     (void)self;
-    stark_lab_i2c_disarm();
+    akn_lab_i2c_disarm();
 }
 
-static stark_err_t i2c_start(void **state)
+static akn_err_t i2c_start(void **state)
 {
     (void)state;
     s_view = VIEW_HOME;
     s_pending = PENDING_NONE;
     s_scanned = false;
-    s_scan = (stark_lab_scan_t){0};
-    s_hz = STARK_LAB_I2C_SPEED_100K;
-    return STARK_OK;
+    s_scan = (akn_lab_scan_t){0};
+    s_hz = AKN_LAB_I2C_SPEED_100K;
+    return AKN_OK;
 }
 
 static void i2c_stop(void *state)
 {
     (void)state;
-    stark_lab_i2c_disarm();
+    akn_lab_i2c_disarm();
 }
 
-static stark_screen_t *i2c_screen(void *state)
+static akn_screen_t *i2c_screen(void *state)
 {
     (void)state;
-    STARK_LOGI("i2capp", "home");
+    AKN_LOGI("i2capp", "home");
     show(VIEW_HOME, NO_SEL);
     return &s_menu.screen;
 }
@@ -561,7 +561,7 @@ static const uint8_t k_icon[32] = {
     0x00, 0x00, 0x00, 0x00, 0x7C, 0x1F, 0x44, 0x11, 0x44, 0x11, 0xC7, 0xF1, 0x00, 0x00, 0x00, 0x00,
 };
 
-const stark_app_t app_i2c = {
+const akn_app_t app_i2c = {
     .id = "i2c",
     .title = "I2C",
     .category = "Lab",

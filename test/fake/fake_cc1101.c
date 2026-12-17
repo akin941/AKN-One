@@ -208,18 +208,18 @@ static void pa_write(uint8_t b)
     s.patable[s.pa_idx++ & 7u] = b;
 }
 
-stark_err_t fake_cc1101_xfer(const uint8_t *tx, uint8_t *rx, size_t len)
+akn_err_t fake_cc1101_xfer(const uint8_t *tx, uint8_t *rx, size_t len)
 {
     if (tx == NULL || rx == NULL || len == 0) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     s.st.transfers++;
     if (take(FAKE_CC1101_SPI_ERROR)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (!s.present || take(FAKE_CC1101_NO_ANSWER)) {
         memset(rx, 0xFF, len);
-        return STARK_OK;
+        return AKN_OK;
     }
     bool stuck = take(FAKE_CC1101_STUCK);
     uint8_t state = s.marc == MARC_RX ? ST_RX : (s.marc == MARC_TX ? ST_TX : ST_IDLE);
@@ -276,7 +276,7 @@ stark_err_t fake_cc1101_xfer(const uint8_t *tx, uint8_t *rx, size_t len)
     if (read && addr < REG_COUNT && take(FAKE_CC1101_BIT_FLIP) && len > 1) {
         rx[1] ^= 1u;
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 void fake_cc1101_scene(const subghz_sym_t *sy, size_t n)

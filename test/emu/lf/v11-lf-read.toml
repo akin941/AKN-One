@@ -1,5 +1,5 @@
-# STARK-1105/1106 on the LF test image (ADR-0035): the RFID/1-Wire app reads three times through
-# stark_lf — an EM4100 tag (emu_lf_scene 1, the generated vector em_00), a HID Prox card
+# AKN-1105/1106 on the LF test image (ADR-0035): the RFID/1-Wire app reads three times through
+# akn_lf — an EM4100 tag (emu_lf_scene 1, the generated vector em_00), a HID Prox card
 # (scene 2, hid_00) and an empty field (scene 0: 3 s, then "No tag"). The carrier is on only
 # inside each read. The tag's ID is shown in the Tag dialog and never reaches the console.
 # Internal RAM >= 200000 at every measured point; that image's figures only.

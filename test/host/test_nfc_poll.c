@@ -1,5 +1,5 @@
 /*
- * test_nfc_poll.c — the poll state machine (TASKS.md STARK-0403): arrival,
+ * test_nfc_poll.c — the poll state machine (TASKS.md AKN-0403): arrival,
  * the same tag again, removal debounce, flapping, a tag replaced without a
  * gap, module loss and recovery.
  */
@@ -25,17 +25,17 @@ void tearDown(void)
 
 static nfc_poll_event_t tag(const nfc_tag_t *t)
 {
-    return nfc_poll_result(&s_p, STARK_OK, true, t, 0);
+    return nfc_poll_result(&s_p, AKN_OK, true, t, 0);
 }
 
 static nfc_poll_event_t empty(void)
 {
-    return nfc_poll_result(&s_p, STARK_OK, false, NULL, 0);
+    return nfc_poll_result(&s_p, AKN_OK, false, NULL, 0);
 }
 
 static nfc_poll_event_t error(uint32_t now)
 {
-    return nfc_poll_result(&s_p, STARK_ERR_IO, false, NULL, now);
+    return nfc_poll_result(&s_p, AKN_ERR_IO, false, NULL, now);
 }
 
 static void test_arrival_repeat_and_leave(void)
@@ -84,12 +84,12 @@ static void test_module_lost_and_back(void)
     TEST_ASSERT_EQUAL(NFC_POLL_NONE, tag(&s_a)); /* polls are ignored while recovering */
     TEST_ASSERT_FALSE(nfc_poll_recover_due(&s_p, 400 + NFC_POLL_RECOVER_MS - 1));
     TEST_ASSERT_TRUE(nfc_poll_recover_due(&s_p, 400 + NFC_POLL_RECOVER_MS));
-    TEST_ASSERT_EQUAL(NFC_POLL_NONE, nfc_poll_recovered(&s_p, STARK_ERR_NOT_FOUND, 1400));
+    TEST_ASSERT_EQUAL(NFC_POLL_NONE, nfc_poll_recovered(&s_p, AKN_ERR_NOT_FOUND, 1400));
     TEST_ASSERT_FALSE(nfc_poll_recover_due(&s_p, 1400 + NFC_POLL_RECOVER_MS - 1));
-    TEST_ASSERT_EQUAL(NFC_POLL_BACK, nfc_poll_recovered(&s_p, STARK_OK, 2400));
+    TEST_ASSERT_EQUAL(NFC_POLL_BACK, nfc_poll_recovered(&s_p, AKN_OK, 2400));
     TEST_ASSERT_EQUAL(NFC_POLL_IDLE, s_p.state);
     TEST_ASSERT_EQUAL(NFC_POLL_TAG, tag(&s_a)); /* the tag is read again after recovery */
-    TEST_ASSERT_EQUAL(NFC_POLL_NONE, nfc_poll_recovered(&s_p, STARK_OK, 2500)); /* not recovering */
+    TEST_ASSERT_EQUAL(NFC_POLL_NONE, nfc_poll_recovered(&s_p, AKN_OK, 2500)); /* not recovering */
     TEST_ASSERT_FALSE(nfc_poll_recover_due(&s_p, 9999));
 }
 

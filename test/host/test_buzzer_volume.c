@@ -1,5 +1,5 @@
 /*
- * test_buzzer_volume.c — volume level -> duty (TASKS.md STARK-0204).
+ * test_buzzer_volume.c — volume level -> duty (TASKS.md AKN-0204).
  */
 #include "buzzer_volume.h"
 #include "unity.h"

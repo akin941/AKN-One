@@ -1,14 +1,14 @@
 /*
- * ui_port_narrow.c — host UI test port: the 240x240 checks (TASKS.md STARK-1602). The reference
+ * ui_port_narrow.c — host UI test port: the 240x240 checks (TASKS.md AKN-1602). The reference
  * for a piece of text is the production gfx_text() into a scratch surface, compared pixel for
  * pixel with the framebuffer: a glyph the layout cut, moved or overdrew fails.
  */
 #include "ui_port_narrow.h"
 #include <stdio.h>
 #include <string.h>
-#include "stark_display.h"
-#include "stark_theme.h"
-#include "stark_ui.h"
+#include "akn_display.h"
+#include "akn_theme.h"
+#include "akn_ui.h"
 #include "ui_dialog_layout.h"
 #include "ui_port.h"
 #include "unity.h"
@@ -28,8 +28,8 @@ static void fail_at(const char *screen, const char *what, int x, int y)
 void ui_port_narrow_begin(void)
 {
     ui_port_set_width(UI_PORT_NARROW_W);
-    TEST_ASSERT_EQUAL_INT16(UI_PORT_NARROW_W, stark_display_width());
-    TEST_ASSERT_EQUAL_INT16(UI_PORT_H, stark_display_height());
+    TEST_ASSERT_EQUAL_INT16(UI_PORT_NARROW_W, akn_display_width());
+    TEST_ASSERT_EQUAL_INT16(UI_PORT_H, akn_display_height());
 }
 
 void ui_port_narrow_assert_inside(const char *screen, bool painted)
@@ -76,8 +76,8 @@ void ui_port_narrow_assert_row(const char *screen, size_t row, int16_t label_x, 
                                const char *value, bool selected, bool scrollbar)
 {
     ui_port_narrow_assert_row_in(screen, row, label_x, label, value,
-                                 selected ? STARK_THEME_SEL_FG : STARK_THEME_FG,
-                                 selected ? STARK_THEME_SEL_BG : STARK_THEME_BG, scrollbar);
+                                 selected ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                                 selected ? AKN_THEME_SEL_BG : AKN_THEME_BG, scrollbar);
 }
 
 void ui_port_narrow_assert_row_in(const char *screen, size_t row, int16_t label_x,
@@ -85,9 +85,9 @@ void ui_port_narrow_assert_row_in(const char *screen, size_t row, int16_t label_
                                   bool scrollbar)
 {
     int16_t y =
-        (int16_t)(STARK_THEME_STATUSBAR_H + (int)row * STARK_THEME_ROW_H + STARK_THEME_ROW_TEXT_Y);
-    int16_t right = (int16_t)(UI_PORT_NARROW_W - (scrollbar ? STARK_THEME_SCROLLBAR_W : 0) -
-                              STARK_THEME_TEXT_X);
+        (int16_t)(AKN_THEME_STATUSBAR_H + (int)row * AKN_THEME_ROW_H + AKN_THEME_ROW_TEXT_Y);
+    int16_t right = (int16_t)(UI_PORT_NARROW_W - (scrollbar ? AKN_THEME_SCROLLBAR_W : 0) -
+                              AKN_THEME_TEXT_X);
     if (label != NULL) {
         ui_port_narrow_assert_text(screen, &gfx_font_mono16, label_x, y, label, fg, bg);
     }
@@ -100,7 +100,7 @@ void ui_port_narrow_assert_row_in(const char *screen, size_t row, int16_t label_
     }
     /* the row's right inset: nothing of the label or value reaches it */
     for (int dy = 0; dy < gfx_font_mono16.h; dy++) {
-        for (int x = right; x < right + STARK_THEME_TEXT_X; x++) {
+        for (int x = right; x < right + AKN_THEME_TEXT_X; x++) {
             if (ui_port_pixel(x, y + dy) != bg) {
                 fail_at(screen, "text in the row's right inset", x, y + dy);
             }
@@ -111,13 +111,13 @@ void ui_port_narrow_assert_row_in(const char *screen, size_t row, int16_t label_
 void ui_port_narrow_assert_scrollbar(const char *screen)
 {
     size_t thumb = 0;
-    for (int y = STARK_THEME_STATUSBAR_H; y < UI_PORT_H; y++) {
-        for (int x = UI_PORT_NARROW_W - STARK_THEME_SCROLLBAR_W; x < UI_PORT_NARROW_W; x++) {
+    for (int y = AKN_THEME_STATUSBAR_H; y < UI_PORT_H; y++) {
+        for (int x = UI_PORT_NARROW_W - AKN_THEME_SCROLLBAR_W; x < UI_PORT_NARROW_W; x++) {
             uint16_t p = ui_port_pixel(x, y);
-            if (p != STARK_THEME_SCROLL_BAR && p != STARK_THEME_SCROLL_THUMB) {
+            if (p != AKN_THEME_SCROLL_BAR && p != AKN_THEME_SCROLL_THUMB) {
                 fail_at(screen, "no scroll bar", x, y);
             }
-            thumb += p == STARK_THEME_SCROLL_THUMB ? 1u : 0u;
+            thumb += p == AKN_THEME_SCROLL_THUMB ? 1u : 0u;
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(thumb > 0, screen);
@@ -129,14 +129,14 @@ void ui_port_narrow_assert_dialog(const char *s, const char *title, const char *
 {
     ui_dialog_layout_t l;
     ui_dialog_layout_panel(&gfx_font_mono16, &gfx_font_mono16, &gfx_font_mono10, title, message,
-                           stark_ui_content_rect(), &l);
+                           akn_ui_content_rect(), &l);
     TEST_ASSERT_EQUAL_INT16(UI_DIALOG_MARGIN, l.box.x);
     TEST_ASSERT_EQUAL_INT16(UI_PORT_NARROW_W - 2 * UI_DIALOG_MARGIN, l.box.w);
     TEST_ASSERT_EQUAL_INT16(gfx_text_lines(&gfx_font_mono16, message, l.body.w), l.lines);
-    TEST_ASSERT_EQUAL_HEX16(STARK_THEME_ACCENT, ui_port_pixel(l.box.x, l.box.y + 4));
-    TEST_ASSERT_EQUAL_HEX16(STARK_THEME_ACCENT, ui_port_pixel(l.box.x + l.box.w - 1, l.box.y + 4));
-    ui_port_narrow_assert_text(s, &gfx_font_mono16, l.title.x, l.title.y, title, STARK_THEME_FG,
-                               STARK_THEME_BG);
+    TEST_ASSERT_EQUAL_HEX16(AKN_THEME_ACCENT, ui_port_pixel(l.box.x, l.box.y + 4));
+    TEST_ASSERT_EQUAL_HEX16(AKN_THEME_ACCENT, ui_port_pixel(l.box.x + l.box.w - 1, l.box.y + 4));
+    ui_port_narrow_assert_text(s, &gfx_font_mono16, l.title.x, l.title.y, title, AKN_THEME_FG,
+                               AKN_THEME_BG);
     const char *p = message;
     for (int16_t i = 0; i < l.lines; i++) {
         const char *next = NULL;
@@ -147,11 +147,11 @@ void ui_port_narrow_assert_dialog(const char *s, const char *title, const char *
         line[n] = '\0';
         ui_port_narrow_assert_text(s, &gfx_font_mono16, l.body.x,
                                    (int16_t)(l.body.y + i * gfx_font_mono16.h), line,
-                                   STARK_THEME_FG, STARK_THEME_BG);
+                                   AKN_THEME_FG, AKN_THEME_BG);
         p = next;
     }
     TEST_ASSERT_EQUAL_CHAR('\0', *p); /* the whole message was shown */
-    ui_port_narrow_assert_text(s, &gfx_font_mono10, l.hint.x, l.hint.y, hint, STARK_THEME_DISABLED,
-                               STARK_THEME_BG);
+    ui_port_narrow_assert_text(s, &gfx_font_mono10, l.hint.x, l.hint.y, hint, AKN_THEME_DISABLED,
+                               AKN_THEME_BG);
     ui_port_narrow_assert_inside(s, true);
 }

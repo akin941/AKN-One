@@ -1,10 +1,10 @@
 /*
- * ui_port_misc.c — host UI test port: stark_buzzer.h recorder, key-event
+ * ui_port_misc.c — host UI test port: akn_buzzer.h recorder, key-event
  * helpers and the record reset.
  */
-#include "stark_buzzer.h"
-#include "stark_event.h"
-#include "stark_hal.h"
+#include "akn_buzzer.h"
+#include "akn_event.h"
+#include "akn_hal.h"
 #include "ui_port.h"
 
 void ui_port_display_reset(void);
@@ -15,37 +15,37 @@ static int s_rejects;
 static int s_plays;
 static int s_stops;
 
-stark_err_t stark_buzzer_init(void)
+akn_err_t akn_buzzer_init(void)
 {
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t stark_buzzer_tone(uint16_t hz, uint16_t ms)
+akn_err_t akn_buzzer_tone(uint16_t hz, uint16_t ms)
 {
     (void)hz;
     (void)ms;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t stark_buzzer_play(const stark_buzzer_note_t *notes, size_t count)
+akn_err_t akn_buzzer_play(const akn_buzzer_note_t *notes, size_t count)
 {
     (void)notes;
     (void)count;
     s_plays++;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-void stark_buzzer_stop(void)
+void akn_buzzer_stop(void)
 {
     s_stops++;
 }
 
-void stark_buzzer_click(void)
+void akn_buzzer_click(void)
 {
     s_clicks++;
 }
 
-void stark_buzzer_reject(void)
+void akn_buzzer_reject(void)
 {
     s_rejects++;
 }
@@ -80,17 +80,17 @@ void ui_port_reset_records(void)
     s_stops = 0;
 }
 
-void ui_port_key(stark_key_t key, stark_key_action_t action)
+void ui_port_key(akn_key_t key, akn_key_action_t action)
 {
-    stark_event_t e = {.type = STARK_EVT_KEY, .ts_us = stark_hal_now_us()};
+    akn_event_t e = {.type = AKN_EVT_KEY, .ts_us = akn_hal_now_us()};
     e.key.key = (uint8_t)key;
     e.key.action = (uint8_t)action;
-    (void)stark_event_publish(&e);
+    (void)akn_event_publish(&e);
 }
 
-void ui_port_short(stark_key_t key)
+void ui_port_short(akn_key_t key)
 {
-    ui_port_key(key, STARK_KEY_PRESS);
-    ui_port_key(key, STARK_KEY_RELEASE);
-    ui_port_key(key, STARK_KEY_SHORT);
+    ui_port_key(key, AKN_KEY_PRESS);
+    ui_port_key(key, AKN_KEY_RELEASE);
+    ui_port_key(key, AKN_KEY_SHORT);
 }

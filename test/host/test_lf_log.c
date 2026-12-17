@@ -1,5 +1,5 @@
 /*
- * test_lf_log.c — the LF read file (TASKS.md STARK-1106, docs/lf-format.md): the lines in order
+ * test_lf_log.c — the LF read file (TASKS.md AKN-1106, docs/lf-format.md): the lines in order
  * for an EM4100 tag, a HID card, no tag, a scan with a thermometer and an iButton, no scan; the
  * worst-case widths; the names, their numbering and the checksum.
  */
@@ -25,7 +25,7 @@ static unsigned render(const lf_log_src_t *src)
     unsigned lines = 0;
     s_text[0] = '\0';
     for (;;) {
-        TEST_ASSERT_EQUAL(STARK_OK, lf_log_line(src, &cur, line, sizeof line, &len));
+        TEST_ASSERT_EQUAL(AKN_OK, lf_log_line(src, &cur, line, sizeof line, &len));
         if (len == 0u) {
             return lines;
         }
@@ -48,7 +48,7 @@ static void test_em4100_and_no_scan(void)
     t.em.frames = 3;
     lf_log_src_t src = {&t, NULL, 0, 0};
     TEST_ASSERT_EQUAL(4u, render(&src));
-    TEST_ASSERT_EQUAL_STRING("# stark-one lf read v1\n"
+    TEST_ASSERT_EQUAL_STRING("# akn-one lf read v1\n"
                              "tag em4100 version=0x5a id=0x12345678 rate=64 frames=3\n"
                              "onewire none\n"
                              "-- end --\n",
@@ -88,7 +88,7 @@ static void test_no_tag_and_a_scan(void)
     memcpy(d[1].rom, ibtn, 8);
     lf_log_src_t src = {NULL, d, 2, 1};
     TEST_ASSERT_EQUAL(6u, render(&src));
-    TEST_ASSERT_EQUAL_STRING("# stark-one lf read v1\n"
+    TEST_ASSERT_EQUAL_STRING("# akn-one lf read v1\n"
                              "tag none\n"
                              "onewire devices=2\n"
                              "dev rom=28-665544332211-77 family=DS18B20 temp=25.0625 res=12\n"
@@ -126,27 +126,27 @@ static void test_empty_scan_and_bad_args(void)
     uint32_t cur = 0;
     char line[LF_LOG_LINE];
     size_t len = 0;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_log_line(NULL, &cur, line, sizeof line, &len));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_log_line(&src, &cur, line, 10u, &len));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_log_line(NULL, &cur, line, sizeof line, &len));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_log_line(&src, &cur, line, 10u, &len));
     lf_log_src_t bad = {NULL, NULL, 2, 1};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_log_line(&bad, &cur, line, sizeof line, &len));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_log_line(&bad, &cur, line, sizeof line, &len));
 }
 
 static void test_names_and_hash(void)
 {
     char name[LF_LOG_NAME_MAX];
-    TEST_ASSERT_EQUAL(STARK_OK, lf_log_name(42u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_log_name(42u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("lf_0042.txt", name);
     TEST_ASSERT_EQUAL(42u, lf_log_name_number("lf_0042.txt"));
     TEST_ASSERT_EQUAL(0u, lf_log_name_number("wifi_0042.txt"));
     TEST_ASSERT_EQUAL(0u, lf_log_name_number("lf_00a2.txt"));
     TEST_ASSERT_EQUAL(0u, lf_log_name_number("lf_0042.log"));
     TEST_ASSERT_EQUAL(0u, lf_log_name_number(NULL));
-    TEST_ASSERT_EQUAL(STARK_OK, lf_log_name_next(0u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_log_name_next(0u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("lf_0001.txt", name);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, lf_log_name_next(9999u, name, sizeof name));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_log_name(0u, name, sizeof name));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_log_name(1u, name, 5u));
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, lf_log_name_next(9999u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_log_name(0u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_log_name(1u, name, 5u));
     /* FNV-1a reference values: "" and "a". */
     TEST_ASSERT_EQUAL_HEX32(0x811c9dc5u, lf_log_hash(LF_LOG_HASH_INIT, "", 0));
     TEST_ASSERT_EQUAL_HEX32(0xe40c292cu, lf_log_hash(LF_LOG_HASH_INIT, "a", 1));

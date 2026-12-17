@@ -44,7 +44,7 @@ Scenario files (test/emu/*.toml):
                                         # the first `after` line and the next
                                         # `before` line
   heap_min = 200000                     # optional; first `diag: heap=` gate
-  heap_delta_max = 1024                 # optional; first vs last stark_diag heap
+  heap_delta_max = 1024                 # optional; first vs last akn_diag heap
   mem_min = 200000                      # optional; every `diag: mem <when> int=<n>
                                         # int_min=<n> ...` line (ADR-0031) must read
                                         # int and int_min >= mem_min (internal RAM
@@ -90,7 +90,7 @@ Scenario files (test/emu/*.toml):
   uart1_peer = "echo"                   # optional, production image only: esp-emu
                                         # --uart1-tcp on a free port, and a host-side
                                         # peer that connects to it and sends back every
-                                        # byte it receives (STARK-0705). The scenario
+                                        # byte it receives (AKN-0705). The scenario
                                         # fails if the peer cannot connect
   image = "storage"                     # optional; the firmware it needs (below)
   pokes = [ { at_ms = 2500, var = "emu_medium_present", value = 0 } ]
@@ -138,24 +138,24 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KEYS = ("UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK")  # stark_key_t order = bit order
+KEYS = ("UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK")  # akn_key_t order = bit order
 DEFAULT_FORBID = ("panic:", "Guru Meditation", "ui: render failed", "abort() was called",
                   "Backtrace:")
-END_MARK = "STARK-EMU-END"
-INJECT_SOURCE = ROOT / "components/stark_input/input_core.c"
+END_MARK = "AKN-EMU-END"
+INJECT_SOURCE = ROOT / "components/akn_input/input_core.c"
 WALL_LIMIT_S = 600
 IMAGES = {
-    "production": ("build/merged-binary.bin", "build/stark-one.elf", "test/emu/*.toml"),
+    "production": ("build/merged-binary.bin", "build/akn-one.elf", "test/emu/*.toml"),
     "storage": ("build/emu-storage/merged-binary.bin",
-                "build/emu-storage/stark-one-emu-storage.elf", "test/emu/storage/*.toml"),
+                "build/emu-storage/akn-one-emu-storage.elf", "test/emu/storage/*.toml"),
     "radio": ("build/emu-radio/merged-binary.bin",
-              "build/emu-radio/stark-one-emu-radio.elf", "test/emu/radio/*.toml"),
+              "build/emu-radio/akn-one-emu-radio.elf", "test/emu/radio/*.toml"),
     "lf": ("build/emu-lf/merged-binary.bin",
-           "build/emu-lf/stark-one-emu-lf.elf", "test/emu/lf/*.toml"),
+           "build/emu-lf/akn-one-emu-lf.elf", "test/emu/lf/*.toml"),
     "usb": ("build/emu-usb/merged-binary.bin",
-            "build/emu-usb/stark-one-emu-usb.elf", "test/emu/usb/*.toml"),
+            "build/emu-usb/akn-one-emu-usb.elf", "test/emu/usb/*.toml"),
     "fwupdate": ("build/emu-fwupdate/merged-binary.bin",
-                 "build/emu-fwupdate/stark-one-emu-fwupdate.elf", "test/emu/fwupdate/*.toml"),
+                 "build/emu-fwupdate/akn-one-emu-fwupdate.elf", "test/emu/fwupdate/*.toml"),
 }
 
 
@@ -177,14 +177,14 @@ STORAGE_POKE_VARS = (
     "emu_medium_present", "emu_medium_formatted",  # the test medium's switches
     "emu_nfc_tag", "emu_nfc_fault",  # the fake PN532 transport's (ADR-0020 §3)
     "emu_mod_slot0", "emu_mod_slot1", "emu_mod_fault",  # fake 24C02's (ADR-0021 §6)
-    "emu_mod_traffic",  # test-only SPI traffic on a claimed slot (STARK-0503)
+    "emu_mod_traffic",  # test-only SPI traffic on a claimed slot (AKN-0503)
     "emu_sg_chip", "emu_sg_carrier_khz", "emu_sg_level", "emu_sg_scene", "emu_sg_own_rx",
     "emu_sg_fault",  # the fake CC1101's (ADR-0022 §3)
     "emu_lab_ext_pin", "emu_lab_ext_mode", "emu_lab_ext_hz", "emu_lab_ext_duty",
     "emu_lab_wire", "emu_lab_fault",  # the test pad model's (ADR-0023 §9)
-    "emu_lab_i2c_devs", "emu_lab_i2c_fault",  # ... and its I2C bus's (STARK-0704)
+    "emu_lab_i2c_devs", "emu_lab_i2c_fault",  # ... and its I2C bus's (AKN-0704)
     "emu_lab_uart", "emu_lab_uart_baud", "emu_lab_uart_fmt",  # ... and its UART peer's
-    "emu_lab_spi")  # ... and its SPI device's (STARK-0706)
+    "emu_lab_spi")  # ... and its SPI device's (AKN-0706)
 # The radio test image's fakes (ADR-0032): nothing else can be poked there.
 RADIO_POKE_VARS = ("emu_wifi_scene", "emu_ble_scene",  # the radio fakes (ADR-0032)
                    "emu_medium_present", "emu_medium_formatted")  # its medium (ADR-0033)
@@ -427,7 +427,7 @@ def check_log(scenario, log, gdb_log):
         hit = next((line for line in lines if bad in line), None)
         if hit is not None:
             failures.append("forbidden output %r: %s" % (bad, hit.strip()))
-    # Every stark_diag line reports drops=0 (ROADMAP V0.1 exit 3, STARK-0109).
+    # Every akn_diag line reports drops=0 (ROADMAP V0.1 exit 3, AKN-0109).
     for line in lines:
         m = re.search(r"diag: .*\bdrops=(\d+)", line)
         if m and int(m.group(1)) != 0:
@@ -454,10 +454,10 @@ def check_log(scenario, log, gdb_log):
             failures.append("%r between %r and %r: %s" % (rule["text"], rule["after"],
                                                          rule["before"], hit.strip()))
     if "heap_delta_max" in scenario:
-        # stark_diag's periodic lines (they carry min=), not main's boot line
+        # akn_diag's periodic lines (they carry min=), not main's boot line
         heaps = [int(m.group(1)) for m in re.finditer(r"diag: heap=(\d+) min=", log)]
         if len(heaps) < 2:
-            failures.append("heap_delta_max needs two stark_diag lines, found %d" % len(heaps))
+            failures.append("heap_delta_max needs two akn_diag lines, found %d" % len(heaps))
         else:
             delta = abs(heaps[-1] - heaps[0])
             if delta > int(scenario["heap_delta_max"]):
@@ -616,7 +616,7 @@ def run_scenario(path, args):
 
 
 def find_gdb():
-    for cand in [os.environ.get("STARK_GDB"), shutil.which("xtensa-esp32s3-elf-gdb")] + \
+    for cand in [os.environ.get("AKN_GDB"), shutil.which("xtensa-esp32s3-elf-gdb")] + \
             sorted(glob.glob("/opt/esp/tools/xtensa-esp-elf-gdb/*/xtensa-esp-elf-gdb/bin/"
                              "xtensa-esp32s3-elf-gdb")):
         if cand and os.access(cand, os.X_OK):
@@ -627,7 +627,7 @@ def find_gdb():
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Run esp-emulator scenarios.")
     ap.add_argument("--image", choices=sorted(IMAGES), default="production")
-    ap.add_argument("--emu", default=os.environ.get("STARK_ESP_EMU"))
+    ap.add_argument("--emu", default=os.environ.get("AKN_ESP_EMU"))
     ap.add_argument("--gdb", default=None)
     ap.add_argument("--firmware", default=None)
     ap.add_argument("--elf", default=None)
@@ -640,8 +640,8 @@ def main(argv=None):
 
     args.gdb = args.gdb or find_gdb()
     problems = [msg for ok, msg in (
-        (args.emu and os.access(args.emu, os.X_OK), "esp-emu not found (--emu / STARK_ESP_EMU)"),
-        (args.gdb, "xtensa-esp32s3-elf-gdb not found (--gdb / STARK_GDB)"),
+        (args.emu and os.access(args.emu, os.X_OK), "esp-emu not found (--emu / AKN_ESP_EMU)"),
+        (args.gdb, "xtensa-esp32s3-elf-gdb not found (--gdb / AKN_GDB)"),
         (Path(args.firmware).is_file(), "no %s — build and merge-bin first" % args.firmware),
         (Path(args.elf).is_file(), "no %s — build first" % args.elf),
     ) if not ok]

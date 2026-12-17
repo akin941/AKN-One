@@ -1,4 +1,4 @@
-# STARK-0604 on the test image, whose stark_subghz_transport is the test-only fake CC1101
+# AKN-0604 on the test image, whose akn_subghz_transport is the test-only fake CC1101
 # (ADR-0022 §3). The CC1101 module (catalogue entry 32) is in slot 0 and answers; with
 # `emu_sg_scene = 2` GDO2 plays the spec-derived pulse-distance scene "ppm24" (24 bits
 # 0x5A3CC3, 400 us pulses, 400/1200 us gaps, four repeats after 8 ms of silence:
@@ -24,8 +24,8 @@ presses = [
     { key = "UP", at_ms = 5300, hold_ms = 60 },      # Storage
     { key = "UP", at_ms = 5500, hold_ms = 60 },      # Settings
     { key = "UP", at_ms = 5700, hold_ms = 60 },      # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
     { key = "UP", at_ms = 6300, hold_ms = 60 },      # Sub-GHz
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "DOWN", at_ms = 7400, hold_ms = 60 },    # Band scan

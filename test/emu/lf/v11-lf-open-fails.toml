@@ -1,5 +1,5 @@
-# STARK-1104 on the LF test image (ADR-0035): the module's transport does not open
-# (emu_lf_scene 5). stark_lf gives the claim back, reports it once, confirms neither bit, and
+# AKN-1104 on the LF test image (ADR-0035): the module's transport does not open
+# (emu_lf_scene 5). akn_lf gives the claim back, reports it once, confirms neither bit, and
 # does not retry until the module changes; pulled and plugged back with a working transport,
 # it is held at once.
 name = "emu-v11-lf-open-fails"

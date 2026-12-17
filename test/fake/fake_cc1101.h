@@ -1,7 +1,7 @@
 /*
- * fake_cc1101.h — a test-only CC1101 as seen over SPI (TASKS.md STARK-0601,
+ * fake_cc1101.h — a test-only CC1101 as seen over SPI (TASKS.md AKN-0601,
  * ADR-0022 §4). Pure C, linked by the host tests and by the emulator test
- * image's substitute stark_subghz_transport; never by the production firmware.
+ * image's substitute akn_subghz_transport; never by the production firmware.
  *
  * It answers transfers, not API calls: the status byte on every transfer,
  * single and burst register access (0x00..0x2E), PATABLE, the status registers
@@ -18,12 +18,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_err.h"
-#include "stark_subghz_transport.h" /* subghz_sym_t */
+#include "akn_err.h"
+#include "akn_subghz_transport.h" /* subghz_sym_t */
 
 #define FAKE_CC1101_SCENE_MAX         2100 /* symbols: a transmission is at most 2048 */
 #define FAKE_CC1101_FREQ_LOG          64
-#define FAKE_CC1101_AIR_HALF_WIDTH_HZ 12500u /* STARK-0602; it was 50 kHz in STARK-0601 */
+#define FAKE_CC1101_AIR_HALF_WIDTH_HZ 12500u /* AKN-0602; it was 50 kHz in AKN-0601 */
 
 typedef enum {
     FAKE_CC1101_NONE = 0,
@@ -52,13 +52,13 @@ void fake_cc1101_fault(fake_cc1101_fault_t kind, int count);
 void fake_cc1101_air(uint32_t carrier_hz, int level_dbm);
 
 /* One chip-select-framed transfer. */
-stark_err_t fake_cc1101_xfer(const uint8_t *tx, uint8_t *rx, size_t len);
+akn_err_t fake_cc1101_xfer(const uint8_t *tx, uint8_t *rx, size_t len);
 
 /* ---- GDO lines ------------------------------------------------------------ */
 
 /*
  * A scene GDO2 plays once each time the chip enters RX. The fake keeps the pointer, not a
- * copy (STARK-0603: the catalogue lives in flash), so the caller keeps the symbols alive.
+ * copy (AKN-0603: the catalogue lives in flash), so the caller keeps the symbols alive.
  * fake_cc1101_gdo2_take() hands the scene out in pieces of at most `max` (0 when not in RX
  * or nothing is left), as a receiver's frames arrive.
  */
@@ -84,7 +84,7 @@ typedef struct {
     uint8_t patable_max;     /* the largest byte ever written to PATABLE */
     uint32_t patable_other;  /* bytes written that were neither 0x00 nor 0x60 */
     uint32_t tx_strobes;     /* STX seen */
-    uint32_t gdo0_symbols;   /* symbols GDO0 carried while in TX (STARK-0605), since reset */
+    uint32_t gdo0_symbols;   /* symbols GDO0 carried while in TX (AKN-0605), since reset */
     uint32_t gdo0_refused;   /* symbols offered on GDO0 while not in TX (they went nowhere) */
     uint8_t reg[0x2F];       /* the configuration registers */
     uint8_t patable[8];

@@ -1,5 +1,5 @@
 /*
- * test_ui_narrow_subghz.c — the Sub-GHz app on a 240x240 panel (TASKS.md STARK-1602), on the
+ * test_ui_narrow_subghz.c — the Sub-GHz app on a 240x240 panel (TASKS.md AKN-1602), on the
  * fakes of test_ui_subghz.c: home and the analysis of a capture. A long decode is listed 12 hex
  * digits a row instead of 16, so every digit stays on a 27-cell row; the list scrolls as on
  * 320x240.
@@ -7,26 +7,26 @@
 #include <stdio.h>
 #include <string.h>
 #include "fake_subghz_decode_vectors.h"
-#include "stark_app.h"
-#include "stark_caps.h"
-#include "stark_display.h"
-#include "stark_event.h"
-#include "stark_hal_host_control.h"
-#include "stark_input.h"
-#include "stark_storage.h"
-#include "stark_theme.h"
-#include "stark_ui.h"
+#include "akn_app.h"
+#include "akn_caps.h"
+#include "akn_display.h"
+#include "akn_event.h"
+#include "akn_hal_host_control.h"
+#include "akn_input.h"
+#include "akn_storage.h"
+#include "akn_theme.h"
+#include "akn_ui.h"
 #include "ui_port.h"
 #include "ui_port_narrow.h"
 #include "ui_port_storage.h"
 #include "ui_port_subghz.h"
 #include "unity.h"
 
-extern const stark_app_t app_subghz;
-static const stark_app_t *const k_apps[] = {&app_subghz};
+extern const akn_app_t app_subghz;
+static const akn_app_t *const k_apps[] = {&app_subghz};
 static bool s_ui_ready;
 
-#define X STARK_THEME_TEXT_X
+#define X AKN_THEME_TEXT_X
 
 void setUp(void)
 {
@@ -34,32 +34,32 @@ void setUp(void)
     ui_port_subghz_reset();
     if (!s_ui_ready) {
         ui_port_narrow_begin();
-        TEST_ASSERT_EQUAL(STARK_OK, stark_event_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_display_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_ui_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_app_init(k_apps, 1));
-        stark_app_set_caps(STARK_CAP_SUBGHZ);
+        TEST_ASSERT_EQUAL(AKN_OK, akn_event_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, 1));
+        akn_app_set_caps(AKN_CAP_SUBGHZ);
         s_ui_ready = true;
     }
     ui_port_subghz_set_ready(true);
     ui_port_worker_inline(true);
     ui_port_storage_clear_files();
-    ui_port_storage_set(STARK_STORAGE_MOUNTED, 1u << 20, 1u << 20);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 1u << 20, 1u << 20);
 }
 
 void tearDown(void)
 {
-    (void)stark_ui_pop_to_root();
+    (void)akn_ui_pop_to_root();
     ui_port_worker_inline(false);
 }
 
-static void press(stark_key_t k)
+static void press(akn_key_t k)
 {
     ui_port_short(k);
-    stark_ui_tick();
+    akn_ui_tick();
 }
 
-static void presses(stark_key_t k, int n)
+static void presses(akn_key_t k, int n)
 {
     for (int i = 0; i < n; i++) {
         press(k);
@@ -69,8 +69,8 @@ static void presses(stark_key_t k, int n)
 static void launch(void)
 {
     ui_port_reset_records();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("subghz"));
-    stark_ui_tick();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("subghz"));
+    akn_ui_tick();
 }
 
 static const fake_dec_vector_t *dec_vector(const char *name)
@@ -87,16 +87,16 @@ static const fake_dec_vector_t *dec_vector(const char *name)
 /* Home -> Capture -> Start, the symbols arrive, the capture ends, and Decode is opened. */
 static void capture_to_analysis(const fake_dec_vector_t *v)
 {
-    presses(STARK_KEY_DOWN, 2);
-    press(STARK_KEY_OK);
-    stark_ui_tick();
-    presses(STARK_KEY_DOWN, 2);
-    press(STARK_KEY_OK);
+    presses(AKN_KEY_DOWN, 2);
+    press(AKN_KEY_OK);
+    akn_ui_tick();
+    presses(AKN_KEY_DOWN, 2);
+    press(AKN_KEY_OK);
     ui_port_subghz_capture_feed(v->sym, v->n);
     ui_port_subghz_capture_end();
-    stark_ui_tick();
-    presses(STARK_KEY_DOWN, 2);
-    press(STARK_KEY_OK);
+    akn_ui_tick();
+    presses(AKN_KEY_DOWN, 2);
+    press(AKN_KEY_OK);
 }
 
 static void test_home(void)
@@ -130,7 +130,7 @@ static void test_ten_frames_scroll_nine_rows_at_a_time(void)
     ui_port_narrow_assert_scrollbar("decode_many");
     ui_port_narrow_assert_row("decode_many", 0, X, "Bursts", "10/10", true, true);
     ui_port_narrow_assert_row("decode_many", 8, X, "016f", "400/1200 us", false, true);
-    presses(STARK_KEY_DOWN, 9);
+    presses(AKN_KEY_DOWN, 9);
     ui_port_narrow_assert_inside("decode_many_end", true);
     ui_port_narrow_assert_row("decode_many_end", 7, X, "016f", "400/1200 us", false, true);
     ui_port_narrow_assert_row("decode_many_end", 8, X, "Not shown", "+6", true, true);

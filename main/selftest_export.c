@@ -9,15 +9,15 @@
 
 #define EXPORT_TASKS_MAX 16u
 #define READBACK_CHUNK   256u
-#define REPORT_DIR       STARK_DIR_LOGS
+#define REPORT_DIR       AKN_DIR_LOGS
 
 /* Everything the report needs, held on the heap while it is written (about 5.5 kB). */
 typedef struct {
-    stark_diag_snapshot_t snap;
-    stark_diag_task_t tasks[EXPORT_TASKS_MAX];
-    char module_text[STARK_MODULE_ENTRIES][SELFTEST_MODULE_LINE];
-    const char *module_ptr[STARK_MODULE_ENTRIES];
-    stark_selftest_row_t rows[STARK_SELFTEST_MAX];
+    akn_diag_snapshot_t snap;
+    akn_diag_task_t tasks[EXPORT_TASKS_MAX];
+    char module_text[AKN_MODULE_ENTRIES][SELFTEST_MODULE_LINE];
+    const char *module_ptr[AKN_MODULE_ENTRIES];
+    akn_selftest_row_t rows[AKN_SELFTEST_MAX];
     char tail[SELFTEST_REPORT_TAIL_MAX];
     size_t tail_len;
 } export_data_t;
@@ -36,16 +36,16 @@ static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
 
 typedef struct {
     const selftest_env_t *env;
-    stark_file_t *file;
+    akn_file_t *file;
     uint32_t crc;
     size_t bytes;
 } sink_t;
 
-static stark_err_t file_sink(void *ctx, const char *s, size_t n)
+static akn_err_t file_sink(void *ctx, const char *s, size_t n)
 {
     sink_t *k = ctx;
-    stark_err_t err = k->env->storage_write(k->file, s, n);
-    if (err == STARK_OK) {
+    akn_err_t err = k->env->storage_write(k->file, s, n);
+    if (err == AKN_OK) {
         k->crc = crc32_update(k->crc, (const uint8_t *)s, n);
         k->bytes += n;
     }
@@ -85,22 +85,22 @@ static void gather(const selftest_env_t *env, export_data_t *d, selftest_report_
     src->version = env->version;
     src->build = env->build;
     src->board = env->board;
-    if (env->diag_snapshot(&d->snap) == STARK_OK) {
+    if (env->diag_snapshot(&d->snap) == AKN_OK) {
         src->snap = &d->snap;
         src->uptime_s = d->snap.uptime_s;
     }
     src->tasks = d->tasks;
     src->ntasks = env->diag_tasks(d->tasks, EXPORT_TASKS_MAX);
-    size_t modules = env->module_lines(d->module_text, STARK_MODULE_ENTRIES);
-    src->nmodules = modules < STARK_MODULE_ENTRIES ? modules : STARK_MODULE_ENTRIES;
+    size_t modules = env->module_lines(d->module_text, AKN_MODULE_ENTRIES);
+    src->nmodules = modules < AKN_MODULE_ENTRIES ? modules : AKN_MODULE_ENTRIES;
     for (size_t i = 0; i < src->nmodules; i++) {
         d->module_ptr[i] = d->module_text[i];
     }
     src->modules = d->module_ptr;
     src->storage = storage_text;
-    src->nrows = env->results(d->rows, STARK_SELFTEST_MAX);
-    if (src->nrows > STARK_SELFTEST_MAX) {
-        src->nrows = STARK_SELFTEST_MAX;
+    src->nrows = env->results(d->rows, AKN_SELFTEST_MAX);
+    if (src->nrows > AKN_SELFTEST_MAX) {
+        src->nrows = AKN_SELFTEST_MAX;
     }
     src->rows = d->rows;
     d->tail_len = env->log_tail(d->tail, sizeof d->tail);
@@ -114,8 +114,8 @@ static void gather(const selftest_env_t *env, export_data_t *d, selftest_report_
 /* Reads the closed file back: its length and CRC-32 must be what the sink saw. */
 static bool read_back(const selftest_env_t *env, const char *name, const sink_t *want)
 {
-    stark_file_t *f = NULL;
-    if (env->storage_open(REPORT_DIR, name, STARK_FILE_READ, &f) != STARK_OK) {
+    akn_file_t *f = NULL;
+    if (env->storage_open(REPORT_DIR, name, AKN_FILE_READ, &f) != AKN_OK) {
         return false;
     }
     uint8_t chunk[READBACK_CHUNK];
@@ -124,7 +124,7 @@ static bool read_back(const selftest_env_t *env, const char *name, const sink_t 
     bool ok = true;
     for (;;) {
         size_t got = 0;
-        if (env->storage_read(f, chunk, sizeof chunk, &got) != STARK_OK) {
+        if (env->storage_read(f, chunk, sizeof chunk, &got) != AKN_OK) {
             ok = false;
             break;
         }
@@ -138,55 +138,55 @@ static bool read_back(const selftest_env_t *env, const char *name, const sink_t 
     return ok && total == want->bytes && crc == want->crc;
 }
 
-stark_err_t selftest_export_run(const selftest_env_t *env, char *name, size_t cap, size_t *bytes)
+akn_err_t selftest_export_run(const selftest_env_t *env, char *name, size_t cap, size_t *bytes)
 {
     if (env == NULL || name == NULL || cap < SELFTEST_REPORT_NAME_MAX) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
-    stark_storage_state_t state = env->storage_state();
-    if (state != STARK_STORAGE_MOUNTED) {
-        return STARK_ERR_STATE;
+    akn_storage_state_t state = env->storage_state();
+    if (state != AKN_STORAGE_MOUNTED) {
+        return AKN_ERR_STATE;
     }
     scan_t scan = {0};
-    stark_err_t err = env->storage_list(REPORT_DIR, scan_name, &scan);
-    if (err != STARK_OK) {
+    akn_err_t err = env->storage_list(REPORT_DIR, scan_name, &scan);
+    if (err != AKN_OK) {
         return err;
     }
     char fname[SELFTEST_REPORT_NAME_MAX];
     if (!selftest_report_name(scan.highest + 1u, fname, sizeof fname)) {
-        return STARK_ERR_NO_SPACE;
+        return AKN_ERR_NO_SPACE;
     }
     export_data_t *d = env->ram_alloc(sizeof *d);
     if (d == NULL) {
-        return STARK_ERR_NO_MEM;
+        return AKN_ERR_NO_MEM;
     }
     selftest_report_src_t src;
     gather(env, d, &src, env->storage_state_text(state));
     sink_t sink = {.env = env};
-    err = env->storage_open(REPORT_DIR, fname, STARK_FILE_WRITE_ATOMIC, &sink.file);
-    if (err == STARK_OK) {
+    err = env->storage_open(REPORT_DIR, fname, AKN_FILE_WRITE_ATOMIC, &sink.file);
+    if (err == AKN_OK) {
         err = selftest_report_write(&src, SELFTEST_REPORT_MAX, SELFTEST_REPORT_TAIL_MAX, file_sink,
                                     &sink, NULL, NULL);
-        if (err != STARK_OK) {
+        if (err != AKN_OK) {
             env->storage_discard(sink.file); /* whole or not at all: an atomic file is dropped */
         } else {
             err = env->storage_close(sink.file);
-            if (err != STARK_OK) {
+            if (err != AKN_OK) {
                 (void)env->storage_remove(REPORT_DIR, fname); /* close may have left a stub */
             }
         }
     }
     env->ram_free(d);
-    if (err != STARK_OK) {
+    if (err != AKN_OK) {
         return err;
     }
     if (!read_back(env, fname, &sink)) {
         (void)env->storage_remove(REPORT_DIR, fname);
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     (void)memcpy(name, fname, strlen(fname) + 1u);
     if (bytes != NULL) {
         *bytes = sink.bytes;
     }
-    return STARK_OK;
+    return AKN_OK;
 }

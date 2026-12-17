@@ -1,8 +1,8 @@
-# STARK-0201 on the production image. esp-emu models no SD card, so every
+# AKN-0201 on the production image. esp-emu models no SD card, so every
 # production-image boot is a no-card boot (ADR-0018): the storage task
 # reports `storage: no card` after the UI is up, keeps retrying silently
 # (one line per state change, never one per attempt), and the device stays
-# fully navigable; the Storage app's write test refuses to run (STARK-0203).
+# fully navigable; the Storage app's write test refuses to run (AKN-0203).
 # ROADMAP V0.2 exit 4, software half.
 name = "emu-v02-storage-boot"
 end_ms = 9200
@@ -31,6 +31,6 @@ expect = [
     "storageapp: wtest refused: no card",
 ]
 forbid = ["storage: mounted", "storageapp: wtest start"]
-# Two retries fall inside end_ms (CONFIG_STARK_STORAGE_RETRY_MS = 3000):
+# Two retries fall inside end_ms (CONFIG_AKN_STORAGE_RETRY_MS = 3000):
 # neither may log again.
 forbid_after = [{ after = "storage: no card", text = "storage: no card" }]

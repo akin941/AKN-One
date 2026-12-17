@@ -1,5 +1,5 @@
 /*
- * test_hid_record.c — the USB-HID run record (TASKS.md STARK-1206, docs/hid-format.md): the four
+ * test_hid_record.c — the USB-HID run record (TASKS.md AKN-1206, docs/hid-format.md): the four
  * lines byte-exact for a finished and an aborted run, the names hid_0001 … hid_9999 and every
  * malformed name, the hash against FNV-1a's published test values, and refused arguments.
  */
@@ -20,7 +20,7 @@ static void collect(const hid_record_src_t *src, char *all, size_t cap)
     all[0] = '\0';
     for (;;) {
         size_t len = 0u;
-        TEST_ASSERT_EQUAL(STARK_OK, hid_record_line(src, &cursor, line, sizeof line, &len));
+        TEST_ASSERT_EQUAL(AKN_OK, hid_record_line(src, &cursor, line, sizeof line, &len));
         if (len == 0u) {
             break;
         }
@@ -37,7 +37,7 @@ static void test_lines(void)
     hid_record_src_t src = {
         "hello.txt", 41u, 0x0123abcdu, 3u, 19u, 0xdeadbeefu, {HID_END_DONE, 19u, 370u, 3u}};
     collect(&src, all, sizeof all);
-    TEST_ASSERT_EQUAL_STRING("# stark-one hid run v1\n"
+    TEST_ASSERT_EQUAL_STRING("# akn-one hid run v1\n"
                              "script name=hello.txt bytes=41 hash=0x0123abcd lines=3 keys=19\n"
                              "run end=done keys=19 ms=370 line=3 stream=0xdeadbeef\n"
                              "-- end --\n",
@@ -59,13 +59,13 @@ static void test_long_name_is_cut(void)
 static void test_names(void)
 {
     char name[HID_RECORD_NAME_MAX];
-    TEST_ASSERT_EQUAL(STARK_OK, hid_record_name(1u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_record_name(1u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("hid_0001.txt", name);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_record_name(9999u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_record_name(9999u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("hid_9999.txt", name);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_record_name(0u, name, sizeof name));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_record_name(10000u, name, sizeof name));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_record_name(1u, name, 12u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_record_name(0u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_record_name(10000u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_record_name(1u, name, 12u));
     TEST_ASSERT_EQUAL_UINT32(42u, hid_record_name_number("hid_0042.txt"));
     static const char *bad[] = {"hid_042.txt",
                                 "hid_00a2.txt",
@@ -79,11 +79,11 @@ static void test_names(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, hid_record_name_number(bad[i]), bad[i]);
     }
     TEST_ASSERT_EQUAL_UINT32(0u, hid_record_name_number(NULL));
-    TEST_ASSERT_EQUAL(STARK_OK, hid_record_name_next(0u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_record_name_next(0u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("hid_0001.txt", name);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_record_name_next(41u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_record_name_next(41u, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("hid_0042.txt", name);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, hid_record_name_next(9999u, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, hid_record_name_next(9999u, name, sizeof name));
 }
 
 static void test_hash(void)
@@ -103,12 +103,12 @@ static void test_arguments(void)
     uint32_t cursor = 0u;
     char line[HID_RECORD_LINE];
     size_t len = 0u;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       hid_record_line(NULL, &cursor, line, sizeof line, &len));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_record_line(&src, NULL, line, sizeof line, &len));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_record_line(&src, &cursor, line, 64u, &len));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_record_line(&src, NULL, line, sizeof line, &len));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_record_line(&src, &cursor, line, 64u, &len));
     src.script = NULL;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       hid_record_line(&src, &cursor, line, sizeof line, &len));
 }
 

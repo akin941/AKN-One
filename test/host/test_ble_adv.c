@@ -1,6 +1,6 @@
 /*
  * test_ble_adv.c — Bluetooth LE advertising-PDU dissection (TASKS.md
- * STARK-1002, ADR-0027) against spec-derived vectors: an ADV_IND with Flags,
+ * AKN-1002, ADR-0027) against spec-derived vectors: an ADV_IND with Flags,
  * a complete local name, a 16-bit service UUID and manufacturer data; an
  * ADV_DIRECT_IND (AdvA + TargetA, no AD structures); a SCAN_RSP with a
  * shortened name. Plus the AD walker's bounds, truncation at every byte (ASan
@@ -20,12 +20,12 @@ void tearDown(void)
 
 static const uint8_t k_adva[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
 
-/* ADV_IND (TxAdd random): Flags, name "Stark", service UUID 0x180F, mfg data. */
+/* ADV_IND (TxAdd random): Flags, name "Akn", service UUID 0x180F, mfg data. */
 static const uint8_t k_adv_ind[] = {
-    0x40, 0x19,                              /* header: ADV_IND, TxAdd; length 25 */
+    0x40, 0x17,                              /* header: ADV_IND, TxAdd; length 23 */
     0x00, 0x11, 0x22, 0x33, 0x44, 0x55,      /* AdvA */
     0x02, 0x01, 0x06,                        /* Flags = 0x06 */
-    0x06, 0x09, 'S',  't',  'a',  'r',  'k', /* Complete Local Name "Stark" */
+    0x04, 0x09, 'A',  'k',  'n',             /* Complete Local Name "Akn" */
     0x03, 0x03, 0x0F, 0x18,                  /* Complete 16-bit Service UUID 0x180F */
     0x04, 0xFF, 0x4C, 0x00, 0x01,            /* Manufacturer data: company 0x004C + 0x01 */
 };
@@ -47,7 +47,7 @@ static const uint8_t k_scan_rsp[] = {
 static void test_adv_ind(void)
 {
     ble_adv_t a;
-    TEST_ASSERT_EQUAL(STARK_OK, ble_adv_parse(k_adv_ind, sizeof k_adv_ind, &a));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse(k_adv_ind, sizeof k_adv_ind, &a));
     TEST_ASSERT_EQUAL_HEX8(BLE_PDU_ADV_IND, a.pdu_type);
     TEST_ASSERT_TRUE(a.tx_add);
     TEST_ASSERT_FALSE(a.rx_add);
@@ -56,8 +56,8 @@ static void test_adv_ind(void)
     TEST_ASSERT_TRUE(a.has_flags);
     TEST_ASSERT_EQUAL_HEX8(0x06, a.flags);
     TEST_ASSERT_TRUE(a.name_complete);
-    TEST_ASSERT_EQUAL_UINT8(5, a.name_len);
-    TEST_ASSERT_EQUAL_MEMORY("Stark", a.name, 5);
+    TEST_ASSERT_EQUAL_UINT8(3, a.name_len);
+    TEST_ASSERT_EQUAL_MEMORY("Akn", a.name, 3);
     TEST_ASSERT_TRUE(a.uuid16_complete);
     TEST_ASSERT_EQUAL_UINT8(2, a.uuid16_len);
     TEST_ASSERT_EQUAL_HEX8(0x0F, a.uuid16[0]);
@@ -69,7 +69,7 @@ static void test_adv_ind(void)
 static void test_direct_ind(void)
 {
     ble_adv_t a;
-    TEST_ASSERT_EQUAL(STARK_OK, ble_adv_parse(k_direct, sizeof k_direct, &a));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse(k_direct, sizeof k_direct, &a));
     TEST_ASSERT_EQUAL_HEX8(BLE_PDU_ADV_DIRECT_IND, a.pdu_type);
     TEST_ASSERT_EQUAL_MEMORY(k_adva, a.adv_a, 6);
     TEST_ASSERT_NOT_NULL(a.target_a);
@@ -81,7 +81,7 @@ static void test_direct_ind(void)
 static void test_scan_rsp_short_name(void)
 {
     ble_adv_t a;
-    TEST_ASSERT_EQUAL(STARK_OK, ble_adv_parse(k_scan_rsp, sizeof k_scan_rsp, &a));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse(k_scan_rsp, sizeof k_scan_rsp, &a));
     TEST_ASSERT_EQUAL_HEX8(BLE_PDU_SCAN_RSP, a.pdu_type);
     TEST_ASSERT_NOT_NULL(a.name);
     TEST_ASSERT_FALSE(a.name_complete); /* shortened */
@@ -112,20 +112,20 @@ static void test_ad_walker_bounds(void)
 static void test_malformed(void)
 {
     ble_adv_t a;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ble_adv_parse(NULL, 4, &a));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ble_adv_parse(k_adv_ind, sizeof k_adv_ind, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ble_adv_parse(k_adv_ind, 1, &a));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse(NULL, 4, &a));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse(k_adv_ind, sizeof k_adv_ind, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse(k_adv_ind, 1, &a));
     /* A header length that overruns the buffer. */
     static const uint8_t overrun[] = {0x00, 0x1F, 0x11, 0x22};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ble_adv_parse(overrun, sizeof overrun, &a));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse(overrun, sizeof overrun, &a));
 }
 
 static void parse_every_truncation(const uint8_t *buf, size_t len)
 {
     ble_adv_t a;
     for (size_t n = 0; n <= len; n++) {
-        stark_err_t e = ble_adv_parse(buf, n, &a);
-        TEST_ASSERT_TRUE(e == STARK_OK || e == STARK_ERR_INVALID_ARG);
+        akn_err_t e = ble_adv_parse(buf, n, &a);
+        TEST_ASSERT_TRUE(e == AKN_OK || e == AKN_ERR_INVALID_ARG);
     }
 }
 

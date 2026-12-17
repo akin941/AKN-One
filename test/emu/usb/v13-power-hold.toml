@@ -1,4 +1,4 @@
-# STARK-1303 on the USB test image (ADR-0038 §4): visible work holds the screen on. Our own
+# AKN-1303 on the USB test image (ADR-0038 §4): visible work holds the screen on. Our own
 # slow.txt types two letters 70 s apart, longer than the 60 s dim time, and no key is pressed
 # meanwhile. The run's worker holds the power service, so the screen never dims during it, and the
 # hold is released when the run ends. A second run is stopped by the app closing (BACK held): the

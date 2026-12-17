@@ -1,5 +1,5 @@
 /*
- * test_storage_file.c — the file helpers (TASKS.md STARK-0203) on the real
+ * test_storage_file.c — the file helpers (TASKS.md AKN-0203) on the real
  * POSIX I/O ops in a temp directory, and through fault_io: round trips,
  * atomic replace, discard, append, list, remove, pool exhaustion, stale
  * handles after a removal, the sweep of orphaned temps, and an injected
@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "fault_io.h"
-#include "stark_storage.h"
+#include "akn_storage.h"
 #include "storage_file.h"
 #include "unity.h"
 
@@ -57,7 +57,7 @@ static void env(const storage_io_t *io)
 static char *path_of(const char *dir, const char *name)
 {
     static char p[160];
-    snprintf(p, sizeof p, "%s/stark/%s/%s", s_root, dir, name);
+    snprintf(p, sizeof p, "%s/akn/%s/%s", s_root, dir, name);
     return p;
 }
 
@@ -71,7 +71,7 @@ static void prepare(void)
 {
     uint32_t swept = 99;
     lock(NULL);
-    TEST_ASSERT_EQUAL(STARK_OK, storage_files_prepare(&swept));
+    TEST_ASSERT_EQUAL(AKN_OK, storage_files_prepare(&swept));
     unlock(NULL);
     TEST_ASSERT_EQUAL_UINT32(0, swept);
 }
@@ -80,7 +80,7 @@ void setUp(void)
 {
     /* A fresh directory per test (mkdtemp is hidden by strict POSIX on macOS). */
     static int s_seq;
-    snprintf(s_root, sizeof s_root, "/tmp/stark_files_%ld_%d", (long)getpid(), ++s_seq);
+    snprintf(s_root, sizeof s_root, "/tmp/akn_files_%ld_%d", (long)getpid(), ++s_seq);
     TEST_ASSERT_EQUAL(0, mkdir(s_root, 0777));
     s_mounted = true;
     s_gen = 1;
@@ -97,23 +97,23 @@ void tearDown(void)
     TEST_ASSERT_EQUAL(0, system(cmd));
 }
 
-static stark_err_t write_file(stark_dir_t dir, const char *name, const char *text)
+static akn_err_t write_file(akn_dir_t dir, const char *name, const char *text)
 {
-    stark_file_t *f = NULL;
-    STARK_CHECK_RET(stark_storage_open(dir, name, STARK_FILE_WRITE_ATOMIC, &f));
-    stark_err_t err = stark_storage_write(f, text, strlen(text));
-    stark_err_t cerr = stark_storage_close(f);
-    return err != STARK_OK ? err : cerr;
+    akn_file_t *f = NULL;
+    AKN_CHECK_RET(akn_storage_open(dir, name, AKN_FILE_WRITE_ATOMIC, &f));
+    akn_err_t err = akn_storage_write(f, text, strlen(text));
+    akn_err_t cerr = akn_storage_close(f);
+    return err != AKN_OK ? err : cerr;
 }
 
 static void read_file(const char *name, char *out, size_t n)
 {
-    stark_file_t *f = NULL;
+    akn_file_t *f = NULL;
     size_t got = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, name, STARK_FILE_READ, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_read(f, out, n - 1, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, name, AKN_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_read(f, out, n - 1, &got));
     out[got] = '\0';
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
 }
 
 static void test_prepare_creates_dirs(void)
@@ -129,15 +129,15 @@ static void test_prepare_creates_dirs(void)
 static void test_round_trip_and_atomic_replace(void)
 {
     char buf[32];
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "a.txt", "old"));
-    stark_file_t *f = NULL;
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a.txt", STARK_FILE_WRITE_ATOMIC, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_write(f, "new!", 4));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "a.txt", "old"));
+    akn_file_t *f = NULL;
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a.txt", AKN_FILE_WRITE_ATOMIC, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_write(f, "new!", 4));
     read_file("a.txt", buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("old", buf); /* untouched until close */
     TEST_ASSERT_TRUE(exists("captures", "a.txt.tmp"));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
     read_file("a.txt", buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("new!", buf);
     TEST_ASSERT_FALSE(exists("captures", "a.txt.tmp"));
@@ -147,30 +147,30 @@ static void test_round_trip_and_atomic_replace(void)
 static void test_discard_and_append(void)
 {
     char buf[32];
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "a.txt", "keep"));
-    stark_file_t *f = NULL;
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a.txt", STARK_FILE_WRITE_ATOMIC, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_write(f, "lost", 4));
-    stark_storage_discard(f);
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "a.txt", "keep"));
+    akn_file_t *f = NULL;
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a.txt", AKN_FILE_WRITE_ATOMIC, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_write(f, "lost", 4));
+    akn_storage_discard(f);
     read_file("a.txt", buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("keep", buf);
     TEST_ASSERT_FALSE(exists("captures", "a.txt.tmp"));
 
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a.txt", STARK_FILE_APPEND, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_write(f, "+1", 2));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a.txt", AKN_FILE_APPEND, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_write(f, "+1", 2));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
     read_file("a.txt", buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("keep+1", buf);
     /* append creates a missing file; read-mode discard just closes */
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_LOGS, "new.log", STARK_FILE_APPEND, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_LOGS, "new.log", AKN_FILE_APPEND, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
     TEST_ASSERT_TRUE(exists("logs", "new.log"));
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a.txt", STARK_FILE_READ, &f));
-    stark_storage_discard(f);
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a.txt", AKN_FILE_READ, &f));
+    akn_storage_discard(f);
     TEST_ASSERT_EQUAL_UINT32(0, storage_files_open_count());
 }
 
@@ -186,108 +186,108 @@ static bool collect(const char *name, uint32_t size, void *ctx)
 static void test_list_and_remove(void)
 {
     char acc[128] = "";
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CONFIG, "x.cfg", "12345"));
-    stark_file_t *f = NULL;
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CONFIG, "y.cfg", STARK_FILE_WRITE_ATOMIC, &f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_list(STARK_DIR_CONFIG, collect, acc));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CONFIG, "x.cfg", "12345"));
+    akn_file_t *f = NULL;
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CONFIG, "y.cfg", AKN_FILE_WRITE_ATOMIC, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_list(AKN_DIR_CONFIG, collect, acc));
     TEST_ASSERT_EQUAL_STRING("x.cfg:5 ", acc); /* the temp file is hidden */
-    stark_storage_discard(f);
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CONFIG, "stop", "s"));
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CONFIG, "z", "z"));
+    akn_storage_discard(f);
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CONFIG, "stop", "s"));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CONFIG, "z", "z"));
     acc[0] = '\0';
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_list(STARK_DIR_CONFIG, collect, acc));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_list(AKN_DIR_CONFIG, collect, acc));
     TEST_ASSERT_NOT_NULL(strstr(acc, "stop:1"));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_remove(STARK_DIR_CONFIG, "x.cfg"));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_remove(AKN_DIR_CONFIG, "x.cfg"));
     TEST_ASSERT_FALSE(exists("config", "x.cfg"));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, stark_storage_remove(STARK_DIR_CONFIG, "x.cfg"));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_remove(STARK_DIR_CONFIG, "../x"));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_list(STARK_DIR_CONFIG, NULL, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_list((stark_dir_t)7, collect, acc));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, akn_storage_remove(AKN_DIR_CONFIG, "x.cfg"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_remove(AKN_DIR_CONFIG, "../x"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_list(AKN_DIR_CONFIG, NULL, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_list((akn_dir_t)7, collect, acc));
 }
 
 static void test_argument_and_state_errors(void)
 {
-    stark_file_t *f = NULL;
+    akn_file_t *f = NULL;
     char buf[4];
     size_t got;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a", STARK_FILE_READ, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      stark_storage_open(STARK_DIR_CAPTURES, "a", (stark_file_mode_t)9, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      stark_storage_open(STARK_DIR_CAPTURES, ".a", STARK_FILE_READ, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND,
-                      stark_storage_open(STARK_DIR_CAPTURES, "none", STARK_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a", AKN_FILE_READ, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      akn_storage_open(AKN_DIR_CAPTURES, "a", (akn_file_mode_t)9, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      akn_storage_open(AKN_DIR_CAPTURES, ".a", AKN_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
+                      akn_storage_open(AKN_DIR_CAPTURES, "none", AKN_FILE_READ, &f));
     TEST_ASSERT_NULL(f);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_read(NULL, buf, 1, &got));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_read(f, NULL, 1, &got));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_write(NULL, NULL, 1));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_storage_close(NULL));
-    stark_storage_discard(NULL); /* harmless */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_read(NULL, buf, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_read(f, NULL, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_write(NULL, NULL, 1));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_storage_close(NULL));
+    akn_storage_discard(NULL); /* harmless */
     /* wrong direction */
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, "w", STARK_FILE_APPEND, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, stark_storage_read(f, buf, 1, &got));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, "w", STARK_FILE_READ, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, stark_storage_write(f, "x", 1));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "w", AKN_FILE_APPEND, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, akn_storage_read(f, buf, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "w", AKN_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, akn_storage_write(f, "x", 1));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
     /* not mounted */
     s_mounted = false;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE,
-                      stark_storage_open(STARK_DIR_CAPTURES, "w", STARK_FILE_READ, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, stark_storage_remove(STARK_DIR_CAPTURES, "w"));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE,
+                      akn_storage_open(AKN_DIR_CAPTURES, "w", AKN_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, akn_storage_remove(AKN_DIR_CAPTURES, "w"));
     char acc[8] = "";
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, stark_storage_list(STARK_DIR_CAPTURES, collect, acc));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, akn_storage_list(AKN_DIR_CAPTURES, collect, acc));
     TEST_ASSERT_EQUAL(0, s_io_errors);
 }
 
 static void test_pool_exhaustion(void)
 {
-    stark_file_t *f[STORAGE_FILE_SLOTS + 1];
+    akn_file_t *f[STORAGE_FILE_SLOTS + 1];
     char name[8];
     for (int i = 0; i < STORAGE_FILE_SLOTS; i++) {
         snprintf(name, sizeof name, "f%d", i);
-        TEST_ASSERT_EQUAL(STARK_OK,
-                          stark_storage_open(STARK_DIR_APPS, name, STARK_FILE_APPEND, &f[i]));
+        TEST_ASSERT_EQUAL(AKN_OK,
+                          akn_storage_open(AKN_DIR_APPS, name, AKN_FILE_APPEND, &f[i]));
     }
     TEST_ASSERT_EQUAL_UINT32(STORAGE_FILE_SLOTS, storage_files_open_count());
-    TEST_ASSERT_EQUAL(STARK_ERR_BUSY, stark_storage_open(STARK_DIR_APPS, "more", STARK_FILE_APPEND,
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, akn_storage_open(AKN_DIR_APPS, "more", AKN_FILE_APPEND,
                                                          &f[STORAGE_FILE_SLOTS]));
     for (int i = 0; i < STORAGE_FILE_SLOTS; i++) {
-        TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f[i]));
+        TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f[i]));
     }
     TEST_ASSERT_EQUAL_UINT32(0, storage_files_open_count());
 }
 
 static void test_stale_handles_after_removal(void)
 {
-    stark_file_t *w = NULL, *r = NULL;
+    akn_file_t *w = NULL, *r = NULL;
     char buf[4];
     size_t got;
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "r", "abc"));
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      stark_storage_open(STARK_DIR_CAPTURES, "w", STARK_FILE_WRITE_ATOMIC, &w));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, "r", STARK_FILE_READ, &r));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "r", "abc"));
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_storage_open(AKN_DIR_CAPTURES, "w", AKN_FILE_WRITE_ATOMIC, &w));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "r", AKN_FILE_READ, &r));
     /* the storage task, on removal: invalidate under the lock, new generation */
     lock(NULL);
     storage_files_invalidate();
     unlock(NULL);
     s_gen++;
     int closes = fault_io_calls(FAULT_CLOSE);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_write(w, "x", 1));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_read(r, buf, 1, &got));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_close(w));
-    stark_storage_discard(r);
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_write(w, "x", 1));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_read(r, buf, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_close(w));
+    akn_storage_discard(r);
     TEST_ASSERT_EQUAL(closes, fault_io_calls(FAULT_CLOSE)); /* never touched again */
     TEST_ASSERT_EQUAL_UINT32(0, storage_files_open_count());
     TEST_ASSERT_EQUAL(0, s_io_errors); /* stale is not a new I/O error */
     /* a handle of an older generation, even if never invalidated */
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, "r", STARK_FILE_READ, &r));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "r", AKN_FILE_READ, &r));
     s_gen++;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_read(r, buf, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_read(r, buf, 1, &got));
     s_gen--;
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(r));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(r));
 }
 
 static void test_sweep_orphaned_temps(void)
@@ -295,10 +295,10 @@ static void test_sweep_orphaned_temps(void)
     FILE *fp = fopen(path_of("captures", "cut.bin.tmp"), "w");
     TEST_ASSERT_NOT_NULL(fp);
     fclose(fp);
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "ok.bin", "x"));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "ok.bin", "x"));
     uint32_t swept = 0;
     lock(NULL);
-    TEST_ASSERT_EQUAL(STARK_OK, storage_files_prepare(&swept));
+    TEST_ASSERT_EQUAL(AKN_OK, storage_files_prepare(&swept));
     unlock(NULL);
     TEST_ASSERT_EQUAL_UINT32(1, swept);
     TEST_ASSERT_FALSE(exists("captures", "cut.bin.tmp"));
@@ -309,30 +309,30 @@ static void test_prepare_failures(void)
 {
     lock(NULL);
     fault_io_fail_nth(FAULT_MKDIR, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_files_prepare(NULL));
-    fault_io_fail_nth(FAULT_MKDIR, 3, EIO); /* a directory below stark/ */
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_files_prepare(NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_files_prepare(NULL));
+    fault_io_fail_nth(FAULT_MKDIR, 3, EIO); /* a directory below akn/ */
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_files_prepare(NULL));
     fault_io_fail_nth(FAULT_LIST, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_files_prepare(NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_files_prepare(NULL));
     unlock(NULL);
     TEST_ASSERT_EQUAL(3, s_io_errors);
 }
 
 /* 100 kB in 4 kB chunks, atomically. */
-static stark_err_t big_write(void)
+static akn_err_t big_write(void)
 {
     static uint8_t chunk[4096];
     memset(chunk, 0xA5, sizeof chunk);
-    stark_file_t *f = NULL;
-    STARK_CHECK_RET(stark_storage_open(STARK_DIR_CAPTURES, "big", STARK_FILE_WRITE_ATOMIC, &f));
+    akn_file_t *f = NULL;
+    AKN_CHECK_RET(akn_storage_open(AKN_DIR_CAPTURES, "big", AKN_FILE_WRITE_ATOMIC, &f));
     for (int i = 0; i < 25; i++) {
-        stark_err_t err = stark_storage_write(f, chunk, sizeof chunk);
-        if (err != STARK_OK) {
-            stark_storage_discard(f);
+        akn_err_t err = akn_storage_write(f, chunk, sizeof chunk);
+        if (err != AKN_OK) {
+            akn_storage_discard(f);
             return err;
         }
     }
-    return stark_storage_close(f);
+    return akn_storage_close(f);
 }
 
 static void test_eio_at_every_step(void)
@@ -344,23 +344,23 @@ static void test_eio_at_every_step(void)
         {FAULT_OPEN, 1},  {FAULT_WRITE, 1}, {FAULT_WRITE, 13}, {FAULT_WRITE, 25},
         {FAULT_FSYNC, 1}, {FAULT_CLOSE, 1}, {FAULT_UNLINK, 1}, {FAULT_RENAME, 1},
     };
-    TEST_ASSERT_EQUAL(STARK_OK, big_write()); /* so close has an old file to unlink */
+    TEST_ASSERT_EQUAL(AKN_OK, big_write()); /* so close has an old file to unlink */
     for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
         s_io_errors = 0;
         fault_io_reset();
         fault_io_fail_nth(steps[i].op, steps[i].nth, EIO);
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_IO, big_write(), "step");
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_IO, big_write(), "step");
         TEST_ASSERT_EQUAL_MESSAGE(1, s_io_errors, "reported once");
         TEST_ASSERT_EQUAL_UINT32(0, storage_files_open_count());
         TEST_ASSERT_EQUAL(0, s_lock_depth);
     }
-    TEST_ASSERT_EQUAL(STARK_OK, big_write()); /* and the card still works */
+    TEST_ASSERT_EQUAL(AKN_OK, big_write()); /* and the card still works */
 }
 
 static void test_short_writes_complete(void)
 {
     fault_io_short_writes(1000);
-    TEST_ASSERT_EQUAL(STARK_OK, big_write());
+    TEST_ASSERT_EQUAL(AKN_OK, big_write());
     struct stat st;
     TEST_ASSERT_EQUAL(0, stat(path_of("captures", "big"), &st));
     TEST_ASSERT_EQUAL(25 * 4096, (int)st.st_size);
@@ -370,63 +370,63 @@ static void test_no_space(void)
 {
     /* ENOSPC from write: NO_SPACE, partial temp dropped, not an I/O error */
     fault_io_fail_nth(FAULT_WRITE, 5, ENOSPC);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, big_write());
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, big_write());
     TEST_ASSERT_FALSE(exists("captures", "big.tmp"));
     /* a 0-byte write is FAT's "full" */
     fault_io_reset();
     fault_io_zero_writes(true);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, big_write());
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, big_write());
     /* full at commit time: fsync ENOSPC drops the temp file too */
     fault_io_reset();
     fault_io_fail_nth(FAULT_FSYNC, 1, ENOSPC);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, big_write());
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, big_write());
     TEST_ASSERT_FALSE(exists("captures", "big.tmp"));
     TEST_ASSERT_EQUAL(0, s_io_errors);
 }
 
 static void test_read_and_list_failures(void)
 {
-    stark_file_t *f = NULL;
+    akn_file_t *f = NULL;
     char buf[4], acc[8] = "";
     size_t got;
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "r", "abc"));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_open(STARK_DIR_CAPTURES, "r", STARK_FILE_READ, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "r", "abc"));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "r", AKN_FILE_READ, &f));
     fault_io_fail_nth(FAULT_READ, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_read(f, buf, 1, &got));
-    TEST_ASSERT_EQUAL(STARK_OK, stark_storage_close(f));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_read(f, buf, 1, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_close(f));
     fault_io_fail_nth(FAULT_LIST, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_list(STARK_DIR_CAPTURES, collect, acc));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_list(AKN_DIR_CAPTURES, collect, acc));
     fault_io_fail_nth(FAULT_UNLINK, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, stark_storage_remove(STARK_DIR_CAPTURES, "r"));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_remove(AKN_DIR_CAPTURES, "r"));
     TEST_ASSERT_EQUAL(3, s_io_errors);
 }
 
 static void test_rename_and_size(void)
 {
     uint32_t size = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_LOGS, "a.log", "12345"));
-    TEST_ASSERT_EQUAL(STARK_OK, storage_files_size(STARK_DIR_LOGS, "a.log", &size));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_LOGS, "a.log", "12345"));
+    TEST_ASSERT_EQUAL(AKN_OK, storage_files_size(AKN_DIR_LOGS, "a.log", &size));
     TEST_ASSERT_EQUAL_UINT32(5, size);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, storage_files_size(STARK_DIR_LOGS, "none", &size));
-    TEST_ASSERT_EQUAL(STARK_OK, storage_files_rename(STARK_DIR_LOGS, "a.log", "b.log"));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, storage_files_size(AKN_DIR_LOGS, "none", &size));
+    TEST_ASSERT_EQUAL(AKN_OK, storage_files_rename(AKN_DIR_LOGS, "a.log", "b.log"));
     TEST_ASSERT_TRUE(exists("logs", "b.log"));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, storage_files_rename(STARK_DIR_LOGS, "a.log", "c.log"));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, storage_files_rename(STARK_DIR_LOGS, "../x", "c"));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, storage_files_rename(STARK_DIR_LOGS, "b.log", ".c"));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, storage_files_rename(AKN_DIR_LOGS, "a.log", "c.log"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, storage_files_rename(AKN_DIR_LOGS, "../x", "c"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, storage_files_rename(AKN_DIR_LOGS, "b.log", ".c"));
     fault_io_fail_nth(FAULT_RENAME, 1, EIO);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_files_rename(STARK_DIR_LOGS, "b.log", "c.log"));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_files_rename(AKN_DIR_LOGS, "b.log", "c.log"));
     TEST_ASSERT_EQUAL(1, s_io_errors);
     s_mounted = false;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, storage_files_rename(STARK_DIR_LOGS, "b.log", "c.log"));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, storage_files_size(STARK_DIR_LOGS, "b.log", &size));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, storage_files_rename(AKN_DIR_LOGS, "b.log", "c.log"));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, storage_files_size(AKN_DIR_LOGS, "b.log", &size));
 }
 
 static void test_posix_ops_directly(void)
 {
     /* The production table on its own, including a directory it cannot open. */
     env(&storage_io_posix);
-    TEST_ASSERT_EQUAL(STARK_OK, write_file(STARK_DIR_CAPTURES, "p", "q"));
-    TEST_ASSERT_EQUAL(-1, storage_io_posix.list("/nonexistent-stark-dir", collect, NULL));
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "p", "q"));
+    TEST_ASSERT_EQUAL(-1, storage_io_posix.list("/nonexistent-akn-dir", collect, NULL));
 }
 
 int main(void)

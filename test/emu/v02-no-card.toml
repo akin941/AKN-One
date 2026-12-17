@@ -1,10 +1,10 @@
-# STARK-0207 on the production image (ROADMAP V0.2 exit 4, software half):
+# AKN-0207 on the production image (ROADMAP V0.2 exit 4, software half):
 # esp-emu models no SD card, so this boot has none — and every app is still
 # reachable and works: About, Diagnostics, Self-Test (home only: no card, the export is not pressed), App Test, Buzzer Test, Display
 # Test, Input Test, Hello, IR (receiving), Modules, Settings (a value changed and
 # changed back, committed) and Storage (shows no card; the write test refuses). No drops,
-# heap above the gate. NFC is dimmed with no reader, so the walk skips it (STARK-0505). The
-# WiFi/BLE app (STARK-1007) is walked past, not opened: esp-emu models no BLE controller, so its
+# heap above the gate. NFC is dimmed with no reader, so the walk skips it (AKN-0505). The
+# WiFi/BLE app (AKN-1007) is walked past, not opened: esp-emu models no BLE controller, so its
 # real radios cannot start here (ADR-0031 §7); the radio test image covers the app (ADR-0032).
 name = "emu-v02-no-card"
 end_ms = 16540
@@ -15,7 +15,7 @@ presses = [
     { key = "DOWN", at_ms = 1200, hold_ms = 60 },
     { key = "OK", at_ms = 1500, hold_ms = 60 },
     { key = "BACK", at_ms = 2200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # Self-Test (STARK-0707)
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # Self-Test (AKN-0707)
     { key = "OK", at_ms = 2800, hold_ms = 60 },
     { key = "BACK", at_ms = 3300, hold_ms = 60 },
     { key = "DOWN", at_ms = 3600, hold_ms = 60 },
@@ -33,16 +33,16 @@ presses = [
     { key = "DOWN", at_ms = 8200, hold_ms = 60 },
     { key = "OK", at_ms = 8500, hold_ms = 60 },
     { key = "BACK", at_ms = 9200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 9320, hold_ms = 60 },  # HID Keyboard (STARK-1206): not opened here, skipped
-    { key = "DOWN", at_ms = 9440, hold_ms = 60 },  # Update firmware (STARK-1505): not opened here, skipped
-    { key = "DOWN", at_ms = 9590, hold_ms = 60 },   # GPIO (STARK-0702): not opened here, skipped
-    { key = "DOWN", at_ms = 9710, hold_ms = 60 },   # I2C (STARK-0704): not opened here, skipped
-    { key = "DOWN", at_ms = 9830, hold_ms = 60 },   # IR (STARK-0305)
+    { key = "DOWN", at_ms = 9320, hold_ms = 60 },  # HID Keyboard (AKN-1206): not opened here, skipped
+    { key = "DOWN", at_ms = 9440, hold_ms = 60 },  # Update firmware (AKN-1505): not opened here, skipped
+    { key = "DOWN", at_ms = 9590, hold_ms = 60 },   # GPIO (AKN-0702): not opened here, skipped
+    { key = "DOWN", at_ms = 9710, hold_ms = 60 },   # I2C (AKN-0704): not opened here, skipped
+    { key = "DOWN", at_ms = 9830, hold_ms = 60 },   # IR (AKN-0305)
     { key = "OK", at_ms = 10040, hold_ms = 60 },
     { key = "BACK", at_ms = 10340, hold_ms = 60 },
-    { key = "DOWN", at_ms = 10640, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
-    { key = "DOWN", at_ms = 10940, hold_ms = 60 },  # UART (STARK-0705): not opened here, skipped
-    { key = "DOWN", at_ms = 11240, hold_ms = 60 },  # WiFi/BLE (STARK-1007): skipped, see above
+    { key = "DOWN", at_ms = 10640, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
+    { key = "DOWN", at_ms = 10940, hold_ms = 60 },  # UART (AKN-0705): not opened here, skipped
+    { key = "DOWN", at_ms = 11240, hold_ms = 60 },  # WiFi/BLE (AKN-1007): skipped, see above
     { key = "DOWN", at_ms = 11540, hold_ms = 60 },   # Modules: NFC is dimmed, skipped
     { key = "OK", at_ms = 11840, hold_ms = 60 },
     { key = "BACK", at_ms = 12140, hold_ms = 60 },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/gen_nfc_vectors.py (TASKS.md STARK-0401)."""
+"""Unit tests for scripts/gen_nfc_vectors.py (TASKS.md AKN-0401)."""
 import os
 import sys
 import unittest
@@ -37,8 +37,8 @@ class Encoder(unittest.TestCase):
 class Vectors(unittest.TestCase):
     def test_counts(self):
         v = gen.ndef_vectors()
-        self.assertGreaterEqual(sum(1 for x in v if x["expect"] == "STARK_OK"), 40)
-        self.assertGreaterEqual(sum(1 for x in v if x["expect"] != "STARK_OK"), 20)
+        self.assertGreaterEqual(sum(1 for x in v if x["expect"] == "AKN_OK"), 40)
+        self.assertGreaterEqual(sum(1 for x in v if x["expect"] != "AKN_OK"), 20)
 
     def test_deterministic(self):
         for name, fn in gen.OUTPUTS.items():

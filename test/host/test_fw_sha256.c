@@ -1,5 +1,5 @@
 /*
- * test_fw_sha256.c — the update core's SHA-256 (TASKS.md STARK-1502) against the FIPS 180-4
+ * test_fw_sha256.c — the update core's SHA-256 (TASKS.md AKN-1502) against the FIPS 180-4
  * examples, a million 'a's, every split of a message across updates, and the padding edges
  * (55, 56, 63 and 64 bytes).
  */

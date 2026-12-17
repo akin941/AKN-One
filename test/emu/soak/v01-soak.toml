@@ -1,9 +1,9 @@
-# STARK-0110 (ROADMAP V0.1 exit 3): 60 s of emulated use on the production
+# AKN-0110 (ROADMAP V0.1 exit 3): 60 s of emulated use on the production
 # image — every app in turn (About, Diagnostics, App Test with a confirm, an
 # alert, a worker, a contained fault and a long-BACK home, Buzzer Test,
 # Display Test, Input Test, Hello), repeated, then idle at the launcher so
-# stark_diag's last line (at 60 s) is taken at the root menu. Gates: drops=0
-# on every diag line (always), the first and last stark_diag heap within
+# akn_diag's last line (at 60 s) is taken at the root menu. Gates: drops=0
+# on every diag line (always), the first and last akn_diag heap within
 # 1 kB. Overruns are reported, never asserted (ADR-0011). 16 app visits,
 # activity ends at 48270 ms. Outside the default set (test/emu/soak/).
 name = "emu-v01-soak"
@@ -18,7 +18,7 @@ presses = [
     { key = "OK", at_ms = 2830, hold_ms = 60 },
     { key = "BACK", at_ms = 5140, hold_ms = 60 },
     { key = "DOWN", at_ms = 5450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 5590, hold_ms = 60 },  # Diagnostics -> Self-Test (STARK-0707) -> App Test
+    { key = "DOWN", at_ms = 5590, hold_ms = 60 },  # Diagnostics -> Self-Test (AKN-0707) -> App Test
     { key = "OK", at_ms = 5760, hold_ms = 60 },
     { key = "OK", at_ms = 6070, hold_ms = 60 },
     { key = "OK", at_ms = 6380, hold_ms = 60 },
@@ -49,25 +49,25 @@ presses = [
     { key = "DOWN", at_ms = 18570, hold_ms = 60 },
     { key = "OK", at_ms = 18880, hold_ms = 60 },
     { key = "BACK", at_ms = 21190, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21300, hold_ms = 60 },  # Hello -> IR (STARK-0305)
-    { key = "DOWN", at_ms = 21410, hold_ms = 60 },  # ... NFC (STARK-0404)
-    { key = "DOWN", at_ms = 21520, hold_ms = 60 },  # ... Settings (STARK-0205)
-    { key = "DOWN", at_ms = 21630, hold_ms = 60 },  # ... Storage (STARK-0202)
+    { key = "DOWN", at_ms = 21300, hold_ms = 60 },  # Hello -> IR (AKN-0305)
+    { key = "DOWN", at_ms = 21410, hold_ms = 60 },  # ... NFC (AKN-0404)
+    { key = "DOWN", at_ms = 21520, hold_ms = 60 },  # ... Settings (AKN-0205)
+    { key = "DOWN", at_ms = 21630, hold_ms = 60 },  # ... Storage (AKN-0202)
     { key = "DOWN", at_ms = 21740, hold_ms = 60 },  # ... wraps to About
-    { key = "DOWN", at_ms = 21850, hold_ms = 60 },  # one more: the walk crosses GPIO (STARK-0702)
-    { key = "DOWN", at_ms = 21960, hold_ms = 60 },  # and I2C (STARK-0704)
-    { key = "DOWN", at_ms = 22070, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
-    { key = "DOWN", at_ms = 22180, hold_ms = 60 },  # and UART (STARK-0705)
-    { key = "DOWN", at_ms = 22290, hold_ms = 60 },  # and WiFi/BLE (STARK-1007)
-    { key = "DOWN", at_ms = 22410, hold_ms = 60 },  # and HID Keyboard (STARK-1206)
-    { key = "DOWN", at_ms = 22530, hold_ms = 60 },  # and Update firmware (STARK-1505)
+    { key = "DOWN", at_ms = 21850, hold_ms = 60 },  # one more: the walk crosses GPIO (AKN-0702)
+    { key = "DOWN", at_ms = 21960, hold_ms = 60 },  # and I2C (AKN-0704)
+    { key = "DOWN", at_ms = 22070, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
+    { key = "DOWN", at_ms = 22180, hold_ms = 60 },  # and UART (AKN-0705)
+    { key = "DOWN", at_ms = 22290, hold_ms = 60 },  # and WiFi/BLE (AKN-1007)
+    { key = "DOWN", at_ms = 22410, hold_ms = 60 },  # and HID Keyboard (AKN-1206)
+    { key = "DOWN", at_ms = 22530, hold_ms = 60 },  # and Update firmware (AKN-1505)
     { key = "OK", at_ms = 22680, hold_ms = 60 },
     { key = "BACK", at_ms = 24190, hold_ms = 60 },
     { key = "DOWN", at_ms = 24500, hold_ms = 60 },
     { key = "OK", at_ms = 24810, hold_ms = 60 },
     { key = "BACK", at_ms = 27120, hold_ms = 60 },
     { key = "DOWN", at_ms = 27430, hold_ms = 60 },
-    { key = "DOWN", at_ms = 27570, hold_ms = 60 },  # Diagnostics -> Self-Test (STARK-0707) -> App Test
+    { key = "DOWN", at_ms = 27570, hold_ms = 60 },  # Diagnostics -> Self-Test (AKN-0707) -> App Test
     { key = "OK", at_ms = 27740, hold_ms = 60 },
     { key = "OK", at_ms = 28050, hold_ms = 60 },
     { key = "OK", at_ms = 28360, hold_ms = 60 },
@@ -98,18 +98,18 @@ presses = [
     { key = "DOWN", at_ms = 40550, hold_ms = 60 },
     { key = "OK", at_ms = 40860, hold_ms = 60 },
     { key = "BACK", at_ms = 43170, hold_ms = 60 },
-    { key = "DOWN", at_ms = 43280, hold_ms = 60 },  # Hello -> IR (STARK-0305)
-    { key = "DOWN", at_ms = 43390, hold_ms = 60 },  # ... NFC (STARK-0404)
-    { key = "DOWN", at_ms = 43500, hold_ms = 60 },  # ... Settings (STARK-0205)
-    { key = "DOWN", at_ms = 43610, hold_ms = 60 },  # ... Storage (STARK-0202)
+    { key = "DOWN", at_ms = 43280, hold_ms = 60 },  # Hello -> IR (AKN-0305)
+    { key = "DOWN", at_ms = 43390, hold_ms = 60 },  # ... NFC (AKN-0404)
+    { key = "DOWN", at_ms = 43500, hold_ms = 60 },  # ... Settings (AKN-0205)
+    { key = "DOWN", at_ms = 43610, hold_ms = 60 },  # ... Storage (AKN-0202)
     { key = "DOWN", at_ms = 43720, hold_ms = 60 },  # ... wraps to About
-    { key = "DOWN", at_ms = 43830, hold_ms = 60 },  # one more: the walk crosses GPIO (STARK-0702)
-    { key = "DOWN", at_ms = 43940, hold_ms = 60 },  # and I2C (STARK-0704)
-    { key = "DOWN", at_ms = 44050, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
-    { key = "DOWN", at_ms = 44160, hold_ms = 60 },  # and UART (STARK-0705)
-    { key = "DOWN", at_ms = 44270, hold_ms = 60 },  # and WiFi/BLE (STARK-1007)
-    { key = "DOWN", at_ms = 44390, hold_ms = 60 },  # and HID Keyboard (STARK-1206)
-    { key = "DOWN", at_ms = 44510, hold_ms = 60 },  # and Update firmware (STARK-1505)
+    { key = "DOWN", at_ms = 43830, hold_ms = 60 },  # one more: the walk crosses GPIO (AKN-0702)
+    { key = "DOWN", at_ms = 43940, hold_ms = 60 },  # and I2C (AKN-0704)
+    { key = "DOWN", at_ms = 44050, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
+    { key = "DOWN", at_ms = 44160, hold_ms = 60 },  # and UART (AKN-0705)
+    { key = "DOWN", at_ms = 44270, hold_ms = 60 },  # and WiFi/BLE (AKN-1007)
+    { key = "DOWN", at_ms = 44390, hold_ms = 60 },  # and HID Keyboard (AKN-1206)
+    { key = "DOWN", at_ms = 44510, hold_ms = 60 },  # and Update firmware (AKN-1505)
     { key = "OK", at_ms = 44660, hold_ms = 60 },
     { key = "BACK", at_ms = 46170, hold_ms = 60 },
     { key = "DOWN", at_ms = 46480, hold_ms = 60 },

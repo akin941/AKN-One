@@ -1,4 +1,4 @@
-# STARK-0704 on the production image (ADR-0023 §5, §9). The real transport (ESP-IDF's I2C master
+# AKN-0704 on the production image (ADR-0023 §5, §9). The real transport (ESP-IDF's I2C master
 # driver on the shared bus) and the real rules. The scan is the verified fact of docs/VALIDATION.md
 # §2: esp-emu's built-in I2C EEPROM acknowledges 0x50 and nothing else on 0x08 to 0x77 (0x10, 0x24,
 # 0x51 and 0x52 NACK), so the whole list is `0x50`. Reading it returns 0xFF (the emulator's EEPROM
@@ -15,9 +15,9 @@ presses = [
     { key = "UP", at_ms = 400, hold_ms = 60 },      # Storage
     { key = "UP", at_ms = 550, hold_ms = 60 },      # Settings
     { key = "UP", at_ms = 700, hold_ms = 60 },      # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 1300, hold_ms = 60 },      # IR
     { key = "UP", at_ms = 1450, hold_ms = 60 },     # I2C
     { key = "OK", at_ms = 1750, hold_ms = 60 },     # open the app

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 check_hw_log.py — replay an esp-emulator scenario by hand on the breadboard and
-check the real serial log against the same rules (ROADMAP V1 exit 1, STARK-0805).
+check the real serial log against the same rules (ROADMAP V1 exit 1, AKN-0805).
 
 A production-image scenario (test/emu/*.toml, test/emu/soak/v01-soak.toml) is a
 key sequence plus the log lines it must produce. On silicon the keys are the
@@ -49,9 +49,9 @@ ROOT = emu.ROOT
 SCENARIO_GLOBS = ("test/emu/*.toml", "test/emu/soak/*.toml", "test/emu/storage/*.toml")
 PHASE_MARK = re.compile(r"^--- phase \d+ ---$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-LONG_MS = 500  # stark_input long press (TESTING / v1-core check 16)
+LONG_MS = 500  # akn_input long press (TESTING / v1-core check 16)
 REPEAT_MS = 400  # first auto-repeat
-DIAG_PERIOD_S = 10  # CONFIG_STARK_DIAG_LOG_PERIOD_S default
+DIAG_PERIOD_S = 10  # CONFIG_AKN_DIAG_LOG_PERIOD_S default
 
 
 def load(path):

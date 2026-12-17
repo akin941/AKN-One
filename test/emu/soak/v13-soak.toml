@@ -1,4 +1,4 @@
-# STARK-1305, the power part 1 exit soak, on the production image (ADR-0038). "Screen off" is set to
+# AKN-1305, the power part 1 exit soak, on the production image (ADR-0038). "Screen off" is set to
 # 1 min (the screen dims at 30 s and turns off at 60 s). Then three passes, each of:
 #   * open App Test and start its worker demo, which runs until the app stops, and hold it 40 s
 #     (longer than the dim time) with no key: the worker's hold keeps the screen on;

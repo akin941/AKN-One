@@ -1,4 +1,4 @@
-# STARK-0505 on the test image (ROADMAP V0.5 exit 1, software half): one firmware,
+# AKN-0505 on the test image (ROADMAP V0.5 exit 1, software half): one firmware,
 # no rebuild. The reader (fake PN532) leaves, so NFC dims and the walk skips it; an
 # EEPROM declaring NFC appears, which confirms nothing; the reader returns, so the
 # capability and the row come back; the EEPROM is corrupted and removed while the
@@ -22,27 +22,27 @@ presses = [
     { key = "UP", at_ms = 5300, hold_ms = 60 },    # Storage
     { key = "UP", at_ms = 5500, hold_ms = 60 },    # Settings
     { key = "UP", at_ms = 5700, hold_ms = 60 },    # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 6300, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 6300, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 6500, hold_ms = 60 },    # IR: NFC is dimmed, skipped
-    { key = "DOWN", at_ms = 6700, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
+    { key = "DOWN", at_ms = 6700, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
     { key = "DOWN", at_ms = 6900, hold_ms = 60 },  # back to Modules
-    { key = "DOWN", at_ms = 7100, hold_ms = 60 },  # UART (STARK-0705): crossed on the way back
-    { key = "DOWN", at_ms = 7300, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way back
+    { key = "DOWN", at_ms = 7100, hold_ms = 60 },  # UART (AKN-0705): crossed on the way back
+    { key = "DOWN", at_ms = 7300, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way back
     { key = "OK", at_ms = 7600, hold_ms = 60 },
     { key = "DOWN", at_ms = 10200, hold_ms = 60 },  # NFC reader
     { key = "DOWN", at_ms = 10400, hold_ms = 60 },  # Slot 0
     { key = "OK", at_ms = 10600, hold_ms = 60 },
     { key = "BACK", at_ms = 19000, hold_ms = 60 }, # details -> list
     { key = "BACK", at_ms = 19300, hold_ms = 60 }, # list -> launcher
-    { key = "UP", at_ms = 19600, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way
-    { key = "UP", at_ms = 19900, hold_ms = 60 },  # UART (STARK-0705): crossed on the way
-    { key = "UP", at_ms = 20200, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 19600, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way
+    { key = "UP", at_ms = 19900, hold_ms = 60 },  # UART (AKN-0705): crossed on the way
+    { key = "UP", at_ms = 20200, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 20500, hold_ms = 60 },   # NFC, enabled again
     { key = "OK", at_ms = 20800, hold_ms = 60 },
     { key = "BACK", at_ms = 23100, hold_ms = 60 },
-    { key = "UP", at_ms = 26900, hold_ms = 60 },   # selection moved to SPI (NFC dimmed, STARK-0706); up to NFC
+    { key = "UP", at_ms = 26900, hold_ms = 60 },   # selection moved to SPI (NFC dimmed, AKN-0706); up to NFC
     { key = "OK", at_ms = 27200, hold_ms = 60 },
     { key = "BACK", at_ms = 27800, hold_ms = 60 },
 ]

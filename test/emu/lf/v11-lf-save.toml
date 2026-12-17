@@ -1,4 +1,4 @@
-# STARK-1106 on the LF test image (ADR-0035): a tag read (scene 1) and a 1-Wire scan (scene 3) are saved to
+# AKN-1106 on the LF test image (ADR-0035): a tag read (scene 1) and a 1-Wire scan (scene 3) are saved to
 # the card as logs/lf_0001.txt, written atomically, read back and matching (length and FNV-1a
 # hash); a second save makes lf_0002.txt; with the card pulled the save is refused. Only the
 # name, size and hash reach the console. docs/lf-format.md is the file's format.

@@ -1,5 +1,5 @@
 /*
- * storage_wtest.h — the Storage app's write test (TASKS.md STARK-0203).
+ * storage_wtest.h — the Storage app's write test (TASKS.md AKN-0203).
  */
 #pragma once
 
@@ -10,7 +10,7 @@
 #define WTEST_CHUNK 4096u
 
 /* Starts the test on the app worker. Progress (0-100) reaches the app as
- * STARK_APP_REQ_NOTIFY. Logs (scenario contract): `storageapp: wtest start`,
+ * AKN_APP_REQ_NOTIFY. Logs (scenario contract): `storageapp: wtest start`,
  * `storageapp: wtest ok bytes=102400 crc=<8 hex> frames=<n>` (UI frames
  * rendered meanwhile), `storageapp: wtest failed: <err> at <offset>`, or
  * `storageapp: wtest refused: <state>` when no card is mounted. */

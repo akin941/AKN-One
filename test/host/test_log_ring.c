@@ -1,5 +1,5 @@
 /*
- * test_log_ring.c — the capture ring (TASKS.md STARK-0206): whole-line
+ * test_log_ring.c — the capture ring (TASKS.md AKN-0206): whole-line
  * semantics, wrap, oversize text, drop counting, takes into small buffers.
  */
 #include <stdio.h>

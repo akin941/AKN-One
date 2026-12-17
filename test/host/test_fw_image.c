@@ -1,5 +1,5 @@
 /*
- * test_fw_image.c — the staged image's verifier (TASKS.md STARK-1502 AC 1, ADR-0040 §3). Images are
+ * test_fw_image.c — the staged image's verifier (TASKS.md AKN-1502 AC 1, ADR-0040 §3). Images are
  * built here in the layout esptool writes (header, segments with the app descriptor first, padding,
  * the XOR checksum, the appended SHA-256). A good image is accepted at every chunk size and every
  * padding length; each refusal is produced on its own and reported with its reason: bad magic
@@ -17,7 +17,7 @@ void setUp(void)
 void tearDown(void)
 {}
 
-#define PROJECT "stark-one"
+#define PROJECT "akn-one"
 #define SLOT    (64u * 1024u)
 
 typedef struct {

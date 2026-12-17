@@ -8,24 +8,24 @@
  */
 #include "power_bridge.h"
 
-#include "stark_app.h"
-#include "stark_event.h"
-#include "stark_power.h"
+#include "akn_app.h"
+#include "akn_event.h"
+#include "akn_power.h"
 
-static void on_worker(const stark_event_t *e, void *ctx)
+static void on_worker(const akn_event_t *e, void *ctx)
 {
     (void)ctx;
-    if (e->system.id != STARK_SYS_APP_WORKER) {
+    if (e->system.id != AKN_SYS_APP_WORKER) {
         return;
     }
     if (e->system.arg != 0) {
-        stark_power_hold();
+        akn_power_hold();
     } else {
-        stark_power_release();
+        akn_power_release();
     }
 }
 
-stark_err_t power_bridge_init(void)
+akn_err_t power_bridge_init(void)
 {
-    return stark_event_subscribe(STARK_EVT_MASK(STARK_EVT_SYSTEM), on_worker, NULL);
+    return akn_event_subscribe(AKN_EVT_MASK(AKN_EVT_SYSTEM), on_worker, NULL);
 }

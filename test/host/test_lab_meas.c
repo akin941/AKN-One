@@ -1,6 +1,6 @@
 /*
- * test_lab_meas.c — the frequency and duty arithmetic (components/stark_lab/lab_meas.c, TASKS.md
- * STARK-0703, ADR-0023 §4) against the edge sets of scripts/gen_lab_vectors.py: square waves
+ * test_lab_meas.c — the frequency and duty arithmetic (components/akn_lab/lab_meas.c, TASKS.md
+ * AKN-0703, ADR-0023 §4) against the edge sets of scripts/gen_lab_vectors.py: square waves
  * from 1 Hz to 50 kHz at six duties with seeded jitter, glitch trains, a steady line, an
  * overflow, a counter wrap and hostile input, each with the result an independent Python
  * implementation computes. Every vector is also held to the accuracy ADR-0023 §4 allows of the
@@ -42,7 +42,7 @@ static void test_every_vector_matches_the_independent_reference(void)
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(v->steady_high, r.steady_high ? 1u : 0u, msg);
         if (v->nominal_hz_x100 != 0u) {
             measured++;
-            TEST_ASSERT_EQUAL_UINT_MESSAGE(STARK_LAB_MEAS_OK, (unsigned)r.status, msg);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(AKN_LAB_MEAS_OK, (unsigned)r.status, msg);
             uint64_t ppm =
                 (uint64_t)absdiff(r.hz_x100, v->nominal_hz_x100) * 1000000u / v->nominal_hz_x100;
             TEST_ASSERT_TRUE_MESSAGE(ppm <= v->tol_hz_ppm, msg);
@@ -119,14 +119,14 @@ static void test_a_known_wave_gives_its_numbers(void)
 {
     /* 1 kHz at 25 %: 240000 ticks, 60000 of them high, the first edge rising */
     lab_meas_t r = square(240000u, 60000u, 100, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT32(100000u, r.hz_x100);
     TEST_ASSERT_EQUAL_UINT16(250u, r.duty_x10);
     TEST_ASSERT_EQUAL_UINT32(240000u, r.period_ticks);
     TEST_ASSERT_EQUAL_UINT32(100u, r.edges);
     /* the same wave read from the other level: the first edge is a falling one */
     r = square(240000u, 60000u, 101, true);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT32(100000u, r.hz_x100);
     TEST_ASSERT_EQUAL_UINT16(250u, r.duty_x10);
 }
@@ -135,18 +135,18 @@ static void test_the_range_limits_are_inclusive_of_the_stated_guard(void)
 {
     /* exactly 50 kHz is in range; 50 kHz + 0.1 % is the first thing that is too fast */
     lab_meas_t r = square(4800u, 2400u, 400, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT32(5000000u, r.hz_x100);
     r = square(4795u, 2400u, 400, false); /* 50.052 kHz: above 50.05 */
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_FAST, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_FAST, r.status);
     r = square(4797u, 2400u, 400, false); /* 50.031 kHz: inside the guard */
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     /* 1 Hz is in range, 0.98 Hz is not */
     r = square(240000000u, 120000000u, 10, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT32(100u, r.hz_x100);
     r = square(244897959u, 120000000u, 10, false); /* 0.98 Hz */
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_SLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_SLOW, r.status);
     TEST_ASSERT_EQUAL_UINT32(0u, r.hz_x100);
 }
 
@@ -158,55 +158,55 @@ static void test_every_status_is_reported_and_never_as_a_number(void)
     lab_meas_t r;
 
     r = lab_meas_compute(NULL, 0, true, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_NO_SIGNAL, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_NO_SIGNAL, r.status);
     TEST_ASSERT_TRUE(r.steady_high);
     r = lab_meas_compute(NULL, 0, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_NO_SIGNAL, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_NO_SIGNAL, r.status);
     TEST_ASSERT_FALSE(r.steady_high);
 
     r = lab_meas_compute(good, 5, false, 240000000u, true);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OVERFLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OVERFLOW, r.status);
     TEST_ASSERT_EQUAL_UINT32(0u, r.hz_x100);
     r = lab_meas_compute(good, 5000, false, 240000000u, true); /* the count is clamped */
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OVERFLOW, r.status);
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_MEAS_RING, r.edges);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OVERFLOW, r.status);
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_MEAS_RING, r.edges);
 
     r = lab_meas_compute(glitchy, 5, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_GLITCH, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_GLITCH, r.status);
     TEST_ASSERT_EQUAL_UINT32(0u, r.hz_x100);
     r = lab_meas_compute(back, 4, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_INVALID, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_INVALID, r.status);
 
     /* fewer than two rising edges: one edge, two edges, three edges starting high */
     r = lab_meas_compute(good, 1, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_SLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_SLOW, r.status);
     r = lab_meas_compute(good, 2, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_SLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_SLOW, r.status);
     r = lab_meas_compute(good, 3, true, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_SLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_SLOW, r.status);
     /* ... and the smallest window that has two: rise, fall, rise */
     r = lab_meas_compute(good, 3, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT16(500u, r.duty_x10);
 }
 
 static void test_hostile_input_is_refused_without_a_read_past_the_ring(void)
 {
-    static uint32_t big[STARK_LAB_MEAS_RING + 8];
-    lab_meas_t r = lab_meas_compute(big, STARK_LAB_MEAS_RING + 1u, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_INVALID, r.status);
+    static uint32_t big[AKN_LAB_MEAS_RING + 8];
+    lab_meas_t r = lab_meas_compute(big, AKN_LAB_MEAS_RING + 1u, false, 240000000u, false);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_INVALID, r.status);
     r = lab_meas_compute(NULL, 4, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_INVALID, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_INVALID, r.status);
     r = lab_meas_compute(big, 4, false, 0u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_INVALID, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_INVALID, r.status);
     r = lab_meas_compute(big, 0, false, 0u, true); /* a zero clock beats everything */
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_INVALID, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_INVALID, r.status);
     /* duplicate and zero stamps are glitches, never a division by zero */
     memset(big, 0, sizeof big);
     r = lab_meas_compute(big, 100, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_GLITCH, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_GLITCH, r.status);
     r = lab_meas_compute(big, 1, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_TOO_SLOW, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_TOO_SLOW, r.status);
 }
 
 static void test_a_counter_wrap_inside_the_window_is_harmless(void)
@@ -219,7 +219,7 @@ static void test_a_counter_wrap_inside_the_window_is_harmless(void)
     }
     TEST_ASSERT_TRUE(ts[63] < ts[0]); /* it did wrap */
     lab_meas_t r = lab_meas_compute(ts, 64, false, 240000000u, false);
-    TEST_ASSERT_EQUAL(STARK_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
     TEST_ASSERT_EQUAL_UINT32(100000u, r.hz_x100);
     TEST_ASSERT_EQUAL_UINT16(500u, r.duty_x10);
 }
@@ -237,10 +237,10 @@ static uint32_t rnd(void)
 /* AC 2: whatever the input, a number comes out only with status OK and inside the range. */
 static void test_ten_thousand_random_edge_sets_never_return_a_value_outside_their_status(void)
 {
-    static uint32_t ts[STARK_LAB_MEAS_RING + 4];
+    static uint32_t ts[AKN_LAB_MEAS_RING + 4];
     unsigned by_status[7] = {0};
     for (int round = 0; round < 10000; round++) {
-        size_t n = rnd() % (STARK_LAB_MEAS_RING + 1u);
+        size_t n = rnd() % (AKN_LAB_MEAS_RING + 1u);
         uint32_t t = rnd();
         uint32_t scale = 1u << (rnd() % 24u);
         for (size_t i = 0; i < n; i++) {
@@ -254,10 +254,10 @@ static void test_ten_thousand_random_edge_sets_never_return_a_value_outside_thei
         uint32_t tick = rnd() % 8u == 0u ? 0u : 1u + rnd() % 480000000u;
         bool over = rnd() % 16u == 0u;
         lab_meas_t r = lab_meas_compute(ts, n, (rnd() & 1u) != 0u, tick, over);
-        TEST_ASSERT_TRUE((unsigned)r.status <= (unsigned)STARK_LAB_MEAS_INVALID);
-        TEST_ASSERT_TRUE(r.edges <= STARK_LAB_MEAS_RING);
+        TEST_ASSERT_TRUE((unsigned)r.status <= (unsigned)AKN_LAB_MEAS_INVALID);
+        TEST_ASSERT_TRUE(r.edges <= AKN_LAB_MEAS_RING);
         by_status[r.status]++;
-        if (r.status == STARK_LAB_MEAS_OK) {
+        if (r.status == AKN_LAB_MEAS_OK) {
             TEST_ASSERT_TRUE(r.hz_x100 >= LAB_MEAS_HZ_X100_MIN &&
                              r.hz_x100 <= LAB_MEAS_HZ_X100_MAX);
             TEST_ASSERT_TRUE(r.duty_x10 <= 1000u);
@@ -269,10 +269,10 @@ static void test_ten_thousand_random_edge_sets_never_return_a_value_outside_thei
         }
     }
     /* the generator reaches the interesting statuses, so the loop proves something */
-    TEST_ASSERT_TRUE(by_status[STARK_LAB_MEAS_OK] > 0u);
-    TEST_ASSERT_TRUE(by_status[STARK_LAB_MEAS_INVALID] > 0u);
-    TEST_ASSERT_TRUE(by_status[STARK_LAB_MEAS_OVERFLOW] > 0u);
-    TEST_ASSERT_TRUE(by_status[STARK_LAB_MEAS_GLITCH] > 0u);
+    TEST_ASSERT_TRUE(by_status[AKN_LAB_MEAS_OK] > 0u);
+    TEST_ASSERT_TRUE(by_status[AKN_LAB_MEAS_INVALID] > 0u);
+    TEST_ASSERT_TRUE(by_status[AKN_LAB_MEAS_OVERFLOW] > 0u);
+    TEST_ASSERT_TRUE(by_status[AKN_LAB_MEAS_GLITCH] > 0u);
 }
 
 static void test_the_same_input_gives_the_same_result(void)
@@ -286,61 +286,61 @@ static void test_the_same_input_gives_the_same_result(void)
 static void test_the_texts(void)
 {
     char buf[48];
-    lab_meas_t m = {.status = STARK_LAB_MEAS_OK, .hz_x100 = 100000u, .duty_x10 = 250u};
-    stark_lab_meas_text(&m, buf, sizeof buf);
+    lab_meas_t m = {.status = AKN_LAB_MEAS_OK, .hz_x100 = 100000u, .duty_x10 = 250u};
+    akn_lab_meas_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("1.000 kHz duty 25.0 %", buf);
-    stark_lab_meas_log_text(&m, buf, sizeof buf);
+    akn_lab_meas_log_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("1000.0 Hz duty 25.0 %", buf);
 
     m.hz_x100 = 4000000u;
     m.duty_x10 = 500u;
-    stark_lab_meas_text(&m, buf, sizeof buf);
+    akn_lab_meas_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("40.000 kHz duty 50.0 %", buf);
-    stark_lab_meas_log_text(&m, buf, sizeof buf);
+    akn_lab_meas_log_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("40000.0 Hz duty 50.0 %", buf);
 
     m.hz_x100 = 99999u; /* 999.99 Hz: the log rounds to a tenth and carries */
     m.duty_x10 = 999u;
-    stark_lab_meas_text(&m, buf, sizeof buf);
+    akn_lab_meas_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("999.99 Hz duty 99.9 %", buf);
-    stark_lab_meas_log_text(&m, buf, sizeof buf);
+    akn_lab_meas_log_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("1000.0 Hz duty 99.9 %", buf);
 
     m.hz_x100 = 100u;
     m.duty_x10 = 10u;
-    stark_lab_meas_text(&m, buf, sizeof buf);
+    akn_lab_meas_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("1.00 Hz duty 1.0 %", buf);
-    stark_lab_meas_log_text(&m, buf, sizeof buf);
+    akn_lab_meas_log_text(&m, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("1.0 Hz duty 1.0 %", buf);
 
     static const struct {
-        stark_lab_meas_status_t st;
+        akn_lab_meas_status_t st;
         bool high;
         const char *ui;
         const char *log;
     } k[] = {
-        {STARK_LAB_MEAS_TOO_FAST, false, "> 50 kHz, not measured", "too fast"},
-        {STARK_LAB_MEAS_TOO_SLOW, false, "< 1 Hz", "too slow"},
-        {STARK_LAB_MEAS_NO_SIGNAL, true, "no signal (high)", "no signal (high)"},
-        {STARK_LAB_MEAS_NO_SIGNAL, false, "no signal (low)", "no signal (low)"},
-        {STARK_LAB_MEAS_OVERFLOW, false, "overflow: too many edges", "overflow"},
-        {STARK_LAB_MEAS_GLITCH, false, "glitches (< 1 us)", "glitch"},
-        {STARK_LAB_MEAS_INVALID, false, "invalid timestamps", "invalid"},
+        {AKN_LAB_MEAS_TOO_FAST, false, "> 50 kHz, not measured", "too fast"},
+        {AKN_LAB_MEAS_TOO_SLOW, false, "< 1 Hz", "too slow"},
+        {AKN_LAB_MEAS_NO_SIGNAL, true, "no signal (high)", "no signal (high)"},
+        {AKN_LAB_MEAS_NO_SIGNAL, false, "no signal (low)", "no signal (low)"},
+        {AKN_LAB_MEAS_OVERFLOW, false, "overflow: too many edges", "overflow"},
+        {AKN_LAB_MEAS_GLITCH, false, "glitches (< 1 us)", "glitch"},
+        {AKN_LAB_MEAS_INVALID, false, "invalid timestamps", "invalid"},
     };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
         lab_meas_t r = {.status = k[i].st, .steady_high = k[i].high};
-        stark_lab_meas_text(&r, buf, sizeof buf);
+        akn_lab_meas_text(&r, buf, sizeof buf);
         TEST_ASSERT_EQUAL_STRING(k[i].ui, buf);
-        stark_lab_meas_log_text(&r, buf, sizeof buf);
+        akn_lab_meas_log_text(&r, buf, sizeof buf);
         TEST_ASSERT_EQUAL_STRING(k[i].log, buf);
     }
-    lab_meas_t bad = {.status = (stark_lab_meas_status_t)99};
-    stark_lab_meas_text(&bad, buf, sizeof buf);
+    lab_meas_t bad = {.status = (akn_lab_meas_status_t)99};
+    akn_lab_meas_text(&bad, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("invalid timestamps", buf);
-    stark_lab_meas_log_text(&bad, buf, sizeof buf);
+    akn_lab_meas_log_text(&bad, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("invalid", buf);
     /* the longest text fits the buffers the callers use (24 and 40) */
-    stark_lab_meas_text(&(lab_meas_t){.status = STARK_LAB_MEAS_OVERFLOW}, buf, 40);
+    akn_lab_meas_text(&(lab_meas_t){.status = AKN_LAB_MEAS_OVERFLOW}, buf, 40);
     TEST_ASSERT_TRUE(strlen(buf) < 40u);
 }
 

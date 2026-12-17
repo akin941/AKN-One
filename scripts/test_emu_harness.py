@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_emu as emu  # noqa: E402
 
-GDB_OK = "STARK-EMU-END 3200\n"
+GDB_OK = "AKN-EMU-END 3200\n"
 
 
 class InjectLine(unittest.TestCase):
@@ -354,7 +354,7 @@ class EmuCommand(unittest.TestCase):
 
 
 class Uart1(unittest.TestCase):
-    """STARK-0705: the host side of esp-emu's --uart1-tcp bridge."""
+    """AKN-0705: the host side of esp-emu's --uart1-tcp bridge."""
 
     class A:
         emu = "/emu"

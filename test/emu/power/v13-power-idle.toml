@@ -1,4 +1,4 @@
-# STARK-1302 on the production image (ADR-0038): with the default "Screen off" (2 min) and no key
+# AKN-1302 on the production image (ADR-0038): with the default "Screen off" (2 min) and no key
 # at all, the screen dims (at 60 s) and then turns off (at 120 s). The first key on the dark screen
 # only wakes it: it is consumed, so the launcher does not move. The second key acts as usual and
 # moves the selection to Diagnostics, never past it. A dark screen never acts on a key.

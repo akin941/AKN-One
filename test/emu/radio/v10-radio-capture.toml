@@ -1,4 +1,4 @@
-# STARK-1008 on the radio test image (ADR-0033): capture to card. The image's emulated
+# AKN-1008 on the radio test image (ADR-0033): capture to card. The image's emulated
 # card already holds logs/wifi_0041.txt (its seed), so a confirmed save writes the next
 # free number, logs/wifi_0042.txt, atomically, reads it back and compares its length and
 # FNV-1a hash with what was written; a second save makes wifi_0043.txt. The file's

@@ -1,5 +1,13 @@
 # DECISIONS — Architecture Decision Records
 
+## STATUS NOTE
+
+This file is a historical decision log, not a current requirements document. ADRs that
+conflict with the AKN ONE V1 attack-oriented direction and are marked
+`SUPERSEDED for AKN ONE V1` are not binding. Current boundaries are in
+[docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) §3–5 and the V1 feature scope is in
+[docs/V1_PLAN.md](docs/V1_PLAN.md).
+
 Format: Context → Decision → Alternatives rejected (with reasons) → Consequences →
 Revisit trigger. Status is one of `accepted`, `provisional`, `superseded`.
 
@@ -99,7 +107,7 @@ which is what IR on RMT v2 wants anyway), compiler warnings are errors by defaul
 (aligns with our quality gate), MbedTLS moves to 4.x/PSA (irrelevant to V0), minimum
 CMake is 3.22.1, and Kconfig syntax is esp-idf-kconfig v3.
 
-**Revisit trigger:** STARK-0001 re-verifies the newest patch tag at bootstrap time; a
+**Revisit trigger:** AKN-0001 re-verifies the newest patch tag at bootstrap time; a
 version bump is a deliberate task with a full CI run, never a drive-by change.
 
 ---
@@ -141,11 +149,11 @@ UI must invalidate regions, not screens — which is the discipline we want anyw
 
 **Revisit trigger:** if a future app genuinely needs random-access persistent pixels
 (image viewer, spectrum waterfall), add an opt-in PSRAM framebuffer path behind the
-same `stark_display_render()` interface.
+same `akn_display_render()` interface.
 
 ---
 
-## ADR-0005 — UI framework: in-house `stark_gfx` + `stark_ui`; LVGL deferred
+## ADR-0005 — UI framework: in-house `akn_gfx` + `akn_ui`; LVGL deferred
 
 **Status:** provisional (revisit at V0.7 / V2)
 
@@ -153,8 +161,8 @@ same `stark_display_render()` interface.
 ESP32 GUIs, and it is genuinely good: widgets, layouts, animations, theming, input
 device abstraction, and a maintained ESP integration.
 
-**Decision.** For V0–V0.6, build a small in-house UI: `stark_gfx` (primitives + 1bpp
-fonts over an RGB565 surface) and `stark_ui` (screen stack + status bar + list menu).
+**Decision.** For V0–V0.6, build a small in-house UI: `akn_gfx` (primitives + 1bpp
+fonts over an RGB565 surface) and `akn_ui` (screen stack + status bar + list menu).
 Re-evaluate LVGL at V0.7, when the widget needs of the lab apps are concrete.
 
 **Why, concretely**
@@ -169,7 +177,7 @@ Re-evaluate LVGL at V0.7, when the widget needs of the lab apps are concrete.
   screens takes a harness.
 * Binary size and RAM: LVGL's baseline is affordable but not free, and V0's whole point
   is to establish a clean, measurable baseline.
-* The cost of deferring is bounded: apps only ever see `stark_screen_t`, so an LVGL
+* The cost of deferring is bounded: apps only ever see `akn_screen_t`, so an LVGL
   backend can later implement that same contract, app by app.
 
 **Alternatives rejected (for now)**
@@ -187,16 +195,16 @@ badly — animations, complex layouts, charts — is the signal to revisit.
 
 **Revisit trigger (explicit):** when two or more of these are true — we want animated
 transitions, a chart/waterfall widget, scrollable rich text, or on-screen keyboard —
-raise an ADR to adopt LVGL behind `stark_screen_t`.
+raise an ADR to adopt LVGL behind `akn_screen_t`.
 
-**Addendum (2026-11-24, STARK-0708): the V0.7 re-evaluation, scored.** ADR-0023 §11 set the
-trigger for V0.7 and STARK-0708 scores it against the apps actually built (eighteen:
+**Addendum (2026-11-24, AKN-0708): the V0.7 re-evaluation, scored.** ADR-0023 §11 set the
+trigger for V0.7 and AKN-0708 scores it against the apps actually built (eighteen:
 About, Diagnostics, Self-Test, App Test, Buzzer Test, Display Test, Input Test, Hello, GPIO,
 I2C, IR, NFC, SPI, Sub-GHz, UART, Modules, Settings, Storage). The four triggers above, each against the code and the scenarios:
 
 | Trigger | Built? | Evidence | Scored |
 | --- | --- | --- | --- |
-| Animated transitions | no | No app, dialog or screen change animates anything; `stark_ui` pushes and pops screens and repaints bands. Nothing in V0.1 to V0.7 asked for motion; the live views (RSSI meter, the Measure row, the UART monitor) redraw values, they do not move objects | **false** |
+| Animated transitions | no | No app, dialog or screen change animates anything; `akn_ui` pushes and pops screens and repaints bands. Nothing in V0.1 to V0.7 asked for motion; the live views (RSSI meter, the Measure row, the UART monitor) redraw values, they do not move objects | **false** |
 | A chart or waterfall widget | no | The Sub-GHz meter is a number and a 12-cell text bar and the scan a peak line; the Measure row is a text result; no V0.7 app plots a series. A spectrum or waterfall would be new work that no V0.x task owns | **false** |
 | Scrollable rich text | partly | The UART monitor is scrollable text: a 4 kB ring shown as hex or ASCII rows with UP, DOWN and page keys (`uartview_window` and `uartview_scroll`, pure code with a host test). It is plain fixed-width rows of one font, not styled, wrapped or mixed text, and the in-house menu already scrolls a long list with a bar. Counted as met, as ADR-0023 §11 counted it, because the monitor is the one place the in-house widgets needed a window onto a buffer | **true (conservatively)** |
 | An on-screen keyboard | no | Every input in V0.7 is a fixed list or a nibble picker: the I²C register and bytes, the SPI bytes, the UART send, the pin modes and rates. No app takes free text; file names are generated (`uart_0001.log`, `report_0001.txt`, `rf_0001.rf`) | **false** |
@@ -210,7 +218,7 @@ cheap to test, which is the property ADR-0005 bought. What would change the answ
 trigger** — a Sub-GHz spectrum or waterfall view (the scan's data already exists), animated
 transitions asked for by the V1 hardware's larger or touch panel, or an app that needs free text
 (an SSID or file name, in a V2 radio milestone). Any one of those together with the monitor's
-scrolling makes two, and then the next milestone raises the ADR behind `stark_screen_t`
+scrolling makes two, and then the next milestone raises the ADR behind `akn_screen_t`
 instead of deciding in a task.
 
 ---
@@ -233,7 +241,7 @@ spawn their own FreeRTOS task and talk back through the bus.
 | A full app sandbox / dynamic loading | Enormous complexity for a single-user tool; would also invite untrusted third-party apps we do not want to support |
 
 **Consequences.** A slow app callback stutters the UI — so the contract is "no callback
-blocks > 16 ms", enforced by frame-overrun counters in `stark_diag`.
+blocks > 16 ms", enforced by frame-overrun counters in `akn_diag`.
 
 ---
 
@@ -265,7 +273,7 @@ and a documented "safe eject". Card removal during write must degrade, not panic
 
 **Decision.** `SPI2_HOST` is shared by display, microSD and Sub-GHz with per-device CS
 and per-device clock speeds; `I2C_NUM_0` is shared by NFC, module ID EEPROMs and lab
-I²C use. `stark_board` initialises the buses; drivers attach as devices; access is
+I²C use. `akn_board` initialises the buses; drivers attach as devices; access is
 serialised through the owning component (ARCHITECTURE §8).
 
 **Alternatives rejected**
@@ -293,8 +301,8 @@ apps are discovered, and how *hardware* modules are discovered. They belong to
 different milestones and deserve different answers.
 
 **Decision — software apps (V0).** Apps are listed in a single explicit, static
-registry: `components/stark_app/app_registry.c` holds a `const stark_app_t *const
-stark_apps[]` array with `extern` declarations from an `app_list.h`. Adding an app is
+registry: `components/akn_app/app_registry.c` holds a `const akn_app_t *const
+akn_apps[]` array with `extern` declarations from an `app_list.h`. Adding an app is
 one new directory plus one line in that array. No linker magic, no sections, no
 iteration over `__start_/__stop_` symbols.
 
@@ -315,16 +323,16 @@ V0. The module bus milestone introduces them together, informed by two real driv
 
 **Consequences.** The array is a shared file, so two apps added in parallel touch the
 same line region — a trivial merge conflict, accepted knowingly. Boot logs the registry
-contents so the app list is always observable. `stark_app_t` in V0 carries no
+contents so the app list is always observable. `akn_app_t` in V0 carries no
 `caps_required` field; V0.5 adds it along with the machinery that reads it.
 
-**Location amended by ADR-0016:** from STARK-0104 the array lives in
+**Location amended by ADR-0016:** from AKN-0104 the array lives in
 `main/app_registry.c` (the composition root), so adding an app edits nothing under
 `components/`.
 
-**Revisited at STARK-0506 (V0.5, 2026-11-05): keep the static array.** The trigger is
+**Revisited at AKN-0506 (V0.5, 2026-11-05): keep the static array.** The trigger is
 about 15 apps, or apps from outside the repository. V0.5 has 12 apps, all in this
-repository. Adding Modules (STARK-0505) took one new directory and one line each in
+repository. Adding Modules (AKN-0505) took one new directory and one line each in
 `app_registry.c` and `app_registry.h`, and no merge conflict arose. `caps_required`
 fits the array: gating needs a field, not a registration mechanism. Link-time sections
 would still bring the debugging and garbage-collection costs listed above and would
@@ -334,7 +342,7 @@ reach it.
 **Revisit trigger:** when the app count passes ~15, or when apps start living outside
 this repository, re-evaluate link-time registration — the mechanism is understood and
 the migration is mechanical (replace the array with a section walk; the
-`stark_app_find/list/launch` API does not change).
+`akn_app_find/list/launch` API does not change).
 
 ---
 
@@ -408,6 +416,8 @@ work); Rust (see ADR-0002).
 
 ## ADR-0013 — Use policy is an architectural constraint
 
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
 **Status:** accepted
 
 **Decision.** [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) is binding on feature
@@ -471,18 +481,18 @@ deliberately and update every scenario in the same change.
 
 ## ADR-0016 — The app registry array lives at the composition root
 
-**Status:** accepted, implemented (STARK-0104). Amends the
+**Status:** accepted, implemented (AKN-0104). Amends the
 file location in ADR-0009; everything else ADR-0009 decided stands.
 
 **Context.** ROADMAP V0.1 exit criterion 1 requires that a new app be added "in a single
 new component directory … with no edits to `components/`". ADR-0009 put the explicit
-static array in `components/stark_app/app_registry.c`, so every new app edits
+static array in `components/akn_app/app_registry.c`, so every new app edits
 `components/` by construction. The two cannot both hold. What ADR-0009 actually decided
 — an explicit, static, observable list with no linker sections — does not depend on
 which directory the array lives in.
 
-**Decision.** The `stark_apps[]` array and its `extern` declarations move to
-`main/app_registry.{c,h}`. `stark_app_init()` receives the array and its length from
+**Decision.** The `akn_apps[]` array and its `extern` declarations move to
+`main/app_registry.{c,h}`. `akn_app_init()` receives the array and its length from
 `app_main()` (dependency injection from the composition root, which already owns every
 other wiring decision). Adding an app becomes: a new `apps/app_<name>/` directory plus
 one declaration and one array line in `main/app_registry.{c,h}`.
@@ -491,14 +501,14 @@ one declaration and one array line in `main/app_registry.{c,h}`.
 
 | Option | Why rejected |
 | --- | --- |
-| Link-time section registration now | Exactly what ADR-0009 rejected at this app count; its revisit trigger (~15 apps, or apps outside the repository) has not fired — STARK-0506 re-evaluates it |
+| Link-time section registration now | Exactly what ADR-0009 rejected at this app count; its revisit trigger (~15 apps, or apps outside the repository) has not fired — AKN-0506 re-evaluates it |
 | Read exit criterion 1 loosely ("one registry line in `components/` is fine") | Leaves the stated criterion unmet and the core component edited by every app author |
 | A registry component under `apps/` | Works, but adds a component whose only job is a list; `main` is already the place that knows which pieces make up this firmware |
 
 **Consequences.** `components/` no longer names any app; `check_layers.py` keeps
 forbidding every component but `main` from requiring an `app_*`. The registry is still
 one shared file (the accepted merge-conflict cost of ADR-0009), still logged at boot.
-The `stark_app_find/list/launch` API is unchanged; only `stark_app_init()` gains
+The `akn_app_find/list/launch` API is unchanged; only `akn_app_init()` gains
 parameters.
 
 **Revisit trigger:** the same as ADR-0009's.
@@ -549,7 +559,7 @@ HIL. `scripts/wokwi_gate.py` stays useful for optional Wokwi runs.
 models (widen Tier 3), or the V1 prototype (add HIL as a mandatory tier for hardware
 milestones).
 
-**Addendum (2026-12-12, STARK-1501): the pin moves from 0.44.0 to 1.5.0.** STARK-1501's
+**Addendum (2026-12-12, AKN-1501): the pin moves from 0.44.0 to 1.5.0.** AKN-1501's
 pull-request build failed `emu-v07-selftest-prod` three times out of three, and the same
 commit's push build passed it. The pull-request image was taken from the CI artifact and run
 locally, and it reproduced the failure every time. GDB showed a `LoadStoreError` (EXCCAUSE 3,
@@ -594,10 +604,10 @@ ahead of the V1 prototype.
    `esp_vfs_fat_sdspi_mount()` over `SPI2_HOST`, `sdmmc_get_status()` for presence, the
    POSIX/VFS file API over FATFS. The medium — "make a FAT volume appear at `/sd`, take
    it away, and say whether the card still answers" — sits behind one small interface,
-   `stark_storage_medium.h`, provided by the L1 component `stark_storage_medium`
+   `akn_storage_medium.h`, provided by the L1 component `akn_storage_medium`
    (production source: `medium_sdspi.c`). Everything above it — mount state machine,
    presence polling, eject, paths, file helpers, the log writer — is identical in every
-   build. This is the same link-time port pattern as `stark_hal_host.c` (ARCHITECTURE
+   build. This is the same link-time port pattern as `akn_hal_host.c` (ARCHITECTURE
    §6.2): the seam exists because the medium is genuinely hardware, not for the
    emulator's convenience, and production code contains no test medium, no fake path
    and no conditional.
@@ -605,8 +615,8 @@ ahead of the V1 prototype.
    `test/host/support/fake_medium.c` (and a fault-injecting wrapper around the real
    POSIX I/O ops). The emulator storage test image `test/emu/storage_image/` is an
    ESP-IDF project that builds the repository's `main`, `apps/*` and every
-   `components/*` **except** `stark_storage_medium`, which it replaces with
-   `test/emu/storage_image/components/stark_storage_medium/` — a wear-levelled FAT
+   `components/*` **except** `akn_storage_medium`, which it replaces with
+   `test/emu/storage_image/components/akn_storage_medium/` — a wear-levelled FAT
    volume on an internal-flash partition, mounted at `/sd` with
    `esp_vfs_fat_spiflash_mount_rw_wl()`, whose presence is a test-image variable that
    the emulator harness flips over GDB to simulate removal and reinsertion. Its own
@@ -617,20 +627,20 @@ ahead of the V1 prototype.
 4. **Bus arbitration** (refines ADR-0008). The display and the SD card are two devices
    on `SPI2_HOST`; the arbiter is ESP-IDF's `spi_master` bus lock — every transaction is
    atomic per device, and `sdspi_host` holds the bus across a multi-transaction SD
-   command. STARK adds no global bus mutex (ADR-0008 rejects one). The ownership rules
-   are: only `stark_display` (UI task) issues panel transactions; only
-   `stark_storage_medium`, called from inside `stark_storage` under its own mutex (the
+   command. AKN adds no global bus mutex (ADR-0008 rejects one). The ownership rules
+   are: only `akn_display` (UI task) issues panel transactions; only
+   `akn_storage_medium`, called from inside `akn_storage` under its own mutex (the
    storage task or an app worker), issues SD transactions; no other code calls
    `spi_device_*` on SPI2. Whether that is fast enough — how long an SD command can
    stall a band flush — is measured on hardware at V1 and is the open half of ADR-0008.
 5. **No card-detect pin in V0.2.** The pin map is unchanged (`SD_CS` = GPIO 8 only).
    Presence is polled: while mounted, `sdmmc_get_status()` (CMD13) once per
-   `CONFIG_STARK_STORAGE_PROBE_MS`; while absent, a mount attempt every
-   `CONFIG_STARK_STORAGE_RETRY_MS`; an I/O error triggers an immediate probe. A
+   `CONFIG_AKN_STORAGE_PROBE_MS`; while absent, a mount attempt every
+   `CONFIG_AKN_STORAGE_RETRY_MS`; an I/O error triggers an immediate probe. A
    card-detect switch is a PCB decision (V1 hardware) and would only shorten detection.
 6. **No automatic formatting.** A card that mounts but is not FAT is reported as
    unusable; firmware never formats or repairs user media in V0.2.
-7. **Board capability.** `stark_board_pins()->sd_cs != -1` is the SD capability; no
+7. **Board capability.** `akn_board_pins()->sd_cs != -1` is the SD capability; no
    separate capability structure is added (nothing else would read it; ADR-0009 keeps
    capability bits for V0.5).
 8. **Wokwi.** `sim/diagram.storage.json` is not created in V0.2: an artifact that no
@@ -644,8 +654,8 @@ ahead of the V1 prototype.
 | Paid Wokwi with its microSD part | Excluded (ADR-0017) |
 | `#ifdef`/Kconfig switch selecting a flash "SD" in the production image | A simulator conditional in shipped firmware (ADR-0010) and a fake storage path in production |
 | Making the production image fall back to internal-flash FAT when no card is present | Changes product behaviour to suit tests; ADR-0007 defers a no-card fallback store |
-| Abstracting all file I/O behind a STARK VFS so tests need no FAT | Reshapes production around the emulator; the POSIX API over FATFS is the real contract |
-| A STARK bus mutex around every SPI2 user | Rejected in ADR-0008; duplicates the driver's bus lock and hides ownership |
+| Abstracting all file I/O behind a AKN VFS so tests need no FAT | Reshapes production around the emulator; the POSIX API over FATFS is the real contract |
+| A AKN bus mutex around every SPI2 user | Rejected in ADR-0008; duplicates the driver's bus lock and hides ownership |
 
 **Consequences.** V0.2's report lists software-, emulator- and host-verified behaviour
 separately from deferred physical evidence. The V1 prototype inherits concrete SD gates
@@ -700,7 +710,7 @@ TX channel's symbols into an RX channel.
    follows it: receive-first (transmit is a separate, confirmed action naming protocol,
    carrier, duration and payload), no unattended loops (at most 3 repeats per
    confirmation, at least 1 s between transmissions, at most 1 s of signal per
-   transmission — a pure, host-tested gate in `stark_ir`), every transmission logged.
+   transmission — a pure, host-tested gate in `akn_ir`), every transmission logged.
    No brute lists, no code databases, no "universal remote" sweeps.
 5. **Loopback and seeding live in the harness and the test tree.** The scenario key
    `rmt_loopback` makes the runner pass the flag; captures used for replay scenarios are
@@ -719,7 +729,7 @@ TX channel's symbols into an RX channel.
 
 **Consequences.** V0.3's report separates software, emulator/loopback, host and
 deferred physical evidence. ROADMAP V1 exit 9 and the V1 hardware table collect the IR
-gates. `docs/bringup/v1-ir.md` (STARK-0307) is written now and filled in at V1.
+gates. `docs/archive/legacy-bringup/v1-ir.md` (AKN-0307) is written now and filled in at V1.
 
 **Revisit trigger:** an esp-emu release modelling carrier modulation or an IR
 receiver; the V1 prototype.
@@ -727,6 +737,8 @@ receiver; the V1 prototype.
 ---
 
 ## ADR-0020 — V0.4 NFC: protocol-verified against a test-only fake PN532, physical NFC/RF at V1
+
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
 
 **Status:** accepted (owner decision, 2026-10-25). Applies ADR-0017 to V0.4 the way
 ADR-0019 applied it to V0.3.
@@ -752,7 +764,7 @@ PN532.
    timing, real UID/tag reads, real NDEF reads and writes, removal timing, noisy or weak
    tags, several tags in the field, power and current, and bus interaction with the rest
    of the device.
-2. **The production transport is the real one.** `stark_nfc_transport` (L1) talks to
+2. **The production transport is the real one.** `akn_nfc_transport` (L1) talks to
    the PN532 at its I²C address 0x24 through ESP-IDF's `i2c_master` driver on the
    board's `I2C_SDA`/`I2C_SCL`. The PN532 protocol driver above it is a pure L2 core
    that receives its transport by injection (as the storage engine receives its I/O
@@ -767,9 +779,9 @@ PN532.
    response codes, and a tag that appears, disappears or vanishes mid-transaction. It
    answers frames, never finished tag objects, so every test runs production API →
    production driver → transport seam → fake device. It is linked by the host tests and
-   by the emulator test image's substitute `stark_nfc_transport`
+   by the emulator test image's substitute `akn_nfc_transport`
    (`test/emu/storage_image/components/`), exactly as ADR-0018 §3 substitutes
-   `stark_storage_medium`; `check_emu_image.py` allows both substitutions and nothing
+   `akn_storage_medium`; `check_emu_image.py` allows both substitutions and nothing
    else. RF and analogue behaviour are not modelled.
 4. **Vectors are spec-derived.** PN532 frames follow the NXP PN532 User Manual
    (UM0701-02), Type 2 tag memory follows the NFC Forum Type 2 Tag specification and
@@ -799,13 +811,13 @@ PN532.
 | --- | --- |
 | A physical breadboard as a V0.4 prerequisite | Owner decision; hardware is V1 |
 | Mocking the driver's API (returning finished tag records) | Owner requirement: tests must exercise the production driver's framing, ACK, checksum, timeout and retry paths |
-| A test or emulator mode inside `stark_nfc` | A test path in production firmware (ADR-0010) |
+| A test or emulator mode inside `akn_nfc` | A test path in production firmware (ADR-0010) |
 | Waiting for an esp-emu I²C device model | None exists in 0.44.0; the fake gives deterministic fault injection a device model would not |
 | SPI fallback in V0.4 | ROADMAP names I²C first; SPI is a revisit item if the V1 board needs it |
 
 **Consequences.** V0.4's report separates software, fake-device, host, emulator and
 deferred physical evidence. ROADMAP V1 exit 10 and the V1 hardware table collect the NFC
-gates, and `docs/bringup/v1-nfc.md` (STARK-0405) is written now and filled in at V1.
+gates, and `docs/archive/legacy-bringup/v1-nfc.md` (AKN-0405) is written now and filled in at V1.
 
 **Revisit trigger:** an esp-emu release with an I²C device model, the V1 prototype, or a
 module other than the PN532 (ST25R-class) being chosen.
@@ -820,7 +832,7 @@ ADR-0019 and ADR-0020 applied it to V0.3 and V0.4. Closes the V0.5 half of ADR-0
 **Context.** ROADMAP V0.5 makes hardware modules discoverable: an ID EEPROM per slot,
 capability bits, `caps_required`, gated apps, IR and NFC retrofitted, an inspector. No
 connector, EEPROM or second module exists before the V1 prototype. esp-emu 0.44.0 has no
-configurable I²C device model; found at STARK-0502, it acknowledges 0x50 and reads zeros
+configurable I²C device model; found at AKN-0502, it acknowledges 0x50 and reads zeros
 there, so the production image shows an unknown EEPROM in slot 0 and nothing in slot 1.
 Reading the authoritative hardware documents gives this topology:
 
@@ -844,14 +856,14 @@ Reading the authoritative hardware documents gives this topology:
    gate** (ROADMAP V1 exit 11) and is not removed. Its software half is the arbitration
    logic.
 2. **A capability counts only when a driver in this firmware confirms it.** A descriptor
-   *declares* capabilities; `stark_module_confirm()` *confirms* them; only confirmed,
+   *declares* capabilities; `akn_module_confirm()` *confirms* them; only confirmed,
    unconflicted capabilities are effective and reach `caps_required`. A descriptor is
    device metadata. It is not a credential, grants nothing, and is never executed:
    nothing is loaded from it, its strings are sanitised, and the firmware has no way to
    write an EEPROM.
 3. **Retrofit by provider, not by a new topology.** Entries in the module table come from
-   three providers: *onboard* (IR, confirmed by `stark_ir` when the board has its pins),
-   *bus device* (the PN532, confirmed by `stark_nfc` from the chip's answer, with or
+   three providers: *onboard* (IR, confirmed by `akn_ir` when the board has its pins),
+   *bus device* (the PN532, confirmed by `akn_nfc` from the chip's answer, with or
    without an EEPROM) and *slot* (an ID EEPROM). A slot declaring NFC does not turn NFC on;
    it is shown as declared until the PN532 answers. IR and NFC protocol code is unchanged.
 4. **Exit 2 under this topology.** "Unknown" EEPROM content gives a generic entry with no
@@ -868,7 +880,7 @@ Reading the authoritative hardware documents gives this topology:
    I²C: address ACK/NACK per device, the word-address pointer with auto-increment and
    wrap, and fault switches. Every test runs production API → discovery → descriptor
    parser → transport seam → fake. It is linked by the host tests and by the test image's
-   substitute `stark_module_transport`; `check_emu_image.py` allows exactly that third
+   substitute `akn_module_transport`; `check_emu_image.py` allows exactly that third
    substitution. Production code has no fake mode and no simulator branch (ADR-0010).
 7. **The emulator is integration evidence only.** The production image shows the empty
    bus. The test image shows hotplug, the launcher, the inspector and the IR/NFC apps
@@ -889,7 +901,7 @@ Reading the authoritative hardware documents gives this topology:
 **Consequences.** The launcher dims NFC on an empty bus instead of opening a "no module"
 screen; the screen remains for a module lost while the app is open. The V0.5 report
 separates software, fake-device, host, emulator and deferred physical evidence.
-`docs/bringup/v1-modules.md` (STARK-0505) is written now and filled in at V1.
+`docs/archive/legacy-bringup/v1-modules.md` (AKN-0505) is written now and filled in at V1.
 
 **Revisit trigger:** an esp-emu release with an I²C device model, the V1 board's pin
 allocation, or a module that must expose more than one slot.
@@ -909,7 +921,7 @@ exists before the V1 prototype, no paid tools are allowed (ADR-0017), and esp-em
 has no CC1101 or radio model. Its RMT loopback joins only the first TX channel to the
 first RX channel, and IR already owns that pair (docs/VALIDATION.md §2). The module
 interface from V0.5 is in place: slot 0 wires `MOD_CS` 40, `MOD_IRQ0` 41 (`SUBGHZ_GDO0`)
-and `MOD_IRQ1` 42 (`SUBGHZ_GDO2`), claimed through `stark_module_claim()`.
+and `MOD_IRQ1` 42 (`SUBGHZ_GDO2`), claimed through `akn_module_claim()`.
 
 **Decision.**
 1. **Two levels of completion.** *V0.6 complete* means **software / RF-protocol
@@ -921,15 +933,15 @@ and `MOD_IRQ1` 42 (`SUBGHZ_GDO2`), claimed through `stark_module_claim()`.
    confirmation, duty cycle respected) is enforced by firmware logic and is verified in
    full in software; its RF measurement (power and on-air time on a spectrum analyser) is
    in V1 exit 12.
-2. **Capability bit 5, `STARK_CAP_SUBGHZ`.** A slot module declares `SUBGHZ | MOD_SPI |
-   MOD_IRQ`. Only `stark_subghz` confirms it, after claiming the slot and reading the
+2. **Capability bit 5, `AKN_CAP_SUBGHZ`.** A slot module declares `SUBGHZ | MOD_SPI |
+   MOD_IRQ`. Only `akn_subghz` confirms it, after claiming the slot and reading the
    chip's `PARTNUM` = 0x00 and `VERSION` = 0x14 or 0x04 over SPI. A descriptor declaring
    it grants nothing (ADR-0021 §2). `SUBGHZ` without both wiring bits is an unsupported
    combination, and `SUBGHZ` is exclusive like `NFC`. Format v1's layout does not change:
    bit 5 was "unknown, listed and ignored" in V0.5, so older descriptors stay valid.
-3. **The transport seam is `stark_subghz_transport` (L1).** It carries SPI bytes to the
+3. **The transport seam is `akn_subghz_transport` (L1).** It carries SPI bytes to the
    chip and the GDO data line as timed symbols: `xfer`, `rx_start`/`rx_take`/`rx_stop`
-   for GDO2, `tx` for GDO0. Production uses `stark_module_spi` on the claimed slot and RMT
+   for GDO2, `tx` for GDO0. Production uses `akn_module_spi` on the claimed slot and RMT
    on the claimed IRQ lines (asynchronous serial mode). The test image substitutes it with
    a test-only fake CC1101, the fourth allowed substitution in `check_emu_image.py`.
    Production code has no fake mode and no simulator branch (ADR-0010).
@@ -985,23 +997,23 @@ and `MOD_IRQ1` 42 (`SUBGHZ_GDO2`), claimed through `stark_module_claim()`.
 | A persistent duty budget in NVS | Flash wear for no gain: transmission is never unattended |
 
 **Consequences.** A Sub-GHz app joins the Lab category with `caps_required =
-STARK_CAP_SUBGHZ`. `stark_subghz` publishes `STARK_SYS_SUBGHZ` (id 7). Captures are
+AKN_CAP_SUBGHZ`. `akn_subghz` publishes `AKN_SYS_SUBGHZ` (id 7). Captures are
 `captures/rf_NNNN.rf`. The V0.6 report separates software, fake-device, host, emulator
-and deferred physical evidence. `docs/bringup/v1-subghz.md` (STARK-0606) is written now
+and deferred physical evidence. `docs/archive/legacy-bringup/v1-subghz.md` (AKN-0606) is written now
 and filled in at V1.
 
-**Addendum (STARK-0603).** Four readings of §4 and the capture spec, recorded so they are not
+**Addendum (AKN-0603).** Four readings of §4 and the capture spec, recorded so they are not
 taken silently: (1) the "2 s" of a capture is the **span of the kept signal** (the sum of the
 symbol durations), not wall-clock time, so waiting for a remote costs nothing and a transmission
 file can never exceed the limit of §6; (2) the `rf` parser **also refuses a frequency outside
-433.05–434.79 MHz** — a file is our own capture, and the transmit policy of STARK-0605 still
+433.05–434.79 MHz** — a file is our own capture, and the transmit policy of AKN-0605 still
 checks the band itself; (3) the file is **streamed**, written through a cursor-driven formatter and
 read by a byte-fed parser with a 160-byte line buffer, so neither side holds a 19 kB text;
 (4) the 8 kB symbol buffer belongs to the app, which allocates it from the heap when a capture
 starts or a file is opened and frees it when the app stops (the service borrows it while a
 capture runs), instead of 8 kB of static RAM for the life of the firmware.
 
-**Addendum (STARK-0604).** The decoder spec left these open; each is the conservative reading,
+**Addendum (AKN-0604).** The decoder spec left these open; each is the conservative reading,
 recorded so it is not taken silently (rules in docs/subghz-decode.md). (1) The **shortest
 cluster** that sets the burst-splitting gap is the first histogram group with at least two
 members, so one glitch shorter than everything else does not turn every low into a gap; "longer
@@ -1020,7 +1032,7 @@ host-only (`test/fake/fake_subghz_decode_vectors.h`, separate from the scene cat
 image carries), so the image's flash and heap do not change for them. The decoders add no
 transmit path of any kind: nothing in the analysis can reach `tx()`.
 
-**Addendum (STARK-0605).** The replay spec left these open; each is the conservative reading,
+**Addendum (AKN-0605).** The replay spec left these open; each is the conservative reading,
 recorded so it is not taken silently. (1) **The duty window is RAM and does not persist, and a boot
 may not reopen more than a fresh window.** §6 says it "starts empty at boot". It also starts with
 the longest possible off-time already running (9 × 2 s = 18 s from the start of the service), as
@@ -1061,13 +1073,13 @@ only at V1, like the receive path. (9) **What the confirmation says**: the file,
 the duration, the symbol count, the duty budget left and "Own devices only". A refusal is an alert
 with its reason (and, for the off-time, how long to wait) and is logged by the service.
 
-**Addendum (STARK-0606).** The exit task left these open; each is the conservative reading,
+**Addendum (AKN-0606).** The exit task left these open; each is the conservative reading,
 recorded so it is not taken silently. (1) **The soak is two passes, not one long pass**, because
 the first transmission cannot come before the 18 s boot lock has run out, so one pass of the whole
 sequence already spans half a minute. Each pass runs detect, meter, a pulled and replugged module,
 scan, capture, save, decode, one confirmed replay and one replay refused for the off-time. The
 second pass's replay is 26 s after the first one's end, and the gates are those of the earlier soaks
-(`drops=0`, first versus last `stark_diag` heap within 1 kB). (2) **The test image's fake gives
+(`drops=0`, first versus last `akn_diag` heap within 1 kB). (2) **The test image's fake gives
 back its 8.4 kB recording after a transmission when nothing is listening** (`emu_sg_own_rx` 0:
 `fake_cc1101_gdo0_release()`, called by the test transport only). Without it the allocation at the
 first `STX` would have shown as an 8.4 kB "leak" in a gate that compares the first line, taken
@@ -1092,7 +1104,7 @@ regulatory change for 433 MHz SRD, or a need for another band.
 **Status:** accepted (2026-11-23). The owner delegated the V0.7 product decisions to the
 planner and asked for autonomous progress; every decision below is recorded here rather
 than taken silently. Applies ADR-0017 to V0.7 as ADR-0019 to ADR-0022 applied it to V0.3
-to V0.6. STARK-0701 to STARK-0708 built it (all landed; the addenda at the end record the readings and
+to V0.6. AKN-0701 to AKN-0708 built it (all landed; the addenda at the end record the readings and
 choices of each, the last restating the V0.7 budgets).
 
 **Context.** ROADMAP V0.7 adds the everyday bench tools: a GPIO app with a safe-pin
@@ -1110,13 +1122,13 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
   upstream verified it with `uart_echo` on C3 and P4, not on S3) and `--rmt-loopback`. It
   has **no** `--i2c-dev` and no co-simulation option (both appear only in the v1.x
   documentation). No option drives an external GPIO pad. Verified earlier by this project
-  (docs/VALIDATION.md §2, STARK-0502): the I²C bus ACKs 0x50 and reads zeros, and NACKs
+  (docs/VALIDATION.md §2, AKN-0502): the I²C bus ACKs 0x50 and reads zeros, and NACKs
   0x10, 0x24, 0x51, 0x52; GPIO inputs with pull-ups read released; the RMT loopback joins
   only TX 0 to RX 0, which IR owns; LEDC, buzzer and LED levels are not observable from
   outside. **Not verified, and not assumed:** an output pad read back as an input,
   pull-down reads, GPIO interrupts from a self-driven pad, LEDC reaching a pad, and the
   UART1 bridge on the S3 model. The planner could not run esp-emu in this session (the
-  pinned binary is not installed and was not downloaded); STARK-0701 and STARK-0705 probe
+  pinned binary is not installed and was not downloaded); AKN-0701 and AKN-0705 probe
   those behaviours first and record the result in docs/VALIDATION.md §2. No acceptance
   criterion below depends on an unprobed behaviour except where it says so.
 * The V0.5 and V0.6 pattern works: a production driver over an L1/L3 transport seam, a
@@ -1131,31 +1143,31 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
    logging, the self-test and its report, the apps, storage, logging and error behaviour. It
    never means a pad was driven, a wire was measured or a real peripheral answered. Each
    exit criterion splits into a software half (V0.7) and a physical half that **becomes
-   ROADMAP V1 exit 13** and `docs/bringup/v1-labtools.md` (written by STARK-0708, blank
+   ROADMAP V1 exit 13** and `docs/archive/legacy-bringup/v1-labtools.md` (written by AKN-0708, blank
    until V1). The three exit criteria that name "a Wokwi scenario" or "simulation" are
    reworded to the host and emulator evidence in ROADMAP V0.7; their intent is unchanged.
    Two exit criteria are added (frequency and duty measurement; self-test and export)
    because two scope items had none. Wokwi stays optional (ADR-0017) and no
    `sim/diagram.i2c.json` is created.
-2. **One new seam, `stark_lab_transport`, the fifth and last allowed substitution of V0.7.**
+2. **One new seam, `akn_lab_transport`, the fifth and last allowed substitution of V0.7.**
    It carries four groups of calls and nothing else: pads (configure, level, hi-Z, edge
    capture, PWM), the shared I²C bus (probe, write, write-read), SPI transactions on a leased
    module slot, and the lab UART (open, read, write, change baud, close). Production is a
-   thin wrapper over `stark_hal` (pads, PWM, UART), `stark_board_i2c_bus()` and
-   `stark_module_spi`. The emulator test image substitutes it with one built on
+   thin wrapper over `akn_hal` (pads, PWM, UART), `akn_board_i2c_bus()` and
+   `akn_module_spi`. The emulator test image substitutes it with one built on
    `test/fake/fake_lab.c`: a model of pads with an external source, an I²C bus with several
    devices at known addresses, SPI devices and a UART peer, all driven by pokes. One seam
    rather than four keeps `check_emu_image.py` at five substitutions, the fake in one file,
    and the layer table to one new transport component. **Reuse was considered and
-   rejected:** `stark_module_transport` is read-only by construction (ADR-0021 §2) and one
-   write call would remove that guarantee; `stark_subghz_transport` is the CC1101's.
+   rejected:** `akn_module_transport` is read-only by construction (ADR-0021 §2) and one
+   write call would remove that guarantee; `akn_subghz_transport` is the CC1101's.
    Production code has no fake mode and no simulator branch (ADR-0010). The production
    firmware needs **no new FreeRTOS task**: lab operations run on the app worker, and the
    UART driver is installed without an event queue. The raw GPIO and LEDC drivers stay in
-   `stark_board` and `stark_hal` (`scripts/check.sh` `gpio-centralized` is unchanged);
-   `stark_hal` gains the pad calls the transport wraps.
-3. **Pin safety, owned by `stark_board`** (GPIO numbers stay there; SECURITY_SCOPE §4.6):
-   * `stark_board` classifies every GPIO number, derived from the pin map and never
+   `akn_board` and `akn_hal` (`scripts/check.sh` `gpio-centralized` is unchanged);
+   `akn_hal` gains the pad calls the transport wraps.
+3. **Pin safety, owned by `akn_board`** (GPIO numbers stay there; SECURITY_SCOPE §4.6):
+   * `akn_board` classifies every GPIO number, derived from the pin map and never
      hand-listed: `LAB` (38, 39: the lab UART pins, always offered), `SLOT` (a module slot's
      `MOD_CS` and `MOD_IRQ0/1`) and `RESERVED` (everything else, including every number
      outside 0 to 48). A `SLOT` pin is offered **only while its slot reads `ABSENT`** (no ID
@@ -1164,12 +1176,12 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
      buttons, buzzer, status LED, backlight, I²C, IR, USB, console, strapping and
      flash/PSRAM pins (HARDWARE §1, §2).
    * Enforcement is in the service, not only the UI: every pin call checks the offer, so a
-     reserved pin returns `STARK_ERR_NOT_SUPPORTED` from the core, and again from the
+     reserved pin returns `AKN_ERR_NOT_SUPPORTED` from the core, and again from the
      transport (defence in depth). A host test sweeps GPIO -1 to 64 against every call.
-   * **Hot-plug:** the offer is recomputed on `STARK_SYS_MODULE`; a withdrawn pin goes to
+   * **Hot-plug:** the offer is recomputed on `AKN_SYS_MODULE`; a withdrawn pin goes to
      hi-Z at once and the owner is told (`lab: pin 40 withdrawn (slot 0)`).
    * **Drive needs an explicit arm.** An output, a PWM or a pulse is refused with
-     `STARK_ERR_STATE` until the app has shown a confirm dialog naming the pin and
+     `AKN_ERR_STATE` until the app has shown a confirm dialog naming the pin and
      "connected hardware may be damaged" and the user has pressed OK; the arm is per pin,
      lives in RAM, and is cleared by release, withdrawal and leaving the app. Before the
      dialog the app shows what the pin reads (floating, driven high, driven low), found with
@@ -1198,7 +1210,7 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
    percentage points to 10 kHz and ±5 to 50 kHz. The host proves the arithmetic and the
    bounds on synthetic, jittered edge sets; **ISR latency and the real accuracy are V1
    measurements** (the V1 check wires `LAB_UART_TX` PWM into `LAB_UART_RX`).
-   PWM out is LEDC through `stark_hal_pwm_*` on channel 2 (its own timer, since the HAL
+   PWM out is LEDC through `akn_hal_pwm_*` on channel 2 (its own timer, since the HAL
    gives each channel one), 100 Hz to 40 kHz at the HAL's 10-bit resolution, duty 0 to 100 %
    in 1 % steps.
 5. **I²C rules** (constants, never Kconfig): scan is address-only on 0x08 to 0x77, 112
@@ -1206,13 +1218,13 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
    100; register reads of 1 to 16 bytes, a dump of at most 256 bytes after a confirm,
    because a read can change a device's state; **every write is confirmed** (address,
    register, bytes) and logged, 1 to 8 bytes; **writes are refused at the service** to the
-   module ID EEPROM addresses (`stark_board` `module[i].eeprom_addr`, ADR-0021 §2: a
+   module ID EEPROM addresses (`akn_board` `module[i].eeprom_addr`, ADR-0021 §2: a
    descriptor is never written) and to the PN532's address while NFC is confirmed (its
    driver owns the protocol); no write loops, no repeat, no sweep-write. The hints table is
    at most 48 generic public addresses with "may be" wording, data only, no probing of
    identity registers, no secrets, no vendor database.
-6. **SPI probe rules:** only on a **leased module slot**, through `stark_module_claim()` and
-   `stark_module_spi`; only slots whose descriptor declares `MOD_SPI` and **no function
+6. **SPI probe rules:** only on a **leased module slot**, through `akn_module_claim()` and
+   `akn_module_spi`; only slots whose descriptor declares `MOD_SPI` and **no function
    bit** (a "SPI breakout" module, catalogue entry 34, `0x08`). A slot declaring `SUBGHZ` or
    any other function is refused (`owned by <driver>`): raw SPI to a CC1101 could write
    `PATABLE` or strobe `STX` and walk around the transmit policy (ADR-0022 §6), so the
@@ -1236,8 +1248,8 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
    baud within 3 %, else "unknown". **SD logging** writes the received stream to
    `logs/uart_NNNN.log` through a 2 kB buffer on the app worker, at most 1 MiB per file, then
    stops and says so.
-8. **Self-test** is a pure core in `stark_diag` over an injected check table, registered at
-   the composition root (`main/selftest_checks.c`) so `stark_diag` needs no new edge.
+8. **Self-test** is a pure core in `akn_diag` over an injected check table, registered at
+   the composition root (`main/selftest_checks.c`) so `akn_diag` needs no new edge.
    Automated: internal RAM (bounded pattern tests on one block of at most 32 kB that never
    takes free heap below 128 kB; PSRAM stays unused, ADR-0014), flash (two read-only SHA-256
    passes over the running image must agree, and the chip size must match the image header;
@@ -1246,7 +1258,7 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
    the slot EEPROMs), event and stack sanity. **Operator-attested** (the device cannot see
    or hear itself): display colour bars, buttons (each key pressed in turn), buzzer, status
    LED; each is recorded as `attested`, never as `pass`. **Log export** writes
-   `logs/report_NNNN.txt` (at most 16 kB: firmware version, board, uptime, `stark_diag`
+   `logs/report_NNNN.txt` (at most 16 kB: firmware version, board, uptime, `akn_diag`
    snapshot and tasks, module table, storage state, every self-test result with its
    evidence, and the tail of the log ring); without a card it is shown and logged only.
    The report stays on the device (SECURITY_SCOPE §2: "Self-test, diagnostics, measurement,
@@ -1254,7 +1266,7 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
 9. **Emulator evidence is integration evidence.** *Production image:* the I²C app finds
    exactly 0x50 and reads zeros there through the real driver (the facts of V0.5), a write
    there is refused, the GPIO app offers exactly 38 and 39 (slot 0 reads generic), a
-   pull-up read of an unconnected pin is high, and, if the STARK-0705 probe shows the UART1
+   pull-up read of an unconnected pin is high, and, if the AKN-0705 probe shows the UART1
    bridge works on the S3 model, a host-side peer round-trips bytes through the production
    UART driver. *Test image:* the fake carries the multi-device bus, an external source on
    a pad, a wire between two pads, a UART peer, SPI devices and faults. The emulator never
@@ -1266,13 +1278,13 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
     limits are in each task. Binary 483 216 B now; ceiling **+52 kB** (≤ 535 kB of the 4 MB
     partition). Test image boot heap 237 812 B now. Transient buffers (4 kB edge ring, 4 kB
     UART ring and driver, the RAM-test block) are heap, held only while a view runs, and
-    freed on exit like STARK-0603's capture buffer. Heap after leaving every app is within
+    freed on exit like AKN-0603's capture buffer. Heap after leaving every app is within
     1 kB; drops 0.
 11. **LVGL re-evaluation (ADR-0005's V0.7 trigger).** Scored at the end, from the apps
     actually built: a hex/ASCII monitor is scrollable text (one trigger); there is no chart
     widget, animation or on-screen keyboard (the nibble editor and fixed lists are enough).
-    Provisional outcome, to be confirmed by STARK-0708: **keep the in-house UI**, since fewer
-    than two triggers are met; the scoring is a STARK-0708 deliverable recorded as an ADR-0005
+    Provisional outcome, to be confirmed by AKN-0708: **keep the in-house UI**, since fewer
+    than two triggers are met; the scoring is a AKN-0708 deliverable recorded as an ADR-0005
     addendum.
 12. **Task order** (dependency order, each the size of a V0.6 task): 0701 pin safety, the lab
     seam and the fifth substitution; 0702 GPIO app; 0703 frequency and duty; 0704 I²C
@@ -1288,7 +1300,7 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
 | Option | Why rejected |
 | --- | --- |
 | Four seams (pads, I²C, SPI, UART) | Four substitutions and four fakes for one milestone; one transport with four call groups is one substitution and one fake |
-| Extending `stark_module_transport` with writes | Removes the "read-only by construction" guarantee of ADR-0021 §2 |
+| Extending `akn_module_transport` with writes | Removes the "read-only by construction" guarantee of ADR-0021 §2 |
 | Relying on esp-emu alone (no fake) | It cannot drive a pad, has one I²C device, and has no SPI device; the multi-device and wire evidence would be missing |
 | Waiting for `--i2c-dev` (esp-emu v1.x) | Not in the pinned 0.44.0; a version bump is its own change (`esp_emu.lock`), and one register-file device would still not be several known devices wired to our own scenarios |
 | PCNT or MCPWM capture for frequency | The roadmap excludes them; PCNT cannot see duty, and the emulator cannot stimulate either |
@@ -1302,65 +1314,65 @@ Wokwi, and its Free plan is not available to the project. What exists, verified:
 
 **Consequences.** Five apps join the launcher: System gains Self-Test; Lab gains GPIO, I2C,
 SPI and UART (titles sort `GPIO`, `I2C`, `IR`, `NFC`, `SPI`, `Sub-GHz`, `UART`).
-`stark_board` gains `lab_uart_tx/rx`, pin classes and validation; `stark_hal` gains pad
+`akn_board` gains `lab_uart_tx/rx`, pin classes and validation; `akn_hal` gains pad
 configuration, hi-Z, edge capture and PWM stop (with its host fake); a new component
-`stark_lab` (L2 cores, L3 service) and `stark_lab_transport` (L3 port, uses `stark_module`'s
-lease). System event ids: 8 `STARK_SYS_LAB`, 9 `STARK_SYS_SELFTEST`. `check_emu_image.py`
+`akn_lab` (L2 cores, L3 service) and `akn_lab_transport` (L3 port, uses `akn_module`'s
+lease). System event ids: 8 `AKN_SYS_LAB`, 9 `AKN_SYS_SELFTEST`. `check_emu_image.py`
 allows exactly five substitutions. The module catalogue gains entry 34, the SPI breakout.
 The V0.7 report separates software, fake-device, host, emulator and deferred physical
-evidence. `docs/bringup/v1-labtools.md` is written by STARK-0708 and filled in at V1.
+evidence. `docs/archive/legacy-bringup/v1-labtools.md` is written by AKN-0708 and filled in at V1.
 
 **Revisit trigger:** an esp-emu with external pad stimulus or a multi-device I²C model
 (`--i2c-dev`, co-simulation) which could replace parts of the fake, the V1 board's lab
 header, the first real measurement of ISR latency, or a need for a USB bridge.
 
-**Addendum (2026-11-24, STARK-0701).** The emulator behaviours the Context left unprobed were
+**Addendum (2026-11-24, AKN-0701).** The emulator behaviours the Context left unprobed were
 run on the pinned esp-emu 0.44.0 (a throwaway probe task on the production image; every row is
 in docs/VALIDATION.md §2). *Works:* an output pad reads back as an input; a pad the firmware
 toggles itself raises its GPIO interrupt (20 of 20 edges); the I²C sweep over 0x08 to 0x77
 finds exactly 0x50. *Does not:* **pull-down reads** (an input reads high with a pull-down, a
 pull-up or no pull on every unconnected pad tried, and a pad released after being driven low
 reads high too) and **LEDC reaching a pad** (a pad routed to LEDC reads low at every duty).
-*A correction:* the built-in EEPROM at 0x50 **accepts writes** and returns them, so STARK-0704's
+*A correction:* the built-in EEPROM at 0x50 **accepts writes** and returns them, so AKN-0704's
 refusal of writes to it (§5) is firmware's alone; its production-image scenario checks that a
 refused write left the register at zero. Consequences for the later tasks: the pad-state probe
 (§3) reports every unconnected pad on the production image as driven high, and PWM output and
 its measurement (§4) are proven on the host and the test image only; no acceptance criterion
-may depend on either in the production image. The decisions STARK-0701 took where the plan
+may depend on either in the production image. The decisions AKN-0701 took where the plan
 was silent, each the smallest sound choice and none changing a rule above:
 
-1. **Board API.** `stark_board_lab_pins()` copies into a caller buffer instead of handing out a
+1. **Board API.** `akn_board_lab_pins()` copies into a caller buffer instead of handing out a
    static table (no lazy initialisation to race), and every pin function has a map-taking form
-   (`stark_board_pin_class_of()`, `stark_board_lab_pins_of()`) so the host tests can move a pin.
+   (`akn_board_pin_class_of()`, `akn_board_lab_pins_of()`) so the host tests can move a pin.
    Names are board-neutral (`MOD0_CS`, `MOD0_IRQ0`, `MOD0_IRQ1`): slot 0's lines are
    `SUBGHZ_*` in HARDWARE §2.2, but the lab does not know what a slot carries.
-2. **The transport guards slot lines too.** `stark_lab_pad_ok()` reads the module table, so
+2. **The transport guards slot lines too.** `akn_lab_pad_ok()` reads the module table, so
    "again from the transport" holds for a slot pin and not only for the static class; the
-   layer edge `stark_lab_transport -> stark_module` therefore exists now rather than at
-   STARK-0706. One call is exempt: `pad_hiz` accepts any classified pin, because withdrawal must
+   layer edge `akn_lab_transport -> akn_module` therefore exists now rather than at
+   AKN-0706. One call is exempt: `pad_hiz` accepts any classified pin, because withdrawal must
    be able to release a pin that has just stopped being offered.
 3. **Hot-plug.** Every call checks the *live* offer, and the refresh runs from
-   `main/module_bridge.c` on `STARK_SYS_MODULE` (the apps may call it too), so the hi-Z and the
+   `main/module_bridge.c` on `AKN_SYS_MODULE` (the apps may call it too), so the hi-Z and the
    log happen with no app open. The service logs `lab: pin <n> withdrawn (slot <s>)` for every
    pin that leaves the offer, held or not (the hi-Z is for held pins), and `lab: pins <list>`
-   whenever the offer changes; `STARK_LAB_EVT_PINS` is published on each. An `ABSENT` slot
+   whenever the offer changes; `AKN_LAB_EVT_PINS` is published on each. An `ABSENT` slot
    cannot hold a valid lease (a claim needs `KNOWN`, removal invalidates it), so "unleased" needs
    no separate query.
 4. **A failed drive also clears the arm** (contention, a transport error), not only release,
    withdrawal and leaving the app: after a contention the user confirms again.
 5. **Pad state.** Pull-up high and pull-down low is floating; high with both is driven high; low
-   with both is driven low; low with the pull-up and high with the pull-down is `STARK_ERR_IO`
+   with both is driven low; low with the pull-up and high with the pull-down is `AKN_ERR_IO`
    (the pad moved while it was looked at) and ends in hi-Z.
-6. **Small facts.** Owner names are cut to 15 characters. `stark_lab` has no Kconfig options
-   (every limit is a constant), so it has no `Kconfig.stark`. No `emu_lab_*` poke is added: nothing
-   drives a pad before the GPIO app (STARK-0702), which brings them with it.
+6. **Small facts.** Owner names are cut to 15 characters. `akn_lab` has no Kconfig options
+   (every limit is a constant), so it has no `Kconfig.akn`. No `emu_lab_*` poke is added: nothing
+   drives a pad before the GPIO app (AKN-0702), which brings them with it.
 7. **HAL pad hygiene (ESP-IDF).** `gpio_config()` reserves an output pad and warns `gpio:
    conflict found` on every later output configuration, and LEDC refuses a reserved pad;
-   `gpio_reset_pin()` revokes. `stark_hal_gpio_*` therefore tracks the pads it made outputs,
+   `gpio_reset_pin()` revokes. `akn_hal_gpio_*` therefore tracks the pads it made outputs,
    sets only the level when a driven pad is driven again, and resets the pin on any other
-   configuration. STARK-0702 relies on this before it routes a pad to LEDC.
+   configuration. AKN-0702 relies on this before it routes a pad to LEDC.
 
-**Addendum (2026-11-24, STARK-0702).** The GPIO app and the PWM and pulse outputs. The plan was
+**Addendum (2026-11-24, AKN-0702).** The GPIO app and the PWM and pulse outputs. The plan was
 silent or ambiguous on the points below; each is the smallest sound choice and none changes a rule
 above. The emulator probes of the 0701 addendum still hold: no acceptance criterion depends on
 LEDC reaching a pad or on a pull-down read in the production image, so PWM is proven as arithmetic
@@ -1373,27 +1385,27 @@ on the host and as a request on the test image, and its waveform is a V1 logic-a
    in 21 steps), so a decade is one press away from a rung and every decade is crossed; duty
    moves by 1 %; width through the six fixed widths. `lab_pwm_step_hz()` is pure and swept.
 2. **The home list is always `Hi-Z`.** BACK from a pin releases it, so the app holds no pin at
-   home: the state column reads the service (`stark_lab_info()`), which says "not held". The
+   home: the state column reads the service (`akn_lab_info()`), which says "not held". The
    live state is the pad row inside a pin's view (`IN H`, `IN L`, `OUT H`, `OUT L`, `PWM`, `Hi-Z`),
    refreshed after every action and on a mode change; an input's level is read when the view
    refreshes and on the Read row, because no timer runs. The pad row carries the pin number and name
    (the status-bar title only repaints when a screen is pushed, so it stays "GPIO").
 3. **Pin view.** Mode (Hi-Z, Input, Output, PWM, Pulse) is the first row. Changing it releases the
    pad first (which stops a PWM); an input applies its pull at once (a read is not a drive).
-   Hi-Z has a Probe row (floating, high or low: `stark_lab_state()` then released again), Input a Pull
+   Hi-Z has a Probe row (floating, high or low: `akn_lab_state()` then released again), Input a Pull
    and a Read row, Output a Level, Drive and Toggle, PWM a Freq, Duty and Start (Stop while it
    runs), Pulse a Level (the pulse's polarity, which the plan left out), a Width and Pulse. A setting
    never drives: only an action row does. Toggle flips the Level row and drives it.
-4. **The confirmation** runs `stark_lab_state()` for "reads: floating | high | low", releases the
+4. **The confirmation** runs `akn_lab_state()` for "reads: floating | high | low", releases the
    pad again, and asks. OK arms the pin for the session and goes on with the action; BACK leaves
    the pad in hi-Z and logs `gpioapp: cancelled pin <n>`. A failing probe is a log line and no
    dialog. Stopping a PWM needs no confirmation.
-5. **Service additions** beyond the plan, each small: `stark_lab_hiz(pin)` (release the pad, keep
-   the pin and its arm: the Mode row needs it), `stark_lab_info(pin)` (mode, pull, output level,
+5. **Service additions** beyond the plan, each small: `akn_lab_hiz(pin)` (release the pad, keep
+   the pin and its arm: the Mode row needs it), `akn_lab_info(pin)` (mode, pull, output level,
    PWM values, arm: tracked by the pure core so the app never guesses) and
-   `stark_lab_pulse_cancel()` (no lock). `stark_lab_pwm_start()` on the pin that already has the
+   `akn_lab_pulse_cancel()` (no lock). `akn_lab_pwm_start()` on the pin that already has the
    PWM restarts it with the new values, which makes Freq and Duty live while it runs; a second pin is
-   `STARK_ERR_BUSY`. The PWM's stop keeps the arm. Every call that puts the pad in another mode
+   `AKN_ERR_BUSY`. The PWM's stop keeps the arm. Every call that puts the pad in another mode
    (input, hi-Z, drive, probe, pulse) stops the PWM first, and so does every exit path.
 6. **Pulse.** The pulse is the service's: the idle level (the opposite of the pulse's) is driven
    and read back after 1 ms, so a pad that does not follow it is a contention before anything is
@@ -1401,25 +1413,25 @@ on the host and as a request on the test image, and its waveform is a V1 logic-a
    restores the mode the pad had (hi-Z, an input with its pull, or an output at its level, read
    back). A short to the *idle* level cannot be seen by the read-back and is left to the V1
    measurement; it is not claimed. The wait is the transport's: under 1 ms a busy wait (`esp_rom_delay_us`,
-   via the new `stark_hal_delay_us()`), otherwise `stark_hal_delay_ms()` in slices of at most 10 ms.
+   via the new `akn_hal_delay_us()`), otherwise `akn_hal_delay_ms()` in slices of at most 10 ms.
    The pulse runs on the app worker and holds the service's mutex for its width (up to 1 s), and the
-   worker join timeout is also 1 s, so the wait must end early: `stark_lab_pulse_cancel()` (a
+   worker join timeout is also 1 s, so the wait must end early: `akn_lab_pulse_cancel()` (a
    volatile flag, no lock) is called by BACK, by the screen's `on_exit` (which the manager calls
-   before it joins the worker) and by `stark_lab_refresh()` (so a hot-plug never waits behind a pulse).
+   before it joins the worker) and by `akn_lab_refresh()` (so a hot-plug never waits behind a pulse).
    A cancelled pulse still ends at the opposite level and the mode is restored. While a pulse runs
    every key but BACK is swallowed: one pulse per key press.
 7. **PWM details.** The PWM is not read back (a square wave has no one level), so a pad driven by
    something else is not detected; the confirmation, which shows what the pad reads, is the guard.
-   LEDC channel 2 with its own timer, 10-bit resolution, `stark_hal_pwm_set_duty_pct()` unchanged
+   LEDC channel 2 with its own timer, 10-bit resolution, `akn_hal_pwm_set_duty_pct()` unchanged
    (the buzzer's and the backlight's channels are never named by the lab, and a host test pins
    that): duty 100 % is 1023 of 1024 ticks, a low glitch of 0.1 % per period, inside the ±2 point
    accuracy ADR-0023 §5 allows. `lab_pwm_plan()` models the divider (80 MHz APB, Q8, valid 1.0 to
    1023.996) and is the production validity check: every integer frequency from 100 to 40 000 Hz is
    in range with a worst error of 997 ppm (39 960 Hz), bounded at 0.2 % by construction (half a
    divider step at a divider of 1.0); ESP-IDF's own clock choice may do better. The weakest drive
-   strength of a pad that LEDC drives is set after the routing (`stark_hal_gpio_drive_weak()`), and a
+   strength of a pad that LEDC drives is set after the routing (`akn_hal_gpio_drive_weak()`), and a
    pad routed to LEDC is tracked with the outputs, so the next `config_in`/`hiz` resets it.
-8. **Contention and a transport fault are both `STARK_ERR_IO`** (the 0701 contract), so the app's alert
+8. **Contention and a transport fault are both `AKN_ERR_IO`** (the 0701 contract), so the app's alert
    ("Contention": the pin did not follow what it drove, released) covers both; the service's own
    `lab: contention pin <n>` line says which. Every failure ends in hi-Z with the arm cleared.
 9. **Logs (contract).** App: `gpioapp: home <pins>`, `open pin <n> <name>`, `pin <n> <state>` on
@@ -1435,7 +1447,7 @@ on the host and as a request on the test image, and its waveform is a V1 logic-a
     `storage/v07-gpio-pwm`) to stay inside the 20 s budget. `check_emu_image.py` still allows five
     substitutions; the fake adds no sixth.
 
-**Addendum (2026-11-24, STARK-0703).** Frequency and duty from timestamped edges. The plan was silent
+**Addendum (2026-11-24, AKN-0703).** Frequency and duty from timestamped edges. The plan was silent
 or ambiguous on the points below; each is the smallest sound choice and none changes a rule above.
 The probes of the 0701 addendum still hold (a self-driven pad raises its interrupt, an unconnected
 pad does not, LEDC does not reach a pad): no acceptance criterion depends on a pad that moves in
@@ -1458,18 +1470,18 @@ real signal stay V1 measurements.
    pin) would otherwise keep the CPU in the handler until the interrupt watchdog fired. The driver's own
    `gpio_intr_disable()` is not IRAM-safe without `CONFIG_GPIO_CTRL_FUNC_IN_IRAM`. ESP-IDF's
    `gpio_ll.h` does not compile under our `-Wconversion -Wsign-conversion -Werror` (its inline
-   functions narrow into register bit fields), so `stark_hal_esp.c` includes it inside one documented
+   functions narrow into register bit fields), so `akn_hal_esp.c` includes it inside one documented
    `#pragma GCC diagnostic push/pop`: third-party code, the only pragma in the tree, explained at the
    include.
-3. **HAL signature.** `stark_hal_gpio_edges(pin, window_us, ts, cap, *n, *seen, *first_level)`: `*seen`
+3. **HAL signature.** `akn_hal_gpio_edges(pin, window_us, ts, cap, *n, *seen, *first_level)`: `*seen`
    (edges counted, up to `cap + 1`, or 4 096 when `cap` is 0) replaces the plan's `overflowed` flag,
    because the pre-gate has to count and the ring has to say that it overflowed with one call shape;
    `seen > cap` is the overflow. `*first_level` is read just before the interrupt is enabled. The
    wait sleeps in 10 ms slices while the window is long and busy-waits the last 20 ms, so a 10 ms
    window is 10 ms and not 11; it ends early when the ring is known to have overflowed, and on a
-   cancel (`STARK_ERR_STATE`). The GPIO interrupt service stays installed after the first
+   cancel (`AKN_ERR_STATE`). The GPIO interrupt service stays installed after the first
    measurement (one allocation of 49 handler slots, in the heap); every window adds and removes the
-   pad's handler. `stark_hal_tick_hz()` is the CPU clock from `esp_rom_get_cpu_ticks_per_us()`.
+   pad's handler. `akn_hal_tick_hz()` is the CPU clock from `esp_rom_get_cpu_ticks_per_us()`.
 4. **The ring is the app's, per measurement.** The plan said the app allocates it when the Measure view
    opens. The app allocates the 4 kB on the worker for one measurement and frees it before it
    announces the result, so nothing is held between measurements and no exit path can leak it. The
@@ -1491,14 +1503,14 @@ real signal stay V1 measurements.
    50.05 kHz at once (3 200 edges at 80 kHz) and no capture follows. The host sweeps every gate count
    from 1 to 4 096 against the ring.
 7. **After a measurement the pad is what it was**: an input with its pull, mode `IN` in
-   `stark_lab_info()`. "The pin is released" in AC 3 is read as the edge interrupt (the only thing a
+   `akn_lab_info()`. "The pin is released" in AC 3 is read as the edge interrupt (the only thing a
    measurement adds) being gone; release to hi-Z stays what BACK, leaving and withdrawal do. A
    transport failure ends in hi-Z with the arm cleared (the 0701 contract); a cancel
-   (`STARK_ERR_STATE`: BACK, `on_exit`, the hot-plug refresh) leaves the pin as it is. The transport
+   (`AKN_ERR_STATE`: BACK, `on_exit`, the hot-plug refresh) leaves the pin as it is. The transport
    re-checks the pin's class only: the plan said "an input-configured pin", but the service already
    requires the pin held in mode `IN`, and the transport has no memory of modes.
 8. **The cancel is a per-capture flag**, like the pulse's: cleared when a capture starts, set by
-   `stark_lab_measure_cancel()` (no lock). A cancel that arrives between the gate and the window is
+   `akn_lab_measure_cancel()` (no lock). A cancel that arrives between the gate and the window is
    therefore lost and the measurement ends within 4 s instead of 10 ms; BACK has released the pin by
    then, so the cost is a delayed return of the worker, not a wrong state. The app swallows every key
    but BACK while it waits.
@@ -1508,7 +1520,7 @@ real signal stay V1 measurements.
    `no signal (high)`, `overflow: too many edges`, `glitches (< 1 us)`, `invalid timestamps`),
    cleared by a change of pull or mode. The log form is `lab: measure 1000.0 Hz duty 25.0 %`,
    `too fast`, `too slow`, `no signal (high)`, `overflow`, `glitch`, `invalid`.
-   `STARK_LAB_EVT_MEASURE_DONE` (2) is published with every result; the app is told by its own
+   `AKN_LAB_EVT_MEASURE_DONE` (2) is published with every result; the app is told by its own
    worker note, which arrives after the result is stored.
 10. **AC 4 and the one-pin app.** The GPIO app holds one pin and BACK from a pin releases it (0702), so a
     PWM on pin 38 cannot keep running while pin 39 is measured: the emulator cannot show a PWM wired
@@ -1516,7 +1528,7 @@ real signal stay V1 measurements.
     wire 38 to 39, pin 39 measured at six frequency and duty pairs, a gate and a window each) and the
     test image measures an external source on pad 39 through the app (`storage/v07-measure`), over the
     same pad model and the same service. The V1 check "`LAB_UART_TX` PWM into `LAB_UART_RX`" needs two
-    live pins, which the app cannot give; it is STARK-0708's to restate (a signal generator, or the
+    live pins, which the app cannot give; it is AKN-0708's to restate (a signal generator, or the
     UART tool's own loopback pattern), not decided here.
 11. **The pad model's edges.** `fake_lab_pad_edges()` gives the stamps of an external source, a wire or the
     pad's own PWM at 240 ticks per microsecond from the model's clock, with the period `240 MHz / hz`
@@ -1536,7 +1548,7 @@ real signal stay V1 measurements.
     ±2 and ±5 points of duty). The jitter is zero-mean and seeded: a systematic bias of the real
     interrupt (a latency that differs between the rising and the falling edge) is a V1 measurement.
 
-**Addendum (2026-11-24, STARK-0704).** The I²C scanner. The plan was silent or ambiguous on the points
+**Addendum (2026-11-24, AKN-0704).** The I²C scanner. The plan was silent or ambiguous on the points
 below; each is the smallest sound choice and none changes a rule above. The probes of the 0701 addendum
 still hold (the sweep finds exactly 0x50; the emulator's EEPROM accepts a write, so the refusal is the
 firmware's alone) and no acceptance criterion depends on more than they show.
@@ -1544,7 +1556,7 @@ firmware's alone) and no acceptance criterion depends on more than they show.
 1. **The refusal rule is one table, stated three times and tested against a fourth.** *A module ID EEPROM
    takes a one-byte pointer and a read, nothing else; the PN532 takes nothing while NFC is confirmed.* The
    pure core (`lab_i2c_refusal()`, with the reason `module eeprom` or `nfc reader`), the transport's guard
-   (`stark_lab_i2c_allowed()`, an inline function in `stark_lab_transport.h` that the production file, the
+   (`akn_lab_i2c_allowed()`, an inline function in `akn_lab_transport.h` that the production file, the
    test image's transport and the host shim all call) and the independent Python table in
    `scripts/gen_lab_vectors.py` (112 vectors: seven addresses, eight transaction shapes, NFC on and off) give
    the same answer; the core's answer is the service's, the guard's is "again from the transport" and refuses
@@ -1556,10 +1568,10 @@ firmware's alone) and no acceptance criterion depends on more than they show.
    and is never refused: it must be able to list them.
 2. **The I²C group is a target-only file and a host shim.** The production transport gains
    `lab_transport_i2c.c` (ESP-IDF's I²C master driver, `PRIV_REQUIRES esp_driver_i2c`): a probe is
-   `i2c_master_probe()` on `stark_board_i2c_bus()`; a transaction attaches a device handle for itself at the
+   `i2c_master_probe()` on `akn_board_i2c_bus()`; a transaction attaches a device handle for itself at the
    requested clock and removes it again, so no handle outlives a call (the driver keeps no duplicate check,
    verified in the IDF source, and applies each handle's own clock to its own transactions). `scripts/check.sh`
-   `gpio-centralized` is unaffected (`driver/i2c_master.h` is not `driver/i2c.h`, and `stark_hal` still wraps
+   `gpio-centralized` is unaffected (`driver/i2c_master.h` is not `driver/i2c.h`, and `akn_hal` still wraps
    no I²C). Because the file needs the driver it cannot be host-built like `lab_transport_hal.c`; the host
    builds `test/host/support/lab_transport_i2c_host.c`, the same guard in front of the pad model's bus. The
    fifth substitution stays the last: the test image's transport carries the I²C group too, and
@@ -1576,10 +1588,10 @@ firmware's alone) and no acceptance criterion depends on more than they show.
    pointer semantics follow real parts: the first byte written is the pointer, the following bytes are stored
    from it, reads continue from it, both wrap at 256.
 4. **The sweep and its errors.** An ACK or a NACK is an answer; anything else (a timeout, a bus error, a
-   missing bus) is an error, three in a row end the sweep with `STARK_ERR_IO` and the list so far, and
-   `stark_lab_scan_t` carries `errors` (the count of failed probes, which the log shows as `(2 errors)` when
+   missing bus) is an error, three in a row end the sweep with `AKN_ERR_IO` and the list so far, and
+   `akn_lab_scan_t` carries `errors` (the count of failed probes, which the log shows as `(2 errors)` when
    the sweep still finished). A NACK storm is 112 probes and an empty list, never an error. The call is
-   synchronous on the caller's task (at most 112 probes of 5 ms), so `STARK_LAB_EVT_SCAN_DONE` is **not
+   synchronous on the caller's task (at most 112 probes of 5 ms), so `AKN_LAB_EVT_SCAN_DONE` is **not
    added**: the return is the completion, and the id stays reserved in the event list. The I²C group has its
    own mutex, so a dump never holds up a pin; no task is added.
 5. **The arm is a fingerprint, and any call spends it.** `lab_i2c_arm()` stores a 32-bit FNV-1a of what the
@@ -1587,10 +1599,10 @@ firmware's alone) and no acceptance criterion depends on more than they show.
    not shown and so not part of it). The next `write` or `dump` takes it whatever it returns: success, a bus
    error, an invalid argument, a refusal or a different payload all spend it, so a failed confirmation never
    leaves a live arm behind. An arm is stale after 30 s (the clock is injected, the wrap is handled), a later
-   arm replaces an earlier one, and `stark_lab_i2c_disarm()` clears it (BACK out of an editor, the app
+   arm replaces an earlier one, and `akn_lab_i2c_disarm()` clears it (BACK out of an editor, the app
    stopping). The order inside the service is arguments, then the refusal, then the arm, so a refusal needs
    none and a refused call is `NOT_SUPPORTED`, not "not armed". A dump is armed like a write (§5: "after a
-   confirm"). `stark_lab_i2c_refusal(addr, reg16, write)` lets the app say so before it asks; the app then
+   confirm"). `akn_lab_i2c_refusal(addr, reg16, write)` lets the app say so before it asks; the app then
    **still makes the call, unarmed**, so the service refuses it and logs `lab: i2c write refused: module
    eeprom` on every build: the rule is demonstrably the service's and not only the app's.
 6. **The editor is rows, not a nibble cursor.** UP and DOWN move the selection in every `ui_menu` (the 0702
@@ -1603,7 +1615,7 @@ firmware's alone) and no acceptance criterion depends on more than they show.
    byte, the byte rows). A 16-bit register's high byte is its own row (*Reg high*).
 7. **The hints table** is 31 entries of address and the whole phrase, sorted, in "may be ..." wording, at most
    30 characters so a phrase fits a row beside its address; it holds the examples the plan gave in shorter
-   words. `stark_lab_i2c_hint()` is a lookup and probes nothing. 0x50 and 0x51 say "may be EEPROM or a module
+   words. `akn_lab_i2c_hint()` is a lookup and probes nothing. 0x50 and 0x51 say "may be EEPROM or a module
    ID", 0x24 "may be NFC reader (PN532)".
 8. **Logs (contract).** Service: `lab: i2c scan found 0x23 0x3c ...` (`none`; the first 16 and `+n`; `(n
    errors)`), `lab: i2c scan bus error found <...>`, `lab: i2c read 0x68 reg 0x75 68` (the bytes), `lab: i2c read
@@ -1624,7 +1636,7 @@ firmware's alone) and no acceptance criterion depends on more than they show.
    the refusal table and the hex text; `lab_i2c.c`, `lab_i2c_hints.c`, `i2c_views.c` and `fake_lab.c` run at
    100 % lines. Nothing here shows a device answering on a wire (ROADMAP V1 exit 13).
 
-**Addendum (2026-11-24, STARK-0705).** The UART tool. The plan was silent or ambiguous on the points
+**Addendum (2026-11-24, AKN-0705).** The UART tool. The plan was silent or ambiguous on the points
 below; each is the smallest sound choice and none changes a rule above. The probes of the 0701 addendum
 still hold, and the probe this task owns ran first.
 
@@ -1643,16 +1655,16 @@ still hold, and the probe this task owns ran first.
 2. **Three pure files and one session, no sixth substitution.** `lab_uart.c` (the baud and format lists, the
    byte ring, the loopback pattern and its judgement, the send file's grammar, log names, CRC-32, hex and ASCII
    rows), `lab_autobaud.c` and `lab_uart_svc.c` (the session over an injected I/O table: which pins it holds, the
-   ring and counters, send, loopback, auto-baud) are pure and run at 100 % lines; `stark_lab.c` binds the session to
+   ring and counters, send, loopback, auto-baud) are pure and run at 100 % lines; `akn_lab.c` binds the session to
    the pin hold, the transport, two locks (one operation at a time; a short one around the ring and counters, so the
    UI can read them while the worker waits on the line), the log and the event bus. The UART group goes through
-   the same `stark_lab_transport` as everything else: still five substitutions. The text helpers the app needs
-   are the `stark_lab_uart_*()` functions of `stark_lab.h`, so the app includes one header.
+   the same `akn_lab_transport` as everything else: still five substitutions. The text helpers the app needs
+   are the `akn_lab_uart_*()` functions of `akn_lab.h`, so the app includes one header.
 3. **The monitor drives nothing; TX is armed like any lab output.** The plan's `uart_open(baud, fmt, rx_buf)` gains
-   a `tx` flag: a session opens receive-only (the TX pad is never touched), and `stark_lab_uart_tx_enable()`,
+   a `tx` flag: a session opens receive-only (the TX pad is never touched), and `akn_lab_uart_tx_enable()`,
    which the app calls only after the confirmation naming `LAB_UART_TX`, arms the pin (the arm of §3, per pin,
    cleared by release) and installs the driver again with TX routed at the weakest drive strength
-   (`stark_hal_gpio_drive_weak()`). Send and the loopback test are `STARK_ERR_STATE` without it. The pad is not
+   (`akn_hal_gpio_drive_weak()`). Send and the loopback test are `AKN_ERR_STATE` without it. The pad is not
    read back (a line a peripheral drives has no one level, like the PWM's, 0702 addendum 7): the confirmation
    is the guard. The confirmation is asked once per view (Send, Loopback test): the session, and with it the arm,
    lives from entering the view to leaving it, and the pins are held only while a view or a job needs them.
@@ -1667,7 +1679,7 @@ still hold, and the probe this task owns ran first.
    glitch on a TX line that is wired is a V1 check).
 5. **Buffers.** Driver 2 kB, ring 4 kB, edge buffer of one auto-baud 2 kB (512 stamps), log buffer 2 kB, a poll
    takes at most 64 bytes, a send 32, a write to the driver 64, the file 1 kB, the log 1 MiB: all heap, held from
-   open to close (the log's from start to stop). Events `STARK_LAB_EVT_UART_DATA` (4) and `_UART_ERROR` (5) are
+   open to close (the log's from start to stop). Events `AKN_LAB_EVT_UART_DATA` (4) and `_UART_ERROR` (5) are
    published at most ten times a second each; 3 stays the reserved `_SCAN_DONE`, 6 is `_SPI_DONE`.
 6. **The loopback test.** It empties the receive buffer (at most eight reads of 64), sends the pattern as two
    writes of 32 (each waits for its last character to leave: at 1 200 baud 0.27 s), and listens in slices of at most
@@ -1694,7 +1706,7 @@ still hold, and the probe this task owns ran first.
    starting with `hex:` is pairs of hex digits separated by white space; any other file is printable ASCII
    (0x20 to 0x7e) with one trailing LF or CRLF allowed, so `AT\r\n` is written `hex:41 54 0d 0a`; at most 1 kB in and
    32 bytes out; anything else is rejected whole and nothing is sent. It is read and sent on the app worker.
-9. **The card log** is `logs/uart_NNNN.log` (`STARK_DIR_LOGS`, the next free four-digit number, so 9 999 files at
+9. **The card log** is `logs/uart_NNNN.log` (`AKN_DIR_LOGS`, the next free four-digit number, so 9 999 files at
    most), written on the worker through a 2 kB buffer: flushed when it fills and after a byte has waited a
    second, synced every 4 kB (a close and an append reopen, since the storage service syncs on close and has no
    other sync) and closed at 1 MiB, when it says `log full` and the monitor goes on. The card is never held open
@@ -1736,16 +1748,16 @@ still hold, and the probe this task owns ran first.
 13. **Cost.** The binary grows by 38.2 kB, 14.1 kB of it ESP-IDF's UART driver (`libesp_driver_uart.a`, which no
     earlier task linked), against a per-task flash budget of 12 kB that did not count it. The 52 kB ceiling of §10
     for the whole of V0.7 is passed (the binary is 549 kB; the partition is 4 MB, 87 % free): this task flags it and
-    does not move it, and STARK-0708 restates the ceiling from what V0.7 actually costs. The boot-heap cost is in
+    does not move it, and AKN-0708 restates the ceiling from what V0.7 actually costs. The boot-heap cost is in
     docs/measurements.md; the V0.7 total stays inside the 16 kB.
 
-**Addendum (2026-11-24, STARK-0706).** The SPI probe. The plan was silent or ambiguous on the points below; each is the
+**Addendum (2026-11-24, AKN-0706).** The SPI probe. The plan was silent or ambiguous on the points below; each is the
 smallest sound choice and none changes a rule above. The one decision that matters stays §6's: **the probe runs only on a
 slot whose module declares `MOD_SPI` and no function bit**, so no path leads from a raw transfer to a driver's chip.
 
 1. **The eligibility rule is one inline function, judged four times and tested against a fifth statement.** *A slot reads
    `KNOWN`, its descriptor declares `MOD_SPI`, and nothing else is declared except `MOD_IRQ`.* It is
-   `stark_lab_spi_entry_ok()` in `stark_lab_transport.h`. The service judges it at the request, at the send before it claims,
+   `akn_lab_spi_entry_ok()` in `akn_lab_transport.h`. The service judges it at the request, at the send before it claims,
    and again at the send after the claim (a module cannot change under a lease, since a replacement revokes it, so the second
    look closes the gap between the first look and the claim); the transport judges it a fourth time, on the live table,
    before it attaches anything, whatever the caller says. `lab_spi_judge()` adds the *reason* around the same predicate, and
@@ -1754,29 +1766,29 @@ slot whose module declares `MOD_SPI` and no function bit**, so no path leads fro
    that declares something this firmware has no driver for is not a breakout. Reasons are decided in this order: `no chip
    select` (a fact about the board, so slot 1 always says it), `no module`, `generic module` or `unsupported module`,
    `conflict`, `owned by Sub-GHz` / `NFC` / `IR` / `unknown`, `no SPI declared`.
-2. **The request is the arm.** The plan's API has `request` and `send` and no `arm`, so `stark_lab_spi_request()` is what 0704
+2. **The request is the arm.** The plan's API has `request` and `send` and no `arm`, so `akn_lab_spi_request()` is what 0704
    called `arm`: it validates, judges, records a fingerprint (32-bit FNV-1a over `'S'`, slot, clock, mode, count, the bytes and
-   the slot's module identity: id, revision, declared bits) and replaces any earlier request, and `stark_lab_spi_send()` spends
+   the slot's module identity: id, revision, declared bits) and replaces any earlier request, and `akn_lab_spi_send()` spends
    it. The fingerprint is **recomputed from the request the caller hands back and from the table as it is then**, so a changed
-   byte, clock, mode or count, a different module in the slot, or a request that is not the armed one is `STARK_ERR_STATE`
+   byte, clock, mode or count, a different module in the slot, or a request that is not the armed one is `AKN_ERR_STATE`
    (`lab: spi send refused: changed`). The request struct carries no fingerprint of its own for that reason: nothing a caller
    writes there could be believed. As in 0704, any send spends the arm, success or failure (it is cleared before the arguments
    are even looked at, so "consumed before the bus is touched" holds for a transaction that then fails), a bad request leaves no
    arm behind, and an arm is stale after 30 s with the clock injected and its wrap handled. *The module's identity is a
    descriptor, not a serial number:* a module replaced by one with the same id, revision and bits in the 30 s between the
    dialog and the OK is the same transaction as far as this check can tell, and that is no weaker than the dialog, which names
-   the slot, not a part. The lease generation the plan mentions is not observable (`stark_module_release()` bumps it, so a
+   the slot, not a part. The lease generation the plan mentions is not observable (`akn_module_release()` bumps it, so a
    claim-and-release at the request would learn nothing), so the identity stands in for it; the live lease still goes stale the
-   moment the module goes (`stark_module_spi_xfer()` returns `STARK_ERR_STATE`, tested).
+   moment the module goes (`akn_module_spi_xfer()` returns `AKN_ERR_STATE`, tested).
 3. **The claim is made at the send and never held.** `request` claims nothing (so a dialog can sit open while a driver works),
    and `send` claims `MOD_SPI` only, as `spiprobe`, after the first look and releases after the transfer in every outcome. A
-   busy slot is `lab: spi slot 0 busy` and `STARK_ERR_BUSY`, with the driver's lease untouched; any other claim error is
-   passed on with its text. `STARK_LAB_EVT_SPI_DONE` is published when a transfer was attempted, successful or not, never for
+   busy slot is `lab: spi slot 0 busy` and `AKN_ERR_BUSY`, with the driver's lease untouched; any other claim error is
+   passed on with its text. `AKN_LAB_EVT_SPI_DONE` is published when a transfer was attempted, successful or not, never for
    a refusal. The probe has a mutex of its own (a transaction never holds up a pin, a sweep or a UART read) and runs on the
    caller's task, the UI task: 32 bytes at 100 kHz are 2.6 ms.
-4. **The transport call is as specified and attaches for itself.** `stark_lab_transport_spi_xfer(lease, hz, mode, tx, rx, n)`
-   checks its arguments (1 to 32 bytes, one of the six clocks, mode 0 to 3), the entry rule on `stark_module_list()`, and then
-   `stark_module_spi_attach()`, `_xfer()` and `_detach()` on the lease: no device handle outlives a call, and `stark_module_spi.c`
+4. **The transport call is as specified and attaches for itself.** `akn_lab_transport_spi_xfer(lease, hz, mode, tx, rx, n)`
+   checks its arguments (1 to 32 bytes, one of the six clocks, mode 0 to 3), the entry rule on `akn_module_list()`, and then
+   `akn_module_spi_attach()`, `_xfer()` and `_detach()` on the lease: no device handle outlives a call, and `akn_module_spi.c`
    remains the only file that calls the SPI driver (`check_layers.py` and `scripts/check.sh` are unchanged). There is **no call
    that names a pin or a device**: the chip select is the lease's, so the panel's and the card's devices on the shared bus cannot
    be addressed from the probe, which is the answer to "the display and SD share SPI2". The host shim and the test image's
@@ -1794,7 +1806,7 @@ slot whose module declares `MOD_SPI` and no function bit**, so no path leads fro
    chip can be bound to the model (`fake_lab_spi_ext()`), which is how the host test puts the fake CC1101 behind slot 0 and shows
    that nothing reaches it. Answers are checked against an independent Python model of the same devices (`fake_lab_spi_vectors.h`).
 7. **The app follows the module table and acts on what is true now.** Home lists both slots (the module's name when it can be
-   probed, else the reason) and redraws on `STARK_SYS_MODULE`, which adds the one launcher-style edge `apps/app_spi -> stark_module`
+   probed, else the reason) and redraws on `AKN_SYS_MODULE`, which adds the one launcher-style edge `apps/app_spi -> akn_module`
    that `app_modules` already has; OK on a slot re-reads the table first, so a list that went stale between redraws still never
    acts on a slot that has since become a radio's. A refused slot is an alert (`No probe`) and a log line, never a silent no-op.
    Setup is Clock, Mode, the three presets, Bytes, Nibble, the bytes, Send, a dimmed note, then the answer. A preset loads its
@@ -1824,36 +1836,36 @@ slot whose module declares `MOD_SPI` and no function bit**, so no path leads fro
    card staying intact, or a real flash answering (ROADMAP V1 exit 13).
 10. **Cost.** In docs/measurements.md "V0.7 lab tools": boot heap, binary, static RAM and flash against the 0706 budgets.
 
-**Addendum (2026-11-24, STARK-0707).** The self-test and the report export. The plan was silent or ambiguous on the points
+**Addendum (2026-11-24, AKN-0707).** The self-test and the report export. The plan was silent or ambiguous on the points
 below; each is the smallest sound choice and none changes a rule above. The rule that matters stays §8's: **a check the device
 cannot judge for itself is `attested` when the operator says yes, `fail` when the operator says no, and never `pass`**, and
 the report never leaves the device.
 
 1. **Where the code lives, and one split the plan did not make.** The runner (`selftest_core.c`) and the report formatter
-   (`selftest_report.c`) are pure files of `stark_diag` over injected pieces (a clock, a lock, a notifier, a sink), at 100 %
-   lines. The `stark_selftest_*()` calls are `selftest_svc.c`, one instance of the runner with the log lines and the events;
+   (`selftest_report.c`) are pure files of `akn_diag` over injected pieces (a clock, a lock, a notifier, a sink), at 100 %
+   lines. The `akn_selftest_*()` calls are `selftest_svc.c`, one instance of the runner with the log lines and the events;
    it needs only the log and the event bus, both of which the host has, so the host UI port runs the very same file and
-   `stark_diag.c` only hands it the clock (`esp_timer`) and a mutex. The ten checks and the export are the composition root's
+   `akn_diag.c` only hands it the clock (`esp_timer`) and a mutex. The ten checks and the export are the composition root's
    (`main/selftest_checks.c`, `selftest_export.c`), **pure over one table of calls** (`main/selftest_env.h`: heap, flash read,
    settings, card, module list and probe, diagnostics, the log tail), so the host tests give them a model of the machine they
    can break one call at a time, and `main/selftest_target.c` (not in the plan's file list) fills the same table from the real
-   services and registers the checks. `stark_diag` gains no edge; the root requires `stark_hal`, `stark_module_transport`,
+   services and registers the checks. `akn_diag` gains no edge; the root requires `akn_hal`, `akn_module_transport`,
    `app_update` and `spi_flash`, which the root may. `main/selftest_sha256.c` is a plain FIPS 180-4 SHA-256 over reads (item 5).
-2. **API additions to the plan's list.** `stark_selftest_set_export()` and `stark_selftest_export(name, cap, &bytes)` (the
-   app cannot call the root, so the root installs the exporter; the size is for the log), `stark_settings_source()` (item 6),
-   `stark_log_ring_tail()` (item 12), and the check indices the app relies on (`STAPP_BUTTONS`.. in `selftestapp.h`, which
+2. **API additions to the plan's list.** `akn_selftest_set_export()` and `akn_selftest_export(name, cap, &bytes)` (the
+   app cannot call the root, so the root installs the exporter; the size is for the log), `akn_settings_source()` (item 6),
+   `akn_log_ring_tail()` (item 12), and the check indices the app relies on (`STAPP_BUTTONS`.. in `selftestapp.h`, which
    `test_selftest_checks` compares with the root's enum). Not added: a public summary call. The summary line the log carries is
    the core's (`selftest: summary 7 pass  3 attested  0 fail  0 skip`); the screen builds its own from the rows, in a compact
    form (`6 pass  0 att  1 fail  1 skip  2 left`) while some are not run, because the full text does not fit a screen row.
 3. **The runner's contract.** A check with `run == NULL` is interactive: the app observes it and records the result with
-   `stark_selftest_report()`; running it is `STARK_ERR_NOT_SUPPORTED`. Every check has a deadline of 10 s judged **when it
+   `akn_selftest_report()`; running it is `AKN_ERR_NOT_SUPPORTED`. Every check has a deadline of 10 s judged **when it
    returns** (a check cannot be preempted, so every check keeps its own loops bounded, and a check that took longer is
    `fail`, `timeout`, whatever it returned). A value outside pass, fail and skip is `fail`, `bad result`. Evidence is cut at 48
    characters and loses its control characters. A run that never returned (the contained app faulted inside a check) leaves
    its row `not run`, so the table keeps what finished, and the next run records it `fail`, `app_fault`. **Clearing a row
    (`ST_NOT_RUN`) is silent**: no log line, no event, so a second Run all cannot flood the bus (queue 32) or print a summary.
    The log line is `selftest: <name lower-cased> <result> <evidence>` (`selftest: ram pass 32768 B`, `selftest: status led
-   attested operator: blinks once a second`); `STARK_SYS_SELFTEST` carries `_STEP` after each result and `_DONE` when no row is
+   attested operator: blinks once a second`); `AKN_SYS_SELFTEST` carries `_STEP` after each result and `_DONE` when no row is
    left `not run`.
 4. **RAM.** One block of the smaller of 32 kB and a quarter of the largest free block, **and never so much that free heap
    would fall below 128 kB** (so on a heap near the floor the block shrinks, under 1 kB it is `fail`, `heap too low`, and nothing
@@ -1875,7 +1887,7 @@ the report never leaves the device.
    (nothing else links it) and not the SHA accelerator (the emulator does not model it): 1 210 B of code, FIPS vectors and every
    block boundary tested.
 6. **Settings: read, never write.** All four settings are read twice and must agree and lie inside their descriptor's range and
-   step, and `stark_settings_source()` (new; NVS, defaults, or RAM only) must not be RAM only: a store that could not be opened is
+   step, and `akn_settings_source()` (new; NVS, defaults, or RAM only) must not be RAM only: a store that could not be opened is
    `fail`, `store unavailable, RAM only`. The plan's "a read-back of one value" would not have noticed an unreadable NVS.
 7. **Storage: skip, fail or pass by the state.** No card, no slot or an ejected card are not faults: `skip`, with the state
    as evidence (`selftest: storage skip no card`). A card that was mounted and went away (`REMOVED`) or answers and holds no
@@ -1884,10 +1896,10 @@ the report never leaves the device.
    has its own evidence (`write failed: I/O error`, `short read at 3996`, `read-back differs in block 1`), a failed write is
    discarded and a file that closed is removed even when the comparison failed.
 8. **Module bus: the table against the wire, both ways, with one retry.** For each slot with an ID EEPROM address the table's
-   state is compared with an address probe through `stark_module_transport_probe()` (5 ms): a module that is present but does not
+   state is compared with an address probe through `akn_module_transport_probe()` (5 ms): a module that is present but does not
    ACK, and one that is absent but ACKs, both fail (`slot 0 present, 0x50 no ACK`). The table is a second old, so a disagreement
    is looked at once more; **a bus fault (any probe error but a NACK) is the finding and is not retried**; no bus is `skip`.
-9. **Events and stacks.** Event drops 0 and every task (at most 16) with at least 256 B of stack free in the `stark_diag`
+9. **Events and stacks.** Event drops 0 and every task (at most 16) with at least 256 B of stack free in the `akn_diag`
    snapshot. The emulator's production image reports 12 tasks with at least 568 B, so the margin is real.
 10. **The walk, and what BACK means.** Run all runs the six automated checks on the app worker and, when they are done, pushes the
     walk screen: **Buttons** asks for the six keys; **Display** shows the colour bars and the grey ramp; **Buzzer** plays three
@@ -1900,10 +1912,10 @@ the report never leaves the device.
     press to have arrived in its step**: the release and short press of the key that finished the previous step (BACK, say) arrive
     in the next one and must not answer it (tested). Leaving the app, by a long BACK or the manager, stops the tones; what
     finished is kept. BACK during Run all asks the worker to stop, and it stops after the check in progress (a check cannot be
-    preempted): the join waits up to 1 s (`CONFIG_STARK_APP_WORKER_JOIN_MS`), and the longest check, the flash one, is about
+    preempted): the join waits up to 1 s (`CONFIG_AKN_APP_WORKER_JOIN_MS`), and the longest check, the flash one, is about
     0.3 s by arithmetic on silicon (4 500 reads of 256 B and 2.3 MB hashed): a V1 reading, not a measurement made here.
 11. **The report: bounded, one line per fact, whole or not at all.** `logs/report_NNNN.txt`, the number one past the highest
-    present (so `report_0001.txt` first, never replacing one, `STARK_ERR_NO_SPACE` after 9 999), written through a cursor formatter
+    present (so `report_0001.txt` first, never replacing one, `AKN_ERR_NO_SPACE` after 9 999), written through a cursor formatter
     one line at a time into an atomic card file: firmware, build, board, uptime, the snapshot line, the tasks, the module-table
     lines, the storage state, every self-test row with its result, `(operator)` for an attested one, and its evidence, the summary
     and the log tail. **Every character is printable or a newline**: in every field, a control character (a newline too) becomes
@@ -1911,9 +1923,9 @@ the report never leaves the device.
     The cap is 16 384 bytes with 16 bytes reserved for `-- truncated --`, and the tail is at most 4 096 bytes of whole lines. The
     transient 5.5 kB (snapshot, tasks, module lines, rows, the tail window) is heap, held for the export and freed in every
     outcome. **Beyond the plan, the file is read back and its length and CRC-32 must equal what was written** before the app says
-    it is saved; otherwise it is removed and the export is `STARK_ERR_IO`. No error leaves a file behind (tested at every write).
-12. **The log tail is non-destructive.** `stark_log_ring_tail()` (new, `log_ring_tail()` in the pure ring, 100 % lines) copies the
-    newest whole lines without consuming them, because the storage service drains the same ring into `logs/stark.log`: the report
+    it is saved; otherwise it is removed and the export is `AKN_ERR_IO`. No error leaves a file behind (tested at every write).
+12. **The log tail is non-destructive.** `akn_log_ring_tail()` (new, `log_ring_tail()` in the pure ring, 100 % lines) copies the
+    newest whole lines without consuming them, because the storage service drains the same ring into `logs/akn.log`: the report
     sees the lines since that service's last drain (about a second), not the whole file. That is what the plan's "the tail of the
     log ring" can mean. Nothing else is collected: no setting value, no file content, no credential.
 13. **No card.** The app says so (`No card`, an alert) and logs `selftest: export skipped (no card)`. The plan's "the report is
@@ -1922,7 +1934,7 @@ the report never leaves the device.
 14. **Launcher and scenarios.** Self-Test is System row 3 (after Diagnostics), the registry line is `n=18` with `selftest` after
     `diagnostics`, and every later row moves down by one. Edits to pre-existing scenarios are the registry line, launcher row
     numbers (+1 from App Test down) and one more DOWN press where a walk from About crosses the new row; they are listed in
-    TASKS.md STARK-0707. Two scenarios on the test image, not one: `v07-selftest` (a card: Storage passes, the export) and
+    TASKS.md AKN-0707. Two scenarios on the test image, not one: `v07-selftest` (a card: Storage passes, the export) and
     `v07-selftest-faults` (the card pulled and the module bus timing out), so each stays far inside 20 s.
 15. **What the emulator cannot show, and the tests that do.** A card failing part-way through the 4 kB write cannot be timed by
     a poke (the check lasts a few milliseconds and the storage service notices a pulled card within 150 ms, so the emulator
@@ -1940,9 +1952,9 @@ the report never leaves the device.
     Timeout`, the walk ended by BACK). Nothing here shows a screen, a tone or an LED being observed by a person, a real flash, or
     RAM on silicon (ROADMAP V1 exit 13).
 17. **Cost.** In docs/measurements.md "V0.7 lab tools": boot heap, binary, static RAM and flash against the 0707 budgets. The flash
-    budget of 8 kB was exceeded; the binary ceiling of §10 was already passed at STARK-0705 and STARK-0708 restates it.
+    budget of 8 kB was exceeded; the binary ceiling of §10 was already passed at AKN-0705 and AKN-0708 restates it.
 
-**Addendum (2026-11-24, STARK-0708): V0.7 exit, the restated budget.** The exit task builds no firmware: it adds the soak, the
+**Addendum (2026-11-24, AKN-0708): V0.7 exit, the restated budget.** The exit task builds no firmware: it adds the soak, the
 evidence tables, the V1 checklist, the ADR-0005 scoring and a faster CI, and it **restates the V0.7 budgets with what was
 measured**. The owner delegated this decision and it is recorded here, not taken silently. Nothing below moves a safety rule,
 and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap budget stays 16 kB.
@@ -1950,12 +1962,12 @@ and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap
 1. **What was planned and what was built.** The plan (§10, the TASKS.md V0.7 header) was a V0.7 binary ceiling of +52 kB over the
    V0.6 close (483 216 B, so at most 535 kB) and per-task budgets whose flash column adds up to 50 kB. Seven tasks reported against
    their own budgets as they landed; this table puts them side by side (1 kB is 1 024 B in the per-task columns, as the tasks
-   measured it; the image column is `build/stark-one.bin`, and the seven deltas sum to exactly 88 800 B):
+   measured it; the image column is `build/akn-one.bin`, and the seven deltas sum to exactly 88 800 B):
 
    | Task | Boot heap budget / cost | Static RAM budget / actual | Flash budget / actual (as the task recorded it) | Image growth | Verdict |
    | --- | --- | --- | --- | --- | --- |
    | 0701 pin safety, the seam | ≤ 1.5 kB / 432 B | ≤ 1.5 kB / 414 B | ≤ 3 kB / 1 477 B | +3 312 B | inside |
-   | 0702 GPIO app | ≤ 1 kB / 1 004 B | `app_gpio` ≤ 2 kB / 786 B | `app_gpio` ≤ 7 kB / 4 378 B | +9 328 B | inside as the budget was worded; the image grew 2.1 kB more than 7 kB because `stark_lab`, the transport, the HAL and the IDF GPIO and LEDC drivers are not in the `app_gpio` row |
+   | 0702 GPIO app | ≤ 1 kB / 1 004 B | `app_gpio` ≤ 2 kB / 786 B | `app_gpio` ≤ 7 kB / 4 378 B | +9 328 B | inside as the budget was worded; the image grew 2.1 kB more than 7 kB because `akn_lab`, the transport, the HAL and the IDF GPIO and LEDC drivers are not in the `app_gpio` row |
    | 0703 measurement | ≤ 0.5 kB / 352 B | ≤ 0.5 kB / +97 B | ≤ 4 kB / 3 074 B | +4 496 B | inside |
    | 0704 I²C scanner | ≤ 2 kB / 1 548 B | `app_i2c` ≤ 2 kB / 1 364 B; lab I²C ≤ 1 kB / +128 B | ≤ 10 kB / 8 482 B | +10 752 B | inside |
    | 0705 UART tool | ≤ 3 kB / 4 572 B | `app_uart` ≤ 2 kB / 1 388 B; lab UART ≤ 1.5 kB / +461 B | ≤ 12 kB / 15 523 B of our code, and 13 759 B of the ESP-IDF UART driver | +38 240 B | **over**: boot heap by 1.5 kB, flash by 3.2 kB of our code, and the driver, which no earlier task linked |
@@ -1965,9 +1977,9 @@ and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap
 
 2. **Where the 88 800 B went**, measured by component against the V0.6 close (`idf.py size-components` on a build of the V0.6
    commit taken from a `git archive`, and on this tree; docs/measurements.md "V0.7 exit criteria"). Our new code is about 55.7 kB of
-   flash (`stark_lab` 17 061, `app_uart` 8 224, `main` +5 522 for the self-test checks and the export, `app_i2c` 5 012, `app_gpio`
-   4 963, `app_selftest` 3 937, `app_spi` 3 870, `stark_diag` +2 747, `stark_lab_transport` 2 571, `stark_hal` +1 133,
-   `stark_board` +463, `stark_log` +210). The ESP-IDF code the lab tools link is about 19 kB of archive total (`esp_driver_uart`
+   flash (`akn_lab` 17 061, `app_uart` 8 224, `main` +5 522 for the self-test checks and the export, `app_i2c` 5 012, `app_gpio`
+   4 963, `app_selftest` 3 937, `app_spi` 3 870, `akn_diag` +2 747, `akn_lab_transport` 2 571, `akn_hal` +1 133,
+   `akn_board` +463, `akn_log` +210). The ESP-IDF code the lab tools link is about 19 kB of archive total (`esp_driver_uart`
    +10 970, `esp_ringbuf` +5 099 and `esp_hal_uart` +1 068 for the UART driver, `esp_driver_gpio` +1 465 and `esp_driver_ledc` +386 for
    the pad and PWM calls). The `libesp_stdio.a` row of the same table grows by 12 771 B between the two builds although its object
    list is unchanged (`stdio_vfs.c.obj` only), so that row is the tool's attribution of linked libc sections and is **not**
@@ -1997,7 +2009,7 @@ and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap
    scan with a confirmed and a refused write; the SPI probe and its refusal; the UART loopback and a log) takes about 60 s a pass at
    the key spacing the existing scenarios proved (500 ms around a dialog, 150 to 200 ms between navigation keys). Shortening it
    would have dropped one of the tools from the soak or run it at spacings that do not render reliably, so each pass is about 60 s
-   and the soak ends at 122.5 s of emulated time. The gates are unchanged (`drops=0` on every `stark_diag` line; the first and the
+   and the soak ends at 122.5 s of emulated time. The gates are unchanged (`drops=0` on every `akn_diag` line; the first and the
    last root heap within 1 kB, the last line taken at the launcher 121 s in) and the wall-clock cap is 3 600 s (V0.6's soak: 1 500 s
    for 62 s). Plan against actual is recorded here; no other soak changed.
 7. **CI: the test-image scenarios run in four shards, the soaks as a matrix.** The `esp-emulator-storage` job ran the 39 scenarios of
@@ -2014,11 +2026,11 @@ and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap
    `check_emu_image.py` still runs (once, on the image every shard then downloads) and the harness still refuses a scenario on the
    wrong image. The soaks are `esp-emulator-soak-run`, a matrix with one entry per soak (V0.1 on the production image, V0.2 to V0.7 on
    the test image), behind a final `esp-emulator-soak` check. On the step name: the step that read "only the three allowed
-   substitutions" was already "five" in this tree (STARK-0701 changed it); the only remaining "three" is the history text of
-   TASKS.md STARK-0502 ("allows exactly three substitutions"), which says what that task allowed at the time and is left as written.
+   substitutions" was already "five" in this tree (AKN-0701 changed it); the only remaining "three" is the history text of
+   TASKS.md AKN-0502 ("allows exactly three substitutions"), which says what that task allowed at the time and is left as written.
 8. **The plan's V1 check "PWM on `LAB_UART_TX` wired into `LAB_UART_RX`" is restated** (the 0703 addendum left it to this task). It
    needs two live pins at once, which the one-pin GPIO app cannot give, and there is no second tool. In
-   `docs/bringup/v1-labtools.md` check 17 closes the same loop with two independent references: the device's own PWM at 1 kHz,
+   `docs/archive/legacy-bringup/v1-labtools.md` check 17 closes the same loop with two independent references: the device's own PWM at 1 kHz,
    10 kHz and 40 kHz on a logic analyser (check 12), and a signal generator at the same frequencies and duties read by the device
    (checks 15 and 16); the two columns must agree within the sum of the tolerances. The UART loopback is not a substitute (it shows
    bytes, not an edge measurement). A lab header, when the V1 PCB has one, could wire a pin to a pin; the check does not depend on it.
@@ -2030,7 +2042,7 @@ and no gate was loosened: the boot-heap gate stays 200 kB and the V0.7 boot-heap
     the production driver with no baud timing. Hence the production-image scenarios show the driver and the service, the test image
     shows the rules over a spec-derived model, the host shows the arithmetic against independent Python references, and **nothing
     before V1 shows a level on a pad, a waveform, a real baud, a real device or a person watching the panel**
-    (`docs/bringup/v1-labtools.md`, 36 blank checks, ROADMAP V1 exit 13).
+    (`docs/archive/legacy-bringup/v1-labtools.md`, 36 blank checks, ROADMAP V1 exit 13).
 11. **Choices made where the plan was silent, each the smallest sound one:** the soak switches the PN532 off (`emu_nfc_fault = 1`),
     so the I²C scan lists the known devices and the module's EEPROM and NFC is dimmed and skipped in the launcher walks (every walk's
     row count was read from the `menu: sel=` lines of a real run, and the soak's `expect` list pins them); the module sequence is
@@ -2050,8 +2062,8 @@ strength, ISR latency or auto-baud.
 ## ADR-0024 — V1 prototype parts: one list, prototype circuit values, 3.3 V only
 
 **Status:** accepted (2026-11-26). The owner delegated product decisions and asked for
-autonomous progress; recorded here rather than taken silently. STARK-0802 writes
-`docs/bringup/v1-parts.md`.
+autonomous progress; recorded here rather than taken silently. AKN-0802 writes
+`docs/archive/legacy-bringup/v1-parts.md`.
 
 **Context.** V0 to V0.7 are complete in software and every physical gate is V1 (ROADMAP V1
 exits 1–13). The parts and instruments those gates need are spread over HARDWARE §3 and five
@@ -2061,7 +2073,7 @@ values" without a target, and V1 exit 8 and v1-modules check 14 test MISO releas
 breakout that no document specified. Nothing has been bought.
 
 **Decision.**
-1. **One list.** `docs/bringup/v1-parts.md` is the buying and borrowing list for the
+1. **One list.** `docs/archive/legacy-bringup/v1-parts.md` is the buying and borrowing list for the
    breadboard prototype. Each row names the procedure that needs it; part numbers are examples
    of a class. It adds no requirement to a procedure, and a procedure's setup table still
    records the part actually used.
@@ -2105,8 +2117,8 @@ Recorded here rather than taken silently. ADR-0001 (MCU) and ADR-0009 (capabilit
 decided approaches this extends; neither is reversed.
 
 **Context.** The request is "a single piece of software, not a version per platform, where the
-features a board supports are the features it has." STARK ONE is already built this way: one
-ESP-IDF build, `stark_board` capability flags (ARCHITECTURE §6.1), module capability bits and
+features a board supports are the features it has." AKN ONE is already built this way: one
+ESP-IDF build, `akn_board` capability flags (ARCHITECTURE §6.1), module capability bits and
 `caps_required` gating (ADR-0009), and a pure-core / thin-port split (ARCHITECTURE §2). What the
 request adds is twofold — (a) **other architectures** (STM32, RP2350, a Linux SoC), which today's
 port layer deliberately does not abstract ("it exists so L2 cores and host tests can be built
@@ -2117,11 +2129,11 @@ several build targets**, the pure cores unchanged and a thin port + board packag
 
 **Decision.**
 1. **The capability matrix is the contract.** A feature is present on a build iff its board/module
-   declares the capability it needs (`stark_board` flags and ADR-0009 bits). No `#ifdef` per
+   declares the capability it needs (`akn_board` flags and ADR-0009 bits). No `#ifdef` per
    feature in app or core code, as ADR-0010 already forbids for the simulator. A feature a target
    lacks is dimmed and unlaunchable, never compiled out of the shared logic.
 2. **The HAL seam before any new architecture.** The first and prioritised step is to draw a
-   board-neutral hardware interface (the existing `stark_hal`/`stark_board`/`stark_storage_medium`
+   board-neutral hardware interface (the existing `akn_hal`/`akn_board`/`akn_storage_medium`
    seam, generalised to cover radio, network and USB transports) and keep **ESP32-S3 as the one
    and only port behind it**. Behaviour does not change; the boundary is made explicit and
    host-tested. Only after the seam is clean and proven does a second port (STM32/RP2350/Linux)
@@ -2156,13 +2168,13 @@ several build targets**, the pure cores unchanged and a thin port + board packag
 | One binary for every architecture | Impossible: an MCU image and a Linux-SoC program are different artifacts. "One code base, many targets" is the real form |
 | Start multi-architecture porting now | The seam is not yet drawn; porting before the boundary is clean means porting a moving target. Seam first, one port, then expand (owner's choice) |
 | Per-platform forks (a Flipper build, a Cardputer build) | Exactly the "a version per platform" the owner ruled out; the capability matrix gives one code base instead |
-| `#ifdef STARK_HAS_WIFI` through app code | Breaks ADR-0010's no-build-flag rule and the single-logic goal; capability gating at run time is the established pattern |
+| `#ifdef AKN_HAS_WIFI` through app code | Breaks ADR-0010's no-build-flag rule and the single-logic goal; capability gating at run time is the established pattern |
 | Vendor Flipper/Bruce wholesale to move fast | AGPL/GPL entanglement, ST-SLA drivers, and a large unread codebase; clean-room keeps the tree ours and the option open |
 | Add the offensive Wi-Fi suite (deauth, evil portal, beacon spam) | SECURITY_SCOPE §3: non-features, rejected regardless of quality |
 
 **Consequences.** ROADMAP gains a "Platform — HAL seam & capability matrix" track (ESP32-S3 first
 port) and V2's candidate scope names the three feature families with their scope notes. TASKS opens
-the hardware-free seam tasks first (STARK-0901+); each feature family becomes its own milestone when
+the hardware-free seam tasks first (AKN-0901+); each feature family becomes its own milestone when
 reached, built behind a transport seam and emulator-verified like the V0.3–0.7 radios, with physical
 validation deferred to V1/HIL. ARCHITECTURE §6.2's "small port layer" note gains a forward pointer
 here. No code behaviour changes in this ADR's own change set — it is the plan.
@@ -2173,7 +2185,7 @@ tests the SECURITY_SCOPE boundary (evaluated against §3 before it becomes a tas
 ## ADR-0026 — clang-tidy over the pure sources, in the lint job, with a named-check suppression rule
 
 **Status:** accepted (2026-11-27). Resolves the `clang-tidy` item in the TASKS.md infrastructure
-debt register (promised in TESTING §3/§7, "not yet active"). STARK-0808. The owner delegated tooling
+debt register (promised in TESTING §3/§7, "not yet active"). AKN-0808. The owner delegated tooling
 decisions and asked for autonomous progress.
 
 **Context.** TESTING §3 names `clang-tidy` (bugprone/cert/readability subset) as a build-quality gate
@@ -2224,6 +2236,8 @@ ubuntu's pinned image), or a check whose value no longer justifies its suppressi
 
 ## ADR-0027 — Wi-Fi/BLE analysis: an onboard-radio transport seam, receive-first by construction, two SoC capability bits
 
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
 **Status:** accepted (2026-11-27). The owner prioritised Wi-Fi/BLE analysis as the first V2 feature
 family (ADR-0025 decision 3) and chose receive-first, clean-room-from-spec. This ADR designs the
 seam for it before any code; it extends ADR-0009 (capability bits) and ADR-0025, reverses neither.
@@ -2231,7 +2245,7 @@ seam for it before any code; it extends ADR-0009 (capability bits) and ADR-0025,
 **Context.** Unlike the Sub-GHz radio (an external CC1101 on a claimed module slot, ADR-0022), the
 Wi-Fi and BLE radios are **integrated in the ESP32-S3 itself**. There is no slot to claim, no SPI,
 no module descriptor to read — the radio is onboard, exactly as the IR LED/demodulator are onboard
-(`stark_module_provide(STARK_MODULE_ONBOARD, …)`, `main/module_bridge.c`). Three questions follow:
+(`akn_module_provide(AKN_MODULE_ONBOARD, …)`, `main/module_bridge.c`). Three questions follow:
 how the capability is declared and gated when it is a property of the SoC rather than a plugged
 part; where the pure/host-testable logic ends and the ESP-IDF radio code begins; and how
 receive-first (SECURITY_SCOPE §2, guardrail 1) is made structural rather than a runtime check that a
@@ -2240,18 +2254,18 @@ ESP-IDF cannot emit deauthentication frames — which matches, rather than limit
 rule.
 
 **Decision.**
-1. **Two onboard capability bits, declared like IR, confirmed by the driver.** `STARK_CAP_WIFI`
-   (bit 6) and `STARK_CAP_BLE` (bit 7) join `stark_caps.h`. They are **declared onboard** —
-   `stark_module_provide(STARK_MODULE_ONBOARD, "WiFi"/"BLE", …)` — and **confirmed** only when the
+1. **Two onboard capability bits, declared like IR, confirmed by the driver.** `AKN_CAP_WIFI`
+   (bit 6) and `AKN_CAP_BLE` (bit 7) join `akn_caps.h`. They are **declared onboard** —
+   `akn_module_provide(AKN_MODULE_ONBOARD, "WiFi"/"BLE", …)` — and **confirmed** only when the
    respective driver brings the radio up (`esp_wifi` / the BLE controller init succeeds). This reuses
    the existing model unchanged (a descriptor declares, a driver confirms, only a confirmed bit
    satisfies `caps_required`, ADR-0021); no new capability mechanism is introduced for "SoC
    features". The bits land with their confirming driver (the Wi-Fi/BLE radio tasks), not in a
    planning or pure-core change, so `check_caps.py`'s invariant — every bit an app names in
-   `caps_required` is a defined bit, and `STARK_CAPS_KNOWN` equals the defined bits — holds at
+   `caps_required` is a defined bit, and `AKN_CAPS_KNOWN` equals the defined bits — holds at
    every commit.
-2. **The transport seam is the only code that calls the radio stack.** `components/stark_wifi_transport`
-   (and, separately, `components/stark_ble_transport`) hold every `esp_wifi` / BLE-controller call —
+2. **The transport seam is the only code that calls the radio stack.** `components/akn_wifi_transport`
+   (and, separately, `components/akn_ble_transport`) hold every `esp_wifi` / BLE-controller call —
    promiscuous-mode receive, channel set, the RX callback that hands raw frames to the pure core.
    Nothing else in the tree includes an ESP-IDF radio header. This is the CC1101-transport pattern
    (ARCHITECTURE §2, the subghz seam) applied to an onboard radio: the layering check keeps the pure
@@ -2264,15 +2278,15 @@ rule.
    unreachable because it is unimplemented and unexposed. A PR adding a Wi-Fi/BLE transmit primitive
    is a SECURITY_SCOPE §3 change and is rejected on that basis, not merely reviewed.
 4. **The pure cores are the dissectors and the survey, host-tested from published specs.**
-   `components/stark_wifi` parses IEEE 802.11 MAC frames (frame-control type/subtype, addresses,
+   `components/akn_wifi` parses IEEE 802.11 MAC frames (frame-control type/subtype, addresses,
    beacon/probe tagged parameters: SSID, DS channel, supported rates) and aggregates a per-channel
-   survey; `components/stark_ble` parses BLE advertising PDUs (PDU type, AdvA, AD structures). Both
+   survey; `components/akn_ble` parses BLE advertising PDUs (PDU type, AdvA, AD structures). Both
    take a byte buffer and produce a parsed struct — no ESP-IDF, no I/O — and are verified host-side
    with spec-derived vectors, as `subghz_decode`/`ndef` are. Captures and the survey log go to the
    user's own card (`logs/…`), never the console, and the dissectors **drop, never store, another
    network's credential material** (EAPOL key data, passphrase-bearing fields): they are classified
    and counted, their payload discarded (SECURITY_SCOPE §2 Wi-Fi/BLE note).
-5. **Milestone shape.** The family opens as STARK-1001+ behind this seam and is **emulator-verified
+5. **Milestone shape.** The family opens as AKN-1001+ behind this seam and is **emulator-verified
    without physical hardware** (a fake transport injecting spec-derived frame captures), exactly as
    the V0.3–0.7 radios were; on-air validation is deferred to a V1-style HIL bring-up. The pure
    dissector tasks (1001–1003) need no hardware and no radio stack at all.
@@ -2284,12 +2298,12 @@ rule.
 | A new "SoC capability" mechanism distinct from module bits | Unnecessary: IR is already an onboard-declared, driver-confirmed capability. Reusing it keeps one model and one checker |
 | A transmit primitive behind a confirm + policy (as Sub-GHz) | Invites the §3 offensive features into the type. Receive-first is enforced best by **not having** a send path, not by guarding one |
 | Put `esp_wifi` calls in the pure core and `#ifdef` the host build | Breaks ARCHITECTURE §2 layering and ADR-0010's no-build-flag rule; the dissectors would stop being host-testable |
-| One combined `stark_wireless` component for Wi-Fi + BLE | Different radios, stacks, frame formats and lifecycles; two seams + two cores keep each host-testable and independently gated, one cap bit each |
+| One combined `akn_wireless` component for Wi-Fi + BLE | Different radios, stacks, frame formats and lifecycles; two seams + two cores keep each host-testable and independently gated, one cap bit each |
 | Store full captures including EAPOL/credential frames for "completeness" | SECURITY_SCOPE §2/§3: credential material of networks we do not own is dropped, not written. Analysis counts and classifies; it does not harvest |
 
-**Consequences.** `stark_caps.h` will gain two bits (with their confirming drivers, not here).
+**Consequences.** `akn_caps.h` will gain two bits (with their confirming drivers, not here).
 ROADMAP's V2 gains a "Wi-Fi / BLE analysis (receive-first)" milestone with exit criteria; TASKS opens
-the `# Wi-Fi/BLE analysis` section (STARK-1001+), the pure dissectors first. SECURITY_SCOPE already
+the `# Wi-Fi/BLE analysis` section (AKN-1001+), the pure dissectors first. SECURITY_SCOPE already
 carries the family (§2) and its exclusions (§3) from ADR-0025; no scope text changes here. No code
 behaviour changes in this ADR's own change set — it is the plan and the seam contract.
 
@@ -2300,11 +2314,11 @@ becomes a task); or a BLE stack choice (NimBLE vs Bluedroid) that forces a sub-d
 ## ADR-0028 — The onboard Wi-Fi/BLE radios come up lazily, driven by the analysis app; the RF path never runs at boot
 
 **Status:** accepted (2026-11-27). Refines ADR-0027 decisions 1 and 5 as the Wi-Fi transport is
-built (STARK-1005). A product/architecture decision delegated to the implementer; recorded rather
+built (AKN-1005). A product/architecture decision delegated to the implementer; recorded rather
 than taken silently. Reverses nothing in ADR-0027 — receive-first by construction and the
 transport-seam split stand.
 
-**Context.** ADR-0027 said `STARK_CAP_WIFI` is "confirmed only when esp_wifi comes up" and left open
+**Context.** ADR-0027 said `AKN_CAP_WIFI` is "confirmed only when esp_wifi comes up" and left open
 *when* the radio comes up. Building it surfaces three facts the plan did not weigh:
 1. **esp-emu 0.44.0 models no RF** (DECISIONS.md ADR-0017/0019/0022: "RF and analogue behaviour are
    not modelled"). The Sub-GHz service already keeps its RF path out of the emulator by never opening
@@ -2314,55 +2328,57 @@ transport-seam split stand.
 2. **ADR-0010 forbids an emulator conditional** (`#ifdef WOKWI`/emu in app or core). So "skip the
    radio in the emulator" is not available; the same binary must boot cleanly in the emulator and on
    silicon.
-3. **Confirming `STARK_CAP_WIFI` at boot would ripple into ~28 scene assertions.** Eleven emulator
+3. **Confirming `AKN_CAP_WIFI` at boot would ripple into ~28 scene assertions.** Eleven emulator
    scenes assert the exact `module: caps 0x…` mask; a boot-time Wi-Fi confirm changes every one.
 
 **Decision.**
-1. **The radio comes up lazily, not at boot.** `stark_wifi_init()` starts the service task but leaves
-   the radio down. The RF path (`stark_wifi_transport_open` → `esp_wifi`) runs only when the Wi-Fi
-   analysis app calls `stark_wifi_start()` on entry, and `stark_wifi_stop()` closes it on exit. No
+1. **The radio comes up lazily, not at boot.** `akn_wifi_init()` starts the service task but leaves
+   the radio down. The RF path (`akn_wifi_transport_open` → `esp_wifi`) runs only when the Wi-Fi
+   analysis app calls `akn_wifi_start()` on entry, and `akn_wifi_stop()` closes it on exit. No
    code path brings the radio up at boot, so no production emulator scene ever exercises the
    unmodelled RF — the same property the Sub-GHz service has, reached the same way (open only on
    demand), with no emulator conditional.
-2. **`STARK_CAP_WIFI` and the app's capability gate land with the app (STARK-1007), not here.** Since
-   the radio is not up at boot, the capability is neither declared nor confirmed in STARK-1005, so the
+2. **`AKN_CAP_WIFI` and the app's capability gate land with the app (AKN-1007), not here.** Since
+   the radio is not up at boot, the capability is neither declared nor confirmed in AKN-1005, so the
    caps mask — and every scene that asserts it — is unchanged by the transport/service work. The bit,
-   the onboard declaration and the confirm (on `stark_wifi_start` succeeding) arrive with the app that
+   the onboard declaration and the confirm (on `akn_wifi_start` succeeding) arrive with the app that
    needs them.
 3. **The emulator exercises the pump through the app, not at boot.** The full receive pump
    (fake transport → dissector → survey) is verified in the emulator by the app's scan scene
-   (STARK-1007), which triggers `stark_wifi_start`; the storage image substitutes the transport with
-   a fake. STARK-1005 is verified by: the firmware compiling the `esp_wifi` seam, the production
+   (AKN-1007), which triggers `akn_wifi_start`; the storage image substitutes the transport with
+   a fake. AKN-1005 is verified by: the firmware compiling the `esp_wifi` seam, the production
    emulator scenes still booting unchanged (the radio stays down), and the pure pump already
-   host-tested (`wifi_svc`, STARK-1004).
+   host-tested (`wifi_svc`, AKN-1004).
 
 **Alternatives rejected**
 
 | Option | Why rejected |
 | --- | --- |
-| Bring the radio up at boot, confirm `STARK_CAP_WIFI` there | Runs the unmodelled RF path in every production emu scene (undefined), and rewrites ~28 scene caps assertions |
+| Bring the radio up at boot, confirm `AKN_CAP_WIFI` there | Runs the unmodelled RF path in every production emu scene (undefined), and rewrites ~28 scene caps assertions |
 | `#ifdef`-skip the radio in the emulator | ADR-0010: no emulator conditionals in app or core code |
-| Keep the radio down but confirm `STARK_CAP_WIFI` at boot as a board fact | Decouples "capable" from "radio up" cleanly, but still ripples the caps mask into every scene; deferred until a second board makes the board-flag gate worth its churn |
+| Keep the radio down but confirm `AKN_CAP_WIFI` at boot as a board fact | Decouples "capable" from "radio up" cleanly, but still ripples the caps mask into every scene; deferred until a second board makes the board-flag gate worth its churn |
 | Bundle transport + service + capability + app + emu scan into one task | The emu pump needs the app as its trigger (lazy bring-up); splitting the app out keeps each PR verifiable and the RF path out of boot |
 
-**Consequences.** STARK-1005 ships the `esp_wifi` transport seam + the lazy service, firmware-built
+**Consequences.** AKN-1005 ships the `esp_wifi` transport seam + the lazy service, firmware-built
 and verified not to disturb the production emulator; it adds no capability bit and no scene changes.
-STARK-1007 (the app) adds `STARK_CAP_WIFI`, the onboard declaration/confirm on `stark_wifi_start`, the
+AKN-1007 (the app) adds `AKN_CAP_WIFI`, the onboard declaration/confirm on `akn_wifi_start`, the
 capability gate and the emulator scan scene. On-air receive is HIL-deferred (ADR-0027 dec 5 stands).
 
 **Revisit trigger:** a second board without onboard Wi-Fi (makes a board-flag launch gate worth its
 scene churn); an esp-emu release that models Wi-Fi (the RF path could then run in the emulator); or
-the BLE radio (STARK-1006) raising the same bring-up question — it follows this ADR unless NimBLE vs
+the BLE radio (AKN-1006) raising the same bring-up question — it follows this ADR unless NimBLE vs
 Bluedroid forces a sub-decision of its own.
 
 ## ADR-0029 — NimBLE (not Bluedroid) for the BLE observer; the controller comes up lazily like Wi-Fi
 
-**Status:** accepted (2026-12-03). The BLE radio of the analysis family (STARK-1006) needs a
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
+**Status:** accepted (2026-12-03). The BLE radio of the analysis family (AKN-1006) needs a
 Bluetooth stack; ADR-0027 deferred the NimBLE-vs-Bluedroid choice to here. A product/architecture
 decision delegated to the implementer. Extends ADR-0028 (lazy bring-up) to BLE; reverses nothing.
 
 **Context.** The feature is **receive-only observer scanning** — listen for advertising packets and
-dissect them (`ble_adv`, STARK-1002). It never connects, never advertises, never pairs. Two stacks
+dissect them (`ble_adv`, AKN-1002). It never connects, never advertises, never pairs. Two stacks
 ship with ESP-IDF: **Bluedroid** (full dual-mode Classic+BLE, large RAM/flash) and **NimBLE**
 (BLE-only, far smaller). The ESP32-S3 here runs with **PSRAM disabled** (ADR-0001/V0 decision), so
 every byte of controller/host RAM comes from internal SRAM, and the emulator holds a 200 000-byte
@@ -2374,11 +2390,11 @@ free-heap floor.
    broadcaster roles off. Bluedroid is rejected: its Classic+BLE footprint is unjustified for a
    passive listener, and NimBLE is the lighter, modern default for BLE-only work.
 2. **The controller comes up lazily, exactly as Wi-Fi (ADR-0028).** `nimble_port_init` and the scan
-   start run only on `stark_ble_start()` (the analysis app), never at boot. So the controller's RAM
+   start run only on `akn_ble_start()` (the analysis app), never at boot. So the controller's RAM
    is not reserved at boot: measured free heap is **223 108 B with NimBLE enabled but not started**
    (vs 224 076 B before), ~1 KB for the host's static data — the 200 000 floor holds and every
    production emulator scene boots unchanged. The controller's larger reservation is an app-active,
-   HIL-validated cost, released on `stark_ble_stop()`.
+   HIL-validated cost, released on `akn_ble_stop()`.
 3. **PSRAM stays disabled.** The lazy model keeps BLE within the internal-RAM budget, so enabling
    PSRAM (a larger, separate decision, ADR-0001) is not forced by this family.
 
@@ -2391,22 +2407,22 @@ free-heap floor.
 | Enable PSRAM to fund the BT stack | Unnecessary — the lazy model fits internal RAM; PSRAM is its own decision (ADR-0001) and would hide the real on-device budget |
 | A full GATT/central build "for later" | Out of SECURITY_SCOPE for the analysis family (observe only); roles are enabled when a real need and ADR arrive |
 
-**Consequences.** `sdkconfig.defaults` gains the NimBLE observer options; `components/stark_ble_transport`
-(the only NimBLE caller, receive-only) and the lazy `stark_ble` service land in STARK-1006, mirroring
-the Wi-Fi radio. `STARK_CAP_BLE`, the gate and the emulator scan scene arrive with the app (STARK-1007,
+**Consequences.** `sdkconfig.defaults` gains the NimBLE observer options; `components/akn_ble_transport`
+(the only NimBLE caller, receive-only) and the lazy `akn_ble` service land in AKN-1006, mirroring
+the Wi-Fi radio. `AKN_CAP_BLE`, the gate and the emulator scan scene arrive with the app (AKN-1007,
 ADR-0028 §2). On-air BLE receive is HIL-deferred.
 
 **Revisit trigger:** a feature that needs connections or GATT (its own ADR and role flags); an esp-emu
 release modelling the BT controller; or an internal-RAM budget squeeze that reopens the PSRAM question.
 
-**Addendum (2026-12-04, STARK-1007).** Two points of this ADR met reality when the app made the
+**Addendum (2026-12-04, AKN-1007).** Two points of this ADR met reality when the app made the
 controller reachable. (1) *"Enable PSRAM … unnecessary — the lazy model fits internal RAM"* was
-measured on a build where no code called `stark_ble_start`, so the linker had stripped NimBLE and the
+measured on a build where no code called `akn_ble_start`, so the linker had stripped NimBLE and the
 controller; the 223 108-byte figure did not include them. With the stacks linked, the PSRAM question
 reopened exactly as the revisit trigger foresaw, and ADR-0031 answers it. Lazy bring-up still
 stands: it decides *when* the controller runs, not what it costs to link. (2) **The controller
 inits once and is never torn down** (`ble_hs_deinit` references the security manager an
-observer-only build does not compile); open/close start and cancel the scan. Audited for STARK-1007:
+observer-only build does not compile); open/close start and cancel the scan. Audited for AKN-1007:
 the scan state is written only in the NimBLE host task (`on_sync`, `on_reset`, the GAP callback,
 and a reconcile event that `open`/`close` post), so a sync, a controller reset or a
 `DISC_COMPLETE` cannot race an open or close; a failed `ble_gap_disc` is not recorded as scanning;
@@ -2415,29 +2431,29 @@ freed memory; `open` drops reports left from a previous session. On-air behaviou
 
 ## ADR-0030 — The Wi-Fi/BLE analysis app is always available on the ESP32-S3; no capability gate yet
 
-**Status:** accepted (2026-12-03). Taken as the analysis app is built (STARK-1007). Refines ADR-0027
+**Status:** accepted (2026-12-03). Taken as the analysis app is built (AKN-1007). Refines ADR-0027
 decision 1 and ADR-0028 §2 for the present single-board reality; a product/architecture decision
 delegated to the implementer. Reverses nothing in the receive-first or lazy-bring-up decisions.
 
-**Context.** ADR-0027/0028 planned `STARK_CAP_WIFI`/`STARK_CAP_BLE` bits and an app `caps_required`
+**Context.** ADR-0027/0028 planned `AKN_CAP_WIFI`/`AKN_CAP_BLE` bits and an app `caps_required`
 gate. Building the app exposes three facts the plan did not weigh. (1) **Chicken-and-egg:** ADR-0028
 confirms a radio capability only when its controller comes up, which happens when the app opens it on
 entry — but a `caps_required` gate is checked *before* launch, so the gate could never pass. (2) **It
 would assert a falsehood:** a launch gate means "this may be absent," yet on the ESP32-S3 the Wi-Fi
 and BLE radios are onboard and unconditional — never absent. (3) **Cost without benefit:** the only
-way to make the gate pass is to confirm the bits at boot through `stark_module`, which rewrites the
+way to make the gate pass is to confirm the bits at boot through `akn_module`, which rewrites the
 `module: caps` mask that eleven emulator scenes assert, for a gate that never dims anything on the one
 board that exists.
 
 **Decision.**
 1. **No capability gate for the app on the ESP32-S3.** `apps/app_wifi` has `caps_required = 0`; it is
    always in the launcher. The radios are brought up lazily on entry (ADR-0028); the app shows their
-   live state from `stark_wifi_ready()` / `stark_ble_ready()`, and a radio that fails to come up is an
+   live state from `akn_wifi_ready()` / `akn_ble_ready()`, and a radio that fails to come up is an
    in-app status, not a dimmed launcher row.
-2. **No `STARK_CAP_WIFI` / `STARK_CAP_BLE` bit is introduced now.** They would gate nothing on this
-   board and only perturb the caps mask and its scenes. `stark_caps.h` is unchanged.
+2. **No `AKN_CAP_WIFI` / `AKN_CAP_BLE` bit is introduced now.** They would gate nothing on this
+   board and only perturb the caps mask and its scenes. `akn_caps.h` is unchanged.
 3. **Gating is deferred to the first board that lacks these radios** — a multi-architecture milestone
-   (ADR-0025). That milestone introduces the bits, confirms them from `stark_board` as a board fact,
+   (ADR-0025). That milestone introduces the bits, confirms them from `akn_board` as a board fact,
    and gives the app its `caps_required`, updating the affected scenes then, when the gate earns its
    cost. The capability matrix (docs/PLATFORM.md) records Wi-Fi/BLE as present-on-this-board until then.
 
@@ -2445,12 +2461,12 @@ board that exists.
 
 | Option | Why rejected |
 | --- | --- |
-| `caps_required = STARK_CAP_WIFI`, confirm at boot | Rewrites the `module: caps` mask in eleven scenes (fragile ordered assertions) for a gate that never dims on the only board — cost without benefit |
-| `caps_required = STARK_CAP_WIFI`, confirm on start | Chicken-and-egg: the gate is checked before entry, the cap is confirmed on entry, so the app never launches |
+| `caps_required = AKN_CAP_WIFI`, confirm at boot | Rewrites the `module: caps` mask in eleven scenes (fragile ordered assertions) for a gate that never dims on the only board — cost without benefit |
+| `caps_required = AKN_CAP_WIFI`, confirm on start | Chicken-and-egg: the gate is checked before entry, the cap is confirmed on entry, so the app never launches |
 | Introduce the bits now but leave the app ungated | A capability bit that gates nothing is dead until a second board; adds a `module_core` frontier-bit churn for no present effect |
 
-**Consequences.** STARK-1007 ships `apps/app_wifi` ungated, driving the lazy Wi-Fi/BLE services and
-rendering the survey and device list; no `stark_caps.h`, `module_bridge` or existing-scene caps change.
+**Consequences.** AKN-1007 ships `apps/app_wifi` ungated, driving the lazy Wi-Fi/BLE services and
+rendering the survey and device list; no `akn_caps.h`, `module_bridge` or existing-scene caps change.
 A launcher row is added (menu-order-sensitive scenes are updated in that change). When multi-architecture
 work begins, the capability bits and the gate arrive with the board that needs them.
 
@@ -2469,15 +2485,15 @@ choice — `diagram.json` and the emulator model the real N16R8 with 8 MB octal 
 this a one-symbol change rather than a hardware change. ADR-0004 (band buffers in internal DMA RAM,
 no PSRAM framebuffer) is unchanged.
 
-**Context.** STARK-1007's app is the first code that calls `stark_wifi_start` / `stark_ble_start`, so
-it is the first build in which the linker keeps esp_wifi and the BLE controller; STARK-1005/1006
+**Context.** AKN-1007's app is the first code that calls `akn_wifi_start` / `akn_ble_start`, so
+it is the first build in which the linker keeps esp_wifi and the BLE controller; AKN-1005/1006
 measured a healthy boot heap only because both stacks were dead-stripped. Measured on the pinned
 ESP-IDF v6.1 and esp-emu 0.44.0, boot internal free heap (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL
 | MALLOC_CAP_8BIT)`; PSRAM never counted):
 
 | Build | Boot internal free | Floor 200 000 |
 | --- | --- | --- |
-| main before STARK-1007 (radios stripped) | 217 572 | pass |
+| main before AKN-1007 (radios stripped) | 217 572 | pass |
 | Wi-Fi only linked, no PSRAM | 169 240 | −30 760 |
 | BLE only linked, no PSRAM | 182 280 | −17 720 |
 | both linked, no PSRAM | 145 816 | −54 184 |
@@ -2507,17 +2523,17 @@ RAM, ≈ 58 kB is IRAM-resident **code** (`libbtdm_app` 20.1 kB, `libpp` 15.4 kB
    waits out a flash write. RMT (IR timing) and GDMA keep their IRAM handlers; the GPIO ISR service
    stays `ESP_INTR_FLAG_IRAM`.
 4. **The radio family's own large state in PSRAM** through linker fragments
-   (`components/stark_{wifi,ble}/linker.lf`, `apps/app_wifi/linker.lf`, `extram_bss`, conditional on
+   (`components/akn_{wifi,ble}/linker.lf`, `apps/app_wifi/linker.lf`, `extram_bss`, conditional on
    `SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` like ESP-IDF's own): the two service task stacks and
    survey/device state, and the app's copies. **Safety audit** against the v6.1 rules (external-RAM
    guide, "Restrictions"; `FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`, the IDF default, set explicitly):
    PSRAM is unreachable only while the cache is disabled, i.e. during a flash erase/write, and the only
    code that runs then is the task that started the operation (other tasks are suspended, the other
    core parks in an internal-RAM IPC task, and only IRAM ISRs run, on the interrupt stack). The
-   `stark_wifi` / `stark_ble` task loops call only their transport's `rx` (a FreeRTOS queue receive),
+   `akn_wifi` / `akn_ble` task loops call only their transport's `rx` (a FreeRTOS queue receive),
    the pure analysis step, a mutex and `vTaskDelay` — **no flash, NVS, partition or ROM-flash call, no
    DMA buffer on the stack, no ISR touching the state**; `esp_wifi_init` / `nimble_port_init` (which
-   may read NVS) run in the caller of `stark_*_start` (the app, on an internal stack). TCBs, mutex
+   may read NVS) run in the caller of `akn_*_start` (the app, on an internal stack). TCBs, mutex
    buffers and queues stay internal (FreeRTOS requires internal TCBs). The invariant — *these tasks
    never start a flash operation* — is written next to each fragment; a change that breaks it must
    move the stack back. Not moved: any stack of a task that writes flash or the card (storage, app
@@ -2526,7 +2542,7 @@ RAM, ≈ 58 kB is IRAM-resident **code** (`libbtdm_app` 20.1 kB, `libpp` 15.4 kB
    4 static TX buffers tried in PSRAM first (ESP-IDF forces static TX with PSRAM), AMPDU off, 8
    management buffers. Boot is unaffected; this lowers what `esp_wifi_init` takes from internal RAM.
 6. **Measured at every stage the emulator can run** with a new diagnostic,
-   `stark_diag_log_memory(when)` → `diag: mem <when> int= int_min= int_big= dma= dma_big= psram=`
+   `akn_diag_log_memory(when)` → `diag: mem <when> int= int_min= int_big= dma= dma_big= psram=`
    (internal, all-time internal minimum, largest internal block, DMA-capable, PSRAM — separately):
    at boot and, in the app, on open, after the radios start, during the scan (just before stop) and
    after stop. The scenario gate `mem_min` fails if **int or int_min** at any point is below 200 000.
@@ -2557,7 +2573,7 @@ RAM, ≈ 58 kB is IRAM-resident **code** (`libbtdm_app` 20.1 kB, `libpp` 15.4 kB
 (min 209 776), ≈ 9.8 kB above the floor; PSRAM ≈ 8.36 MB free. The radios cost flash (image
 ≈ 1.30 MB, of the 4 MB app partition) and some peak radio throughput. `diag: mem` lines are a
 standing diagnostic. The on-air memory, flash-write interaction and RF stages are explicitly
-UNVERIFIED until the V1 HIL bring-up (TASKS.md STARK-1007, docs/VALIDATION.md).
+UNVERIFIED until the V1 HIL bring-up (TASKS.md AKN-1007, docs/VALIDATION.md).
 
 **Revisit trigger:** the HIL measurement of internal heap during simultaneous scanning falls below the
 floor (then: fewer static RX buffers, Wi-Fi/BLE time-sharing, or an owner decision on one radio at a
@@ -2573,14 +2589,14 @@ not by widening:** ADR-0023 capped the *storage* test image at five substitution
 whatever a later task would like"); that cap, its list and its check are unchanged. This ADR adds a
 second, independent image with its own closed list. ADR-0018 (why test images exist) applies to both.
 
-**Context.** STARK-1007 must exercise the Wi-Fi/BLE services and the app in the emulator, but
+**Context.** AKN-1007 must exercise the Wi-Fi/BLE services and the app in the emulator, but
 esp-emu 0.44.0 runs neither radio (ADR-0031 §7). Putting fake radio transports into the storage
 image would make it a sixth and seventh substitution — exactly what ADR-0023 forbids — and would mix
 two unrelated fakes' failure modes in one image.
 
 **Decision.**
 1. **`test/emu/radio_image/`** builds the repository's own main, every app and every component with
-   exactly **two** substitutions: `stark_wifi_transport` and `stark_ble_transport`, from
+   exactly **two** substitutions: `akn_wifi_transport` and `akn_ble_transport`, from
    `test/emu/radio_image/components/`. Nothing else differs: same `sdkconfig.defaults` (PSRAM and all),
    and a `partitions.csv` that must equal production's row for row. No other already-approved
    substitute is needed by its scenarios (the I2C transports work in the emulator as they do for
@@ -2624,21 +2640,21 @@ production image can carry the scan scenes and this image shrinks or goes).
 
 **Status:** accepted (2026-12-04). **Amends ADR-0032 decision 1 explicitly** (its own revisit
 trigger: "an ADR that amends one list explicitly"); ADR-0032's text is kept as written for the
-STARK-1007 image. ADR-0023's storage contract (five names) is untouched.
+AKN-1007 image. ADR-0023's storage contract (five names) is untouched.
 
-**Context.** STARK-1008 saves the Wi-Fi/BLE survey to `logs/wifi_NNNN.txt` and must show the file
-written, read back and matching, and a clear refusal without a card (TASKS.md STARK-1008 AC 2). The
+**Context.** AKN-1008 saves the Wi-Fi/BLE survey to `logs/wifi_NNNN.txt` and must show the file
+written, read back and matching, and a clear refusal without a card (TASKS.md AKN-1008 AC 2). The
 emulator has no microSD card: every card scene so far runs the storage image, whose
-`stark_storage_medium` substitute mounts a FAT volume from the `emufat` flash partition and answers
+`akn_storage_medium` substitute mounts a FAT volume from the `emufat` flash partition and answers
 the `emu_medium_present` / `emu_medium_formatted` pokes. The radio fakes live only in the radio
 image, the medium substitute only in the storage image, so no image can run a capture end to end.
 TASKS.md left two options: amend the radio image's list by name, or host-test the capture and run
 only its trigger on the radio image.
 
 **Decision.**
-1. **The radio image's closed list becomes three names:** `stark_wifi_transport`,
-   `stark_ble_transport` and **`stark_storage_medium`**, the last built from the *same* source as the
-   storage image's (`test/emu/storage_image/components/stark_storage_medium`, referenced, not
+1. **The radio image's closed list becomes three names:** `akn_wifi_transport`,
+   `akn_ble_transport` and **`akn_storage_medium`**, the last built from the *same* source as the
+   storage image's (`test/emu/storage_image/components/akn_storage_medium`, referenced, not
    copied, so the two images cannot drift). It is an already-approved substitute (ADR-0018 §3,
    ADR-0023), strictly necessary for AC 2, and the owner's radio-image direction allows exactly that
    ("plus strictly necessary already-approved dependencies").
@@ -2668,9 +2684,11 @@ only its trigger on the radio image.
 
 ## ADR-0034 — 125 kHz RFID and 1-Wire: one LF lab module on a slot, read-only by construction, two new capability bits; the second V2 family
 
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
 **Status:** accepted (2026-12-04). ADR-0025 decision 3 accepted three V2 feature families; the owner
 delegated product decisions and asked that every stage be done in turn without stopping. Wi-Fi/BLE
-analysis closed with STARK-1009. This ADR picks the next family and designs its seam before any code,
+analysis closed with AKN-1009. This ADR picks the next family and designs its seam before any code,
 the way ADR-0027 did for Wi-Fi/BLE. It extends ADR-0009, ADR-0021 and ADR-0025 and reverses none of
 them.
 
@@ -2682,7 +2700,7 @@ what shape?
   (HARDWARE.md). esp-emu 0.44.0 models no USB OTG device. It also has the higher misuse risk
   (SECURITY_SCOPE §2: own, consenting machines only), which needs a policy as strict as Sub-GHz
   transmit.
-* **125 kHz RFID and 1-Wire** are *read* features. The STARK ONE pattern fits them directly: a
+* **125 kHz RFID and 1-Wire** are *read* features. The AKN ONE pattern fits them directly: a
   module on the slot, a pure decoder fed from edge timings, a test-only fake at one transport seam,
   and an emulator scene. Their cores (Manchester and FSK demodulation, EM4100 framing and parity,
   1-Wire CRC-8 and the ROM search) can be fully host-tested from published specifications.
@@ -2697,23 +2715,23 @@ the main board before V1, and the module bus (ADR-0021) exists for this kind of 
    ADR-0025 licence rule, and a transmit-style policy (an explicit confirm, a visible running state,
    an abort key, no hidden or boot-time typing).
 2. **One "LF lab module" on slot 0, declared by its ID EEPROM** like the CC1101 (ADR-0021,
-   ADR-0022). It has module id `0x0C01`. Its caps are `STARK_CAP_LF125 | STARK_CAP_ONEWIRE |
-   STARK_CAP_MOD_IRQ`. The pins:
+   ADR-0022). It has module id `0x0C01`. Its caps are `AKN_CAP_LF125 | AKN_CAP_ONEWIRE |
+   AKN_CAP_MOD_IRQ`. The pins:
    * `MOD_IRQ0` (GPIO 41) drives the 125 kHz carrier into the coil driver, generated by LEDC.
    * `MOD_IRQ1` (GPIO 42) receives the demodulated envelope from the module's comparator; RMT
      receive gives edge durations at 1 µs.
    * `MOD_CS` (GPIO 40) is the 1-Wire data line: open-drain, with the 4.7 kΩ pull-up on the module.
      The module declares no `MOD_SPI`, so SPI2 never selects it.
-   The module driver leases all three pins through `stark_module` while the module is present, and
+   The module driver leases all three pins through `akn_module` while the module is present, and
    the lab tools lose them exactly as they lose any claimed slot (HARDWARE.md §2.4). The physical
    circuit (coil, driver, detector and comparator values) is a V1 parts task. Here it is a written
    assumption checked at bring-up.
-3. **Two new capability bits: `STARK_CAP_LF125` (bit 8) and `STARK_CAP_ONEWIRE` (bit 9).** Bits 6
+3. **Two new capability bits: `AKN_CAP_LF125` (bit 8) and `AKN_CAP_ONEWIRE` (bit 9).** Bits 6
    and 7 stay reserved for Wi-Fi/BLE (ADR-0027 decision 1, deferred by ADR-0030). Each bit is
    declared by the module and confirmed by its driver: LF125 when the carrier starts and the
    receive channel opens, ONEWIRE when the line idles high. The bits land with the driver that
    confirms them, not in this ADR, so `check_caps.py` holds at every commit.
-4. **Read-only by construction.** The transport seam `stark_lf_transport` exposes the following:
+4. **Read-only by construction.** The transport seam `akn_lf_transport` exposes the following:
    * carrier on and off
    * take the received edge durations
    * the 1-Wire primitives reset/presence, read slot, and the write-slot timing the bus protocol
@@ -2728,10 +2746,10 @@ the main board before V1, and the module bus (ADR-0021) exists for this kind of 
    bytes are written on the wire by protocol necessity, but only from a fixed table of read and
    convert commands.
 5. **Pure, host-tested cores, clean-room from published specifications.**
-   * `components/stark_lf`: Manchester (biphase) and FSK demodulation from edge durations; EM4100
+   * `components/akn_lf`: Manchester (biphase) and FSK demodulation from edge durations; EM4100
      (EM4102) 64-bit framing, with a 9-bit header, row and column parity and a 40-bit ID; HID 26-bit
      H10301 over FSK2a; clock detection between RF/32 and RF/64.
-   * `components/stark_onewire`: the Maxim CRC-8, a ROM code parse (family, serial, CRC), the
+   * `components/akn_onewire`: the Maxim CRC-8, a ROM code parse (family, serial, CRC), the
      Search ROM algorithm (Maxim application note 187) against a modelled bus, and the DS18B20
      scratchpad (temperature, resolution, CRC).
    Vectors are derived from the datasheets and checked against an independent Python reference, as
@@ -2741,15 +2759,15 @@ the main board before V1, and the module bus (ADR-0021) exists for this kind of 
    captures generated from the spec vectors and a modelled 1-Wire bus (a DS18B20 and an iButton
    DS1990A of our own). It runs on a **test image of its own**, following the pattern of ADR-0032:
    * an explicit allowlist enforced by `check_emu_image.py`;
-   * three substitutions — `stark_module_transport` (the module's 24C02 descriptor),
-     `stark_lf_transport` and `stark_storage_medium`;
+   * three substitutions — `akn_module_transport` (the module's 24C02 descriptor),
+     `akn_lf_transport` and `akn_storage_medium`;
    * the storage image's five and the radio image's three stay closed.
    The transport task writes the image's ADR. Real coil coupling, read range, the comparator
    threshold, 1-Wire timing on a real line and an iButton contact are V1 exit 15 and
-   `docs/bringup/v1-lf.md`.
+   `docs/archive/legacy-bringup/v1-lf.md`.
 7. **Logging to the card only.** A read can be saved, on a confirmed press, as `logs/lf_NNNN.txt`.
    The record is the tag's type and ID (or the ROM codes and temperatures), written and read back as
-   the Wi-Fi survey is (STARK-1008). The console carries the type, bit count and a hash, never an ID
+   the Wi-Fi survey is (AKN-1008). The console carries the type, bit count and a hash, never an ID
    or a ROM code. An ID read from a tag we do not own is not an identifier we may reproduce, so it
    is never printed where a log can collect it.
 
@@ -2765,11 +2783,11 @@ the main board before V1, and the module bus (ADR-0021) exists for this kind of 
 | Add the LF fake to the storage or radio test image | Both contracts are closed by name (ADR-0023, ADR-0032, ADR-0033). A family image keeps each allowlist minimal and auditable |
 
 **Consequences.**
-* `stark_caps.h` will gain bits 8 and 9, with their driver.
+* `akn_caps.h` will gain bits 8 and 9, with their driver.
 * `test/fake/fake_module_catalog.h` gains the LF module's descriptor with its transport task.
 * ROADMAP gains a "V2 — 125 kHz RFID and 1-Wire (read-only)" milestone, and V1 gains exit 15 when
   the checklist is written.
-* TASKS opens STARK-1101 … STARK-1108, starting with the pure cores.
+* TASKS opens AKN-1101 … AKN-1108, starting with the pure cores.
 * SECURITY_SCOPE §2 already carries the family from ADR-0025, and §3 already excludes cloning and
   emulation, so no scope text changes.
 * No code behaviour changes in this ADR's own change set.
@@ -2782,21 +2800,21 @@ the main board before V1, and the module bus (ADR-0021) exists for this kind of 
   before it becomes a task.
 * A request to write our own tags, which needs its own ADR against §3.
 
-**Amended by ADR-0035 (STARK-1104):** the module declares `0x318` (with `MOD_SPI`, so its lease
-carries `MOD_CS`), and one service, `stark_lf`, owns the module for both halves.
+**Amended by ADR-0035 (AKN-1104):** the module declares `0x318` (with `MOD_SPI`, so its lease
+carries `MOD_CS`), and one service, `akn_lf`, owns the module for both halves.
 
 ## ADR-0035 — The LF lab module: its wiring bits, one owner for both halves, and an LF test image with three substitutions
 
-**Status:** accepted (2026-12-05), during STARK-1104. It settles three points ADR-0034 left to the
+**Status:** accepted (2026-12-05), during AKN-1104. It settles three points ADR-0034 left to the
 transport task, and amends one ADR-0034 detail on purpose.
 
 **Context.** Three findings came out of building the seam:
-* **The descriptor caps.** `stark_module_claim()` gives a driver `MOD_CS` only when the descriptor
-  declares `STARK_CAP_MOD_SPI`, and `MOD_IRQ0/1` only with `STARK_CAP_MOD_IRQ` (ADR-0021 §6).
+* **The descriptor caps.** `akn_module_claim()` gives a driver `MOD_CS` only when the descriptor
+  declares `AKN_CAP_MOD_SPI`, and `MOD_IRQ0/1` only with `AKN_CAP_MOD_IRQ` (ADR-0021 §6).
   ADR-0034 §2 planned the LF module with `MOD_IRQ` alone and its 1-Wire line on `MOD_CS`. As
   planned, that module could not lease the line it needs.
-* **Ownership.** A slot has one owner at a time (`STARK_ERR_BUSY` for a second claim). ADR-0034
-  planned two services, `stark_lf` and `stark_onewire`, on one module. Both cannot hold its lease.
+* **Ownership.** A slot has one owner at a time (`AKN_ERR_BUSY` for a second claim). ADR-0034
+  planned two services, `akn_lf` and `akn_onewire`, on one module. Both cannot hold its lease.
 * **The emulator.** The scenes need the module present, so the module bus's fake 24C02 is
   required. They need the fake LF transport, and a save needs the card. Those are three
   substitutions, and every existing image's contract is closed by name (ADR-0023, ADR-0032,
@@ -2807,28 +2825,28 @@ transport task, and amends one ADR-0034 detail on purpose.
    wiring bit, so it says the module uses its `MOD_CS` line. For this module that line is the 1-Wire
    data line, an open-drain GPIO. The transport never attaches it to SPI2, so the shared bus never
    selects it.
-   * The SPI probe already refuses any slot whose descriptor has a function bit (STARK-0706), so
+   * The SPI probe already refuses any slot whose descriptor has a function bit (AKN-0706), so
      the lab cannot talk SPI to it either.
    * `module_desc_caps_supported()` gains the rule a radio has: `LF125` or `ONEWIRE` needs both
      wiring bits.
    * `LF125` and `ONEWIRE` join the exclusive set, like `SUBGHZ`: slot 0 is the only slot that
      wires all three lines.
    * This amends ADR-0034 §2's caps value (`0x310` becomes `0x318`) and nothing else.
-2. **One owner: `stark_lf` holds the lease and serves both halves.**
+2. **One owner: `akn_lf` holds the lease and serves both halves.**
    * The slot is claimed, the transport opened (GPIO only: the 1-Wire line released high) and the
-     bits confirmed from the UI task, on every `STARK_SYS_MODULE` change (`stark_lf_refresh()`,
-     called by `main/module_bridge.c` beside `stark_lab_refresh()`).
+     bits confirmed from the UI task, on every `AKN_SYS_MODULE` change (`akn_lf_refresh()`,
+     called by `main/module_bridge.c` beside `akn_lab_refresh()`).
    * Confirmation is synchronous: `LF125` when the claim and the open succeed, `ONEWIRE` when the
      line also reads high at idle. It allocates nothing and starts no task. The carrier, the RMT
-     channel and any read session start only when an app asks (STARK-1105).
-   * `stark_onewire` stays a pure core that `stark_lf` drives through `ow_bus_t`.
-   * The transport's bit-level 1-Wire write exists only for that adapter. STARK-1107's guard
+     channel and any read session start only when an app asks (AKN-1105).
+   * `akn_onewire` stays a pure core that `akn_lf` drives through `ow_bus_t`.
+   * The transport's bit-level 1-Wire write exists only for that adapter. AKN-1107's guard
      enforces that nothing else calls it.
    * This replaces ADR-0034's two services with one; the pure cores are unchanged.
 3. **An LF test image with exactly three substitutions**, built like the radio image (ADR-0032):
-   * `stark_lf_transport` from `test/emu/lf_image/components`: a fake that replays the generated
+   * `akn_lf_transport` from `test/emu/lf_image/components`: a fake that replays the generated
      edge lists and drives the modelled 1-Wire bus (`test/fake/fake_onewire.c`), chosen by a poke.
-   * `stark_module_transport` and `stark_storage_medium`, built **by name** from the storage
+   * `akn_module_transport` and `akn_storage_medium`, built **by name** from the storage
      image's own directories, as ADR-0033 did for the medium. One source per fake, so nothing
      drifts.
 
@@ -2843,29 +2861,29 @@ transport task, and amends one ADR-0034 detail on purpose.
 
 | Option | Why rejected |
 | --- | --- |
-| A new wiring bit for "MOD_CS as GPIO" | A fourth claim kind in `stark_module` and the catalogue for one module; `MOD_SPI` already means "uses the slot's chip-select line" to the claim, and nothing attaches SPI without a driver asking |
+| A new wiring bit for "MOD_CS as GPIO" | A fourth claim kind in `akn_module` and the catalogue for one module; `MOD_SPI` already means "uses the slot's chip-select line" to the claim, and nothing attaches SPI without a driver asking |
 | 1-Wire on `MOD_IRQ1` and the envelope on `MOD_CS` | RMT receive needs an input-capable pin either way, but `MOD_CS` is the line the lab hands out first; keeping the analogue path on the IRQ pins matches the CC1101's wiring and the planned module |
-| Two services sharing the lease | `stark_module` has one owner per slot by design (ADR-0021 §6); a shared lease would need a new arbitration rule for one module |
+| Two services sharing the lease | `akn_module` has one owner per slot by design (ADR-0021 §6); a shared lease would need a new arbitration rule for one module |
 | A task of its own for the LF watcher | Internal RAM: the boot heap is 11 kB above the floor (211 364 B). A claim and a GPIO read on the UI task cost no stack of their own |
 | Put the LF fake in the storage or radio image | Their contracts are closed by name; a family image keeps each allowlist small and auditable (ADR-0034 §6) |
 
 **Consequences.**
-* `stark_caps.h` gains bits 8 and 9. `module_desc.c` gains the wiring rule, and `module_core.c`
+* `akn_caps.h` gains bits 8 and 9. `module_desc.c` gains the wiring rule, and `module_core.c`
   the exclusivity.
 * The catalogue (`scripts/gen_module_vectors.py`) appends entry 35, `lf_module`.
-* `stark_lf` becomes L3 (its pure cores stay pure).
+* `akn_lf` becomes L3 (its pure cores stay pure).
 * There is a new image, `test/emu/lf_image`, with a build option (`scripts/build.sh --emu-lf`), a
   CI job and `test/emu/lf/*.toml` scenes.
 
 **Revisit trigger:** a second module that wants `MOD_CS` as a GPIO (then a wiring bit of its own
 may pay), or the V1 parts task moving the 1-Wire line.
 
-**Addendum (STARK-1106): the medium's mount transient on the LF image.**
+**Addendum (AKN-1106): the medium's mount transient on the LF image.**
 * **What happens.** On the LF test image the emulated card (the storage image's flash-FAT medium,
   with wear levelling) takes about 9 KB of internal RAM while it mounts at boot, and gives it back.
   The all-time minimum (`int_min`) after that mount is about 198 800 bytes, while the free internal
   heap (`int`) stays at about 207 200.
-* **Why it is not the app.** The transient happens before any LF code runs (the first stark_diag
+* **Why it is not the app.** The transient happens before any LF code runs (the first akn_diag
   line after `storage: mounted` already shows it). The radio image has the same transient but a
   larger heap, because its radio libraries are fakes, so it never showed.
 * **The production image is not affected.** In the emulator it has no card. A real microSD's
@@ -2883,7 +2901,7 @@ may pay), or the V1 parts task moving the 1-Wire line.
 
 ## ADR-0036 — USB-HID: a keyboard on the native USB port, armed only from its app, typing our own scripts under a fixed output policy; the third V2 family
 
-**Status:** accepted (2026-12-05), STARK-1200. ADR-0025 decision 3 accepted USB-HID as a V2 family,
+**Status:** accepted (2026-12-05), AKN-1200. ADR-0025 decision 3 accepted USB-HID as a V2 family,
 and ADR-0034 decision 1 deferred it to an ADR of its own. That ADR has to settle the USB pins against
 the console, the USB stack under the ADR-0025 licence rule, and an output policy as strict as Sub-GHz
 transmit. The owner delegated product decisions. This ADR extends ADR-0025, ADR-0028 and ADR-0030
@@ -2911,13 +2929,13 @@ and reverses none of them.
    firmware never uses it.
 2. **The stack: `espressif/esp_tinyusb` over TinyUSB, from the component registry.** Both are
    permissive (Apache-2.0 and MIT), so ADR-0025 decision 4 is satisfied without a GPL fallback. The
-   version is pinned in `dependencies.lock` by the task that adds it (STARK-1204), and the licences
+   version is pinned in `dependencies.lock` by the task that adds it (AKN-1204), and the licences
    are recorded in PLATFORM.md.
    * **One interface: a HID keyboard.** It uses the boot-protocol 8-byte report (modifiers, a
      reserved byte, six keys). There is no mouse, consumer-control, mass-storage, CDC or vendor
      interface: nothing that could carry data back from the host or present a drive.
    * **Honest descriptors.** The descriptors carry Espressif's VID (0x303A) with the PID the stack
-     assigns to a TinyUSB HID device, and "STARK ONE" as the manufacturer and product strings.
+     assigns to a TinyUSB HID device, and "AKN ONE" as the manufacturer and product strings.
      Another vendor's VID/PID or product name (posing as a known keyboard) is never used: that would
      be the covert operation §3 excludes.
 3. **Armed only from its app; nothing at boot or on a plug.** The USB stack is installed only when
@@ -2949,19 +2967,19 @@ and reverses none of them.
      abort sends an all-keys-up report first, so no key is left held on the host.
    * **Refusals.** A script over any limit is refused before arming, with the reason. Each refusal is
      logged (`hid: run refused: <reason>`).
-5. **Our own script format, `stark-hid v1`.**
-   * **The format.** Plain text starting `# stark-hid v1`, with the commands `TEXT <rest of line>`,
+5. **Our own script format, `akn-hid v1`.**
+   * **The format.** Plain text starting `# akn-hid v1`, with the commands `TEXT <rest of line>`,
      `ENTER`, `TAB`, `KEY <combo>` (for example `KEY CTRL+ALT+T`), `DELAY <ms>` and `#` comments.
      `TEXT` takes printable ASCII typed through a US layout table, and anything else is a parse error
      with a line number. Other layouts wait for a revisit.
    * **No compatibility with an existing payload language.** That is deliberate: no third-party
      payload collection runs here unread.
-   * **The user's own scripts only.** Scripts are read from the user's card, `/stark/scripts/*.txt`
-     (amended by STARK-1206: the storage model has no subdirectories, so `scripts` is a fifth
+   * **The user's own scripts only.** Scripts are read from the user's card, `/akn/scripts/*.txt`
+     (amended by AKN-1206: the storage model has no subdirectories, so `scripts` is a fifth
      storage directory beside `captures`, `logs`, `apps` and `config`).
      The firmware bundles none and fetches none over a network (§3: no bundled third-party
      payloads).
-   * **The parser, the key map and the runner are pure** (`components/stark_hid`) and host-tested.
+   * **The parser, the key map and the runner are pure** (`components/akn_hid`) and host-tested.
      The key map is derived from the USB HID Usage Tables (keyboard page 0x07).
 6. **Logging: what ran, never what was typed.**
    * **Console.** The console carries counts, durations, a script hash and the outcome
@@ -2971,22 +2989,22 @@ and reverses none of them.
      size, FNV-1a hash, counts and outcome, without its content. It is written and read back like
      the LF and Wi-Fi records (guardrail 5).
 7. **Emulator-verified, physical at HIL.**
-   * **The transport seam.** `stark_usb_transport` is the only code that calls the USB stack. A
+   * **The transport seam.** `akn_usb_transport` is the only code that calls the USB stack. A
      test-only fake models a host that enumerates, receives the reports, decodes them through its own
      US table, and can unplug or suspend. It logs `emu-usb:` lines with a count and a hash of what it
      received, never the text.
-   * **A test image of its own.** It follows ADR-0032, with its contract written by STARK-1204:
-     `stark_usb_transport` and `stark_storage_medium` substituted by name, and the other images'
+   * **A test image of its own.** It follows ADR-0032, with its contract written by AKN-1204:
+     `akn_usb_transport` and `akn_storage_medium` substituted by name, and the other images'
      contracts kept closed.
    * **The production image.** It links the real stack and must still boot with at least
      200 000 bytes of internal RAM free. The armed state's real memory is UNVERIFIED in the emulator
      and is measured on silicon.
    * **HIL work.** Enumeration on our own Linux, macOS and Windows machines, typing accuracy, abort
      latency and the absence of typing at boot or on a plug are the V1 checklist
-     (`docs/bringup/v1-hid.md`).
+     (`docs/archive/legacy-bringup/v1-hid.md`).
 8. **A CI guard, `check_hid_policy.py`.** It checks that:
-   * the USB stack is called only in `stark_usb_transport`, and that transport only from
-     `stark_hid`'s owner;
+   * the USB stack is called only in `akn_usb_transport`, and that transport only from
+     `akn_hid`'s owner;
    * no interface other than the keyboard appears, and no third-party VID is used;
    * nothing on a boot or event path reaches the install;
    * the policy constants match this ADR.
@@ -3006,11 +3024,11 @@ and reverses none of them.
 
 **Consequences.**
 * ROADMAP gains "V2 — USB-HID (own, consenting machines)", and V1 gains exit 16 when the checklist
-  is written (STARK-1208).
-* TASKS opens STARK-1201 … STARK-1208. The pure cores come first.
+  is written (AKN-1208).
+* TASKS opens AKN-1201 … AKN-1208. The pure cores come first.
 * SECURITY_SCOPE §4 gains guardrail 8 (USB-HID output), which states decisions 3, 4 and 6. The §2
   row already admits the family.
-* `dependencies.lock` gains `esp_tinyusb` and `tinyusb` with STARK-1204, not here.
+* `dependencies.lock` gains `esp_tinyusb` and `tinyusb` with AKN-1204, not here.
 * No code behaviour changes in this ADR's own change set.
 
 **Revisit trigger:**
@@ -3019,7 +3037,7 @@ and reverses none of them.
 * A request for a mouse or another interface.
 * A finding at HIL that 10 ms per report is too fast for a host.
 
-**Addendum (STARK-1206): where the app sits, and what the emulator cannot reach.**
+**Addendum (AKN-1206): where the app sits, and what the emulator cannot reach.**
 * **Its own launcher category.** The app is "HID Keyboard" in a category of its own, "USB". It is
   registered right after Hello, so the category sorts between Examples and Lab. It has no
   capability gate, so unlike the LF row it is never dimmed, and every key path through its row
@@ -3042,7 +3060,7 @@ and reverses none of them.
 
 ## ADR-0037 — The USB test image: a fake host and the card, two substitutions; the real stack is in every image
 
-**Status:** accepted (2026-12-05), during STARK-1204. ADR-0036 §7 left the USB test image's
+**Status:** accepted (2026-12-05), during AKN-1204. ADR-0036 §7 left the USB test image's
 contract to the transport task.
 
 **Context.**
@@ -3056,11 +3074,11 @@ contract to the transport task.
 
 **Decision.**
 1. **Two substitutions, by name:**
-   * `stark_usb_transport`, from `test/emu/usb_image/components/`. This is a fake host. It
+   * `akn_usb_transport`, from `test/emu/usb_image/components/`. This is a fake host. It
      configures the device 300 ms after install, or never, unplugs or suspends after a set number
      of reports, or fails the install. It is steered by the pokes `emu_usb_scene` and
      `emu_usb_after`.
-   * `stark_storage_medium`, from the storage image's directory, the same fake card the radio and
+   * `akn_storage_medium`, from the storage image's directory, the same fake card the radio and
      LF images use.
 
    The partition table is production's plus the `emufat` row.
@@ -3072,14 +3090,14 @@ contract to the transport task.
      each image's `dependencies.lock` gains the component.
 3. **What the fake host proves.**
    * **Decoding.** It decodes each press report through a US table of its own, written
-     independently of `stark_hid`'s key map, into a stream: printable characters, `\n` for Enter,
+     independently of `akn_hid`'s key map, into a stream: printable characters, `\n` for Enter,
      `\t` for Tab, and 0x01/modifiers/usage for anything else.
    * **Logging.** At uninstall it logs the stream's FNV-1a hash, the report and keystroke counts,
      and whether the last report released every key. It never logs the stream itself.
    * **End to end.** A scene therefore checks the run against the script's expected hash, and that
-     the run ends with the keys up (STARK-1206).
+     the run ends with the keys up (AKN-1206).
 4. **Memory on this image is the fake's.** Production must still boot with ≥ 200 000 bytes of
-   internal RAM free once the stack is linked (STARK-1205). The armed state's real memory is a
+   internal RAM free once the stack is linked (AKN-1205). The armed state's real memory is a
    silicon measurement (ADR-0036 §7).
 
 **Alternatives rejected**
@@ -3088,7 +3106,7 @@ contract to the transport task.
 | --- | --- |
 | Put the fake in the storage, radio or LF image | Their contracts are closed by name; a family image keeps each allowlist small |
 | A fake without the stack's dependency | The component sets and sdkconfigs would differ from production, and the image check would need an exception for a managed component, which is a wider hole than declaring an unused dependency |
-| Install the real stack in the emulator | esp-emu has no USB OTG peripheral; whether the install fails cleanly there is measured on the production image (STARK-1206), not relied on |
+| Install the real stack in the emulator | esp-emu has no USB OTG peripheral; whether the install fails cleanly there is measured on the production image (AKN-1206), not relied on |
 
 **Consequences.**
 * `test/emu/usb_image` gets a build option (`scripts/build.sh --emu-usb`), two CI jobs
@@ -3102,7 +3120,7 @@ revisit).
 
 ## ADR-0038 — Power management, first part: an idle policy for the backlight, a hold for visible work, light sleep evaluated in the emulator, the battery deferred to the V1 parts
 
-**Status:** accepted (2026-12-05), STARK-1300. The three V2 feature families are complete
+**Status:** accepted (2026-12-05), AKN-1300. The three V2 feature families are complete
 (ADR-0027, ADR-0034, ADR-0036). ROADMAP's V2 candidate scope lists power management first: backlight
 dimming, light sleep between inputs, and a battery SoC with a runtime estimate. The owner delegated
 product decisions. This ADR takes what can be built and verified now and defers what cannot.
@@ -3110,7 +3128,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
 **Context.**
 * **The backlight.** The panel's backlight is the largest steady load the firmware controls:
   60–100 mA at full brightness (HARDWARE §3.1). It is already a PWM channel
-  (`stark_display_set_backlight`) with a brightness setting.
+  (`akn_display_set_backlight`) with a brightness setting.
 * **No battery yet.** The DevKit has no cell, charger or gauge. HARDWARE.md names a "TP4056-class
   charger + gauge" for V1, but no part is chosen. A driver for an unchosen part would be guesswork.
 * **No measurable sleep.** ESP-IDF's automatic light sleep (`CONFIG_PM_ENABLE`, DFS and tickless
@@ -3124,7 +3142,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
   (`v05-soak`).
 
 **Decision.**
-1. **The idle policy is a pure core: `components/stark_power`, `power_idle`, host-tested.** It has
+1. **The idle policy is a pure core: `components/akn_power`, `power_idle`, host-tested.** It has
    three states:
    * **ACTIVE:** the brightness setting.
    * **DIM:** 20 % (or the setting, if lower).
@@ -3138,7 +3156,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
 3. **Only a dark screen swallows the waking key.** A key pressed while OFF wakes the screen and is
    consumed: it never reaches the UI (`power: wake (key consumed)`). A key while DIM wakes the
    screen and is delivered as usual, since the screen was visible. The UI gets a key filter that
-   the composition root installs, so stark_ui does not depend on stark_power.
+   the composition root installs, so akn_ui does not depend on akn_power.
 4. **Visible work holds the screen on.** While an app's worker runs, the policy is held ACTIVE:
    * a HID run, which must be visible (ADR-0036 §4);
    * an LF read;
@@ -3146,7 +3164,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
    * a save, a capture or a transmit.
 
    The hold is counted and released when the worker returns. The composition root wires it, so
-   stark_app does not call stark_power.
+   akn_app does not call akn_power.
 5. **Light sleep is evaluated, not assumed.** A task enables automatic light sleep with DFS and
    tickless idle in the one firmware, then runs every emulator scene and soak:
    * if every gate holds, it stays, with the radios and USB holding their PM locks while active;
@@ -3175,10 +3193,10 @@ product decisions. This ADR takes what can be built and verified now and defers 
 **Consequences.**
 * ROADMAP gains "V2 — power management, part 1", and V1 gains exit 17 when the checklist is
   written.
-* TASKS opens STARK-1301 … STARK-1305.
-* `stark_settings` gains a fifth setting. The Settings app's rows change in their scenes. The
+* TASKS opens AKN-1301 … AKN-1305.
+* `akn_settings` gains a fifth setting. The Settings app's rows change in their scenes. The
   `settings: loaded` line was kept as it was: the new setting is logged by the power service
-  (STARK-1302).
+  (AKN-1302).
 * No code behaviour changes in this ADR's own change set.
 
 **Revisit trigger:**
@@ -3186,7 +3204,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
 * Light sleep's evaluation outcome (an addendum here).
 * A user report that 20 % dim is too dark or too bright.
 
-**Addendum (STARK-1304): automatic light sleep is left off.**
+**Addendum (AKN-1304): automatic light sleep is left off.**
 * **What was tried.** `CONFIG_PM_ENABLE` with FreeRTOS tickless idle, and `esp_pm_configure` at
   boot (80–240 MHz DFS, `light_sleep_enable`), in the one firmware.
 * **What it costs in internal RAM.** The production boot's `int_min` was 207 508 B before:
@@ -3195,7 +3213,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
   * with those two retentions off (the CPU and tags stay powered while asleep): 203 332 B, 4 176 B
     lower, which is the sleep code ESP-IDF places in IRAM.
 * **Why it stays off.** The storage test image already had the thinnest margin (201 000 B,
-  STARK-1206). With light sleep it boots at 196 792 B, below the floor. The floor is not lowered,
+  AKN-1206). With light sleep it boots at 196 792 B, below the floor. The floor is not lowered,
   and a test image is gated like production. The memory gate failed first, so the timing gates
   (key repeat, IR, LF, Sub-GHz) were not reached.
 * **A second finding.** ESP-IDF's sleep configuration also enables GPIO isolation in sleep by
@@ -3208,7 +3226,7 @@ product decisions. This ADR takes what can be built and verified now and defers 
 
 ## ADR-0039 — Host tools for the card's files: one stdlib-only Python package, read-only, held to the firmware by its own written files
 
-**Status:** accepted (2026-12-06), STARK-1400. ROADMAP's V2 candidate scope lists "capture file
+**Status:** accepted (2026-12-06), AKN-1400. ROADMAP's V2 candidate scope lists "capture file
 format tooling on the host". With the three feature families and power part 1 done, this is the
 remaining candidate that needs no hardware. The owner delegated product decisions.
 
@@ -3219,7 +3237,7 @@ remaining candidate that needs no hardware. The owner delegated product decision
   * NFC dumps (`captures/nfc_NNNN.nfc`, docs/nfc-format.md);
   * the Wi-Fi/BLE survey (`logs/wifi_NNNN.txt`), the LF read (`logs/lf_NNNN.txt`) and the HID run
     record (`logs/hid_NNNN.txt`);
-  * the user's own HID scripts (`/stark/scripts/*.txt`, docs/hid-format.md).
+  * the user's own HID scripts (`/akn/scripts/*.txt`, docs/hid-format.md).
 
   Each format is documented, and each firmware parser or writer is host-tested.
 * **What is missing.** Nothing reads them on a PC except a text editor: there is no check that a
@@ -3227,8 +3245,8 @@ remaining candidate that needs no hardware. The owner delegated product decision
 * **The risk.** A second implementation of each format can drift from the firmware's.
 
 **Decision.**
-1. **One package, `tools/starkcard`.** Python 3.11 or later, standard library only, the same rule
-   as `scripts/`. Invoked as `python3 -m starkcard` from `tools/`:
+1. **One package, `tools/akncard`.** Python 3.11 or later, standard library only, the same rule
+   as `scripts/`. Invoked as `python3 -m akncard` from `tools/`:
    * `check FILE…` (exit 1 on any invalid file);
    * `show FILE`;
    * `export --json FILE…`.
@@ -3243,7 +3261,7 @@ remaining candidate that needs no hardware. The owner delegated product decision
    name the line.
 4. **Held to the firmware by the firmware's own output.** A host-built C program writes one file of
    each kind with the firmware's own pure writers: `lf_log`, `wifi_log`, `hid_record`, the ir and
-   rf writers and the NFC dump writer. A CTest runs `starkcard check` on them. If a writer changes
+   rf writers and the NFC dump writer. A CTest runs `akncard check` on them. If a writer changes
    its format without the tool following, the host tests fail.
 5. **Documentation.** `docs/host-tools.md`, with a row in docs/DEVELOPMENT.md.
 
@@ -3258,7 +3276,7 @@ remaining candidate that needs no hardware. The owner delegated product decision
 
 **Consequences.**
 * ROADMAP gains "V2 — host tools for the card's files".
-* TASKS opens STARK-1401 … STARK-1404.
+* TASKS opens AKN-1401 … AKN-1404.
 * The CI host job runs the tool's unit tests through the existing `scripts/test_*.py` discovery,
   and the fixture check through CTest.
 
@@ -3268,7 +3286,7 @@ remaining candidate that needs no hardware. The owner delegated product decision
 
 ## ADR-0040 — USB firmware update: dual-OTA flash, an image verified before it boots, staged over an armed MSC volume; the fourth V2 family
 
-**Status:** accepted (2026-12-10), STARK-1500. ADR-0025's V2 candidate scope lists "OTA/USB firmware
+**Status:** accepted (2026-12-10), AKN-1500. ADR-0025's V2 candidate scope lists "OTA/USB firmware
 update". With the three feature families, power part 1 and the host tools done, and the battery
 parked at the V1 parts (ADR-0038 §6), this is the remaining candidate that advances the product and
 needs no new hardware to verify in software and the emulator. The owner delegated product decisions.
@@ -3278,12 +3296,12 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
 * **What is missing.** The device can only be updated by a wired flash from a developer's PC
   (`idf.py flash`). There is no path for the owner to update it from a released image, and no
   in-field way to recover from a bad image.
-* **The flash today.** `partitions.csv` (STARK-0001) is a single `factory` app of 4 MB on a 16 MB
+* **The flash today.** `partitions.csv` (AKN-0001) is a single `factory` app of 4 MB on a 16 MB
   part; its own comment says "OTA and storage slots are added by later milestones". There is no
   `otadata`, so the bootloader cannot choose between images and cannot roll back.
 * **The USB port.** ADR-0036 brought up `espressif/esp_tinyusb` over TinyUSB on the native USB port
   (GPIO 19/20), armed only from an app, and left the console on UART0. That stack and the
-  `stark_usb_transport` seam are reused here.
+  `akn_usb_transport` seam are reused here.
 * **The emulator.** esp-emu models no USB OTG device (ADR-0036), so enumeration and the MSC transfer
   on a real bus are HIL-only. The OTA apply/verify/rollback logic runs against emulated flash, and
   the pure core is host-tested — the same software/emulator-first, physical-at-HIL split as every V2
@@ -3306,7 +3324,7 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
    whose secure version is older than the running one is refused. The `factory` slot is dropped;
    every emulator image's partition table follows, since they are all built from the production table
    (ADR-0037).
-3. **A pure core, `stark_fwupdate`, host-tested, no ESP-IDF header.** It parses the image's
+3. **A pure core, `akn_fwupdate`, host-tested, no ESP-IDF header.** It parses the image's
    `esp_app_desc` (magic, project name, app and IDF version, the 32-byte SHA-256), checks the image
    fits the inactive slot, enforces anti-rollback, and runs the update state machine: `IDLE →
    RECEIVING → VERIFYING → READY → APPLYING → PENDING_VERIFY → CONFIRMED | ROLLED_BACK`. Every
@@ -3319,7 +3337,7 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
    `fwstage` FAT volume; the owner copies `firmware.bin` onto it from any OS with no host driver and
    no third-party tool. The device reads the staged file back, verifies it (decision 3), shows its
    project name, version, size and SHA-256, and applies it to the inactive slot **only** after the
-   owner confirms in the app. Honest descriptors (Espressif VID 0x303A, "STARK ONE" strings), as
+   owner confirms in the app. Honest descriptors (Espressif VID 0x303A, "AKN ONE" strings), as
    ADR-0036 fixed.
 5. **An emulator test image and a HIL checklist.** A `fwupdate` test image (ADR-0037's pattern,
    `scripts/check_emu_image.py --image fwupdate`) substitutes a fake host that writes the staged
@@ -3327,7 +3345,7 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
    image → verify → apply → reset → the new slot self-confirms; a second stages a bad image (SHA-256
    mismatch, then an older version) and the device refuses it and stays on the running slot. Real USB
    enumeration, the MSC transfer on a real bus, real flash-write timing and a real power-loss during
-   apply are a V1 HIL step (`docs/bringup/v1-fwupdate.md`), marked UNVERIFIED until then.
+   apply are a V1 HIL step (`docs/archive/legacy-bringup/v1-fwupdate.md`), marked UNVERIFIED until then.
 
 **Alternatives rejected**
 
@@ -3341,8 +3359,8 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
 
 **Consequences.**
 * ROADMAP gains "V2 — USB firmware update".
-* TASKS opens STARK-1500 … STARK-1507.
-* The flash layout changes for every build and every emulator image; STARK-1501 lands it alone,
+* TASKS opens AKN-1500 … AKN-1507.
+* The flash layout changes for every build and every emulator image; AKN-1501 lands it alone,
   before any update logic, with every image's check and every scene still green.
 * A new capability bit is not added, for the reasons ADR-0030 gave: the app is always listed, and a
   stack that fails to come up shows as an in-app status.
@@ -3354,20 +3372,20 @@ This ADR extends ADR-0025, ADR-0028, ADR-0036 and ADR-0037 and reverses none of 
 
 ## ADR-0041 — The OTA adapter: verify-then-write over a port, self-confirm at a running UI, the emulator apply moves to the fwupdate image
 
-**Status:** accepted (2026-12-12), STARK-1503. Extends ADR-0040 and reverses none of it. The owner
+**Status:** accepted (2026-12-12), AKN-1503. Extends ADR-0040 and reverses none of it. The owner
 delegated product decisions.
 
 **Context.**
-* STARK-1503 asks for the ESP-IDF adapter behind the pure core (`esp_ota_*`,
+* AKN-1503 asks for the ESP-IDF adapter behind the pure core (`esp_ota_*`,
   `esp_app_get_description`, the self-confirm), and for an emulator run in which a staged good image
   applies, the device resets and the new slot self-confirms.
 * Nothing in the firmware can start an apply yet: the owner's confirmation is the Firmware Update
-  app's (STARK-1505), and the file reaches `fwstage` through the armed MSC volume (STARK-1504) or,
-  in the emulator, the `fwupdate` test image's fake host (STARK-1506, ADR-0040 §5). A trigger
-  added in STARK-1503 would be either a production backdoor (an apply with no owner confirmation)
+  app's (AKN-1505), and the file reaches `fwstage` through the armed MSC volume (AKN-1504) or,
+  in the emulator, the `fwupdate` test image's fake host (AKN-1506, ADR-0040 §5). A trigger
+  added in AKN-1503 would be either a production backdoor (an apply with no owner confirmation)
   or the test image built two tasks early.
 * `main/selftest_target.c` already called `esp_ota_get_running_partition()` for the Self-Test
-  flash check (STARK-0707).
+  flash check (AKN-0707).
 * The order "verify the whole file, then write a single OTA byte" (ADR-0040 §4) is the property
   that matters, and it can be proven on the host if the sequencing is pure.
 
@@ -3380,20 +3398,20 @@ delegated product decisions.
    a refusal in this pass, a file replaced or resized after the check, an I/O or slot failure —
    aborts the write; the running slot and the boot selection are untouched. A fake port in
    `test/host/test_fw_apply.c` proves each case, including "not a slot call for a refused image".
-2. **One OTA adapter, and the image confirms itself once the UI runs.** `stark_fwupdate.c` is the
+2. **One OTA adapter, and the image confirms itself once the UI runs.** `akn_fwupdate.c` is the
    L3 service and the only file that includes an esp_ota header (`scripts/check.sh`,
    `ota-adapter-only`); the Self-Test flash check reads the running slot through
-   `stark_fwupdate_running_slot`. `stark_fwupdate_init` is called by the composition root after the
+   `akn_fwupdate_running_slot`. `akn_fwupdate_init` is called by the composition root after the
    UI task starts: a pending image that reaches it is confirmed
    (`esp_ota_mark_app_valid_cancel_rollback`), and one that panics or hangs before it is never
    confirmed, so the bootloader rolls it back on the next reset. The policy an image is checked
    against is the running image's: this chip, its project name, its secure version as the
    anti-rollback floor, and the inactive slot's size. The read-back buffer is one 4 KB sector,
    allocated only while a check or an apply runs.
-3. **The emulator apply moves to STARK-1506.** STARK-1503's emulator acceptance (a good image
+3. **The emulator apply moves to AKN-1506.** AKN-1503's emulator acceptance (a good image
    applies, resets and self-confirms; a bad one is refused with the running slot untouched) is
    verified by the `fwupdate` test image's scenarios, where the fake host stages the file and the
-   app (STARK-1505) confirms it — the path the owner uses. STARK-1503 shows instead: the ordering
+   app (AKN-1505) confirms it — the path the owner uses. AKN-1503 shows instead: the ordering
    on the host (decision 1), the boot path on the production image in the emulator (`fwupdate: boot
    slot=ota_0 state=normal`, every existing scene still green), and the adapter's build.
 4. **The internal floor pays for the adapter out of an app's tables.** Linking the OTA path costs
@@ -3418,16 +3436,16 @@ delegated product decisions.
 
 | Option | Why rejected |
 | --- | --- |
-| A test-only trigger in STARK-1503 (a GDB-poked flag, a constructor task) that applies a staged file | Either a path to an unconfirmed apply in the production image, or a second, throw-away emulator harness ahead of the real one in STARK-1506 |
+| A test-only trigger in AKN-1503 (a GDB-poked flag, a constructor task) that applies a staged file | Either a path to an unconfirmed apply in the production image, or a second, throw-away emulator harness ahead of the real one in AKN-1506 |
 | Verify inside the adapter while writing, with no separate check pass | Bytes would reach the slot before the image is known good; ADR-0040 §4 wants a refusal before any OTA byte |
 | Trust the check pass and skip the second verification | The staging volume is the owner's: the file can change between the check and the confirmation |
-| Put the service's own state (`s_fw`, the mutex) in PSRAM | About 240 B: the floor would be met by about 100 B, and STARK-1504/1505 add more |
+| Put the service's own state (`s_fw`, the mutex) in PSRAM | About 240 B: the floor would be met by about 100 B, and AKN-1504/1505 add more |
 | Confirm the image as the first thing app_main does | An image whose display or UI fails to come up would be kept; the UI running is the least the owner needs to update again |
 
 **Consequences.**
-* TASKS: STARK-1503's emulator ACs read as verified by STARK-1506's scenarios; STARK-1506's AC 2
+* TASKS: AKN-1503's emulator ACs read as verified by AKN-1506's scenarios; AKN-1506's AC 2
   names them.
-* `main` requires `stark_fwupdate` instead of `app_update`.
+* `main` requires `akn_fwupdate` instead of `app_update`.
 
 **Revisit trigger:** a self-test richer than "the UI runs" as the confirmation criterion (for
 example the Self-Test app's automated checks), if a V1 HIL run shows an image that reaches the UI
@@ -3435,13 +3453,13 @@ and is still not usable.
 
 ## ADR-0042 — The staging volume over USB: one MSC component, one owner of the volume at a time, 512-byte sectors
 
-**Status:** accepted (2026-12-12), STARK-1504. Implements ADR-0040 §4 and reverses none of it. The
+**Status:** accepted (2026-12-12), AKN-1504. Implements ADR-0040 §4 and reverses none of it. The
 owner delegated product decisions.
 
 **Context.**
-* STARK-1504 asks for one USB MSC interface backed by the `fwstage` FAT volume, installed only when
+* AKN-1504 asks for one USB MSC interface backed by the `fwstage` FAT volume, installed only when
   armed from the app and uninstalled on leave, with honest descriptors.
-* ADR-0036 made `stark_usb_transport` the only user of the USB stack, with one boot-keyboard
+* ADR-0036 made `akn_usb_transport` the only user of the USB stack, with one boot-keyboard
   interface, and `scripts/check_hid_policy.py` enforces exactly that.
 * esp_tinyusb 3.0.1 (the pinned stack) has an MSC storage layer over a wear-levelled partition. It
   maps the volume to one LUN, answers READ10/WRITE10, and moves the FAT mount between the host and
@@ -3453,13 +3471,13 @@ owner delegated product decisions.
 * A FAT volume written by two parties at once is corrupted. The host and the device must never both
   have it mounted.
 * The internal-RAM floor is 200 000 B (ADR-0031). The storage test image's boot heap was 200 864 B
-  after STARK-1503.
+  after AKN-1503.
 
 **Decision.**
-1. **A sibling component, `stark_usb_msc` (L1), owns the `fwstage` volume and its USB interface.**
-   It sits beside the keyboard's `stark_usb_transport` rather than inside it. Each component
+1. **A sibling component, `akn_usb_msc` (L1), owns the `fwstage` volume and its USB interface.**
+   It sits beside the keyboard's `akn_usb_transport` rather than inside it. Each component
    declares one interface and is checked on its own, and the emulator images can substitute either
-   one alone (the USB image fakes the keyboard; STARK-1506's `fwupdate` image will fake the
+   one alone (the USB image fakes the keyboard; AKN-1506's `fwupdate` image will fake the
    volume's host). The volume has exactly one owner at a time:
    * **exported**: the stack is installed and the host owns the volume;
    * **mounted**: the stack is uninstalled and the device reads FAT at `/fwstage`;
@@ -3468,25 +3486,25 @@ owner delegated product decisions.
    Moving between the two owners always passes through "the host has no medium". Mounting for the
    device first answers the host "medium not present", then leaves the bus. A volume with no FAT is
    formatted before its first export, so the host always sees a ready disk.
-2. **Armed only by the app, through the firmware-update service.** `stark_fwupdate` is the only
-   caller of `stark_usb_msc`:
+2. **Armed only by the app, through the firmware-update service.** `akn_fwupdate` is the only
+   caller of `akn_usb_msc`:
    * `arm` exports the volume (if the stack does not come up, the machine stays IDLE and the error
      is returned for the app to show);
-   * `check` mounts it for the device before reading `STARK_FWUPDATE_STAGED`
+   * `check` mounts it for the device before reading `AKN_FWUPDATE_STAGED`
      (`/fwstage/firmware.bin`);
    * a refusal, a decline, an apply (either outcome) and a disarm close it.
 
-   `stark_fwupdate_arm` may be called only from `apps/app_fwupdate` (STARK-1505). `main/` may call
-   `stark_fwupdate_init` but nothing that reaches the volume. Nothing installs either USB component
+   `akn_fwupdate_arm` may be called only from `apps/app_fwupdate` (AKN-1505). `main/` may call
+   `akn_fwupdate_init` but nothing that reaches the volume. Nothing installs either USB component
    at boot or on a plug, and only one of them is installed at a time. A second install is refused
-   by the stack and reported as STARK_ERR_BUSY.
+   by the stack and reported as AKN_ERR_BUSY.
 3. **Honest descriptors.**
    * USB descriptors: Espressif's VID 0x303A; esp_tinyusb's MSC-only PID 0x4002 (different from the
-     keyboard's 0x4004, so a host never sees one VID/PID with two interface sets); "STARK ONE"
+     keyboard's 0x4004, so a host never sees one VID/PID with two interface sets); "AKN ONE"
      strings; no serial number; exactly one MSC interface and nothing else.
    * SCSI identity: the stack's fixed INQUIRY answer is replaced through the linker
-     (`-Wl,--wrap=tud_msc_inquiry_cb`, the component's CMakeLists), so the host sees vendor "STARK"
-     and product "STARK ONE stage".
+     (`-Wl,--wrap=tud_msc_inquiry_cb`, the component's CMakeLists), so the host sees vendor "AKN"
+     and product "AKN ONE stage".
 4. **512-byte FAT and wear-levelling sectors, everywhere** (`CONFIG_FATFS_SECTOR_512`,
    `CONFIG_WL_SECTOR_SIZE_512`, safety mode). The reasons:
    * The host sees 512-byte blocks, which every OS mounts. A 4 KB-block USB disk is not reliably
@@ -3509,8 +3527,8 @@ owner delegated product decisions.
    outweighs MSC.
 6. **The policy gate grows, in the same PR.** `scripts/check_hid_policy.py` now also checks:
    * the USB stack may be called only in the two components;
-   * `stark_usb_msc_*` may be called only from `stark_fwupdate.c`;
-   * `stark_fwupdate_arm` may be called only from the app, and `main/` may reach nothing that
+   * `akn_usb_msc_*` may be called only from `akn_fwupdate.c`;
+   * `akn_fwupdate_arm` may be called only from the app, and `main/` may reach nothing that
      touches the volume;
    * the MSC component declares exactly one MSC interface, Espressif's VID and no serial number;
    * the sdkconfig enables MSC only with a 512 B buffer and no worker.
@@ -3523,7 +3541,7 @@ owner delegated product decisions.
 | --- | --- |
 | Keep 4 KB sectors and a 4 KB MSC buffer | 4 KB of static internal DMA RAM from boot, for a feature used minutes a year; it would have to be paid for by moving 4 KB of other state to PSRAM; and some hosts do not mount a 4 KB-block disk |
 | Our own `tud_msc_*` callbacks over the raw partition | esp_tinyusb defines the same symbols once MSC is enabled, so two strong definitions would fight at link time; we would also re-implement the host/device mount hand-over the stack already has |
-| Put MSC inside `stark_usb_transport` | One component with two interface sets: the keyboard's "exactly one HID interface" check gets a mode, and the emulator could no longer substitute the keyboard and the volume separately |
+| Put MSC inside `akn_usb_transport` | One component with two interface sets: the keyboard's "exactly one HID interface" check gets a mode, and the emulator could no longer substitute the keyboard and the volume separately |
 | Leave the stack's INQUIRY strings | The host would show a "TinyUSB TEST MSC Storage" disk: not ours, and not what the device is |
 | Let the device and the host share the mounted volume | Two FAT writers corrupt it; esp_tinyusb's own model is one owner at a time |
 
@@ -3538,7 +3556,7 @@ owner delegated product decisions.
   SD cards are not wear-levelled and are unaffected. On the device this cost falls on the
   firmware copy into `fwstage`; its real duration is a V1 measurement (revisit trigger).
 * Real enumeration, the transfer on a real bus and the host's view of the volume are HIL-only
-  (esp-emu has no USB OTG device, ADR-0036): STARK-1507's V1 checklist.
+  (esp-emu has no USB OTG device, ADR-0036): AKN-1507's V1 checklist.
 
 **Revisit trigger:**
 * esp_tinyusb offering an INQUIRY hook (drop the `--wrap`).
@@ -3547,18 +3565,18 @@ owner delegated product decisions.
 
 ## ADR-0043 — The Firmware Update app: one worker job at a time, a stop between chunks, a confirm that names the image
 
-**Status:** accepted (2026-12-12), STARK-1505. Builds on ADR-0040…0042 and reverses none of them.
+**Status:** accepted (2026-12-12), AKN-1505. Builds on ADR-0040…0042 and reverses none of them.
 The owner delegated product decisions.
 
 **Context.**
-* STARK-1505 asks for the app: arm, check the staged `firmware.bin`, show its identity, apply only
+* AKN-1505 asks for the app: arm, check the staged `firmware.bin`, show its identity, apply only
   after an explicit confirmation, show progress and the result, and tell the rollback story.
 * A check reads the whole file twice over (about 1.4 MB, seconds), and an apply reads it twice and
   writes it once. Neither may run on the UI task.
-* The app worker is joined within `CONFIG_STARK_APP_WORKER_JOIN_MS` (1 s) when the app stops, and
+* The app worker is joined within `CONFIG_AKN_APP_WORKER_JOIN_MS` (1 s) when the app stops, and
   is deleted past that. A worker deleted in the middle of `esp_ota_write` would leave the OTA
   handle open and the service lock held.
-* The service held its lock through a check or an apply, so `stark_fwupdate_state()` blocked the UI
+* The service held its lock through a check or an apply, so `akn_fwupdate_state()` blocked the UI
   task for seconds.
 * The task asks for the app "under the line budget". No numeric budget is defined anywhere in the
   plan.
@@ -3580,23 +3598,23 @@ The owner delegated product decisions.
      this firmware by itself if the new one does not start.
    * Opening the app after a rollback shows the story once. The Running row always tells it.
    * Leaving the app disarms or declines whatever is open.
-3. **A stop between chunks.** `stark_fwupdate_check` and `stark_fwupdate_apply` take a
-   `stark_fwupdate_stop_fn`, polled before each 4 KB read. The app passes
-   `stark_app_worker_should_stop`.
-   * A stop returns the new L1 code `STARK_ERR_CANCELLED`, added at the end of the enum so existing
+3. **A stop between chunks.** `akn_fwupdate_check` and `akn_fwupdate_apply` take a
+   `akn_fwupdate_stop_fn`, polled before each 4 KB read. The app passes
+   `akn_app_worker_should_stop`.
+   * A stop returns the new L1 code `AKN_ERR_CANCELLED`, added at the end of the enum so existing
      values are stable.
    * In an apply, the core then aborts the slot (ADR-0041's port contract), so the boot selection
      and the running slot stay as they were.
    * Leaving the app during a pass therefore ends within one chunk, well inside the join timeout.
 4. **State without the lock.** The service keeps a copy of the machine's state, updated at each
-   unlock, so `stark_fwupdate_state()` never blocks. `stark_fwupdate_progress()` reports the bytes
+   unlock, so `akn_fwupdate_state()` never blocks. `akn_fwupdate_progress()` reports the bytes
    of the current pass. Both are read on the UI task's 250 ms tick.
-5. **Restart is the service's.** `stark_fwupdate_restart()` reboots only in PENDING_VERIFY. The app
+5. **Restart is the service's.** `akn_fwupdate_restart()` reboots only in PENDING_VERIFY. The app
    never calls `esp_restart` itself.
 6. **Keys on the progress screen are swallowed.** A stray press does not stop a pass. Leaving the
    app (long-BACK) still stops it cleanly between chunks (§3).
 7. **The USB test image's fake gains the HID class callbacks.** The app links esp_tinyusb into
-   every image through `stark_usb_msc`, and tinyusb's HID class driver needs the three
+   every image through `akn_usb_msc`, and tinyusb's HID class driver needs the three
    `tud_hid_*` callbacks, which the production transport defines.
    `test/emu/usb_image`'s fake transport now defines inert copies. esp-emu has no USB OTG device,
    so they never run. The image's substitution set is unchanged.
@@ -3612,12 +3630,12 @@ The owner delegated product decisions.
 | Restart automatically after apply | The owner may want to read the result first; the image is selected either way and boots at the next restart |
 
 **Consequences.**
-* `stark_err_t` gains `STARK_ERR_CANCELLED` ("Cancelled"). The exhaustive switches (`stark_err.c`,
+* `akn_err_t` gains `AKN_ERR_CANCELLED` ("Cancelled"). The exhaustive switches (`akn_err.c`,
   `uart_views.c`) and `test_err.c` cover it.
 * The service API gains a parameter on `check` and `apply`, plus `running_version`,
   `host_connected`, `progress` and `restart`.
-* Nothing here runs in the emulator yet. The app's scenarios are STARK-1506's fwupdate image, and
-  real USB is STARK-1507's V1 checklist.
+* Nothing here runs in the emulator yet. The app's scenarios are AKN-1506's fwupdate image, and
+  real USB is AKN-1507's V1 checklist.
 * **Scene schedules.**
   * Launcher rows after HID Keyboard move down one. Scenes that walk past the USB rows take one more
     press ("past Update firmware"); later presses and `end_ms` move by 120 ms.
@@ -3636,15 +3654,15 @@ The owner delegated product decisions.
 
 ## ADR-0044 — The firmware-update test image: the staging volume's fake host, a seed made from the image itself, resets the firmware does itself
 
-**Status:** accepted (2026-12-12), STARK-1506. Implements ADR-0040 §5 and ADR-0041 §3, and reverses
+**Status:** accepted (2026-12-12), AKN-1506. Implements ADR-0040 §5 and ADR-0041 §3, and reverses
 neither. The owner delegated product decisions.
 
 **Context.**
-* STARK-1506 asks for a `fwupdate` test image (ADR-0037's pattern) with a fake host that stages an
+* AKN-1506 asks for a `fwupdate` test image (ADR-0037's pattern) with a fake host that stages an
   image into `fwstage` and the dual-OTA layout in emulated flash. Two scenarios are asked for:
   * stage → verify → apply → reset → self-confirm;
   * a rejected image (a SHA-256 mismatch, then an older version) refused.
-* esp-emu models no USB OTG device (ADR-0036), so the real `stark_usb_msc` cannot run there.
+* esp-emu models no USB OTG device (ADR-0036), so the real `akn_usb_msc` cannot run there.
 * Production's secure version is 0 (`CONFIG_BOOTLOADER_APP_SECURE_VERSION=0`), and every test image
   must resolve production's sdkconfig exactly (`check_emu_image.py`).
 * The harness's resets were its own (`control = reset`, a new esp-emu run per phase). An apply ends
@@ -3652,7 +3670,7 @@ neither. The owner delegated product decisions.
 
 **Decision.**
 1. **One substitution, production's partition table.** `test/emu/fwupdate_image` builds the
-   repository's main, every app and every component. It replaces `stark_usb_msc` and nothing else,
+   repository's main, every app and every component. It replaces `akn_usb_msc` and nothing else,
    and uses production's `partitions.csv` row for row; `check_emu_image.py --image fwupdate` holds
    both. The fake keeps the real API and ownership:
    * an export mounts the volume as "the host" and puts the chosen file in place;
@@ -3686,12 +3704,12 @@ neither. The owner delegated product decisions.
 **What the first run found.** The good image was refused as "image too large". On this target
 `off_t` is a signed 32-bit type, so the adapter's `st.st_size > (off_t)UINT32_MAX` compared against
 -1 and clamped every file to 4 GB. Every update on the device would have been refused. The host
-tests could not see it: the port is ESP-only. `stark_fwupdate.c` now widens the size to an unsigned
+tests could not see it: the port is ESP-only. `akn_fwupdate.c` now widens the size to an unsigned
 64-bit value, and a refusal logs the file and slot sizes.
 
 **Measurements (emulated, this image only).**
 * For 1 418 848 B, the check takes about 2 s and the apply about 3.5 s. Emulated flash timing says
-  nothing about real flash: UNVERIFIED, STARK-1507.
+  nothing about real flash: UNVERIFIED, AKN-1507.
 * The lowest internal `int_min` is 200 452 B, during the apply: the 4 KB read-back buffer and the
   FAT mount. It is above the 200 000 B floor by 452 B (revisit trigger).
 
@@ -3701,15 +3719,15 @@ tests could not see it: the port is ESP-only. `stark_fwupdate.c` now widens the 
 | --- | --- |
 | A test-only secure version > 0 in the fwupdate image | Breaks the identical-sdkconfig contract every image is checked against; the emulated eFuse would carry it |
 | Have the fake copy the file through the FAT at export | 1.4 MB of 512-byte safety-mode writes: minutes of emulated time measuring the emulator, and no room on the volume for a second copy |
-| Model the reset as a harness phase (`control = reset`) | The reset is the firmware's own, after the owner's confirmation: driving it from outside would not test `stark_fwupdate_restart` |
+| Model the reset as a harness phase (`control = reset`) | The reset is the firmware's own, after the owner's confirmation: driving it from outside would not test `akn_fwupdate_restart` |
 | Stage a hand-made image | It would not boot; the self-confirm needs a real image of this project |
 
 **Consequences.**
 * `scripts/build.sh --emu-fwupdate` and `test_emu.sh --image fwupdate` are added; `test_emu.py`
   gains `soft_resets`, `reset_by_ms` and `boot`.
-* STARK-1503's emulator acceptance (ADR-0041 §3) is met by `v15-fw-apply` and `v15-fw-refused`.
+* AKN-1503's emulator acceptance (ADR-0041 §3) is met by `v15-fw-apply` and `v15-fw-refused`.
 * The emulator cannot cover real enumeration, the transfer, flash timing or a power loss during the
-  apply. These are STARK-1507's V1 checklist.
+  apply. These are AKN-1507's V1 checklist.
 
 **Revisit trigger:**
 * A production secure version above 0: stage an older image here.
@@ -3717,7 +3735,9 @@ tests could not see it: the port is ESP-only. `stark_fwupdate.c` now widens the 
 
 ## ADR-0045 — The breadboard kit: the owner's ST7789 panel and RC522 reader, as a board variant
 
-**Status:** accepted (2026-12-13), STARK-1600. It extends ADR-0001 (the DevKitC-1 target), ADR-0004
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
+**Status:** accepted (2026-12-13), AKN-1600. It extends ADR-0001 (the DevKitC-1 target), ADR-0004
 (the panel) and ADR-0020 (NFC), and reverses none of them. The owner chose to adapt the firmware to
 the parts they have rather than buy the ILI9341 and the PN532.
 
@@ -3728,14 +3748,14 @@ the parts they have rather than buy the ILI9341 and the PN532.
   * the NFC reader is an RC522 (NXP MFRC522) on SPI, not a PN532 on I²C.
 * A panel without CS treats every byte on its bus as its own, so it cannot share SPI2 with the
   card. It needs SPI mode 3, because with no CS edge to frame a transfer, the clock idles high.
-* The UI already takes its size from `stark_display_width()`, and the theme forbids the literal
-  320/240 in apps (STARK-0103). The height stays 240, so only the width changes.
-* stark_nfc's reader, writer and dump flows sit on four PN532 calls (poll, reselect, exchange,
+* The UI already takes its size from `akn_display_width()`, and the theme forbids the literal
+  320/240 in apps (AKN-0103). The height stays 240, so only the width changes.
+* akn_nfc's reader, writer and dump flows sit on four PN532 calls (poll, reselect, exchange,
   release), which is a natural seam.
 
 **Decision.**
-1. **A board variant, not a fork.** `STARK_BOARD_DEVKITC1_KIT` ("devkitc1-kit") is a second pin map
-   in `components/stark_board`. `boards/devkitc1-kit/sdkconfig.defaults` selects it and the panel,
+1. **A board variant, not a fork.** `AKN_BOARD_DEVKITC1_KIT` ("devkitc1-kit") is a second pin map
+   in `components/akn_board`. `boards/devkitc1-kit/sdkconfig.defaults` selects it and the panel,
    and `scripts/build.sh --kit` builds it into `build/kit`. The default board, the production
    image and every emulator image are unchanged. No feature `#ifdef`: the board and the panel are
    Kconfig choices, like the orientation already is.
@@ -3758,7 +3778,7 @@ the parts they have rather than buy the ILI9341 and the PN532.
    PN532 first exactly as today, then the RC522 when the board wires it.
    * SECURITY_SCOPE holds. There is no MIFARE Classic authentication, no key handling, no UID
      change and no emulation. Classic and ISO-DEP are identified only, as on the PN532 path.
-6. **The owner's build guide** is `docs/bringup/kit/`, in Turkish because the owner reads Turkish.
+6. **The owner's build guide** is `docs/archive/legacy-bringup/kit/`, in Turkish because the owner reads Turkish.
    It covers every connection with its voltage, the diagrams, the build order with a check per step,
    flashing, troubleshooting and a blank checklist. It renders to a PDF with headless Chrome.
 7. **What is verified.**
@@ -3787,7 +3807,7 @@ stand as they are. The kit's own checklist is the guide's.
 
 ## ADR-0046 — Kit route B on a wide ESP32 board: nothing on J3, RC522 and IR left out
 
-**Status.** Accepted (2026-12-15, STARK-1610).
+**Status.** Accepted (2026-12-15, AKN-1610).
 
 **Context.** The owner's ESP32-S3 N16R8 board has its headers 1.0 inch apart, not the 0.9 inch
 that the kit guides assumed. On one breadboard only one header keeps a free hole beside it. Route
@@ -3822,7 +3842,7 @@ another layout, such as two boards with the ESP32 spanning the gap.
 
 ## ADR-0047 — Kit route B as the owner built it: wires under the ESP32, active buzzer, direct IR LED
 
-**Status.** Accepted (2026-12-15, STARK-1611). Amends ADR-0046 items 1 and 3.
+**Status.** Accepted (2026-12-15, AKN-1611). Amends ADR-0046 items 1 and 3.
 
 **Context.** The owner started route B and sent photos. Their ESP32 stands on its header
 spacers, which leaves about 2.5 mm under the board. Their display header is in i19…i25, not
@@ -3844,8 +3864,8 @@ f20…f26. Their buzzer is an active type, and solid wire is now on hand.
    (pin high = LED on), so the firmware does not change. Range is about 1–3 m.
 6. **The layout follows the owner's.** The display is at i19…i25. OK and BACK sit in the left
    corners, so the buttons fill columns 1–10. Their legs are two rows apart (OK i/g, BACK d/b),
-   which keeps rows j and a open for their wires and LEFT's. (STARK-1611 first had OK in j/g and
-   BACK in d/a, which put wires under button bodies; STARK-1612 fixed it.)
+   which keeps rows j and a open for their wires and LEFT's. (AKN-1611 first had OK in j/g and
+   BACK in d/a, which put wires under button bodies; AKN-1612 fixed it.)
 
 **Alternatives rejected**
 
@@ -3864,7 +3884,9 @@ the IR range is too short.
 
 ## ADR-0048 — The cyberdeck direction: active-on-our-own-devices, and Faz 0 (launcher & identity)
 
-**Status:** accepted (2026-12-16), STARK-1700. It extends ADR-0025 (receive-first radios),
+**Status: SUPERSEDED for AKN ONE V1 (attack-oriented direction; see SECURITY_SCOPE.md).**
+
+**Status:** accepted (2026-12-16), AKN-1700. It extends ADR-0025 (receive-first radios),
 ADR-0009/ADR-0016 (the static registry and the launcher) and ADR-0021 (capability gating), and
 reverses none of them. Faz 0 changes presentation only. The three capability phases (1–3) each need
 their own ADR before any code lands; this ADR records the direction and the guardrail, not their
@@ -3875,11 +3897,11 @@ design.
   a toy. The launcher opens on test and example apps (categories `Tests`, `Examples`), the real
   tools are buried below them, and the onboard radio is receive-only (ADR-0025), so nothing feels
   active.
-* The launcher already groups by `stark_app_t.category` and orders the categories by the first
-  appearance of an app in the registry (stark_app.h, STARK-0107). Categories in use today: `Device`,
+* The launcher already groups by `akn_app_t.category` and orders the categories by the first
+  appearance of an app in the registry (akn_app.h, AKN-0107). Categories in use today: `Device`,
   `Examples`, `Lab`, `System`, `Tests`, `USB`. The registry lists the test and example apps first,
   so their categories sort to the top.
-* The status bar (`ui_statusbar.c`, STARK-0017) is a 16 px row: a title and a storage icon.
+* The status bar (`ui_statusbar.c`, AKN-0017) is a 16 px row: a title and a storage icon.
 * SECURITY_SCOPE is binding and unchanged. Own devices, our own test hardware, the lab, and systems
   we are authorised to test (§1). Deauthentication, jamming, flooding, frame injection,
   evil-portal/credential capture, and cloning or emulating identifiers we do not own are
@@ -3892,7 +3914,7 @@ design.
 1. **A four-phase cyberdeck track**, recorded in ROADMAP. Faz 0 is active now; Faz 1–3 are planned
    and each is gated on its own ADR. No phase weakens SECURITY_SCOPE §3.
 2. **Faz 0 — launcher & identity — is presentation only.** It adds no transmit, connect, associate
-   or inject path, so the receive-only CI gate (`scripts/check_radio_rx.py`, STARK-1009) stays green.
+   or inject path, so the receive-only CI gate (`scripts/check_radio_rx.py`, AKN-1009) stays green.
    a. **Category taxonomy and order: tools first.** Radio, Lab and the Device/USB tools sort to the
       top; About, Hello and the display/input/buzzer/app test apps collect under a single
       `Developer` category that sorts last. Done by editing each app's `.category` and the registry
@@ -3901,8 +3923,8 @@ design.
    b. **A home/identity surface.** The status bar carries the power source, SD and clock, plus an
       honest radio indicator (survey state in Faz 0 — there is no IP until Faz 1), and a boot
       identity splash.
-   c. **A cyberdeck theme** through the existing `STARK_THEME_*` tokens. The width-driven layout
-      rule (STARK-0103, STARK-1602) holds: no literal 240/320 in apps.
+   c. **A cyberdeck theme** through the existing `AKN_THEME_*` tokens. The width-driven layout
+      rule (AKN-0103, AKN-1602) holds: no literal 240/320 in apps.
 3. **Faz 1 — active Wi-Fi on our own network — is DEFERRED to its own ADR.** Planned: station-mode
    connect to a network the user configures, LAN host/port/service discovery, and pcap export of the
    existing receive-only capture. That ADR will amend ADR-0025's gate to allow a station connect
@@ -3913,7 +3935,7 @@ design.
    refused.
 5. **Faz 3 — companion-board architecture — is DEFERRED to its own ADR.** Planned: a link transport
    (ESP-NOW or UART) to a second board (the external-antenna DevKitC-1, the S3 Super Mini) as a
-   remote radio or sensor, fitting the existing `stark_*_transport` seam. The link carries data,
+   remote radio or sensor, fitting the existing `akn_*_transport` seam. The link carries data,
    never an out-of-scope command.
 
 **Consequences.**

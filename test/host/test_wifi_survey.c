@@ -1,6 +1,6 @@
 /*
  * test_wifi_survey.c — Wi-Fi channel/RSSI survey and the capture ring (TASKS.md
- * STARK-1003, ADR-0027): per-channel aggregation, the bounded distinct-BSSID
+ * AKN-1003, ADR-0027): per-channel aggregation, the bounded distinct-BSSID
  * table, the fixed oldest-overwritten ring, and the documented log-line
  * format/parse round-trip. Pure; frames are built directly (the dissector has
  * its own suite).
@@ -22,7 +22,7 @@ void tearDown(void)
  * the firmware only writes capture lines to the card, it never reads them back,
  * so a parser is test scaffolding rather than production code.
  */
-static stark_err_t parse_line(const char *line, wifi_capture_rec_t *r)
+static akn_err_t parse_line(const char *line, wifi_capture_rec_t *r)
 {
     unsigned int ch = 0, ty = 0, sty = 0, seq = 0;
     unsigned int b[6] = {0};
@@ -30,11 +30,11 @@ static stark_err_t parse_line(const char *line, wifi_capture_rec_t *r)
     int got = sscanf(line, "ch=%u t=%u/%u rssi=%d bssid=%2x:%2x:%2x:%2x:%2x:%2x seq=%u", &ch, &ty,
                      &sty, &rssi, &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &seq);
     if (got != 11) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     if (ch > WIFI_SURVEY_CHANNELS || ty > 3u || sty > 15u || seq > 0xFFFFu || rssi < -128 ||
         rssi > 127) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     r->channel = (uint8_t)ch;
     r->type = (uint8_t)ty;
@@ -44,7 +44,7 @@ static stark_err_t parse_line(const char *line, wifi_capture_rec_t *r)
         r->bssid[i] = (uint8_t)b[i];
     }
     r->seq = (uint16_t)seq;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static const uint8_t k_bssid_a[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
@@ -68,9 +68,9 @@ static void test_channel_stats(void)
     wifi_survey_t s;
     survey_init(&s);
     dot11_frame_t f = frame_on(6, k_bssid_a);
-    TEST_ASSERT_EQUAL(STARK_OK, survey_add(&s, &f, -40));
-    TEST_ASSERT_EQUAL(STARK_OK, survey_add(&s, &f, -50));
-    TEST_ASSERT_EQUAL(STARK_OK, survey_add(&s, &f, -45));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -40));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -50));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -45));
     const wifi_chan_stat_t *st = &s.chan[6 - 1];
     TEST_ASSERT_EQUAL_UINT32(3, st->frames);
     TEST_ASSERT_EQUAL_INT8(-50, st->rssi_min);
@@ -84,17 +84,17 @@ static void test_current_channel_fallback(void)
     survey_init(&s);
     /* No DS channel, no current channel: rejected, nothing written. */
     dot11_frame_t none = frame_on(0, k_bssid_a);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, survey_add(&s, &none, -30));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, survey_add(&s, &none, -30));
     TEST_ASSERT_EQUAL_UINT16(0, s.bssid_count);
 
     /* The radio hops to 11; a channel-less frame buckets there. */
     survey_set_channel(&s, 11);
-    TEST_ASSERT_EQUAL(STARK_OK, survey_add(&s, &none, -30));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &none, -30));
     TEST_ASSERT_EQUAL_UINT32(1, s.chan[11 - 1].frames);
 
     /* A frame advertising an out-of-band channel (36) falls back to current (11). */
     dot11_frame_t ch36 = frame_on(36, k_bssid_a);
-    TEST_ASSERT_EQUAL(STARK_OK, survey_add(&s, &ch36, -33));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &ch36, -33));
     TEST_ASSERT_EQUAL_UINT32(2, s.chan[11 - 1].frames);
 }
 
@@ -150,19 +150,19 @@ static void test_log_line_round_trip(void)
     r.seq = 256;
 
     char line[WIFI_CAPTURE_LINE];
-    TEST_ASSERT_EQUAL(STARK_OK, capture_format(&r, line, sizeof line));
+    TEST_ASSERT_EQUAL(AKN_OK, capture_format(&r, line, sizeof line));
     TEST_ASSERT_EQUAL_STRING("ch=6 t=0/8 rssi=-42 bssid=00:11:22:33:44:55 seq=256", line);
 
     wifi_capture_rec_t back;
     memset(&back, 0, sizeof back);
-    TEST_ASSERT_EQUAL(STARK_OK, parse_line(line, &back));
+    TEST_ASSERT_EQUAL(AKN_OK, parse_line(line, &back));
     TEST_ASSERT_EQUAL_MEMORY(&r, &back, sizeof r);
 
     /* A too-small buffer is refused, not truncated. */
     char tiny[8];
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, capture_format(&r, tiny, sizeof tiny));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, capture_format(&r, tiny, sizeof tiny));
     /* Garbage does not parse. */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, parse_line("not a log line", &back));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, parse_line("not a log line", &back));
 }
 
 static void test_log_line_extremes(void)
@@ -177,14 +177,14 @@ static void test_log_line_extremes(void)
     r.seq = 0xFFFFu;
 
     char line[WIFI_CAPTURE_LINE];
-    TEST_ASSERT_EQUAL(STARK_OK, capture_format(&r, line, sizeof line));
+    TEST_ASSERT_EQUAL(AKN_OK, capture_format(&r, line, sizeof line));
     wifi_capture_rec_t back;
     memset(&back, 0, sizeof back);
-    TEST_ASSERT_EQUAL(STARK_OK, parse_line(line, &back));
+    TEST_ASSERT_EQUAL(AKN_OK, parse_line(line, &back));
     TEST_ASSERT_EQUAL_MEMORY(&r, &back, sizeof r);
 }
 
-/* STARK-1008's detail view: the newest summary for a BSSID, across a wrapped ring. */
+/* AKN-1008's detail view: the newest summary for a BSSID, across a wrapped ring. */
 static void test_capture_latest(void)
 {
     wifi_capture_t c;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-gen_nfc_vectors.py — the NFC test vectors (TASKS.md STARK-0401…0405,
+gen_nfc_vectors.py — the NFC test vectors (TASKS.md AKN-0401…0405,
 ADR-0020 §4).
 
 Every vector is SPEC-DERIVED, NOT READ FROM A TAG. NDEF follows the NFC Forum
@@ -90,23 +90,23 @@ def text_rec(lang, text):
 
 def ok(label, recs, canonical=True, msg=None):
     return {"label": label, "msg": msg if msg is not None else message(recs),
-            "expect": "STARK_OK", "recs": recs, "canonical": canonical}
+            "expect": "AKN_OK", "recs": recs, "canonical": canonical}
 
 
-def bad(label, msg, expect="STARK_ERR_INVALID_ARG"):
+def bad(label, msg, expect="AKN_ERR_INVALID_ARG"):
     return {"label": label, "msg": msg, "expect": expect, "recs": [], "canonical": False}
 
 
 def ndef_vectors():
     v = []
     for code in range(len(URI_PREFIXES)):
-        uri = URI_PREFIXES[code] + ("example.com/stark" if code else "stark:lab")
+        uri = URI_PREFIXES[code] + ("example.com/akn" if code else "akn:lab")
         v.append(ok("uri prefix 0x%02X" % code, [uri_rec(uri)]))
-    v.append(ok("text en", [text_rec("en", "STARK ONE lab")]))
+    v.append(ok("text en", [text_rec("en", "AKN ONE lab")]))
     v.append(ok("text tr utf-8", [text_rec("tr", "Türkçe ğüşiöç")]))
     v.append(ok("uri + text", [uri_rec("https://example.org/lab"), text_rec("en", "lab")]))
     v.append(ok("uri + text + mime with id", [
-        uri_rec("https://example.com/stark"), text_rec("en", "hello"),
+        uri_rec("https://example.com/akn"), text_rec("en", "hello"),
         (TNF_MIME, b"text/plain", b"id1", b"hello")]))
     v.append(ok("external", [(TNF_EXT, b"example.com:lab", b"", b"\x01\x02\x03")]))
     v.append(ok("empty record", [(TNF_EMPTY, b"", b"", b"")]))
@@ -142,16 +142,16 @@ def ndef_vectors():
     v.append(bad("long payload over the limit",
                  bytes([0xC2, 1, 0x00, 0x01, 0x00, 0x00]) + b"a"))
     v.append(bad("chunked", record(TNF_MIME, b"a/b", b"", b"x", mb=True, me=True, cf=True),
-                 "STARK_ERR_NOT_SUPPORTED"))
+                 "AKN_ERR_NOT_SUPPORTED"))
     v.append(bad("tnf 7", bytes([0xD7, 0, 0])))
-    v.append(bad("tnf unchanged", bytes([0xD6, 0, 0]), "STARK_ERR_NOT_SUPPORTED"))
+    v.append(bad("tnf unchanged", bytes([0xD6, 0, 0]), "AKN_ERR_NOT_SUPPORTED"))
     v.append(bad("empty tnf with a type", bytes([0xD0, 1, 0, ord("x")])))
     v.append(bad("empty tnf with a payload", bytes([0xD0, 0, 1, 0x41])))
     v.append(bad("empty tnf with an id", bytes([0xD8, 0, 0, 1, 0x41])))
     v.append(bad("unknown tnf with a type", bytes([0xD5, 1, 0, ord("x")])))
     v.append(bad("well-known without a type", bytes([0xD1, 0, 1, 0x04])))
     v.append(bad("nine records", message([text_rec("en", "r%d" % i) for i in range(9)]),
-                 "STARK_ERR_NO_SPACE"))
+                 "AKN_ERR_NO_SPACE"))
     return v
 
 
@@ -166,46 +166,46 @@ def rtd_vectors():
         v.append({"label": label, "msg": msg, "kind": kind, "expect": expect, "value": value,
                   "lang": lang, "line": line})
 
-    for uri in ["https://example.com/stark", "http://www.example.org", "tel:+905550000000",
-                "mailto:lab@example.com", "urn:nfc:sn:stark", "stark:no-prefix"]:
-        add("uri " + uri, single(TNF_WK, b"U", uri_payload(uri)), "U", "STARK_OK", uri,
+    for uri in ["https://example.com/akn", "http://www.example.org", "tel:+905550000000",
+                "mailto:lab@example.com", "urn:nfc:sn:akn", "akn:no-prefix"]:
+        add("uri " + uri, single(TNF_WK, b"U", uri_payload(uri)), "U", "AKN_OK", uri,
             line="URI " + uri)
     add("uri reserved prefix 0x24", single(TNF_WK, b"U", b"\x24abc"), "U",
-        "STARK_ERR_INVALID_ARG", line="URI (invalid)")
-    add("uri empty payload", single(TNF_WK, b"U", b""), "U", "STARK_ERR_INVALID_ARG",
+        "AKN_ERR_INVALID_ARG", line="URI (invalid)")
+    add("uri empty payload", single(TNF_WK, b"U", b""), "U", "AKN_ERR_INVALID_ARG",
         line="URI (invalid)")
-    add("uri with a nul", single(TNF_WK, b"U", b"\x04a\x00b"), "U", "STARK_ERR_INVALID_ARG",
+    add("uri with a nul", single(TNF_WK, b"U", b"\x04a\x00b"), "U", "AKN_ERR_INVALID_ARG",
         line="URI https://a?b")
     add("uri control character shown as ?", single(TNF_WK, b"U", b"\x04a\x07b"), "U",
-        "STARK_OK", "https://a\x07b", line="URI https://a?b")
-    add("text en", single(TNF_WK, b"T", text_payload("en", "STARK ONE lab")), "T", "STARK_OK",
-        "STARK ONE lab", "en", "Text en: STARK ONE lab")
-    add("text tr", single(TNF_WK, b"T", text_payload("tr", "Türkçe")), "T", "STARK_OK",
+        "AKN_OK", "https://a\x07b", line="URI https://a?b")
+    add("text en", single(TNF_WK, b"T", text_payload("en", "AKN ONE lab")), "T", "AKN_OK",
+        "AKN ONE lab", "en", "Text en: AKN ONE lab")
+    add("text tr", single(TNF_WK, b"T", text_payload("tr", "Türkçe")), "T", "AKN_OK",
         "Türkçe", "tr", "Text tr: Türkçe")
-    add("text empty", single(TNF_WK, b"T", text_payload("en", "")), "T", "STARK_OK", "", "en",
+    add("text empty", single(TNF_WK, b"T", text_payload("en", "")), "T", "AKN_OK", "", "en",
         "Text en: ")
-    add("text utf-16", single(TNF_WK, b"T", b"\x82en\x00h"), "T", "STARK_ERR_NOT_SUPPORTED",
+    add("text utf-16", single(TNF_WK, b"T", b"\x82en\x00h"), "T", "AKN_ERR_NOT_SUPPORTED",
         line="Text (UTF-16)")
-    add("text reserved bit", single(TNF_WK, b"T", b"\x42enx"), "T", "STARK_ERR_INVALID_ARG",
+    add("text reserved bit", single(TNF_WK, b"T", b"\x42enx"), "T", "AKN_ERR_INVALID_ARG",
         line="Text (invalid)")
-    add("text no language", single(TNF_WK, b"T", b"\x00abc"), "T", "STARK_ERR_INVALID_ARG",
+    add("text no language", single(TNF_WK, b"T", b"\x00abc"), "T", "AKN_ERR_INVALID_ARG",
         line="Text (invalid)")
     add("text language past the payload", single(TNF_WK, b"T", b"\x05en"), "T",
-        "STARK_ERR_INVALID_ARG", line="Text (invalid)")
-    add("text empty payload", single(TNF_WK, b"T", b""), "T", "STARK_ERR_INVALID_ARG",
+        "AKN_ERR_INVALID_ARG", line="Text (invalid)")
+    add("text empty payload", single(TNF_WK, b"T", b""), "T", "AKN_ERR_INVALID_ARG",
         line="Text (invalid)")
     add("not a uri record", single(TNF_MIME, b"text/plain", b"hi"), "U",
-        "STARK_ERR_INVALID_ARG", line="MIME text/plain 2 B")
-    add("not a text record", single(TNF_EXT, b"a.b:c", b"xyz"), "T", "STARK_ERR_INVALID_ARG",
+        "AKN_ERR_INVALID_ARG", line="MIME text/plain 2 B")
+    add("not a text record", single(TNF_EXT, b"a.b:c", b"xyz"), "T", "AKN_ERR_INVALID_ARG",
         line="External a.b:c 3 B")
     add("other well-known type", single(TNF_WK, b"Sp", b"\x00" * 20), "U",
-        "STARK_ERR_INVALID_ARG", line="Well-known Sp 20 B")
-    add("empty record", single(TNF_EMPTY, b"", b""), "T", "STARK_ERR_INVALID_ARG",
+        "AKN_ERR_INVALID_ARG", line="Well-known Sp 20 B")
+    add("empty record", single(TNF_EMPTY, b"", b""), "T", "AKN_ERR_INVALID_ARG",
         line="Empty")
-    add("unknown record", single(TNF_UNKNOWN, b"", b"abcd"), "U", "STARK_ERR_INVALID_ARG",
+    add("unknown record", single(TNF_UNKNOWN, b"", b"abcd"), "U", "AKN_ERR_INVALID_ARG",
         line="Unknown 4 B")
     add("absolute uri record", single(TNF_URI, b"https://example.com", b""), "U",
-        "STARK_ERR_INVALID_ARG", line="URI https://example.com")
+        "AKN_ERR_INVALID_ARG", line="URI https://example.com")
     return v
 
 
@@ -254,7 +254,7 @@ def pn532_build_vectors():
 def pn532_parse_vectors():
     v = []
 
-    def add(label, frame, expect="STARK_OK", kind="PN532_RX_DATA", data=None):
+    def add(label, frame, expect="AKN_OK", kind="PN532_RX_DATA", data=None):
         v.append({"label": label, "frame": frame, "expect": expect, "kind": kind,
                   "data": data if data is not None else b""})
 
@@ -280,19 +280,19 @@ def pn532_parse_vectors():
     add("longest normal response", f, data=f[5:-2])
     add("trailing bytes ignored", fw + b"\x00\x00\x00", data=fw[5:11])
 
-    add("empty", b"", "STARK_ERR_INVALID_ARG")
-    add("five bytes", fw[:5], "STARK_ERR_INVALID_ARG")
-    add("bad preamble", b"\x01" + fw[1:], "STARK_ERR_INVALID_ARG")
-    add("bad start code", fw[:2] + b"\xFE" + fw[3:], "STARK_ERR_INVALID_ARG")
-    add("lcs wrong", fw[:4] + b"\xFB" + fw[5:], "STARK_ERR_IO")
-    add("len zero", bytes([0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00]), "STARK_ERR_IO")
-    add("dcs wrong", fw[:11] + b"\xE9\x00", "STARK_ERR_IO")
-    add("data byte flipped", fw[:8] + b"\x02" + fw[9:], "STARK_ERR_IO")
-    add("postamble missing", fw[:12] + b"\x55", "STARK_ERR_INVALID_ARG")
+    add("empty", b"", "AKN_ERR_INVALID_ARG")
+    add("five bytes", fw[:5], "AKN_ERR_INVALID_ARG")
+    add("bad preamble", b"\x01" + fw[1:], "AKN_ERR_INVALID_ARG")
+    add("bad start code", fw[:2] + b"\xFE" + fw[3:], "AKN_ERR_INVALID_ARG")
+    add("lcs wrong", fw[:4] + b"\xFB" + fw[5:], "AKN_ERR_IO")
+    add("len zero", bytes([0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00]), "AKN_ERR_IO")
+    add("dcs wrong", fw[:11] + b"\xE9\x00", "AKN_ERR_IO")
+    add("data byte flipped", fw[:8] + b"\x02" + fw[9:], "AKN_ERR_IO")
+    add("postamble missing", fw[:12] + b"\x55", "AKN_ERR_INVALID_ARG")
     for cut in (6, 8, 11, 12):
-        add("cut at %d" % cut, fw[:cut], "STARK_ERR_INVALID_ARG")
+        add("cut at %d" % cut, fw[:cut], "AKN_ERR_INVALID_ARG")
     add("extended frame", bytes([0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x02, 0xFE, 0xD5, 0x03,
-                                 0x28, 0x00]), "STARK_ERR_NOT_SUPPORTED")
+                                 0x28, 0x00]), "AKN_ERR_NOT_SUPPORTED")
     return v
 
 
@@ -339,16 +339,16 @@ def uid_n(seed, n):
     return bytes(([0x04] + [(seed * 37 + i * 11) & 0xFF for i in range(1, n)])[:n])
 
 
-URI_MSG = message([uri_rec("https://example.com/stark")])
-TEXT_MSG = message([text_rec("en", "STARK ONE lab")])
+URI_MSG = message([uri_rec("https://example.com/akn")])
+TEXT_MSG = message([text_rec("en", "AKN ONE lab")])
 TWO_MSG = message([uri_rec("https://example.org/lab"), text_rec("en", "two records")])
 
 
 def ntag(label, product, seed, data, msg=None, access=0x00, ro=False, magic=0xE1, version=0x10,
-         read_err="STARK_OK", vanish=-1, writable=None):
+         read_err="AKN_OK", vanish=-1, writable=None):
     pages, size, cfg = NTAG[product]
     uid = uid_n(seed, 7)
-    present = msg is not None and magic == 0xE1 and version >> 4 == 1 and read_err == "STARK_OK"
+    present = msg is not None and magic == 0xE1 and version >> 4 == 1 and read_err == "AKN_OK"
     return {
         "label": label, "uid": uid, "atqa": 0x0044, "sak": 0x00, "type2": True,
         "version": {"213": VERSION_NTAG213, "215": VERSION_NTAG215, "216": VERSION_NTAG216}[product],
@@ -362,7 +362,7 @@ def ntag(label, product, seed, data, msg=None, access=0x00, ro=False, magic=0xE1
 
 def ident_only(label, uid, atqa, sak, tech):
     return {"label": label, "uid": uid, "atqa": atqa, "sak": sak, "type2": False, "version": None,
-            "pages": 0, "ro_from": 0, "mem": b"", "tech": tech, "read_err": "STARK_OK",
+            "pages": 0, "ro_from": 0, "mem": b"", "tech": tech, "read_err": "AKN_OK",
             "ndef": None, "writable": False, "capacity": 0, "vanish": -1}
 
 
@@ -381,11 +381,11 @@ def tag_catalog():
     ul_mem[16:16 + len(ndef_tlv(TEXT_MSG))] = ndef_tlv(TEXT_MSG)
     c.append({"label": "Ultralight", "uid": ul_uid, "atqa": 0x0044, "sak": 0x00, "type2": True,
               "version": None, "pages": 16, "ro_from": 0, "mem": bytes(ul_mem),
-              "tech": "ULTRALIGHT", "read_err": "STARK_OK", "ndef": TEXT_MSG, "writable": True,
+              "tech": "ULTRALIGHT", "read_err": "AKN_OK", "ndef": TEXT_MSG, "writable": True,
               "capacity": 48, "vanish": -1})
     c.append(ident_only("ISO-DEP", bytes([0x08, 0x12, 0x34, 0x56]), 0x0344, 0x20, "ISO_DEP"))
     vanishing = ntag("NTAG213 that vanishes mid-read", "213", 7, ndef_tlv(URI_MSG), None,
-                     read_err="STARK_ERR_NOT_FOUND", vanish=2)
+                     read_err="AKN_ERR_NOT_FOUND", vanish=2)
     c.append(vanishing)
     c += [
         ntag("NTAG216 with two records", "216", 8, ndef_tlv(TWO_MSG), TWO_MSG),
@@ -404,7 +404,7 @@ def tag_catalog():
     c.append(ntag("CC with a wrong magic", "213", 16, ndef_tlv(URI_MSG), URI_MSG, magic=0xE2))
     c.append(ntag("CC version 2", "213", 17, ndef_tlv(URI_MSG), URI_MSG, version=0x20))
     c.append(ntag("NDEF longer than the data area", "213", 18,
-                  bytes([0x03, 0xFF, 0x0F, 0xFF]), None, read_err="STARK_ERR_INVALID_ARG"))
+                  bytes([0x03, 0xFF, 0x0F, 0xFF]), None, read_err="AKN_ERR_INVALID_ARG"))
     # data area 872 = TLV header 4 + message + terminator 1; message = 7-byte MIME header + payload
     big = message([(TNF_MIME, b"a", b"", bytes(NDEF_MAX - 4 - 1 - 7))])
     c.append(ntag("NTAG216 filled to capacity", "216", 19, ndef_tlv(big), big))
@@ -418,7 +418,7 @@ def tag_catalog():
     ev1[16:19] = ndef_tlv(b"")
     c.append({"label": "Ultralight EV1", "uid": ev1_uid, "atqa": 0x0044, "sak": 0x00,
               "type2": True, "version": VERSION_UL_EV1, "pages": 20, "ro_from": 0,
-              "mem": bytes(ev1), "tech": "ULTRALIGHT", "read_err": "STARK_OK", "ndef": b"",
+              "mem": bytes(ev1), "tech": "ULTRALIGHT", "read_err": "AKN_OK", "ndef": b"",
               "writable": True, "capacity": 48, "vanish": -1})
     other = ntag("another vendor's Type 2", "213", 23, ndef_tlv(URI_MSG), URI_MSG)
     other["version"] = VERSION_OTHER

@@ -1,6 +1,6 @@
 /*
  * test_spi_views.c — the SPI app's pure rows and texts (apps/app_spi/spi_views.c, TASKS.md
- * STARK-0706): the default configuration and the three presets, the rows of the setup at every
+ * AKN-0706): the default configuration and the three presets, the rows of the setup at every
  * length and with every result length, each label and value column, what LEFT and RIGHT do to
  * each row (the clock, mode and count clamp, a nibble wraps and every byte is reachable), the
  * error texts and the confirmation text. No service call, no UI call.
@@ -259,14 +259,14 @@ static void test_actions_notes_and_results_do_not_adjust(void)
 
 static void test_error_texts_and_the_slot_column(void)
 {
-    TEST_ASSERT_EQUAL_STRING("slot busy", spiview_error_text(STARK_ERR_BUSY));
-    TEST_ASSERT_EQUAL_STRING("refused", spiview_error_text(STARK_ERR_NOT_SUPPORTED));
-    TEST_ASSERT_EQUAL_STRING("no module", spiview_error_text(STARK_ERR_NOT_FOUND));
-    TEST_ASSERT_EQUAL_STRING("bad value", spiview_error_text(STARK_ERR_INVALID_ARG));
-    TEST_ASSERT_EQUAL_STRING("not confirmed", spiview_error_text(STARK_ERR_STATE));
-    TEST_ASSERT_EQUAL_STRING("bus error", spiview_error_text(STARK_ERR_IO));
-    TEST_ASSERT_EQUAL_STRING("bus error", spiview_error_text(STARK_ERR_TIMEOUT));
-    stark_lab_spi_slot_t s = {.slot = 0, .eligible = true};
+    TEST_ASSERT_EQUAL_STRING("slot busy", spiview_error_text(AKN_ERR_BUSY));
+    TEST_ASSERT_EQUAL_STRING("refused", spiview_error_text(AKN_ERR_NOT_SUPPORTED));
+    TEST_ASSERT_EQUAL_STRING("no module", spiview_error_text(AKN_ERR_NOT_FOUND));
+    TEST_ASSERT_EQUAL_STRING("bad value", spiview_error_text(AKN_ERR_INVALID_ARG));
+    TEST_ASSERT_EQUAL_STRING("not confirmed", spiview_error_text(AKN_ERR_STATE));
+    TEST_ASSERT_EQUAL_STRING("bus error", spiview_error_text(AKN_ERR_IO));
+    TEST_ASSERT_EQUAL_STRING("bus error", spiview_error_text(AKN_ERR_TIMEOUT));
+    akn_lab_spi_slot_t s = {.slot = 0, .eligible = true};
     snprintf(s.name, sizeof s.name, "SPI breakout");
     snprintf(s.why, sizeof s.why, "ignored");
     TEST_ASSERT_EQUAL_STRING("SPI breakout", spiview_slot_value(&s));

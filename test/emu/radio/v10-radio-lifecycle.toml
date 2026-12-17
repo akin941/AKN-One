@@ -1,4 +1,4 @@
-# STARK-1007, radio test image (ADR-0032): repeated entry and exit with both radios
+# AKN-1007, radio test image (ADR-0032): repeated entry and exit with both radios
 # streaming — each exit cancels an active scan mid-stream. Four cycles: every open is
 # paired with a close, the survey restarts from zero on each entry, internal RAM stays
 # >= 200000 at every point, and the free internal heap after each stop is the same

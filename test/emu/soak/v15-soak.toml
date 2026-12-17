@@ -1,4 +1,4 @@
-# STARK-1507, the firmware-update exit soak, on the fwupdate test image (ADR-0044): three passes of
+# AKN-1507, the firmware-update exit soak, on the fwupdate test image (ADR-0044): three passes of
 # the owner's whole path, each in its own boot. Each pass opens Update firmware, arms (the host
 # stages good.bin in pass 1; the copy stays on the volume for passes 2 and 3), checks it
 # (verified), confirms the apply and restarts. The slots alternate: ota_1, ota_0, ota_1. Each new
@@ -107,7 +107,7 @@ expect = [
     "emu-msc: host staged good.bin",
     "fwupdate: armed: stage volume exported",
     "emu-msc: device mount",
-    "fwupdate: verified stark-one-emu-fwupdate ",
+    "fwupdate: verified akn-one-emu-fwupdate ",
     "dialog: open \"Apply firmware\"",
     "fwupdate: applying to slot=ota_1",
     "emu-msc: release",
@@ -121,7 +121,7 @@ expect = [
     "emu-msc: host keeps firmware.bin",
     "fwupdate: armed: stage volume exported",
     "emu-msc: device mount",
-    "fwupdate: verified stark-one-emu-fwupdate ",
+    "fwupdate: verified akn-one-emu-fwupdate ",
     "dialog: open \"Apply firmware\"",
     "fwupdate: applying to slot=ota_0",
     "emu-msc: release",
@@ -135,7 +135,7 @@ expect = [
     "emu-msc: host keeps firmware.bin",
     "fwupdate: armed: stage volume exported",
     "emu-msc: device mount",
-    "fwupdate: verified stark-one-emu-fwupdate ",
+    "fwupdate: verified akn-one-emu-fwupdate ",
     "dialog: open \"Apply firmware\"",
     "fwupdate: applying to slot=ota_1",
     "emu-msc: release",

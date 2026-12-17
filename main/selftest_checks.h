@@ -1,6 +1,6 @@
 /*
- * selftest_checks.h — the ten self-test checks (TASKS.md STARK-0707, ADR-0023 §8), pure over the
- * environment table of selftest_env.h. Registered at the composition root so stark_diag needs no
+ * selftest_checks.h — the ten self-test checks (TASKS.md AKN-0707, ADR-0023 §8), pure over the
+ * environment table of selftest_env.h. Registered at the composition root so akn_diag needs no
  * new edge. The table holds, in this order: RAM, Flash, Settings, Storage, Module bus, Events and
  * stacks (automated: they run on the app worker), Buttons (observed by the app from the input
  * service's key events), Display, Buzzer and Status LED (attested by the operator). The last four
@@ -43,18 +43,18 @@ enum {
 void selftest_checks_bind(const selftest_env_t *env);
 
 /* The registration table (SELFTEST_COUNT entries) and its length. */
-const stark_selftest_check_t *selftest_checks_table(size_t *n);
+const akn_selftest_check_t *selftest_checks_table(size_t *n);
 
 /* The automated checks, for the host tests; each one is also the table's `run`. */
-stark_selftest_result_t selftest_check_ram(char *evidence, size_t cap);
-stark_selftest_result_t selftest_check_flash(char *evidence, size_t cap);
-stark_selftest_result_t selftest_check_settings(char *evidence, size_t cap);
-stark_selftest_result_t selftest_check_storage(char *evidence, size_t cap);
-stark_selftest_result_t selftest_check_modules(char *evidence, size_t cap);
-stark_selftest_result_t selftest_check_events(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_ram(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_flash(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_settings(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_storage(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_modules(char *evidence, size_t cap);
+akn_selftest_result_t selftest_check_events(char *evidence, size_t cap);
 
 /* The length of the application image that starts at `offset` (header, segments, padding, the
- * checksum byte and the appended digest), read through env->flash_read. STARK_ERR_INVALID_ARG for
+ * checksum byte and the appended digest), read through env->flash_read. AKN_ERR_INVALID_ARG for
  * anything that is not an image or does not fit `limit` bytes. Exposed for the host tests. */
-stark_err_t selftest_image_length(const selftest_env_t *env, uint32_t offset, uint32_t limit,
+akn_err_t selftest_image_length(const selftest_env_t *env, uint32_t offset, uint32_t limit,
                                   uint32_t *length);

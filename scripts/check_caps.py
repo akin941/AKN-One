@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
 scripts/check_caps.py — the capability matrix is consistent and nothing is gated by a
-per-feature or per-target build flag (TASKS.md STARK-0902, ADR-0025, docs/PLATFORM.md).
+per-feature or per-target build flag (TASKS.md AKN-0902, ADR-0025, docs/PLATFORM.md).
 
-`components/stark_module/include/stark_caps.h` is the single definition of the capability
+`components/akn_module/include/akn_caps.h` is the single definition of the capability
 bits; each app declares what it needs once, in its `.caps_required`. This script is to that
 pair what `check_pins.py` is to the pin map: it invents no capability of its own, it checks
 that the committed sources agree and that the no-build-flag rule (ROADMAP "Platform" exit 3,
 ADR-0010/0025) holds. It does not duplicate the matrix — it derives it from the code.
 
 Checks (any failure exits 1):
-  1. Every `STARK_CAP_*` bit in stark_caps.h is a distinct single bit (`1u << n`, unique n).
-  2. `STARK_CAPS_KNOWN` names exactly the defined bits — no missing bit, no unknown name,
+  1. Every `AKN_CAP_*` bit in akn_caps.h is a distinct single bit (`1u << n`, unique n).
+  2. `AKN_CAPS_KNOWN` names exactly the defined bits — no missing bit, no unknown name,
      no duplicate. A new capability must be added to the mask in the same change.
-  3. Every `STARK_CAP_*` token an app names in `.caps_required` is a defined bit (`0` means
+  3. Every `AKN_CAP_*` token an app names in `.caps_required` is a defined bit (`0` means
      no requirement and is allowed).
   4. No source under components/, apps/, main/ gates code with `#if[def]` on a feature or
      target macro (WIFI / STM32 / RP2350 / LINUX): the capability matrix gates at run time,
@@ -30,12 +30,12 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CAPS_H = PROJECT_ROOT / "components" / "stark_module" / "include" / "stark_caps.h"
+CAPS_H = PROJECT_ROOT / "components" / "akn_module" / "include" / "akn_caps.h"
 SRC_DIRS = ("components", "apps", "main")
 
-BIT_RE = re.compile(r"#define\s+(STARK_CAP_[A-Z0-9_]+)\s+\(1u\s*<<\s*(\d+)\)")
-KNOWN_RE = re.compile(r"#define\s+STARK_CAPS_KNOWN\b(.*?)(?=\n#|\n\n|\Z)", re.DOTALL)
-CAP_TOKEN_RE = re.compile(r"STARK_CAP_[A-Z0-9_]+")
+BIT_RE = re.compile(r"#define\s+(AKN_CAP_[A-Z0-9_]+)\s+\(1u\s*<<\s*(\d+)\)")
+KNOWN_RE = re.compile(r"#define\s+AKN_CAPS_KNOWN\b(.*?)(?=\n#|\n\n|\Z)", re.DOTALL)
+CAP_TOKEN_RE = re.compile(r"AKN_CAP_[A-Z0-9_]+")
 # An app registration: `.caps_required = <expr>,` with the id/category nearby in the struct.
 CAPS_REQ_RE = re.compile(r"\.caps_required\s*=\s*([^,;]+)")
 ID_RE = re.compile(r'\.id\s*=\s*"([^"]+)"')
@@ -44,7 +44,7 @@ IFDEF_RE = re.compile(r"^\s*#\s*if(?:def|ndef)?\b.*\b(WIFI|STM32|RP2350|LINUX)\b
 
 
 def parse_caps(text):
-    """(bits: name->shift, known: set of names in STARK_CAPS_KNOWN)."""
+    """(bits: name->shift, known: set of names in AKN_CAPS_KNOWN)."""
     bits = {}
     for name, shift in BIT_RE.findall(text):
         bits[name] = int(shift)
@@ -85,7 +85,7 @@ def check():
 
     # 1. distinct single bits
     if not bits:
-        errors.append("no STARK_CAP_* bits parsed from %s" % CAPS_H.name)
+        errors.append("no AKN_CAP_* bits parsed from %s" % CAPS_H.name)
     shifts = {}
     for name, shift in bits.items():
         shifts.setdefault(shift, []).append(name)
@@ -93,12 +93,12 @@ def check():
         if len(names) > 1:
             errors.append("bit %d is shared by %s" % (shift, ", ".join(sorted(names))))
 
-    # 2. STARK_CAPS_KNOWN == the defined bits
+    # 2. AKN_CAPS_KNOWN == the defined bits
     defined = set(bits)
     for missing in sorted(defined - known):
-        errors.append("%s is defined but missing from STARK_CAPS_KNOWN" % missing)
+        errors.append("%s is defined but missing from AKN_CAPS_KNOWN" % missing)
     for extra in sorted(known - defined):
-        errors.append("STARK_CAPS_KNOWN names %s, which is not a defined bit" % extra)
+        errors.append("AKN_CAPS_KNOWN names %s, which is not a defined bit" % extra)
 
     # 3. every app's caps_required names defined bits only
     for app_id, expr, tokens in app_matrix(bits):

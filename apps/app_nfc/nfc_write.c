@@ -1,5 +1,5 @@
 /*
- * nfc_write.c — the NFC app's write (TASKS.md STARK-0404, ADR-0020 §5): one
+ * nfc_write.c — the NFC app's write (TASKS.md AKN-0404, ADR-0020 §5): one
  * of the project's own lab payloads, written to the present tag only after a
  * confirmation that names the tag and the content. The device has no text
  * entry, so the payloads are fixed.
@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include "ndef.h"
 #include "nfcapp.h"
-#include "stark_log.h"
+#include "akn_log.h"
 #include "ui_dialog.h"
 
 typedef struct {
@@ -17,9 +17,9 @@ typedef struct {
 } payload_t;
 
 static const payload_t k_payloads[] = {
-    {"https://example.com/stark", NULL, "https://example.com/stark"},
+    {"https://example.com/akn", NULL, "https://example.com/akn"},
     {"https://example.org/lab", NULL, "https://example.org/lab"},
-    {"Text: STARK ONE lab", "en", "STARK ONE lab"},
+    {"Text: AKN ONE lab", "en", "AKN ONE lab"},
 };
 #define N_PAYLOADS (sizeof k_payloads / sizeof k_payloads[0])
 
@@ -38,36 +38,36 @@ const ui_menu_item_t *nfcwrite_items(size_t *count)
     return s_items;
 }
 
-static void confirmed(stark_dialog_result_t result, void *ctx)
+static void confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
-    if (result != STARK_DIALOG_OK) {
-        STARK_LOGI("nfcapp", "write cancelled");
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("nfcapp", "write cancelled");
         return;
     }
-    stark_err_t err = stark_nfc_write_ndef(s_tag.uid, s_tag.uid_len, s_msg, s_len);
-    if (err != STARK_OK) {
-        STARK_LOGW("nfcapp", "write refused: %s", stark_err_str(err));
+    akn_err_t err = akn_nfc_write_ndef(s_tag.uid, s_tag.uid_len, s_msg, s_len);
+    if (err != AKN_OK) {
+        AKN_LOGW("nfcapp", "write refused: %s", akn_err_str(err));
     }
 }
 
 void nfcwrite_activate(size_t index)
 {
     const char *why = NULL;
-    const stark_nfc_read_t *r = nfcview_writable(&why);
+    const akn_nfc_read_t *r = nfcview_writable(&why);
     if (index >= N_PAYLOADS || r == NULL) {
-        STARK_LOGI("nfcapp", "write refused: %s", why != NULL ? why : "no payload");
+        AKN_LOGI("nfcapp", "write refused: %s", why != NULL ? why : "no payload");
         return;
     }
     const payload_t *p = &k_payloads[index];
     uint8_t payload[64];
     ndef_record_t rec;
-    stark_err_t err = p->lang == NULL
+    akn_err_t err = p->lang == NULL
                           ? ndef_uri_make(p->text, payload, sizeof payload, &rec)
                           : ndef_text_make(p->lang, p->text, payload, sizeof payload, &rec);
-    s_len = err == STARK_OK ? ndef_encode(&rec, 1, s_msg, sizeof s_msg) : 0;
+    s_len = err == AKN_OK ? ndef_encode(&rec, 1, s_msg, sizeof s_msg) : 0;
     if (s_len == 0 || s_len > r->ndef_capacity) {
-        STARK_LOGI("nfcapp", "write refused: too large");
+        AKN_LOGI("nfcapp", "write refused: too large");
         return;
     }
     s_tag = r->tag;
@@ -81,18 +81,18 @@ void nfcwrite_activate(size_t index)
     /* SECURITY_SCOPE §2: say exactly what will be written, and to which tag. */
     (void)snprintf(msg, sizeof msg, "%s: %s (%u B of %u). Own tags only.", s_uid, what,
                    (unsigned)s_len, (unsigned)r->ndef_capacity);
-    STARK_LOGI("nfcapp", "confirm %s", msg);
-    (void)stark_ui_dialog_confirm("Write NFC tag?", msg, confirmed, NULL);
+    AKN_LOGI("nfcapp", "confirm %s", msg);
+    (void)akn_ui_dialog_confirm("Write NFC tag?", msg, confirmed, NULL);
 }
 
-void nfcwrite_event(const stark_event_t *e)
+void nfcwrite_event(const akn_event_t *e)
 {
-    if (e->type != STARK_EVT_SYSTEM || e->system.id != STARK_SYS_NFC) {
+    if (e->type != AKN_EVT_SYSTEM || e->system.id != AKN_SYS_NFC) {
         return;
     }
-    if (e->system.arg == STARK_NFC_EVT_WRITE_DONE) {
-        STARK_LOGI("nfcapp", "wrote %s", s_uid);
-    } else if (e->system.arg == STARK_NFC_EVT_WRITE_FAILED) {
-        STARK_LOGW("nfcapp", "write failed: %s", stark_err_str(stark_nfc_write_result()));
+    if (e->system.arg == AKN_NFC_EVT_WRITE_DONE) {
+        AKN_LOGI("nfcapp", "wrote %s", s_uid);
+    } else if (e->system.arg == AKN_NFC_EVT_WRITE_FAILED) {
+        AKN_LOGW("nfcapp", "write failed: %s", akn_err_str(akn_nfc_write_result()));
     }
 }

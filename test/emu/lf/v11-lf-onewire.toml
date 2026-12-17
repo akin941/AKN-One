@@ -1,4 +1,4 @@
-# STARK-1105/1106 on the LF test image (ADR-0035): the app scans the module's 1-Wire bus (emu_lf_scene
+# AKN-1105/1106 on the LF test image (ADR-0035): the app scans the module's 1-Wire bus (emu_lf_scene
 # 3: a DS18B20 at +25.0625 C and a DS1990A, generated codes 0 and 1), lists both, and shows each
 # one's family and, for the thermometer, its temperature; then, with the line held low (scene 4),
 # the scan is refused. Only read and convert commands reach the modelled bus (the core's command

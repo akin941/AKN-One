@@ -1,5 +1,5 @@
 /*
- * test_log_rotate.c — rotation plans and names (TASKS.md STARK-0206).
+ * test_log_rotate.c — rotation plans and names (TASKS.md AKN-0206).
  */
 #include "log_rotate.h"
 #include "unity.h"
@@ -38,7 +38,7 @@ static void test_one_and_two_files(void)
 {
     TEST_ASSERT_EQUAL_size_t(1, log_rotate_plan(10, 300, 200, 1, s, 8));
     TEST_ASSERT_EQUAL_INT(0, s[0].from);
-    TEST_ASSERT_EQUAL_INT(-1, s[0].to); /* just delete stark.log */
+    TEST_ASSERT_EQUAL_INT(-1, s[0].to); /* just delete akn.log */
     TEST_ASSERT_EQUAL_size_t(2, log_rotate_plan(10, 300, 200, 2, s, 8));
     TEST_ASSERT_EQUAL_INT(1, s[0].from);
     TEST_ASSERT_EQUAL_INT(0, s[1].from);
@@ -49,9 +49,9 @@ static void test_names(void)
 {
     char n[24];
     log_rotate_name(0, n, sizeof n);
-    TEST_ASSERT_EQUAL_STRING("stark.log", n);
+    TEST_ASSERT_EQUAL_STRING("akn.log", n);
     log_rotate_name(3, n, sizeof n);
-    TEST_ASSERT_EQUAL_STRING("stark.3.log", n);
+    TEST_ASSERT_EQUAL_STRING("akn.3.log", n);
 }
 
 int main(void)

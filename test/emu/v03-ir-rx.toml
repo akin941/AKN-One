@@ -1,7 +1,7 @@
-# STARK-0303 on the production image: the RMT RX channel for IR_RX is
+# AKN-0303 on the production image: the RMT RX channel for IR_RX is
 # created at boot without disturbing anything else; receive stays off
 # until an app turns it on (SECURITY_SCOPE §4.1). No frames are injected:
-# the emulator offers no pad stimulus — frames arrive from STARK-0304 on,
+# the emulator offers no pad stimulus — frames arrive from AKN-0304 on,
 # through esp-emu's RMT loopback (ADR-0019 §2).
 name = "emu-v03-ir-rx"
 end_ms = 2500

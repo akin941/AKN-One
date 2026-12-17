@@ -5,25 +5,25 @@ exactly the substitutions its own contract allows (ADR-0032). Two images, two
 separate allowlists — one image's allowance never widens the other's:
 
   storage (build/emu-storage, test/emu/storage_image) — five substitutions: the storage medium (ADR-0018 §3,
-TASKS.md STARK-0201), the NFC transport (ADR-0020 §3, STARK-0402), the module
-EEPROM transport (ADR-0021 §6, STARK-0502), the Sub-GHz transport (ADR-0022 §3,
-STARK-0601) and the lab transport (ADR-0023 §2, STARK-0701: the fifth and last);
+TASKS.md AKN-0201), the NFC transport (ADR-0020 §3, AKN-0402), the module
+EEPROM transport (ADR-0021 §6, AKN-0502), the Sub-GHz transport (ADR-0022 §3,
+AKN-0601) and the lab transport (ADR-0023 §2, AKN-0701: the fifth and last);
     its partition table is production's plus partitions of its own.
   radio (build/emu-radio, test/emu/radio_image) — three substitutions: the Wi-Fi
-    and BLE transports (ADR-0032, STARK-1007) from test/emu/radio_image/components/,
-    and the storage medium (ADR-0033, STARK-1008) from the storage image's own
+    and BLE transports (ADR-0032, AKN-1007) from test/emu/radio_image/components/,
+    and the storage medium (ADR-0033, AKN-1008) from the storage image's own
     directory (one source, two images); its partition table is production's plus
     the `emufat` row and nothing else.
   lf (build/emu-lf, test/emu/lf_image) — three substitutions: the LF module transport
-    (ADR-0035, STARK-1104) from test/emu/lf_image/components/, and the module EEPROM
+    (ADR-0035, AKN-1104) from test/emu/lf_image/components/, and the module EEPROM
     transport and the storage medium from the storage image's own directories; its
     partition table is production's plus the `emufat` row and nothing else.
   usb (build/emu-usb, test/emu/usb_image) — two substitutions: the USB transport
-    (ADR-0037, STARK-1204) from test/emu/usb_image/components/, and the storage medium
+    (ADR-0037, AKN-1204) from test/emu/usb_image/components/, and the storage medium
     from the storage image's own directory; its partition table is production's plus
     the `emufat` row and nothing else.
   fwupdate (build/emu-fwupdate, test/emu/fwupdate_image) — one substitution: the staging
-    volume's MSC component (ADR-0044, STARK-1506), a fake host, from
+    volume's MSC component (ADR-0044, AKN-1506), a fake host, from
     test/emu/fwupdate_image/components/; its partition table is production's exactly (the
     dual-OTA layout under test is the real one), with no row added.
 
@@ -31,9 +31,9 @@ STARK-0601) and the lab transport (ADR-0023 §2, STARK-0701: the fifth and last)
 Compares two finished builds:
   * the component sets must be identical;
   * every component must come from the same place with the same sources,
-    requirements and include directories — except `stark_storage_medium`,
-    `stark_nfc_transport`, `stark_module_transport`, `stark_subghz_transport` and
-    `stark_lab_transport`, which must come from
+    requirements and include directories — except `akn_storage_medium`,
+    `akn_nfc_transport`, `akn_module_transport`, `akn_subghz_transport` and
+    `akn_lab_transport`, which must come from
     test/emu/storage_image/components/;
     managed (registry) components are compared by their name, since each
     project keeps its own managed_components/ copy;
@@ -55,29 +55,29 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SUBSTITUTED = ("stark_storage_medium", "stark_nfc_transport", "stark_module_transport",
-               "stark_subghz_transport", "stark_lab_transport")
+SUBSTITUTED = ("akn_storage_medium", "akn_nfc_transport", "akn_module_transport",
+               "akn_subghz_transport", "akn_lab_transport")
 MAX_SUBSTITUTIONS = 5  # ADR-0023: no sixth, whatever a later task would like
 SUBSTITUTE_DIRS = {name: "test/emu/storage_image/components/" + name for name in SUBSTITUTED}
 
 # ADR-0032: the radio test image's own, separate allowlist; ADR-0033 added the storage
 # medium by name (built from the storage image's directory). Exactly these three.
-RADIO_SUBSTITUTED = ("stark_wifi_transport", "stark_ble_transport", "stark_storage_medium")
+RADIO_SUBSTITUTED = ("akn_wifi_transport", "akn_ble_transport", "akn_storage_medium")
 RADIO_MAX_SUBSTITUTIONS = 3
 RADIO_EXTRA_PARTITIONS = ("emufat",)  # ADR-0033 §2: the medium's volume, nothing else
 # ADR-0035 §3: the LF test image's own allowlist. The LF transport from its own directory; the
 # module EEPROM transport and the storage medium by name from the storage image's directories.
-LF_SUBSTITUTED = ("stark_lf_transport", "stark_module_transport", "stark_storage_medium")
+LF_SUBSTITUTED = ("akn_lf_transport", "akn_module_transport", "akn_storage_medium")
 LF_MAX_SUBSTITUTIONS = 3
 LF_EXTRA_PARTITIONS = ("emufat",)
 # ADR-0037: the USB test image's own allowlist. The USB transport (a fake host) from its own
 # directory; the storage medium by name from the storage image's directory.
-USB_SUBSTITUTED = ("stark_usb_transport", "stark_storage_medium")
+USB_SUBSTITUTED = ("akn_usb_transport", "akn_storage_medium")
 USB_MAX_SUBSTITUTIONS = 2
 USB_EXTRA_PARTITIONS = ("emufat",)
 # ADR-0044: the firmware-update test image's own allowlist. The staging volume's MSC component (a
 # fake host) and nothing else; production's partition table, not one row more.
-FWUPDATE_SUBSTITUTED = ("stark_usb_msc",)
+FWUPDATE_SUBSTITUTED = ("akn_usb_msc",)
 FWUPDATE_MAX_SUBSTITUTIONS = 1
 IMAGES = ("storage", "radio", "lf", "usb", "fwupdate")
 
@@ -106,12 +106,12 @@ def contract(image):
     base = "test/emu/%s_image/components/" % image
     dirs = {n: base + n for n in names}
     if image == "radio":
-        dirs["stark_storage_medium"] = SUBSTITUTE_DIRS["stark_storage_medium"]  # ADR-0033 §1
+        dirs["akn_storage_medium"] = SUBSTITUTE_DIRS["akn_storage_medium"]  # ADR-0033 §1
     if image == "lf":  # ADR-0035 §3: one source per fake
-        dirs["stark_module_transport"] = SUBSTITUTE_DIRS["stark_module_transport"]
-        dirs["stark_storage_medium"] = SUBSTITUTE_DIRS["stark_storage_medium"]
+        dirs["akn_module_transport"] = SUBSTITUTE_DIRS["akn_module_transport"]
+        dirs["akn_storage_medium"] = SUBSTITUTE_DIRS["akn_storage_medium"]
     if image == "usb":  # ADR-0037: the card's fake from its one source
-        dirs["stark_storage_medium"] = SUBSTITUTE_DIRS["stark_storage_medium"]
+        dirs["akn_storage_medium"] = SUBSTITUTE_DIRS["akn_storage_medium"]
     return {"image": image, "names": tuple(names), "max": cap, "adr": adr, "dirs": dirs,
             "extra_partitions": image != "fwupdate", "extra_names": extra_names}
 COMPARED_FIELDS = ("sources", "include_dirs", "reqs", "priv_reqs")

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
 gen_lab_vectors.py — the frequency and duty edge sets of the lab's measurement (TASKS.md
-STARK-0703, ADR-0023 §4) written as test/fake/fake_lab_vectors.h, and the I2C scanner's sweeps,
-fingerprints, refusals and hex text (STARK-0704, ADR-0023 §5) written as
+AKN-0703, ADR-0023 §4) written as test/fake/fake_lab_vectors.h, and the I2C scanner's sweeps,
+fingerprints, refusals and hex text (AKN-0704, ADR-0023 §5) written as
 test/fake/fake_lab_i2c_vectors.h.
 
 Every vector is SPEC-DERIVED, NOT A RECORDING OF A REAL SIGNAL: a square wave of a round
 frequency and duty sampled as the timestamps (CPU cycle counts at 240 MHz) of its edges, with
 seeded jitter, glitches, a steady line, a ring overflow, a counter wrap and a few hostile
 inputs. The expectation next to each set is computed here by ref_measure(), code written
-independently of the firmware's (components/stark_lab/lab_meas.c): exact rational arithmetic
-over the definitions in components/stark_lab/lab_meas.h, with the 32-bit counter unwrapped
+independently of the firmware's (components/akn_lab/lab_meas.c): exact rational arithmetic
+over the definitions in components/akn_lab/lab_meas.h, with the 32-bit counter unwrapped
 into plain integers and the edges handled as (time, level) pairs, where the firmware works
 on running sums. The firmware is tested against it and never against itself.
 
@@ -27,12 +27,12 @@ the refusal table of ADR-0023 §5 (a module ID EEPROM takes a one-byte pointer a
 the PN532 takes nothing while NFC is confirmed), and ref_hex() the lower-case hex text with the
 whole-bytes-that-fit truncation.
 
-The UART vectors (STARK-0705, ADR-0023 §7) are as independent: ref_autobaud() rebuilds the edges
+The UART vectors (AKN-0705, ADR-0023 §7) are as independent: ref_autobaud() rebuilds the edges
 of a stream bit by bit (uart_edges()) and restates the estimator of lab_autobaud.h with its own
 arithmetic, ref_loop() judges a loopback byte by byte, ref_ring() models the ring as a list,
 ref_parse_send() is the grammar of the send file, and the CRC-32 is zlib's.
 
-The SPI vectors (STARK-0706, ADR-0023 §6) are as independent: ref_spi_judge() restates which slot
+The SPI vectors (AKN-0706, ADR-0023 §6) are as independent: ref_spi_judge() restates which slot
 may be probed and why not (MOD_SPI and no function bit, the chip select wired, the module known),
 ref_fp_spi() is the textbook FNV-1a over the byte string the request's fingerprint is defined on,
 and ref_spi_flash() / ref_spi_echo() are the two test-only SPI devices of test/fake/fake_lab.h
@@ -429,7 +429,7 @@ def render():
     return "\n".join(lines)
 
 
-# ---- the I2C scanner (STARK-0704): the reference and its vectors --------------------------
+# ---- the I2C scanner (AKN-0704): the reference and its vectors --------------------------
 
 I2C_MIN, I2C_MAX = 0x08, 0x77
 I2C_RUN = 3
@@ -679,8 +679,8 @@ def render_i2c():
     return "\n".join(lines)
 
 
-# ---- the UART tool (STARK-0705, ADR-0023 §7) -----------------------------------------------
-# Everything below is written from the definitions in components/stark_lab/lab_uart.h and
+# ---- the UART tool (AKN-0705, ADR-0023 §7) -----------------------------------------------
+# Everything below is written from the definitions in components/akn_lab/lab_uart.h and
 # lab_autobaud.h, not from the firmware's code: the baud and format lists, the wire time, a byte
 # ring modelled as a plain list, the loopback judgement byte by byte, hex and ASCII rows, the send
 # file's grammar, the log names, zlib's CRC-32, and an auto-baud that rebuilds the edges of a
@@ -889,14 +889,14 @@ def name_vectors():
 
 def crc_vectors():
     out = []
-    for data in (b"", b"a", b"123456789", bytes(range(256)), b"stark uart scene line 00\r\n",
+    for data in (b"", b"a", b"123456789", bytes(range(256)), b"akn uart scene line 00\r\n",
                  b"\x00" * 100, b"\xff" * 33):
         out.append((data, zlib.crc32(data)))
     return out
 
 
 def scene_text():
-    return b"".join(b"stark uart scene line %02d\r\n" % i for i in range(SCENE_LINES))
+    return b"".join(b"akn uart scene line   %02d\r\n" % i for i in range(SCENE_LINES))
 
 
 def scene_binary():
@@ -1202,9 +1202,9 @@ def render_uart():
     return "\n".join(L)
 
 
-# ---- the SPI probe (STARK-0706, ADR-0023 §6) -----------------------------------------------
-# Written from the rules in components/stark_lab/lab_spi.h and test/fake/fake_lab.h, not from the
-# firmware's code. Module table states in the order of stark_module.h: ABSENT, KNOWN, GENERIC,
+# ---- the SPI probe (AKN-0706, ADR-0023 §6) -----------------------------------------------
+# Written from the rules in components/akn_lab/lab_spi.h and test/fake/fake_lab.h, not from the
+# firmware's code. Module table states in the order of akn_module.h: ABSENT, KNOWN, GENERIC,
 # CONFLICT.
 
 SPI_ABSENT, SPI_KNOWN, SPI_GENERIC, SPI_CONFLICT = 0, 1, 2, 3
@@ -1331,7 +1331,7 @@ def render_spi():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
-        "/* state: 0 ABSENT, 1 KNOWN, 2 GENERIC, 3 CONFLICT (stark_module.h) */",
+        "/* state: 0 ABSENT, 1 KNOWN, 2 GENERIC, 3 CONFLICT (akn_module.h) */",
         "typedef struct {",
         "    uint8_t cs;",
         "    uint8_t state;",

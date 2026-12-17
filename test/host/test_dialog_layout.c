@@ -1,6 +1,6 @@
 /*
  * test_dialog_layout.c — dialog geometry and UTF-8-safe copying
- * (TASKS.md STARK-0105).
+ * (TASKS.md AKN-0105).
  */
 #include <string.h>
 #include "gfx_font.h"

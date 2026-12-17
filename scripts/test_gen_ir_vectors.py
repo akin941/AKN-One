@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/gen_ir_vectors.py (TASKS.md STARK-0301)."""
+"""Unit tests for scripts/gen_ir_vectors.py (TASKS.md AKN-0301)."""
 import os
 import sys
 import unittest

@@ -1,8 +1,8 @@
 /*
- * test_text.c — host unit tests for stark_gfx text (STARK-0014,
+ * test_text.c — host unit tests for akn_gfx text (AKN-0014,
  * TESTING.md §2 "text"): width vs rendered extent, UTF-8 decoding, the
  * fallback glyph, and clipping mid-glyph; Latin-1/Turkish coverage and the
- * 6x10 font (STARK-0102).
+ * 6x10 font (AKN-0102).
  */
 #include <stdio.h>
 #include <string.h>
@@ -68,7 +68,7 @@ void test_width_matches_rendered_extent_for_20_strings(void)
         "0123456789",
         "~!@#$%^&*()_+{}|:\"<>?",
         "Input Test",
-        "STARK ONE v0",
+        "AKN ONE v0",
         "\x7F",              /* DEL: unmapped -> fallback */
         "ş",                 /* 2-byte UTF-8 */
         "Çalışma Ağı",       /* mixed 1/2-byte */
@@ -142,7 +142,7 @@ void test_unmapped_code_points_render_the_fallback_glyph(void)
     TEST_ASSERT_FALSE(memcmp(q, cell, sizeof q) == 0);
 }
 
-/* ---- Latin-1 / Turkish coverage (STARK-0102) ------------------------------- */
+/* ---- Latin-1 / Turkish coverage (AKN-0102) ------------------------------- */
 
 static void render_cell_font(const gfx_font_t *f, const char *s, uint16_t *out)
 {

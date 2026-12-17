@@ -1,6 +1,6 @@
 /*
- * test_gfx.c — host unit tests for stark_gfx surfaces & primitives
- * (STARK-0013, TESTING.md §2 "gfx").
+ * test_gfx.c — host unit tests for akn_gfx surfaces & primitives
+ * (AKN-0013, TESTING.md §2 "gfx").
  *
  * Every surface lives between guard words, so a stray write outside the
  * buffer fails the test even when it does not crash. On failure the
@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ppm_dump.h"
-#include "stark_gfx.h"
+#include "akn_gfx.h"
 #include "unity.h"
 
 #define W      16

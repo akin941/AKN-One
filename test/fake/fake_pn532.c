@@ -1,7 +1,7 @@
 /*
  * fake_pn532.c — a test-only PN532 (fake_pn532.h). Pure.
  *
- * NOTE: the frame code here is deliberately not stark_nfc's: a bug shared by
+ * NOTE: the frame code here is deliberately not akn_nfc's: a bug shared by
  * the driver and the fake would cancel out. The two meet only on the bytes.
  */
 #include "fake_pn532.h"
@@ -88,15 +88,15 @@ static bool take(fake_fault_t f)
     return true;
 }
 
-static stark_err_t transfer_fault(void)
+static akn_err_t transfer_fault(void)
 {
     if (take(FAKE_NO_DEVICE)) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     if (take(FAKE_BUS_ERROR)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 /* A host information frame: 00 00 FF LEN LCS D4 CMD PD... DCS 00. */
@@ -275,14 +275,14 @@ static void corrupt_response(void)
     }
 }
 
-stark_err_t fake_pn532_write(const uint8_t *buf, size_t len)
+akn_err_t fake_pn532_write(const uint8_t *buf, size_t len)
 {
-    STARK_CHECK_RET(transfer_fault());
+    AKN_CHECK_RET(transfer_fault());
     if (len == sizeof k_ack && memcmp(buf, k_ack, len) == 0) { /* abort */
         s.phase = PHASE_IDLE;
         s.never_ready = false;
         s.st.aborts++;
-        return STARK_OK;
+        return AKN_OK;
     }
     if (len == sizeof k_nack && memcmp(buf, k_nack, len) == 0) { /* send it again */
         if (s.last_len > 0) {
@@ -290,20 +290,20 @@ stark_err_t fake_pn532_write(const uint8_t *buf, size_t len)
             s.phase = PHASE_RESP;
             s.st.host_nacks++;
         }
-        return STARK_OK;
+        return AKN_OK;
     }
     uint8_t cmd;
     const uint8_t *pd;
     size_t n;
     if (!host_frame(buf, len, &cmd, &pd, &n)) {
         s.st.bad_frames++; /* the chip ignores a frame it cannot read */
-        return STARK_OK;
+        return AKN_OK;
     }
     s.st.frames++;
     s.st.last_cmd = cmd;
     if (take(FAKE_SILENT)) {
         s.phase = PHASE_IDLE;
-        return STARK_OK;
+        return AKN_OK;
     }
     memcpy(s.ack, take(FAKE_SEND_NACK) ? k_nack : k_ack, sizeof s.ack);
     if (take(FAKE_BAD_ACK)) {
@@ -314,7 +314,7 @@ stark_err_t fake_pn532_write(const uint8_t *buf, size_t len)
     corrupt_response();
     s.never_ready = take(FAKE_NEVER_READY);
     s.phase = PHASE_ACK;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void deliver(uint8_t *buf, size_t len, const uint8_t *frame, size_t flen)
@@ -323,11 +323,11 @@ static void deliver(uint8_t *buf, size_t len, const uint8_t *frame, size_t flen)
     memcpy(buf + 1, frame, len - 1 < flen ? len - 1 : flen);
 }
 
-stark_err_t fake_pn532_read(uint8_t *buf, size_t len)
+akn_err_t fake_pn532_read(uint8_t *buf, size_t len)
 {
-    STARK_CHECK_RET(transfer_fault());
+    AKN_CHECK_RET(transfer_fault());
     if (buf == NULL || len == 0) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     memset(buf, 0, len);
     switch (s.phase) {
@@ -341,28 +341,28 @@ stark_err_t fake_pn532_read(uint8_t *buf, size_t len)
                     s.phase = PHASE_IDLE;
                 }
             }
-            return STARK_OK;
+            return AKN_OK;
         case PHASE_BUSY:
             if (s.never_ready || s.busy > 0) {
                 if (s.busy > 0) {
                     s.busy--;
                 }
-                return STARK_OK;
+                return AKN_OK;
             }
             s.phase = PHASE_RESP;
             deliver(buf, len, s.resp, s.resp_len);
             if (len > 1) {
                 s.phase = PHASE_IDLE;
             }
-            return STARK_OK;
+            return AKN_OK;
         case PHASE_RESP:
             deliver(buf, len, s.resp, s.resp_len);
             if (len > 1) {
                 s.phase = PHASE_IDLE;
             }
-            return STARK_OK;
+            return AKN_OK;
         case PHASE_IDLE:
         default:
-            return STARK_OK; /* status 0: nothing ready */
+            return AKN_OK; /* status 0: nothing ready */
     }
 }

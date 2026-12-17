@@ -1,6 +1,6 @@
 /*
  * test_subghz_measure.c — the Sub-GHz service's receive-only measurements (TASKS.md
- * STARK-0602, ADR-0022): the RSSI meter and the band scan over the real module
+ * AKN-0602, ADR-0022): the RSSI meter and the band scan over the real module
  * core, a fake 24C02 and the fake CC1101. The meter follows the injected level
  * within 1 dB, the scan finds the injected carrier's channel, and the radio is
  * never left receiving after a stop, a finished sweep, a fault or a lost module.
@@ -21,7 +21,7 @@ static module_core_t s_mc;
 static subghz_svc_t s_svc;
 static uint32_t s_now;
 static bool s_open;
-static stark_err_t s_open_err;
+static akn_err_t s_open_err;
 static unsigned s_opens, s_closes, s_claims, s_releases, s_xfers, s_changes;
 static uint8_t s_fail_hdr;        /* the transfers that start with this byte ... */
 static unsigned s_fail_hdr_skip;  /* ... pass this many times first, then ... */
@@ -39,13 +39,13 @@ typedef struct {
 static logged_t s_log[32];
 static size_t s_nlog;
 
-static stark_err_t mc_probe(void *ctx, uint8_t addr)
+static akn_err_t mc_probe(void *ctx, uint8_t addr)
 {
     (void)ctx;
     return fake_24c02_probe(addr);
 }
 
-static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
+static akn_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_24c02_read_at(addr, off, buf, len);
@@ -54,44 +54,44 @@ static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, s
 static const module_io_t k_mio = {mc_probe, mc_read, NULL, NULL, NULL};
 static const module_wiring_t k_board[] = {{A0, 40, 41, 42}, {A1, -1, -1, -1}}; /* ADR-0021 §5 */
 
-static size_t io_list(void *ctx, stark_module_entry_t *out, size_t max)
+static size_t io_list(void *ctx, akn_module_entry_t *out, size_t max)
 {
     (void)ctx;
     return module_core_list(&s_mc, out, max) + s_list_extra;
 }
 
-static stark_err_t io_claim(void *ctx, uint8_t slot, stark_module_lease_t *out)
+static akn_err_t io_claim(void *ctx, uint8_t slot, akn_module_lease_t *out)
 {
     (void)ctx;
     s_claims++;
-    return module_core_claim(&s_mc, slot, STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ, "subghz", out);
+    return module_core_claim(&s_mc, slot, AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ, "subghz", out);
 }
 
-static void io_release(void *ctx, const stark_module_lease_t *l)
+static void io_release(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     s_releases++;
     module_core_release(&s_mc, l);
 }
 
-static bool io_lease_valid(void *ctx, const stark_module_lease_t *l)
+static bool io_lease_valid(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     return module_core_lease_valid(&s_mc, l);
 }
 
-static stark_module_lease_t s_open_lease;
+static akn_module_lease_t s_open_lease;
 
-static stark_err_t io_open(void *ctx, const stark_module_lease_t *l)
+static akn_err_t io_open(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     s_opens++;
-    if (s_open_err != STARK_OK) {
+    if (s_open_err != AKN_OK) {
         return s_open_err;
     }
     int cs, i0, i1;
-    stark_err_t err = module_core_lease_pins(&s_mc, l, &cs, &i0, &i1);
-    if (err != STARK_OK) {
+    akn_err_t err = module_core_lease_pins(&s_mc, l, &cs, &i0, &i1);
+    if (err != AKN_OK) {
         return err;
     }
     TEST_ASSERT_EQUAL(40, cs); /* the lease carries slot 0's lines: no pin number in the service */
@@ -100,7 +100,7 @@ static stark_err_t io_open(void *ctx, const stark_module_lease_t *l)
     s_open_lease = *l;
     s_open = true;
     s_open_xfers = 0;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void io_close(void *ctx)
@@ -110,13 +110,13 @@ static void io_close(void *ctx)
     s_open = false;
 }
 
-static stark_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+static akn_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)ctx;
     s_xfers++;
     /* like production: a closed transport or a stale lease reaches nothing */
     if (!s_open || !module_core_lease_valid(&s_mc, &s_open_lease)) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     if (s_fail_hdr_count > 0 && tx[0] == s_fail_hdr) {
         if (s_fail_hdr_skip > 0) {
@@ -125,11 +125,11 @@ static stark_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len
             if (s_fail_hdr_count != UINT_MAX) {
                 s_fail_hdr_count--;
             }
-            return STARK_ERR_IO;
+            return AKN_ERR_IO;
         }
     }
     if (s_fail_from != 0 && ++s_open_xfers >= s_fail_from) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     return fake_cc1101_xfer(tx, rx, len);
 }
@@ -158,7 +158,7 @@ static void io_changed(void *ctx, bool ready)
 {
     (void)ctx;
     s_changes++;
-    module_core_confirm(&s_mc, STARK_CAP_SUBGHZ, ready); /* main/module_bridge.c's job */
+    module_core_confirm(&s_mc, AKN_CAP_SUBGHZ, ready); /* main/module_bridge.c's job */
 }
 
 static void io_notify(void *ctx, int evt)
@@ -182,7 +182,7 @@ void setUp(void)
     subghz_svc_init(&s_svc, &k_io);
     s_now = 10000;
     s_open = false;
-    s_open_err = STARK_OK;
+    s_open_err = AKN_OK;
     s_opens = s_closes = s_claims = s_releases = s_xfers = s_changes = 0;
     s_fail_from = 0;
     s_list_extra = 0;
@@ -262,7 +262,7 @@ static void assert_idle_radio(void)
     TEST_ASSERT_EQUAL_HEX8(CC1101_MARC_IDLE, fake_cc1101_stats()->marcstate);
 }
 
-static void status(stark_subghz_status_t *st)
+static void status(akn_subghz_status_t *st)
 {
     subghz_svc_status(&s_svc, st);
 }
@@ -271,12 +271,12 @@ static void status(stark_subghz_status_t *st)
 
 static void test_requests_need_a_ready_module(void)
 {
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, subghz_svc_meter(&s_svc, 433920000u));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, subghz_svc_scan(&s_svc));
     subghz_svc_stop(&s_svc); /* always safe */
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     TEST_ASSERT_FALSE(st.valid);
 }
 
@@ -284,14 +284,14 @@ static void test_a_frequency_outside_the_band_is_refused_before_the_chip(void)
 {
     ready();
     unsigned xfers = s_xfers;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 433049999u));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 434790001u));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 868000000u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 433049999u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 434790001u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_svc_meter(&s_svc, 868000000u));
     TEST_ASSERT_EQUAL(xfers, s_xfers); /* nothing was sent: the band lock is in the core */
     run_for(100);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->out_of_band);
 }
 
@@ -301,10 +301,10 @@ static void test_the_meter_follows_the_air_within_one_db(void)
 {
     ready();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
-    stark_subghz_status_t st;
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_METER, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_METER, st.mode);
     TEST_ASSERT_FALSE(st.valid); /* nothing measured yet */
     run_for(200);
     status(&st);
@@ -319,19 +319,19 @@ static void test_the_meter_follows_the_air_within_one_db(void)
         status(&st);
         TEST_ASSERT_INT16_WITHIN(2, levels[i] * 2, st.dbm_x2);
     }
-    TEST_ASSERT_TRUE(count_events(STARK_SUBGHZ_EVT_RSSI) >= 6);
+    TEST_ASSERT_TRUE(count_events(AKN_SUBGHZ_EVT_RSSI) >= 6);
 }
 
 static void test_the_meter_samples_every_50_ms_and_only_announces_changes(void)
 {
     ready();
     fake_cc1101_air(433920000u, -60);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(10);
-    size_t after_first = count_events(STARK_SUBGHZ_EVT_RSSI);
+    size_t after_first = count_events(AKN_SUBGHZ_EVT_RSSI);
     TEST_ASSERT_EQUAL(1, after_first);
     run_for(1000); /* an unchanging level is not an event stream */
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_RSSI));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_RSSI));
     /* about twenty reads of RSSI in a second: one transfer each plus the checks */
     uint32_t before = fake_cc1101_stats()->transfers;
     run_for(500);
@@ -342,7 +342,7 @@ static void test_the_meter_samples_every_50_ms_and_only_announces_changes(void)
 static void test_a_step_before_the_next_sample_is_due_waits_for_it(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     s_now += subghz_svc_step(&s_svc); /* tunes */
     TEST_ASSERT_EQUAL_UINT32(SUBGHZ_METER_PERIOD_MS,
                              subghz_svc_step(&s_svc)); /* the first sample */
@@ -362,7 +362,7 @@ static void test_the_meter_logs_a_level_only_when_it_moved_by_3_db(void)
 {
     ready();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(120);
     TEST_ASSERT_EQUAL(1, count_logs(SUBGHZ_LOG_METER));
     TEST_ASSERT_EQUAL(1, count_logs(SUBGHZ_LOG_RSSI));
@@ -383,12 +383,12 @@ static void test_retuning_the_meter_follows_the_new_frequency(void)
 {
     ready();
     fake_cc1101_air(434000000u, -50);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(150);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_INT16_WITHIN(2, -220, st.dbm_x2); /* the floor: -110 dBm */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 434000000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 434000000u));
     status(&st);
     TEST_ASSERT_FALSE(st.valid); /* a new frequency starts a new reading */
     run_for(150);
@@ -402,13 +402,13 @@ static void test_retuning_the_meter_follows_the_new_frequency(void)
 static void test_stop_returns_the_radio_to_idle_and_says_so(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(150);
     TEST_ASSERT_EQUAL(CC1101_MARC_RX, fake_cc1101_stats()->marcstate);
     subghz_svc_stop(&s_svc);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     TEST_ASSERT_FALSE(st.valid);
     run_for(SUBGHZ_IDLE_MS);
     assert_idle_radio();
@@ -424,7 +424,7 @@ static void test_stop_returns_the_radio_to_idle_and_says_so(void)
 static void test_stop_before_the_first_step_still_ends_idle(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     subghz_svc_stop(&s_svc); /* the radio never left IDLE, but the order is honoured */
     run_for(SUBGHZ_IDLE_MS);
     assert_idle_radio();
@@ -435,10 +435,10 @@ static void test_stop_before_the_first_step_still_ends_idle(void)
 static void test_a_start_cancels_a_pending_idle_message(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     subghz_svc_stop(&s_svc);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(SUBGHZ_IDLE_MS);
     TEST_ASSERT_EQUAL(0, count_logs(SUBGHZ_LOG_IDLE));
 }
@@ -449,18 +449,18 @@ static void test_the_scan_finds_the_injected_carriers_channel(void)
 {
     ready();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     uint32_t t0 = s_now;
     run_for(600);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_SCAN, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_SCAN, st.mode);
     TEST_ASSERT_TRUE(st.scan_done);
     TEST_ASSERT_TRUE(st.valid);
     TEST_ASSERT_EQUAL_UINT8(100, st.percent);
     TEST_ASSERT_EQUAL_UINT32(433925000u, st.hz); /* the nearest channel above 433.920 */
     TEST_ASSERT_INT16_WITHIN(2, -80, st.dbm_x2);
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
     TEST_ASSERT_EQUAL(1, count_logs(SUBGHZ_LOG_PEAK));
     assert_log(s_nlog - 1, SUBGHZ_LOG_PEAK, 433925000u, (unsigned)(int)-80);
     TEST_ASSERT_TRUE(s_now - t0 >= 600);
@@ -476,9 +476,9 @@ static void test_a_sweep_takes_at_most_500_ms(void)
 {
     ready();
     fake_cc1101_air(434700000u, -50);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     uint32_t t0 = s_now;
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     do {
         uint32_t wait = subghz_svc_step(&s_svc);
         s_now += wait;
@@ -493,8 +493,8 @@ static void test_a_sweep_takes_at_most_500_ms(void)
 static void test_scan_progress_runs_from_0_to_100(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
-    stark_subghz_status_t st;
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
+    akn_subghz_status_t st;
     uint8_t last = 0;
     for (int i = 0; i < 200; i++) {
         s_now += subghz_svc_step(&s_svc);
@@ -514,16 +514,16 @@ static void test_a_finished_scan_stays_until_stop_and_scan_again_restarts(void)
 {
     ready();
     fake_cc1101_air(433100000u, -45);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(600);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_EQUAL_UINT32(433100000u, st.hz);
     run_for(SUBGHZ_IDLE_MS * 2); /* nothing more happens, the radio stays idle */
     assert_idle_radio();
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
     fake_cc1101_air(434700000u, -60);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     status(&st);
     TEST_ASSERT_FALSE(st.scan_done);
     TEST_ASSERT_EQUAL_UINT8(0, st.percent);
@@ -539,7 +539,7 @@ static void test_a_finished_scan_stays_until_stop_and_scan_again_restarts(void)
 static void test_a_scan_stopped_midway_leaves_the_radio_idle(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     for (int i = 0; i < 10; i++) {
         s_now += subghz_svc_step(&s_svc);
     }
@@ -547,26 +547,26 @@ static void test_a_scan_stopped_midway_leaves_the_radio_idle(void)
     subghz_svc_stop(&s_svc);
     run_for(SUBGHZ_IDLE_MS);
     assert_idle_radio();
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
 }
 
 static void test_a_scan_replaces_a_running_meter(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(100);
     fake_cc1101_air(433500000u, -35);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(600);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_EQUAL_UINT32(433500000u, st.hz);
     assert_idle_radio();
     /* and the meter replaces a finished scan */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433500000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433500000u));
     run_for(150);
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_METER, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_METER, st.mode);
     TEST_ASSERT_INT16_WITHIN(2, -70, st.dbm_x2);
 }
 
@@ -584,14 +584,14 @@ static void fail_transfers(uint8_t hdr, unsigned skip, unsigned count)
 static void test_one_failed_sample_is_retried(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(100);
     fail_transfers(HDR_RSSI, 0, 1);
     fake_cc1101_air(433920000u, -50);
     run_for(300);
     TEST_ASSERT_EQUAL(0, s_fail_hdr_count); /* it did fail once */
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_TRUE(st.valid);
     TEST_ASSERT_INT16_WITHIN(2, -100, st.dbm_x2);
@@ -600,18 +600,18 @@ static void test_one_failed_sample_is_retried(void)
 static void test_two_failed_samples_in_a_row_drop_the_module(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(100);
     fail_transfers(HDR_RSSI, 0, UINT_MAX);
     run_for(300);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
     TEST_ASSERT_EQUAL_HEX32(0, module_core_caps(&s_mc));
     TEST_ASSERT_EQUAL(1, count_logs(SUBGHZ_LOG_ERROR));
-    assert_log(s_nlog - 1, SUBGHZ_LOG_ERROR, (unsigned)STARK_ERR_IO, 0);
+    assert_log(s_nlog - 1, SUBGHZ_LOG_ERROR, (unsigned)AKN_ERR_IO, 0);
     TEST_ASSERT_EQUAL(s_opens, s_closes);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     fail_transfers(0, 0, 0);
     run_for(SUBGHZ_RETRY_MAX_MS + 100); /* identified afresh, with a reset: IDLE */
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
@@ -622,16 +622,16 @@ static void test_a_retune_that_fails_once_is_retried_and_twice_drops(void)
 {
     ready();
     fail_transfers(CC1101_SRX, 0, 1);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     fake_cc1101_air(433920000u, -40);
     run_for(200);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_TRUE(st.valid);
     TEST_ASSERT_INT16_WITHIN(2, -80, st.dbm_x2);
     fail_transfers(CC1101_SRX, 0, UINT_MAX);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 434000000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 434000000u));
     run_for(200);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
 }
@@ -640,7 +640,7 @@ static void test_a_chip_that_will_not_reach_rx_is_dropped(void)
 {
     ready();
     fake_cc1101_fault(FAKE_CC1101_STUCK, -1); /* MARCSTATE never changes: SRX never arrives */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     unsigned guard = 0;
     while (subghz_svc_ready(&s_svc) && guard++ < 50) {
         run_for(10);
@@ -656,34 +656,34 @@ static void test_a_sweep_that_fails_starts_again_and_then_finishes(void)
     ready();
     fake_cc1101_air(433500000u, -45);
     fail_transfers(CC1101_SRX, 20, 1); /* the 21st channel's retune fails once */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(900);
     TEST_ASSERT_EQUAL(0, s_fail_hdr_count);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_TRUE(st.scan_done);
     TEST_ASSERT_EQUAL_UINT32(433500000u, st.hz);
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
 }
 
 static void test_a_sweep_that_keeps_failing_drops_the_module(void)
 {
     ready();
     fail_transfers(CC1101_SRX, 10, UINT_MAX);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(900);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
 }
 
 static void test_a_read_that_fails_mid_sweep_is_a_failed_sweep(void)
 {
     ready();
     fail_transfers(HDR_RSSI, 30, 1);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(900);
     TEST_ASSERT_EQUAL(0, s_fail_hdr_count);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
     TEST_ASSERT_TRUE(st.scan_done); /* restarted from the first channel, and finished */
 }
@@ -693,17 +693,17 @@ static void test_a_chip_that_will_not_go_idle_after_a_sweep_is_dropped(void)
     ready();
     /* every tune strobes SIDLE once: the 70th SIDLE is the sweep's own return to idle */
     fail_transfers(CC1101_SIDLE, SUBGHZ_SCAN_CHANNELS, UINT_MAX);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(900);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_SCAN_DONE));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_SCAN_DONE));
     TEST_ASSERT_EQUAL(0, count_logs(SUBGHZ_LOG_PEAK));
 }
 
 static void test_a_chip_that_will_not_go_idle_after_stop_is_dropped(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(100);
     fail_transfers(CC1101_SIDLE, 0, UINT_MAX);
     subghz_svc_stop(&s_svc);
@@ -719,23 +719,23 @@ static void test_a_chip_that_will_not_go_idle_after_stop_is_dropped(void)
 static void test_losing_the_module_while_measuring_clears_the_measurement(void)
 {
     ready();
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(100);
     fake_24c02_remove(A0);
     module_ticks(2);
     run_for(100);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     TEST_ASSERT_FALSE(st.valid);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, subghz_svc_meter(&s_svc, 433920000u));
     /* back again: nothing is measured until the app asks */
     fit_radio();
     run_for(SUBGHZ_IDLE_MS);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
     status(&st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
     assert_idle_radio();
 }
 
@@ -743,9 +743,9 @@ static void test_a_receive_only_session_never_transmits_or_raises_power(void)
 {
     ready();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(600);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 434790000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 434790000u));
     run_for(200);
     subghz_svc_stop(&s_svc);
     run_for(SUBGHZ_IDLE_MS);

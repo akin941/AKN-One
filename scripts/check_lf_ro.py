@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
 check_lf_ro.py — the 125 kHz RFID and 1-Wire family is read-only by construction (ROADMAP V2 RFID/
-1-Wire exit 4, ADR-0034 §4, ADR-0035 §2, docs/SECURITY_SCOPE.md §3). STARK-1107.
+1-Wire exit 4, ADR-0034 §4, ADR-0035 §2, docs/SECURITY_SCOPE.md §3). AKN-1107.
 
 Scans every C source and header under components/, apps/ and main/ (comments and string literals
 removed first) and fails when:
 
-  * an identifier in the family's code (stark_lf, stark_lf_transport, stark_onewire, app_lf) names
+  * an identifier in the family's code (akn_lf, akn_lf_transport, akn_onewire, app_lf) names
     tag emulation, cloning, spoofing or a tag write (`emulate`, `clone`, `spoof`, `t5577`,
     `em4305`, `write_tag`, `tag_write`, ...);
-  * a stark_lf_transport function is called outside components/stark_lf/stark_lf.c (its one
+  * a akn_lf_transport function is called outside components/akn_lf/akn_lf.c (its one
     owner) — the transport's own sources excepted;
-  * the transport's 1-Wire bit writer is called anywhere but stark_lf.c's bus adapter;
-  * stark_hal_pwm_square (the carrier) is called outside components/stark_lf_transport;
+  * the transport's 1-Wire bit writer is called anywhere but akn_lf.c's bus adapter;
+  * akn_hal_pwm_square (the carrier) is called outside components/akn_lf_transport;
   * the transport's public header declares a function that sends, modulates, emulates or
-    writes, other than the one bus-timing writer (`stark_lf_transport_ow_write_bit`);
-  * stark_onewire's byte writer is not static, or ow_command_allowed() admits a command other
+    writes, other than the one bus-timing writer (`akn_lf_transport_ow_write_bit`);
+  * akn_onewire's byte writer is not static, or ow_command_allowed() admits a command other
     than the six read and convert commands (0x33 0xF0 0x55 0xCC 0x44 0xBE).
 
 A new LF or 1-Wire primitive that writes is a SECURITY_SCOPE §3 change: it needs its own ADR,
@@ -28,25 +28,25 @@ import re
 import sys
 from pathlib import Path
 
-OWNER = "components/stark_lf/stark_lf.c"
-TRANSPORT_DIR = "components/stark_lf_transport"
-TRANSPORT_H = TRANSPORT_DIR + "/include/stark_lf_transport.h"
-ONEWIRE_C = "components/stark_onewire/onewire.c"
+OWNER = "components/akn_lf/akn_lf.c"
+TRANSPORT_DIR = "components/akn_lf_transport"
+TRANSPORT_H = TRANSPORT_DIR + "/include/akn_lf_transport.h"
+ONEWIRE_C = "components/akn_onewire/onewire.c"
 ALLOWED_COMMANDS = {0x33, 0xF0, 0x55, 0xCC, 0x44, 0xBE}
 # The family's own code: the forbidden-identifier rule applies here. (NFC writes NDEF to our own
 # tags under its own scope row, ADR-0020; this rule is about the LF and 1-Wire family.)
-FAMILY_DIRS = ("components/stark_lf/", "components/stark_lf_transport/",
-               "components/stark_onewire/", "apps/app_lf/")
-BUS_WRITER = "stark_lf_transport_ow_write_bit"
+FAMILY_DIRS = ("components/akn_lf/", "components/akn_lf_transport/",
+               "components/akn_onewire/", "apps/app_lf/")
+BUS_WRITER = "akn_lf_transport_ow_write_bit"
 
 FORBIDDEN = re.compile(
     r"\b([A-Za-z0-9_]*(?:emulat|clone|spoof|t5577|em4305|write_tag|tag_write|"
     r"replay_tag|tag_replay)[A-Za-z0-9_]*)\b",
     re.IGNORECASE,
 )
-TRANSPORT_CALL = re.compile(r"\b(stark_lf_transport_[A-Za-z0-9_]+)\s*\(")
-SQUARE_CALL = re.compile(r"\bstark_hal_pwm_square\s*\(")
-HEADER_SEND = re.compile(r"\b(stark_lf_transport_[A-Za-z0-9_]*(?:tx|send|modulat|emulat|write|"
+TRANSPORT_CALL = re.compile(r"\b(akn_lf_transport_[A-Za-z0-9_]+)\s*\(")
+SQUARE_CALL = re.compile(r"\bakn_hal_pwm_square\s*\(")
+HEADER_SEND = re.compile(r"\b(akn_lf_transport_[A-Za-z0-9_]*(?:tx|send|modulat|emulat|write|"
                          r"inject|replay)[A-Za-z0-9_]*)\s*\(")
 COMMENT_OR_STRING = re.compile(
     r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.DOTALL
@@ -102,10 +102,10 @@ def check(root):
             if rel != OWNER:
                 findings.append(f"{where}: '{name}' called outside {OWNER}, the module's owner")
         if not in_transport and SQUARE_CALL.search(code) and not rel.startswith(
-                "components/stark_hal/"):
+                "components/akn_hal/"):
             m = SQUARE_CALL.search(code)
             findings.append(f"{rel}:{line_of(code, m.start())}: the carrier "
-                            f"(stark_hal_pwm_square) outside {TRANSPORT_DIR}")
+                            f"(akn_hal_pwm_square) outside {TRANSPORT_DIR}")
     owner = root / OWNER
     if owner.is_file():
         code = strip(owner.read_text(encoding="utf-8"))

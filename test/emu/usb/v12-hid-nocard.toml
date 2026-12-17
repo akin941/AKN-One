@@ -1,4 +1,4 @@
-# STARK-1206 on the USB test image: the card is pulled before the app opens. Listing the scripts
+# AKN-1206 on the USB test image: the card is pulled before the app opens. Listing the scripts
 # is refused ("No card"), so nothing can be loaded, and arming without an accepted script and
 # saving with nothing run are refused too. Nothing installs the USB stack.
 name = "emu-v12-hid-nocard"

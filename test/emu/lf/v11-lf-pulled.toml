@@ -1,4 +1,4 @@
-# STARK-1105 on the LF test image (ADR-0035): the module is pulled while a read runs (an empty field,
+# AKN-1105 on the LF test image (ADR-0035): the module is pulled while a read runs (an empty field,
 # scene 0, so the read waits its full 3 s). The read ends on its own with the carrier off; the
 # module change that arrived during it runs when it ends (the session lock), so the transport
 # closes and LF125/ONEWIRE go only then, and the app — no longer launchable — leaves cleanly.

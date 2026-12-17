@@ -1,4 +1,4 @@
-# STARK-0503 on the test image: a stand-in driver (test only) claims slot 0 through
+# AKN-0503 on the test image: a stand-in driver (test only) claims slot 0 through
 # the production API and runs SPI transactions on MOD_CS while the launcher
 # renders; removing the module stops them at once with a stale lease. Software
 # coexistence on the emulator's bus model. Not signal evidence: two real modules
@@ -21,7 +21,7 @@ expect = [
     "module: slot 0 SPI lab module",
     "module: slot 0 claimed by emu",
     'menu: sel=2 "Diagnostics"',
-    'menu: sel=3 "Self-Test"',  # the second DOWN lands on the row STARK-0707 added (it was App Test)
+    'menu: sel=3 "Self-Test"',  # the second DOWN lands on the row AKN-0707 added (it was App Test)
     'menu: sel=2 "Diagnostics"',
     "module: slot 0 no id",
     "stopped: Invalid state",

@@ -1,6 +1,6 @@
-# Host tools — `starkcard`
+# Host tools — `akncard`
 
-`tools/starkcard` reads, checks and exports the files STARK ONE writes to the user's card
+`tools/akncard` reads, checks and exports the files AKN ONE writes to the user's card
 (ADR-0039). It is **standard library only** and **read-only**: it parses and reports, and never
 transmits, writes to a device or a card, opens a network connection, or bundles any codes, keys or
 third-party data. The files it reads are the user's own.
@@ -8,9 +8,9 @@ third-party data. The files it reads are the user's own.
 Run it from `tools/`:
 
 ```
-python3 -m starkcard check  FILE...        # exit 1 if any file is invalid
-python3 -m starkcard show   FILE           # parse one file, print it as JSON
-python3 -m starkcard export --json FILE...  # parse files, print a JSON array
+python3 -m akncard check  FILE...        # exit 1 if any file is invalid
+python3 -m akncard show   FILE           # parse one file, print it as JSON
+python3 -m akncard export --json FILE...  # parse files, print a JSON array
 ```
 
 ## What it reads
@@ -19,13 +19,13 @@ A file is recognised by its **header line**, never by its name, so a renamed cap
 
 | Format | Header | Written by | Document |
 | --- | --- | --- | --- |
-| IR capture | `stark-ir 1` | `ir_raw.c` | docs/ir-format.md |
-| Sub-GHz capture | `stark-subghz 1` | `subghz_raw.c` | docs/subghz-format.md |
-| NFC dump | `stark-nfc 1` | `nfc_dump.c` | docs/nfc-format.md |
-| Wi-Fi/BLE survey | `# stark-one wifi survey v1` | `wifi_log.c`, `ble_svc.c` | docs/wifi-format.md |
-| LF read | `# stark-one lf read v1` | `lf_log.c` | docs/lf-format.md |
-| HID run record | `# stark-one hid run v1` | `hid_record.c` | docs/hid-format.md |
-| HID script | `# stark-hid v1` | the user's own | docs/hid-format.md |
+| IR capture | `akn-ir 1` | `ir_raw.c` | docs/ir-format.md |
+| Sub-GHz capture | `akn-subghz 1` | `subghz_raw.c` | docs/subghz-format.md |
+| NFC dump | `akn-nfc 1` | `nfc_dump.c` | docs/nfc-format.md |
+| Wi-Fi/BLE survey | `# akn-one wifi survey v1` | `wifi_log.c`, `ble_svc.c` | docs/wifi-format.md |
+| LF read | `# akn-one lf read v1` | `lf_log.c` | docs/lf-format.md |
+| HID run record | `# akn-one hid run v1` | `hid_record.c` | docs/hid-format.md |
+| HID script | `# akn-hid v1` | the user's own | docs/hid-format.md |
 
 Each parser follows the firmware's own grammar: strict where the firmware is strict (the `rf` and
 `nfc` files, and the HID script's policy limits), tolerant where it is tolerant (the `ir` file's
@@ -40,9 +40,9 @@ only export form, so it composes with `jq` and any viewer.
 
 ## How it stays in step with the firmware
 
-`starkcard` is the reference reader for the firmware-log formats, which have no firmware parser.
+`akncard` is the reference reader for the firmware-log formats, which have no firmware parser.
 To keep it from drifting, `test/host/gen_card_fixtures.c` writes one file of each kind with the
-firmware's **own pure writers**, and the host test `stark_starkcard_fixtures` runs
-`starkcard check` on them. A writer that changes a format without the tool following makes that
-test fail (STARK-1403). The tool's own grammar and rejections are unit-tested in
-`scripts/test_starkcard.py`, which runs in CI's script discovery.
+firmware's **own pure writers**, and the host test `akn_akncard_fixtures` runs
+`akncard check` on them. A writer that changes a format without the tool following makes that
+test fail (AKN-1403). The tool's own grammar and rejections are unit-tested in
+`scripts/test_akncard.py`, which runs in CI's script discovery.

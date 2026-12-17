@@ -1,6 +1,6 @@
 /*
- * subghzapp.h — private to the Sub-GHz app (TASKS.md STARK-0602/0603): the views and the
- * text they show, built from stark_subghz's status, and the card I/O of captures
+ * subghzapp.h — private to the Sub-GHz app (TASKS.md AKN-0602/0603): the views and the
+ * text they show, built from akn_subghz's status, and the card I/O of captures
  * (subghz_files.c), which runs on the app worker and never on the UI task.
  */
 #pragma once
@@ -8,8 +8,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_event.h"
-#include "stark_subghz.h"
+#include "akn_event.h"
+#include "akn_subghz.h"
 #include "subghz_decode.h"
 #include "subghz_raw.h"
 #include "ui_menu.h"
@@ -105,7 +105,7 @@ const char *sgfile_loaded_name(void);
 void sgfile_forget(void);
 
 /* Worker notifications; true when consumed, *what says which. */
-bool sgfile_event(const stark_event_t *e, sgfile_note_t *what);
+bool sgfile_event(const akn_event_t *e, sgfile_note_t *what);
 
 /* "400x92 1200x96" (mean µs x count, ascending, then "other=n"); for logs. */
 void sgview_hist_text(const subghz_hist_t *h, char *out, size_t size);
@@ -113,7 +113,7 @@ void sgview_hist_text(const subghz_hist_t *h, char *out, size_t size);
 /* ---- file view rows (subghz_view.c) ---- */
 void sgview_set_file(const char *name, const subghz_raw_t *raw);
 
-/* ---- replay (subghz_send.c; STARK-0605): one saved capture, once, after a confirmation ---- */
+/* ---- replay (subghz_send.c; AKN-0605): one saved capture, once, after a confirmation ---- */
 bool sgview_is_replay_row(size_t index); /* FILE: send it (opens the confirmation) */
 /* From the open file: asks the policy, then the confirmation dialog; a refusal is an alert. */
 void sgsend_confirm(void);
@@ -121,15 +121,15 @@ bool sgsend_busy(void);        /* a transmission is queued or running: keys are 
 const char *sgsend_note(void); /* "", "sent", "failed" or "refused": the last outcome */
 void sgsend_reset(void);       /* the app (re)started: nothing is in flight */
 void sgsend_bind(void (*refresh)(void));   /* redraws the file view when the send state changes */
-bool sgsend_event(const stark_event_t *e); /* the TX events; true when consumed */
+bool sgsend_event(const akn_event_t *e); /* the TX events; true when consumed */
 /* "Off-time: wait 2 s." and the other refusals, as the alert says them. */
 void sgsend_refusal_text(subghz_tx_verdict_t v, uint32_t wait_ms, char *out, size_t size);
 
-/* ---- analysis (subghz_view.c; STARK-0604): display only, nothing here can transmit ---- */
+/* ---- analysis (subghz_view.c; AKN-0604): display only, nothing here can transmit ---- */
 /* Runs the decoders over the finished capture (from_file false) or the open file. */
-stark_err_t sgview_decode(bool from_file);
+akn_err_t sgview_decode(bool from_file);
 const subghz_dec_result_t *sgview_decoded(void); /* the last sgview_decode() */
-stark_err_t sgview_decode_status(void);          /* its outcome: STARK_OK, or why it did not run */
+akn_err_t sgview_decode_status(void);          /* its outcome: AKN_OK, or why it did not run */
 sgapp_mode_t sgview_decode_back(void);           /* the view the analysis was opened from */
 /* "ppm short=400 long=1200 bits=24 hex=5a3cc3 x4" (Manchester: "manchester t=500 long=1000 ...").
  */

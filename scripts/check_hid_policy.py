@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
 check_hid_policy.py — the native USB port's policy as a CI gate: the USB-HID family's output
-policy (ADR-0036 §8, docs/SECURITY_SCOPE.md §4.8, STARK-1207) and the firmware-update staging
-volume's (ADR-0042, STARK-1504).
+policy (ADR-0036 §8, docs/SECURITY_SCOPE.md §4.8, AKN-1207) and the firmware-update staging
+volume's (ADR-0042, AKN-1504).
 
 Scans every C source and header under components/, apps/ and main/ (comments and string literals
 removed first, except where a rule reads a literal) plus sdkconfig.defaults, and fails when:
 
   * a USB stack call or header (TinyUSB `tud_*`/`tusb_*`, esp_tinyusb `tinyusb_*`, "tusb.h",
-    "tinyusb.h") appears outside components/stark_usb_transport and components/stark_usb_msc;
-  * a stark_usb_transport function is called outside components/stark_hid/stark_hid.c (the
+    "tinyusb.h") appears outside components/akn_usb_transport and components/akn_usb_msc;
+  * a akn_usb_transport function is called outside components/akn_hid/akn_hid.c (the
     stack's one owner);
-  * the stack can be armed from anywhere but the app: stark_hid_arm() called outside
-    apps/app_hid, or anything in main/ (the boot path) calling stark_hid_* at all;
+  * the stack can be armed from anywhere but the app: akn_hid_arm() called outside
+    apps/app_hid, or anything in main/ (the boot path) calling akn_hid_* at all;
   * the transport's descriptors declare anything but one boot-keyboard HID interface (a CDC,
     MSC, MIDI, audio, vendor, network or mouse descriptor, or a second HID descriptor), use a
     VID other than Espressif's 0x303A, or give the device a serial number string;
@@ -20,9 +20,9 @@ removed first, except where a rule reads a literal) plus sdkconfig.defaults, and
   * the policy constants in hid_policy.h differ from ADR-0036 §4;
   * the parser admits a command other than TEXT, ENTER, TAB, KEY and DELAY (no loop, repeat,
     include or jump);
-  * a stark_usb_msc function is called outside components/stark_fwupdate/stark_fwupdate.c, the
-    volume's one owner; stark_fwupdate_arm() is called outside apps/app_fwupdate; or main/ calls
-    a stark_fwupdate function that reaches the volume (arm, disarm, check, decline, apply);
+  * a akn_usb_msc function is called outside components/akn_fwupdate/akn_fwupdate.c, the
+    volume's one owner; akn_fwupdate_arm() is called outside apps/app_fwupdate; or main/ calls
+    a akn_fwupdate function that reaches the volume (arm, disarm, check, decline, apply);
   * the MSC component's descriptors declare anything but one MSC interface (a HID, CDC or other
     class), use a VID other than 0x303A, or give the device a serial number string; or
     sdkconfig.defaults enables the MSC class's asynchronous worker or a buffer other than 512 B.
@@ -37,19 +37,19 @@ import re
 import sys
 from pathlib import Path
 
-TRANSPORT_DIR = "components/stark_usb_transport/"
-MSC_DIR = "components/stark_usb_msc/"
+TRANSPORT_DIR = "components/akn_usb_transport/"
+MSC_DIR = "components/akn_usb_msc/"
 MSC_C = MSC_DIR + "usb_msc_hw.c"
-MSC_H = MSC_DIR + "include/stark_usb_msc.h"
-MSC_OWNER = "components/stark_fwupdate/stark_fwupdate.c"
+MSC_H = MSC_DIR + "include/akn_usb_msc.h"
+MSC_OWNER = "components/akn_fwupdate/akn_fwupdate.c"
 FW_APP_DIR = "apps/app_fwupdate/"
-FW_H = "components/stark_fwupdate/include/stark_fwupdate.h"
+FW_H = "components/akn_fwupdate/include/akn_fwupdate.h"
 TRANSPORT_C = TRANSPORT_DIR + "usb_transport_hw.c"
-TRANSPORT_H = TRANSPORT_DIR + "include/stark_usb_transport.h"
-OWNER = "components/stark_hid/stark_hid.c"
+TRANSPORT_H = TRANSPORT_DIR + "include/akn_usb_transport.h"
+OWNER = "components/akn_hid/akn_hid.c"
 APP_DIR = "apps/app_hid/"
-POLICY_H = "components/stark_hid/include/hid_policy.h"
-PARSER_C = "components/stark_hid/hid_script.c"
+POLICY_H = "components/akn_hid/include/hid_policy.h"
+PARSER_C = "components/akn_hid/hid_script.c"
 SDKCONFIG = "sdkconfig.defaults"
 POLICY = {"HID_POLICY_MAX_BYTES": 4096, "HID_POLICY_MAX_LINES": 256,
           "HID_POLICY_MAX_KEYS": 2048, "HID_POLICY_MAX_DELAY_MS": 10000,
@@ -59,15 +59,15 @@ ESPRESSIF_VID = 0x303A
 
 STACK_CALL = re.compile(r"\b((?:tud|tusb|tinyusb)_[A-Za-z0-9_]+)\s*\(")
 STACK_INCLUDE = re.compile(r'#\s*include\s*["<]((?:tusb|tinyusb)[A-Za-z0-9_]*\.h|class/[^">]+)[">]')
-TRANSPORT_CALL = re.compile(r"\b(stark_usb_transport_[A-Za-z0-9_]+)\s*\(")
-ARM_CALL = re.compile(r"\bstark_hid_arm\s*\(")
-SERVICE_CALL = re.compile(r"\b(stark_hid_[A-Za-z0-9_]+)\s*\(")
+TRANSPORT_CALL = re.compile(r"\b(akn_usb_transport_[A-Za-z0-9_]+)\s*\(")
+ARM_CALL = re.compile(r"\bakn_hid_arm\s*\(")
+SERVICE_CALL = re.compile(r"\b(akn_hid_[A-Za-z0-9_]+)\s*\(")
 OTHER_CLASS = re.compile(r"\b(TUD_(?:CDC|MSC|MIDI|AUDIO|VENDOR|DFU|BTH|NCM|ECM|RNDIS|MTP|VIDEO|"
                          r"USBTMC)[A-Z0-9_]*|TUD_HID_REPORT_DESC_(?:MOUSE|CONSUMER|GAMEPAD|"
                          r"GENERIC|SYSTEM_CONTROL|FIDO|ABSMOUSE)[A-Z0-9_]*)\b")
-MSC_CALL = re.compile(r"\b(stark_usb_msc_[A-Za-z0-9_]+)\s*\(")
-FW_ARM_CALL = re.compile(r"\bstark_fwupdate_arm\s*\(")
-FW_VOLUME_CALL = re.compile(r"\b(stark_fwupdate_(?:arm|disarm|check|decline|apply))\s*\(")
+MSC_CALL = re.compile(r"\b(akn_usb_msc_[A-Za-z0-9_]+)\s*\(")
+FW_ARM_CALL = re.compile(r"\bakn_fwupdate_arm\s*\(")
+FW_VOLUME_CALL = re.compile(r"\b(akn_fwupdate_(?:arm|disarm|check|decline|apply))\s*\(")
 MSC_OTHER_CLASS = re.compile(r"\b(TUD_(?:HID|CDC|MIDI|AUDIO|VENDOR|DFU|BTH|NCM|ECM|RNDIS|MTP|VIDEO|"
                              r"USBTMC)[A-Z0-9_]*)\b")
 MSC_DESC = re.compile(r"\bTUD_MSC_DESCRIPTOR\s*\(")
@@ -122,12 +122,12 @@ def check_sources(root, findings):
                                     f"outside {MSC_OWNER}, the volume's one owner")
         for m in FW_ARM_CALL.finditer(code):
             if not rel.startswith(FW_APP_DIR) and rel not in (FW_H, MSC_OWNER):
-                findings.append(f"{rel}:{line_of(code, m.start())}: stark_fwupdate_arm() called "
+                findings.append(f"{rel}:{line_of(code, m.start())}: akn_fwupdate_arm() called "
                                 f"outside {FW_APP_DIR} (only the app arms the staging volume)")
         for m in ARM_CALL.finditer(code):
-            if not rel.startswith(APP_DIR) and rel != "components/stark_hid/include/stark_hid.h" \
+            if not rel.startswith(APP_DIR) and rel != "components/akn_hid/include/akn_hid.h" \
                     and rel != OWNER:
-                findings.append(f"{rel}:{line_of(code, m.start())}: stark_hid_arm() called "
+                findings.append(f"{rel}:{line_of(code, m.start())}: akn_hid_arm() called "
                                 f"outside {APP_DIR} (only the app arms the keyboard)")
         if rel.startswith("main/"):
             for m in SERVICE_CALL.finditer(code):
@@ -155,16 +155,16 @@ def check_descriptors(root, findings):
     if "TUD_HID_REPORT_DESC_KEYBOARD" not in code:
         findings.append(f"{TRANSPORT_C}: the report descriptor is not the keyboard's")
     m = re.search(r"\.idVendor\s*=\s*([A-Za-z0-9_]+)", code)
-    if m is None or m.group(1) != "STARK_USB_VID":
-        findings.append(f"{TRANSPORT_C}: idVendor must be STARK_USB_VID")
+    if m is None or m.group(1) != "AKN_USB_VID":
+        findings.append(f"{TRANSPORT_C}: idVendor must be AKN_USB_VID")
     sm = re.search(r"\.iSerialNumber\s*=\s*([0-9]+)", code)
     if sm is None or int(sm.group(1)) != 0:
         findings.append(f"{TRANSPORT_C}: the device must have no serial number (iSerialNumber 0)")
     h = root / TRANSPORT_H
-    hm = re.search(r"#define\s+STARK_USB_VID\s+0x([0-9A-Fa-f]+)u?", h.read_text(encoding="utf-8")) \
+    hm = re.search(r"#define\s+AKN_USB_VID\s+0x([0-9A-Fa-f]+)u?", h.read_text(encoding="utf-8")) \
         if h.is_file() else None
     if hm is None or int(hm.group(1), 16) != ESPRESSIF_VID:
-        findings.append(f"{TRANSPORT_H}: STARK_USB_VID must be Espressif's 0x303A")
+        findings.append(f"{TRANSPORT_H}: AKN_USB_VID must be Espressif's 0x303A")
 
 
 def check_msc_descriptors(root, findings):
@@ -180,16 +180,16 @@ def check_msc_descriptors(root, findings):
     if len(descs) != 1:
         findings.append(f"{MSC_C}: {len(descs)} MSC interface descriptors, not exactly one")
     m = re.search(r"\.idVendor\s*=\s*([A-Za-z0-9_]+)", code)
-    if m is None or m.group(1) != "STARK_USB_MSC_VID":
-        findings.append(f"{MSC_C}: idVendor must be STARK_USB_MSC_VID")
+    if m is None or m.group(1) != "AKN_USB_MSC_VID":
+        findings.append(f"{MSC_C}: idVendor must be AKN_USB_MSC_VID")
     sm = re.search(r"\.iSerialNumber\s*=\s*([0-9]+)", code)
     if sm is None or int(sm.group(1)) != 0:
         findings.append(f"{MSC_C}: the device must have no serial number (iSerialNumber 0)")
     h = root / MSC_H
-    hm = re.search(r"#define\s+STARK_USB_MSC_VID\s+0x([0-9A-Fa-f]+)u?",
+    hm = re.search(r"#define\s+AKN_USB_MSC_VID\s+0x([0-9A-Fa-f]+)u?",
                    h.read_text(encoding="utf-8")) if h.is_file() else None
     if hm is None or int(hm.group(1), 16) != ESPRESSIF_VID:
-        findings.append(f"{MSC_H}: STARK_USB_MSC_VID must be Espressif's 0x303A")
+        findings.append(f"{MSC_H}: AKN_USB_MSC_VID must be Espressif's 0x303A")
 
 
 def check_sdkconfig(root, findings):

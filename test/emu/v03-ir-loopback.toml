@@ -1,4 +1,4 @@
-# STARK-0304 on the production image, with esp-emu's RMT loopback
+# AKN-0304 on the production image, with esp-emu's RMT loopback
 # (`--rmt-loopback 0:4`: the first RMT TX channel's baseband into the first
 # RX channel; ADR-0019 §2). App Test -> IR self-test -> confirm: every
 # protocol variant is encoded, gated, logged, sent through RMT TX, received
@@ -11,7 +11,7 @@ heap_min = 200000
 rmt_loopback = "0:4"
 presses = [
     { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 650, hold_ms = 60 },   # Self-Test (STARK-0707)
+    { key = "DOWN", at_ms = 650, hold_ms = 60 },   # Self-Test (AKN-0707)
     { key = "DOWN", at_ms = 800, hold_ms = 60 },   # App Test
     { key = "OK", at_ms = 1000, hold_ms = 60 },
     { key = "UP", at_ms = 1250, hold_ms = 60 },     # wraps to IR self-test

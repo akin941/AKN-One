@@ -1,4 +1,4 @@
-# STARK-1008 on the radio test image (ADR-0033): no card. The emulated card is pulled
+# AKN-1008 on the radio test image (ADR-0033): no card. The emulated card is pulled
 # before the app opens (the medium's presence flag cleared over GDB) and the "SD card
 # removed" alert is closed. In the app, "Save to card" is refused with a clear state —
 # `wifi: capture refused (<storage state>)` and a "No card" alert — and nothing is

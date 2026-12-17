@@ -1,822 +1,428 @@
-# AKN ONE — V1 Attack Implementation Plan
+# AKN ONE — V1 Implementation Plan
 
-This document provides comprehensive planning for implementing all V1 attack features. It is designed to be used by an implementation model to generate detailed tasks and code. Each section covers architecture, dependencies, testing strategy, and acceptance criteria.
+This plan covers the 12 priority-ordered V1 features in [Baslangıc.md](../Baslangıc.md) §4/§8
+and the technical boundaries that shape them. V1 is the **Existing Hardware Edition**: only
+the current inventory (Baslangıc.md §3) may be used, and no acceptance criterion may require
+buying new hardware.
 
-## Overview
-
-V1 transforms AKN ONE from a lab/education tool into a fully functional attack-oriented cyberdeck. All attacks use existing hardware (ESP32-S3 Wi-Fi/BLE radio, MFRC522 RFID reader) with no new component purchases required.
-
-**Attack Categories:**
-1. Wi-Fi Attacks (deauth, evil twin, packet injection, PMKID capture, WPS brute force)
-2. Network Attacks (ARP spoofing, DNS spoofing, DHCP starvation)
-3. Bluetooth/BLE Attacks (BLE spam/flooding, device enumeration)
-4. RFID/NFC Attacks (card cloning/emulation, Mifare Classic attacks)
-5. RF Jamming (2.4 GHz channel jamming)
+Task IDs refer to [TASKS.md](../TASKS.md); task status lives there.
 
 ---
 
-## 1. Wi-Fi Attack Infrastructure
+## 1. V1 rules and non-negotiables
 
-### Architecture
+1. **Existing inventory only.** No feature may require a microSD card, battery, PN532,
+   CC1101, nRF, SDR, USB host adapter, logic analyser, module bus or ILI9341 panel.
+2. **Pure core + thin port.** All protocol builders, parsers, state machines and policies are
+   host-testable C11 with no ESP-IDF headers. Ports own `esp_wifi_*`, BLE, RMT, SPI, lwIP,
+   LittleFS/USB MSC.
+3. **Honest capability UI.** Missing hardware is shown as unavailable and never faked.
+   Unsupported capabilities are named in §9 and in SECURITY_SCOPE.
+4. **Authorised use by design.** Every attack is started from the UI, names its target, has a
+   duration limit and a stop path. No autorun, scheduling or hidden background operation.
+5. **Single radio rule.** The ESP32-S3 has one 2.4 GHz radio shared by Wi-Fi and BLE. Wi-Fi
+   mode is exclusive: monitor/promiscuous, AP or STA. BLE scan/TX cannot run concurrently
+   with Wi-Fi activity.
+6. **Evidence classes.** Each feature carries host tests for pure logic, emulator tests where
+   a port seam exists, and a HIL checklist for real hardware. CI pass is not HIL proof.
+7. **Locks are changed with ADRs.** Read-only CI locks (radio receive-only, LF read-only,
+   HID policy) remain active until the task that adds an offensive path replaces the lock in
+   the same ADR-approved change.
 
-Wi-Fi attacks require the ESP32-S3 to operate in promiscuous mode and/or as an access point. The architecture follows a layered approach:
+---
+
+## 2. Architecture principles
+
+### 2.1 Layering and component pattern
 
 ```
-stark_wifi_attack/
-├── core/           # Pure C attack logic (host-testable)
-│   ├── deauth.c    # Deauthentication frame construction
-│   ├── evil_twin.c # Evil twin AP management
-│   ├── pmkid.c     # PMKID capture and parsing
-│   └── wps.c       # WPS PIN brute force logic
-├── port/           # ESP-IDF specific implementations
-│   ├── wifi_tx.c   # Frame transmission via esp_wifi
-│   ├── ap_mode.c   # Access point mode management
-│   └── monitor.c   # Monitor/promiscuous mode handling
-└── app/            # UI integration
-    ├── deauth_app.c
-    ├── evil_twin_app.c
-    ├── pmkid_app.c
-    └── wps_app.c
+components/<feature>/
+  include/<feature>.h          public API
+  core/*.c                     pure logic, host tests alongside
+  port/esp32_s3/*.c            ESP-IDF/hardware adapter
+  app/ or apps/app_<name>/     UI flow and user interaction
 ```
 
-### Key Design Decisions
+- Apps talk to services/cores, never directly to radio or bus APIs.
+- The board component is the only home of GPIO numbers.
+- App registration stays explicit in `main/app_registry.c`.
 
-1. **Frame Construction**: Build 802.11 frames manually in pure C for maximum control and testability
-2. **Monitor Mode**: Use ESP-IDF's `esp_wifi_set_promiscuous()` for packet capture
-3. **AP Mode**: Switch to AP mode for evil twin attacks, with captive portal hosting
-4. **MAC Spoofing**: Allow user to set custom MAC addresses for attacks
+### 2.2 Common attack flow
 
-### Dependencies
+All offensive features use the same UI sequence:
 
-- Existing Wi-Fi stack (ESP-IDF)
-- SD card storage for captured data and scripts
-- Display UI for attack configuration and results
+`select target → configure bounded parameters → explicit confirmation → run with live status
+→ stop (manual or timeout) → results / save → release radio/resources`.
 
----
+A stopped or failed operation always restores the radio and storage state; the next feature
+assumes a clean, idle radio.
 
-## 2. Deauthentication Attack
+### 2.3 Radio arbitration
 
-### Goal
-Force clients or APs to disconnect by sending deauthentication frames.
+- Introduce one shared Wi-Fi radio arbiter/state machine: `IDLE`, `MONITOR`, `AP`, `STA`,
+  with owner tracking and last-owner release. BLE services request a radio token and yield
+  before Wi-Fi starts (or are refused with a clear UI message).
+- The single-radio consequences are documented per feature, not hidden: for example, evil
+  twin cannot deauth at the same time; PMKID capture/trigger cannot host an AP simultaneously.
+- A feature that would need two concurrent roles is deferred to V2 auxiliary ESP-NOW nodes.
 
-### Implementation Details
+### 2.4 Storage (V1)
 
-**Frame Construction:**
-```c
-// 802.11 Management Frame: Deauthentication
-typedef struct {
-    uint8_t frame_control[2];   // Type: Mgmt, Subtype: Deauth (0x0C)
-    uint8_t duration[2];        // Duration/ID field
-    uint8_t receiver_addr[6];   // RA: Target client or AP MAC
-    uint8_t transmitter_addr[6];// TA: Source MAC (can be spoofed)
-    uint8_t bssid[6];           // BSSID: AP's MAC address
-    uint16_t reason_code;       // Reason code (e.g., 3 = Class 2 frame from nonassociated STA)
-} deauth_frame_t;
-```
+- No microSD card is owned. V1 persistent storage is a dedicated **LittleFS/SPIFFS "storage"
+  partition** in the ESP32-S3's 16 MB internal flash, behind the existing storage service and
+  medium interface (same directories/API: captures, logs, apps, config, scripts).
+- USB MSC device mode exposes that storage partition to a PC as a removable drive when armed
+  from the UI; it is never active at boot.
+- When HW-203 + a microSD card are fitted later, the same storage abstraction selects the SD
+  medium; apps and file formats do not change.
+- Storage is deterministic and bounded: atomic writes, explicit close, free-space reporting,
+  and refusal with a clear message when storage is absent.
 
-**Attack Modes:**
-1. **Targeted**: Send deauth to specific client/AP pair
-2. **Broadcast**: Send deauth to all clients on a channel
-3. **Continuous**: Repeat deauth frames at specified interval
+### 2.5 Capture and export formats
 
-**UI Flow:**
-1. Scan for nearby networks (reuse existing Wi-Fi scan)
-2. Select target network and optionally specific client
-3. Configure attack parameters (duration, interval)
-4. Start attack with confirmation
-5. Show real-time status (frames sent, disconnections observed)
+- PCAP export uses a documented per-file header and packets with truthfully truncated/full
+  capture lengths; PMKID/handshake export targets hashcat mode 22000 (`WPA*...`) lines.
+- IR profiles use the documented `.ir` format; NFC dumps use a documented block/sector format
+  with metadata (UID, ATQA, SAK, tag type, timestamp).
+- All identifiers remain on device screen/storage; console logs carry counts and header fields.
 
-### Testing Strategy
+### 2.6 Read-only lock migration
 
-**Host Tests:**
-- Frame construction correctness (byte-level validation)
-- MAC address parsing and formatting
-- Attack parameter validation
+Existing CI scripts enforce receive-only radios and read-only NFC/LF. V1 tasks that add:
+- Wi-Fi TX/deauth → AKN-0001 updates the radio policy with an ADR.
+- BLE TX/advertising → AKN-0010 updates the radio policy with an ADR.
+- RC522 block write/Crypto1 → AKN-0013 updates the NFC policy with an ADR.
 
-**Emulator Tests:**
-- Monitor mode packet capture simulation
-- AP/client state transitions
-
-**Hardware Tests:**
-- Actual deauth against test network
-- Verify client disconnection
-- Measure attack effectiveness vs. distance
-
-### Acceptance Criteria
-
-1. Can construct valid 802.11 deauthentication frames with correct headers
-2. Can target specific client/AP pairs or broadcast to all clients
-3. Attack can be started, stopped, and configured through UI
-4. Real-time feedback shows frames sent and observed disconnections
-5. Works against WPA/WPA2 networks (verified on test network)
+No lock is deleted without a replacement check that still blocks out-of-scope primitives
+(5 GHz, BLE eavesdropping, MFRC522 emulation, raw RF jamming).
 
 ---
 
-## 3. Evil Twin / Evil Portal Attack
+## 3. Shared infrastructure
 
-### Goal
-Create a rogue access point that mimics a legitimate network to capture credentials or inject content.
+### 3.1 Wi-Fi attack foundation (AKN-0001)
 
-### Implementation Details
+Existing skeleton: pure `dot11_mgmt_build()` (deauth, disassoc, probe request/response,
+assoc request/response) and a thin port (`esp_wifi_*` init, promiscuous mode, channel, TX via
+`esp_wifi_80211_tx`). Complete with start/stop symmetry, reason-code coverage, policy hooks
+and host byte vectors. No attack app lives here.
 
-**AP Creation:**
-```c
-wifi_config_t config = {
-    .ap = {
-        .ssid = "Target_Network_Name",
-        .ssid_len = 0,
-        .channel = 6,
-        .authmode = WIFI_AUTH_WPA2_PSK,
-        .password = "optional_password",
-        .max_connection = 4,
-        .beacon_interval = 100
-    }
-};
-esp_wifi_set_config(WIFI_IF_AP, &config);
-```
+### 3.2 Internal-flash storage + USB MSC (AKN-0002, AKN-0003)
 
-**Captive Portal:**
-- Host simple HTML page on ESP32 using HTTP server (ESP-IDF's `http_server` component)
-- Page mimics popular login portals (Wi-Fi login, social media, etc.)
-- Capture submitted credentials and store to SD card
+Add a flash medium backend (LittleFS/SPIFFS) with a dedicated partition carved from the
+remaining 16 MB flash, keeping existing OTA and firmware-staging partitions intact. Expose it
+to a PC through USB MSC device mode only while armed. The SD medium remains selectable when
+hardware is present.
 
-**Attack Flow:**
-1. User selects target network name to mimic
-2. Configure captive portal template (built-in templates or custom HTML from SD)
-3. Start evil twin AP
-4. Monitor connected clients and captured data
-5. Display captured credentials on screen and save to SD
+### 3.3 Full-frame promiscuous RX (AKN-0004)
 
-**Built-in Portal Templates:**
-- Generic Wi-Fi login page
-- Social media login mimic
-- Email service login mimic
-- Custom template loader (from SD card)
+The ESP32-S3 promiscuous path truncates frames at 128 bytes by default. V1 adds a full-frame
+capture buffer (documented maximum), truncation flags, bounded channel/RSSI history and a
+zero-copy-ish path to parsers/export, within the internal-RAM budget. It is still not a true
+radiotap monitor: no 5 GHz, no raw RF sampling.
 
-### Testing Strategy
+### 3.4 BLE TX infrastructure (AKN-0010)
 
-**Host Tests:**
-- HTML template parsing and variable substitution
-- Credential extraction from HTTP POST data
-- URL encoding/decoding for captured data
+Add advertisement builders and a thin BLE advertising port (non-connectable, bounded
+interval/rate/duration). Keep existing passive scanning. BLE TX and Wi-Fi share the radio;
+arbiter refuses concurrent use with an explicit message.
 
-**Emulator Tests:**
-- AP mode configuration simulation
-- Client connection handling logic
+### 3.5 RC522 Crypto1/MFAuthent driver (AKN-0013)
 
-**Hardware Tests:**
-- Create evil twin AP with test SSID
-- Connect phone/laptop to verify association
-- Submit credentials on captive portal and verify capture
-- Test multiple simultaneous client connections
+The existing RC522 driver is intentionally read-only (Type 2/NDEF + identify). V1 adds
+Crypto1 authentication with supplied keys, block read/write with safety gates on sector
+trailers, dictionary flow support and abort on card removal. The MFRC522 cannot emulate a
+card; that remains a V2 PN532/PN7160 capability.
 
-### Acceptance Criteria
+### 3.6 Raw L2 engine (V1.1, AKN-0022)
 
-1. Can create rogue AP with custom SSID, channel, and security settings
-2. Captive portal serves HTML page to connected clients
-3. Captured credentials are displayed on screen and saved to SD card
-4. Multiple built-in portal templates available
-5. Custom HTML templates can be loaded from SD card
-6. Handles multiple simultaneous client connections (up to 4)
+lwIP has no raw L2 TX/RX. ARP/DNS/DHCP attacks will use pure raw-L2 codecs over 802.11 data
+frames through the Wi-Fi TX port. Not part of the 12 V1 features; scheduled in V1.1.
+
+### 3.7 UI integration (AKN-0020)
+
+Shared confirmation dialogs (target + duration + warning), progress/stop screens, honest
+unavailable states, consistent categories and result/save flows. All screens use the 240×240
+width-driven layout rules; no hardcoded coordinates outside layout helpers.
 
 ---
 
-## 4. Packet Injection & Monitoring
+## 4. Feature plans
 
-### Goal
-Inject custom packets into Wi-Fi networks and monitor traffic for analysis.
+### Feature 1 — Wi-Fi Survey & Security Analyzer (AKN-0004, AKN-0005)
 
-### Implementation Details
+**Goal.** Passive AP survey with channel/RSSI history and security-configuration audit.
+**Hardware.** ESP32-S3 Wi-Fi (2.4 GHz), display.
+**Existing code.** Receive-only Wi-Fi service, survey core, frame dissector, WiFi/BLE app.
+**Build.** Extend survey with channel/RSSI history and full-frame fields; pure security-audit
+core parsing RSN/WPA IEs (cipher suites, AKM, PMF/802.11w, WEP/open), WPS IE presence/enabled;
+new V1 app view; save/read survey from V1 storage.
+**Limits.** Receive-only; 2.4 GHz only; no active probing; PMF/WPS findings are observations,
+not exploit claims.
+**Deps.** AKN-0004.
+**Tests.** HOST IE vectors and history math; EMU fake frames; HIL real AP survey.
+**Acceptance.** AP list + details; channel/RSSI history; security findings shown accurately;
+save/read works; identifier privacy rules hold.
 
-**Monitor Mode:**
-```c
-esp_wifi_set_promiscuous(WIFI_IF_STA, true);
-esp_wifi_set_promiscuous_rx_cb(promiscuous_callback);
-```
+### Feature 2 — Wi-Fi Deauth/Dissoc (AKN-0001, AKN-0006)
 
-**Packet Injection:**
-- Construct arbitrary 802.11 frames (management, control, data)
-- Inject via `esp_wifi_80211_tx()` or monitor mode injection
-- Support for custom payload data
+**Goal.** Targeted or broadcast deauthentication/disassociation with reason code, duration
+limit and stop.
+**Hardware.** ESP32-S3 Wi-Fi.
+**Existing code.** `wifi_attack` builder/port; survey for target selection.
+**Build.** Pure controller (target pair/broadcast, reason code, interval, burst, timeout),
+port TX while in monitor/STA with promiscuous capture; app UI with target picker, parameters,
+confirm, counters, stop.
+**Limits.** WPA3/802.11w PMF prevents deauth (UI says so); single radio; not a jammer; valid
+802.11 frames only.
+**Deps.** AKN-0001, AKN-0004, AKN-0005.
+**Tests.** HOST frame/state vectors; HIL on owned test network verifying disconnect and stop.
+**Acceptance.** Correct frames; targeted/broadcast; explicit confirmation naming target;
+bounded duration; immediate stop; counters/status; PMF warning.
 
-**Monitoring Features:**
-- Real-time packet capture and display
-- Filter by frame type, source/destination MAC, SSID
-- Save captured packets to SD card in PCAP-like format
-- Basic protocol dissection (HTTP, DNS, TCP/IP headers)
+### Feature 3 — Beacon Spam / Probe Request Flood (AKN-0007)
 
-### Testing Strategy
+**Goal.** Bounded beacon spam and probe-request flood with fixed/random SSID modes.
+**Hardware.** ESP32-S3 Wi-Fi.
+**Existing code.** `wifi_attack` builders; radio port.
+**Build.** Pure beacon/probe builders and flood scheduler (rate, presets, SSID list,
+random SSID); app UI with confirm/stop/counters.
+**Limits.** Frame-level 802.11 traffic only; not continuous RF jamming; single radio.
+**Deps.** AKN-0001, AKN-0004.
+**Tests.** HOST IE/frame vectors and rate math; HIL observed frames on a second device.
+**Acceptance.** Valid frames; fixed/random SSID; configurable bounded rate; visible duration
+and stop; honest "frame flood, not jammer" wording.
 
-**Host Tests:**
-- Frame parsing and dissection logic
-- Packet filtering algorithms
-- File format validation for saved captures
+### Feature 4 — Evil Twin + Captive Portal (AKN-0008)
 
-**Hardware Tests:**
-- Capture real Wi-Fi traffic on test network
-- Inject test packets and verify reception
-- Validate captured data against known traffic patterns
+**Goal.** Rogue AP with HTTP portal and DNS redirect capturing submitted credentials on an
+authorised network.
+**Hardware.** ESP32-S3 Wi-Fi AP; V1 storage.
+**Existing code.** Wi-Fi service/port; storage; UI dialogs.
+**Build.** AP-mode port; HTTP server; DNS redirect core/port; pure portal template and
+form-parsing core; capture store; app UI with SSID/channel/template selection, client list,
+captures, stop.
+**Limits.** Single radio: cannot deauth/monitor while hosting AP (documented in UI); no HTTPS
+interception; credentials only from explicit portal submissions; no auto-run.
+**Deps.** AKN-0001, AKN-0002, AKN-0005.
+**Tests.** HOST template/form parsing; EMU AP/HTTP/DNS state with fake seams; HIL phone
+association + portal submission on owned test network.
+**Acceptance.** Rogue AP starts/stops cleanly; portal served; DNS redirect works; captures
+shown and saved to V1 storage; single-radio limit stated.
 
-### Acceptance Criteria
+### Feature 5 — PMKID / EAPOL 4-Way Capture + Trigger (AKN-0009)
 
-1. Can enter monitor/promiscuous mode and capture all nearby Wi-Fi traffic
-2. Packet filtering by type, MAC address, and SSID works correctly
-3. Custom packet injection with arbitrary payloads succeeds
-4. Captured packets saved to SD card in documented format
-5. Basic protocol dissection displays meaningful information on screen
+**Goal.** Capture PMKID and EAPOL 4-way handshake, optionally trigger, export hashcat 22000
+and pcap.
+**Hardware.** ESP32-S3 Wi-Fi; V1 storage.
+**Existing code.** full-frame RX (AKN-0004), deauth builder (AKN-0001), storage.
+**Build.** Pure EAPOL/PMKID parser; hashcat-22000 and pcap writers; capture/trigger controller;
+app UI with target selection, trigger toggle, captured list, export.
+**Limits.** Offline cracking only on PC; trigger uses bounded deauth and obeys PMF limits;
+single radio; capture operates while promiscuous, not with AP/STA.
+**Deps.** AKN-0001, AKN-0002, AKN-0004, AKN-0005.
+**Tests.** HOST parser/export vectors; HIL owned WPA2 network verifying hashcat/pcap parse.
+**Acceptance.** PMKID and M1–M4 capture; valid hashcat 22000 + pcap files saved to storage;
+trigger bounded/confirmed; UI shows type and export path.
 
----
+### Feature 6 — BLE Scanner + Advertising Spam (AKN-0010, AKN-0011)
 
-## 5. PMKID Capture Attack
+**Goal.** Passive BLE scanner plus advertiser spam with adv/UUID/device spoofing and
+iBeacon/Eddystone broadcast.
+**Hardware.** ESP32-S3 BLE; shared radio.
+**Existing code.** Passive BLE scan service and advert parser; BLE TX infra (AKN-0010).
+**Build.** Spam preset/policy core; app UI with scanner list, mode/rate selection, confirm,
+counters, stop.
+**Limits.** Advertising only; no connection flood in V1; no BLE connection sniffing; stops
+when Wi-Fi needs the radio.
+**Deps.** AKN-0010.
+**Tests.** HOST payload/policy vectors; EMU fake seam; HIL phone BLE scanner observation.
+**Acceptance.** Scanner fields correct; spam modes work with bounded rate/duration; explicit
+confirm/stop; honest single-radio behavior.
 
-### Goal
-Capture PMKID values from Wi-Fi networks for offline password cracking.
+### Feature 7 — BLE GATT Explorer (AKN-0012)
 
-### Implementation Details
+**Goal.** Connect to an owned BLE device and discover GATT services/characteristics.
+**Hardware.** ESP32-S3 BLE.
+**Existing code.** BLE scan device list; BLE TX infra port pattern.
+**Build.** GATT client port; pure UUID/property formatting core; app UI for device selection,
+connect, discover, optional explicit read, disconnect.
+**Limits.** Connect/discover only (no hidden writes); owned devices; connection timeout;
+single radio (no scan spam concurrently).
+**Deps.** AKN-0010.
+**Tests.** HOST formatting/view tests; EMU fake GATT responses; HIL owned BLE peripheral.
+**Acceptance.** Connect/discover/disconnect flows; services and characteristics listed with
+properties; timeout/stop; errors shown.
 
-**PMKID Background:**
-- PMKID = HMAC-SHA1(PMK, "PMK Name" + MAC(AP) + MAC(Supplicant))
-- Sent during 4-way handshake or in EAPOL frames
-- Can be captured without knowing the password
-- Used for offline dictionary/brute-force attacks
+### Feature 8 — NFC/RFID ISO14443A Toolkit (AKN-0013, AKN-0014)
 
-**Capture Process:**
-1. Enter monitor mode on target channel
-2. Wait for EAPOL frames containing PMKID
-3. Extract and parse PMKID value
-4. Display and save to SD card with network info
+**Goal.** Identify UID/ATQA/SAK; Type 2 NDEF read/write; MIFARE Classic dictionary auth,
+block read/write and dump.
+**Hardware.** MFRC522/RC522 on SPI2 (wired next step); V1 storage.
+**Existing code.** NFC service, Type 2/NDEF core, RC522 transport; Crypto1 driver (AKN-0013).
+**Build.** Pure dictionary auth flow, block/sector dump format and card-type inference;
+app UI for identify/NDEF/Classic flows; save dump with metadata.
+**Limits.** MFRC522 cannot emulate cards; nested/hardnested recovery is offline on PC; card
+type coverage depends on verified test cards; no DESFire/LF.
+**Deps.** AKN-0002, AKN-0013.
+**Tests.** HOST identify/NDEF/dump vectors; HIL real RC522 and verified cards.
+**Acceptance.** Correct UID/ATQA/SAK; Type 2 NDEF round-trip; dictionary auth + block R/W +
+dump saved; emulation limitation clearly stated.
 
-**Frame Parsing:**
-```c
-// Look for EAPOL-Key frames (EAPOL type 3)
-if (frame->type == MGMT && subtype == ACTION && 
-    category == WLAN_CATEGORY_WPA && 
-    eapol_type == EAPOL_KEY) {
-    // Parse PMKID from key data
-}
-```
+### Feature 9 — IR Learn/Replay + Profile Manager (AKN-0015)
 
-### Testing Strategy
+**Goal.** Decode NEC/NECX/RC5/RC6/SIRC/raw, replay own captures, manage `.ir` profiles.
+**Hardware.** IR receiver module (GPIO 48) and IR LED via BC337-40 (GPIO 47), added next
+step; V1 storage.
+**Existing code.** IR service/codecs/RMT port, IR app, `.ir` format docs.
+**Build.** Profile manager (list/save/rename/delete `.ir`), protocol coverage completion,
+learn→decode→label→replay UI, own-device guard and confirmation.
+**Limits.** Receiver/transmitter are optional hardware; Flying Fish obstacle sensors are not
+IR remote receivers; replay only the operator's own devices/signals.
+**Deps.** AKN-0002.
+**Tests.** HOST codec/profile round-trip; HIL real receiver module + IR LED.
+**Acceptance.** Learn/decode all listed protocols + raw; replay works with confirmation/stop;
+profiles persist and round-trip; absence UI is honest.
 
-**Host Tests:**
-- EAPOL frame parsing logic
-- PMKID extraction and validation
-- File format for saved captures
+### Feature 10 — Network Toolkit (STA) (AKN-0016, AKN-0017)
 
-**Hardware Tests:**
-- Capture PMKID from test WPA/WPA2 network
-- Verify captured value matches expected format
-- Test against multiple networks simultaneously
+**Goal.** Station-mode connect plus ping sweep, ARP table, TCP port scan, DNS lookup, HTTP
+client, TLS certificate inspection and subnet calculator.
+**Hardware.** ESP32-S3 Wi-Fi (STA); display.
+**Existing code.** lwIP/STA initialization patterns from existing Wi-Fi transport; V1 storage.
+**Build.** Pure subnet/port/ping state and HTTP/TLS formatting cores; lwIP socket/STA port;
+app UI for network config, tools, bounded scans and results; optional save.
+**Limits.** STA only (no attack/monitor simultaneously); bounded host/port ranges and
+timeouts; no exploit/CVE scanning; TLS inspection does not change trust stores.
+**Deps.** AKN-0002, AKN-0016/0017.
+**Tests.** HOST math/parser vectors; EMU fake socket seam; HIL owned lab subnet and endpoint.
+**Acceptance.** Connect/disconnect works; all tools return accurate bounded results with
+timeouts/stop; single-radio limit stated; subnet calculator correct.
 
-### Acceptance Criteria
+### Feature 11 — System / Files / Crypto (AKN-0018)
 
-1. Can detect and capture EAPOL frames containing PMKID values
-2. Correctly parses and extracts PMKID from frame data
-3. Displays captured PMKID with associated network information (SSID, BSSID)
-4. Saves captures to SD card in documented format compatible with cracking tools
-5. Works against both WPA-PSK and WPA2-PSK networks
+**Goal.** File manager (internal flash + SD when fitted), log export, system monitor,
+SHA/Base64/HEX utilities and settings.
+**Hardware.** ESP32-S3 flash (16 MB), USB MSC; HW-203 SD when card fitted.
+**Existing code.** storage/settings/diag/log components, Storage/Settings/Diagnostics apps.
+**Build.** Pure file-manager/crypto cores; apps for files, log export, system monitor,
+crypto utilities; storage-aware unavailable states.
+**Limits.** No card owned in V1; file operations are on active V1 storage; no compression or
+encryption.
+**Deps.** AKN-0002, AKN-0003.
+**Tests.** HOST hash/encoding/path vectors; EMU storage/image and system flows.
+**Acceptance.** Browse/view/delete/space on active storage; log export and monitor work;
+SHA-256/512, Base64, HEX/ASCII correct; settings persist.
 
----
+### Feature 12 — Hardware Lab & Diagnostics (AKN-0019)
 
-## 6. WPS PIN Brute Force Attack
-
-### Goal
-Brute-force WPS PIN codes to gain access to protected Wi-Fi networks.
-
-### Implementation Details
-
-**WPS Background:**
-- WPS uses an 8-digit PIN (7 digits + 1 checksum)
-- Vulnerable to brute-force due to split verification (first 4 digits, then last 3)
-- Only ~11,000 combinations needed instead of 10 billion
-
-**Attack Process:**
-1. Detect WPS-enabled APs via probe responses or beacon frames
-2. Send M1 message (WPS negotiation start)
-3. Brute-force first 4 digits of PIN (send M3/M5 messages)
-4. Once first half found, brute-force last 3 digits
-5. Use discovered PIN to derive PSK and connect
-
-**Rate Limiting Handling:**
-- Implement backoff when AP locks out after failed attempts
-- Randomize timing between attempts
-- Support for "Pixie Dust" attack variant (if crypto libraries available)
-
-### Testing Strategy
-
-**Host Tests:**
-- WPS message construction and parsing
-- PIN checksum calculation
-- Brute-force algorithm logic
-
-**Hardware Tests:**
-- Test against WPS-enabled router in lab environment
-- Measure time to crack with known PIN
-- Verify rate limiting handling works correctly
-
-### Acceptance Criteria
-
-1. Can detect WPS-enabled access points during scanning
-2. Constructs valid WPS negotiation messages (M1-M8)
-3. Brute-force algorithm correctly iterates through PIN space
-4. Handles AP lockout/rate limiting with appropriate backoff
-5. Successfully derives PSK from discovered PIN and connects to network
-6. Displays progress and estimated time remaining during attack
-
----
-
-## 7. Network Attack Infrastructure
-
-### Architecture
-
-Network attacks operate at Layer 2/3 on connected networks:
-
-```
-stark_net_attack/
-├── core/           # Pure C attack logic
-│   ├── arp.c       # ARP spoofing/poisoning
-│   ├── dns.c       # DNS spoofing
-│   └── dhcp.c      # DHCP starvation
-├── port/           # ESP-IDF network stack integration
-│   ├── eth.c       # Ethernet/Wi-Fi interface handling
-│   └── packet.c    # Raw packet send/receive
-└── app/            # UI integration
-```
-
-### Key Design Decisions
-
-1. **Raw Socket Access**: Use ESP-IDF's socket API for raw packet manipulation
-2. **Network Interface**: Attacks work on both Wi-Fi STA and Ethernet (if module present)
-3. **Target Discovery**: ARP scanning to discover network hosts before attacks
-
----
-
-## 8. ARP Spoofing/Poisoning Attack
-
-### Goal
-Insert attacker into communication between two hosts by poisoning their ARP caches.
-
-### Implementation Details
-
-**Attack Process:**
-1. Discover target hosts via ARP scan
-2. Send gratuitous ARP replies claiming victim's IP has attacker's MAC
-3. Send spoofed ARP replies to gateway claiming victim's IP
-4. Forward traffic between victims (optional MITM)
-5. Capture and analyze forwarded traffic
-
-**Frame Construction:**
-```c
-// ARP Reply: "IP X is at MAC Y"
-typedef struct {
-    uint16_t hw_type;      // 1 = Ethernet
-    uint16_t proto_type;   // 0x0800 = IPv4
-    uint8_t hw_len;        // 6
-    uint8_t proto_len;     // 4
-    uint16_t opcode;       // 2 = Reply
-    uint8_t sender_mac[6];
-    uint32_t sender_ip;
-    uint8_t target_mac[6];
-    uint32_t target_ip;
-} arp_packet_t;
-```
-
-### Testing Strategy
-
-**Host Tests:**
-- ARP packet construction and parsing
-- IP/MAC address manipulation logic
-
-**Hardware Tests:**
-- Test on isolated lab network with known hosts
-- Verify ARP cache poisoning via `arp -a` on victims
-- Confirm traffic interception works
-
-### Acceptance Criteria
-
-1. Can discover hosts on local network via ARP scanning
-2. Constructs valid gratuitous ARP reply packets
-3. Successfully poisons ARP caches of target hosts
-4. Can optionally forward traffic between poisoned hosts (MITM mode)
-5. Attack can be started, stopped, and targeted through UI
+**Goal.** UART console, I2C scan, GPIO/PWM/frequency measurement and self-test on the kit.
+**Hardware.** Lab UART 38/39 (CP2102), I2C 1/2, offered lab pins, buzzer/LED/buttons.
+**Existing code.** lab/diag/selftest services and GPIO/I2C/SPI/UART/Self-Test apps.
+**Build.** Complete kit board-lab integration: pin classification for the kit, CP2102 UART
+flow, frequency/duty measurement and self-test report on V1 storage; honest unavailable
+states for absent module slots.
+**Limits.** 3.3 V logic only; no module connector on kit; no oscilloscope-level features;
+source-level pins only in board component.
+**Deps.** none (storage optional for report).
+**Tests.** HOST pin/view logic; EMU; HIL CP2102 loopback, I2C device, GPIO/PWM/frequency, self-test.
+**Acceptance.** UART/I2C/GPIO/PWM/frequency/selftest work on the kit; refusal and safe hi-Z
+release behaviour holds.
 
 ---
 
-## 9. DNS Spoofing Attack
+## 5. Ordering and dependencies
 
-### Goal
-Redirect users to attacker-controlled servers by providing fake DNS responses.
-
-### Implementation Details
-
-**Attack Process:**
-1. Position as MITM via ARP spoofing (or run on gateway)
-2. Intercept DNS queries from victims
-3. Respond with fake IP addresses for targeted domains
-4. Optionally host fake services at provided IPs
-
-**DNS Response Construction:**
-```c
-// Simplified DNS response structure
-typedef struct {
-    uint16_t id;           // Match query ID
-    uint16_t flags;        // 0x8180 = Standard response, no error
-    uint16_t qdcount;      // Question count (1)
-    uint16_t ancount;      // Answer count (1)
-    // ... question section (copy from query)
-    // ... answer section (fake A record)
-} dns_response_t;
-```
-
-### Testing Strategy
-
-**Host Tests:**
-- DNS packet parsing and construction
-- Domain name encoding/decoding
-- Response ID matching logic
-
-**Hardware Tests:**
-- Test on lab network with controlled DNS queries
-- Verify fake responses redirect traffic correctly
-- Measure response time vs. legitimate DNS
-
-### Acceptance Criteria
-
-1. Can intercept DNS queries from target hosts
-2. Constructs valid DNS responses with custom IP addresses
-3. Response ID matches original query ID
-4. Can target specific domains or spoof all DNS queries
-5. Attack integrates with ARP spoofing for full MITM capability
+1. **Foundation first:** AKN-0001 (Wi-Fi TX), AKN-0002/0003 (storage + USB MSC), AKN-0004
+   (full-frame RX), AKN-0010 (BLE TX), AKN-0013 (RC522), AKN-0019 (lab completion).
+2. **Wi-Fi chain:** survey → deauth → beacon/probe → evil twin → PMKID (features 1–5).
+   Survey depends on full-frame/history; deauth depends on survey targets; PMKID reuses
+   deauth trigger and full-frame RX.
+3. **BLE chain:** TX infra → scanner/spam → GATT explorer (features 6–7).
+4. **Card/IR:** RC522 driver → ISO14443A toolkit; IR profiles depend on storage.
+5. **Network:** core sockets/tools → HTTP/TLS (feature 10), independent of attack radio roles
+   but sharing the single-radio arbiter.
+6. **System/Files/Lab:** storage → files/crypto/system; lab completion independent.
+7. **Integration:** UI/launcher acceptance pass, then docs/HIL review.
+8. **V1.1:** raw L2 engine → ARP/DNS/DHCP; WPS/flood variants after V1 radio/policies settle.
 
 ---
 
-## 10. DHCP Starvation Attack
+## 6. Test strategy
 
-### Goal
-Exhaust DHCP server's address pool to prevent legitimate clients from obtaining addresses.
+### 6.1 Host tests (required for pure logic)
+- Byte-level vectors for 802.11 frames, EAPOL/PMKID, BLE advertisements, ARP/DNS/DHCP,
+  IR codecs and NDEF/Crypto1.
+- State machines for bounded attacks, policy limits, radio arbitration, storage path rules,
+  formatting/math (subnet, rates, hashes/encodings).
+- No ESP-IDF headers in cores; run with `scripts/test_host.sh`.
 
-### Implementation Details
+### 6.2 Emulator tests
+- Run paths with fake port seams (storage image, fake radio/USB/socket/GATT).
+- Verify app navigation, confirmation/stop flows, storage persistence, error/unavailable UI.
+- Wokwi remains optional (ADR-0017); esp-emulator models ILI9341 only, so the kit image is
+  build-verified and not a substitute for kit HIL.
 
-**Attack Process:**
-1. Send rapid DHCPDISCOVER messages with different fake MAC addresses
-2. Continue until DHCP server runs out of available leases
-3. Optionally set up rogue DHCP server to provide bad configuration
-4. Legitimate clients cannot obtain IP addresses → DoS
+### 6.3 HIL (real breadboard kit)
+- Wi-Fi/BLE: second device/phone observes frames/advertisements; owned test AP/client for
+  deauth, PMKID and evil twin portal.
+- RC522: verified cards, auth/read/write/dump.
+- IR: real receiver module model + IR LED driver.
+- Lab: CP2102 loopback/UART, I2C device, GPIO/PWM/frequency with multimeter.
+- Display/input/buzzer/LED: panel orientation/colours and controls on the real board.
+- SD card gate is blocked until a card is owned; report as `BLOCKED`, never faked.
+- No battery in V1.
 
-**DHCPDISCOVER Construction:**
-```c
-// DHCP Discover packet (simplified)
-typedef struct {
-    uint8_t op;            // 1 = Request
-    uint8_t htype;         // 1 = Ethernet
-    uint8_t hlen;          // 6
-    // ... transaction ID, seconds, flags
-    uint32_t ciaddr;       // Client IP (0 for discover)
-    uint32_t yiaddr;       // Your IP (0)
-    uint32_t siaddr;       // Server IP (0)
-    uint32_t giaddr;       // Gateway IP (0)
-    uint8_t chaddr[16];    // Client hardware address (fake MAC)
-    // ... options including DHCP message type = 1 (Discover)
-} dhcp_discover_t;
-```
-
-### Testing Strategy
-
-**Host Tests:**
-- DHCP packet construction with varying MAC addresses
-- Transaction ID generation
-- Option field encoding
-
-**Hardware Tests:**
-- Test against lab DHCP server with known address pool size
-- Verify address exhaustion occurs
-- Confirm legitimate clients cannot obtain addresses during attack
-
-### Acceptance Criteria
-
-1. Can generate DHCPDISCOVER packets with randomized fake MAC addresses
-2. Attack rate is configurable (packets per second)
-3. Successfully exhausts DHCP address pool on test network
-4. Legitimate clients unable to obtain IP addresses during attack
-5. Attack can be stopped and network recovers normally afterward
+Status labels per feature: `PLANNED`, `IMPLEMENTED`, `HOST_VERIFIED`, `SIM_VERIFIED`,
+`HIL_VERIFIED`, `BLOCKED`.
 
 ---
 
-## 11. Bluetooth/BLE Attack Infrastructure
-
-### Architecture
-
-BLE attacks use ESP32-S3's built-in BLE controller:
-
-```
-stark_ble_attack/
-├── core/           # Pure C attack logic
-│   ├── spam.c      # BLE advertisement flooding
-│   └── enum.c      # Device enumeration and analysis
-├── port/           # ESP-IDF BLE stack integration
-│   ├── adv.c       # Advertisement transmission
-│   └── scan.c      # Scanning and discovery
-└── app/            # UI integration
-```
-
----
-
-## 12. BLE Spam/Flooding Attack
-
-### Goal
-Overwhelm nearby BLE devices or scanners with excessive advertisements.
-
-### Implementation Details
-
-**Attack Types:**
-1. **Advertisement Flooding**: Send rapid BLE advertisements to saturate airwaves
-2. **Connection Flooding**: Initiate many connection attempts to target device
-3. **UUID Spam**: Advertise random services/characteristics to confuse scanners
-
-**Implementation:**
-```c
-// Create and send BLE advertisement
-ble_adv_data_t adv_data = {
-    .scan_resp = 0,
-    .include_name = 1,
-    .name_len = strlen("FakeDevice"),
-    .name = (uint8_t*)"FakeDevice",
-    // ... other fields
-};
-
-while (attack_running) {
-    esp_ble_gap_start_advertising(&adv_params);
-    vTaskDelay(10 / portTICK_PERIOD_MS);  // Rapid advertising
-    esp_ble_gap_stop_advertising();
-}
-```
-
-### Testing Strategy
-
-**Host Tests:**
-- Advertisement data construction and validation
-- UUID generation logic
-
-**Hardware Tests:**
-- Measure advertisement rate with BLE scanner app on phone
-- Verify nearby devices experience interference
-- Test different flooding intensities
-
-### Acceptance Criteria
-
-1. Can generate and transmit BLE advertisements at configurable rates
-2. Supports multiple flooding modes (adv spam, connection attempts, UUID spam)
-3. Attack intensity is user-configurable through UI
-4. Successfully interferes with normal BLE operation in test environment
-5. Attack can be started, stopped, and monitored through UI
-
----
-
-## 13. RFID/NFC Attack Infrastructure
-
-### Architecture
-
-RFID attacks use the existing MFRC522 reader/writer:
-
-```
-stark_rfid_attack/
-├── core/           # Pure C attack logic
-│   ├── clone.c     # Card cloning and emulation
-│   └── mifare.c    # Mifare Classic specific attacks
-├── port/           # MFRC522 driver integration (existing)
-└── app/            # UI integration
-```
-
-### Key Design Decisions
-
-1. **Reuse Existing Driver**: Build on top of existing `stark_nfc` component
-2. **Card Database**: Store cloned card data in structured format on SD card
-3. **Emulation Mode**: Use MFRC522's ability to emulate cards (if supported) or build software emulation
-
----
-
-## 14. Card Cloning & Emulation Attack
-
-### Goal
-Copy RFID/NFC card data and emulate the original card for access control bypass.
-
-### Implementation Details
-
-**Cloning Process:**
-1. Read target card UID, type, and all accessible sectors/blocks
-2. Store complete card image to SD card with metadata (date, location, notes)
-3. Write stored image to blank/rewritable card (Mifare Classic 1K/4K, Ultralight)
-
-**Emulation Process:**
-1. Load cloned card image from SD card
-2. Configure MFRC522 or ESP32 to respond as emulated card
-3. Present emulated card to reader for access control testing
-
-**Supported Card Types:**
-- Mifare Classic 1K/4K (most common for access control)
-- Mifare Ultralight/Ultralight C
-- ISO 14443-A compatible cards
-
-### Testing Strategy
-
-**Host Tests:**
-- Card image format validation
-- Sector/block data manipulation logic
-- File I/O operations for card database
-
-**Hardware Tests:**
-- Clone real access control cards in lab environment
-- Verify cloned cards work with original readers
-- Test emulation against various reader types
-
-### Acceptance Criteria
-
-1. Can read complete data from Mifare Classic and Ultralight cards
-2. Stores cloned card images to SD card with metadata
-3. Can write stored images to blank/rewritable cards
-4. Emulated cards successfully interact with test readers
-5. Card database UI allows browsing, selecting, and managing cloned cards
-
----
-
-## 15. Mifare Classic Nested Authentication Attack
-
-### Goal
-Implement the Mifare Classic nested authentication attack for key recovery over captured traces.
-
-**Scope note:** The full computational nested attack is heavy; V1 implements a key-recovery path over captured authentication traces and simplified crypto operations, which is what the build capacity supports.
-
-### Implementation Details
-
-**Attack Concept:**
-- Exploits nonce reuse in Mifare Classic authentication
-- Requires two successful authentications to same sector
-- Recovers key from known plaintext/ciphertext pairs
-
-**Build-capacity approach:**
-1. Use captured authentication traces recorded on target hardware
-2. Walk the nested-authentication / key-recovery steps through the app UI
-3. Perform key recovery over the captured trace using the supported crypto operations
-4. Note real-world applicability and constraints
-
-### Testing Strategy
-
-**Host Tests:**
-- Crypto operation correctness (XOR, bit manipulation)
-- Authentication trace parsing logic
-- Key-recovery output over captured traces
-
-### Acceptance Criteria
-
-1. Implements the nested authentication / key-recovery attack over captured traces
-2. App UI walks each step and shows recovered keys
-3. Shows theoretical key recovery with sample data
-4. Provides context on real-world applicability and limitations
-5. Clearly distinguishes between simulation and actual attack execution
-
----
-
-## 16. RF Jamming Attack Infrastructure
-
-### Architecture
-
-RF jamming uses ESP32-S3's Wi-Fi radio to generate interference:
-
-```
-stark_rf_jam/
-├── core/           # Pure C jamming logic
-│   └── channel.c   # Channel selection and hopping
-├── port/           # ESP-IDF RF transmission integration
-│   └── tx.c        # Raw RF signal generation
-└── app/            # UI integration
-```
-
----
-
-## 17. 2.4 GHz Channel Jamming Attack
-
-### Goal
-Disrupt Wi-Fi/BLE communications on specific channels or all channels.
-
-### Implementation Details
-
-**Jamming Techniques:**
-1. **Channel-Specific**: Jam single channel with continuous transmission
-2. **Channel Hopping**: Rapidly switch between channels to jam multiple
-3. **Pulse Jamming**: Send periodic bursts of interference
-
-**Implementation:**
-```c
-// Simple carrier wave jamming on specific channel
-esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
-while (jamming) {
-    // Transmit continuous data or noise
-    esp_wifi_80211_tx(WIFI_IF_STA, jam_frame, sizeof(jam_frame));
-}
-```
-
-**Channel Coverage:**
-- Wi-Fi channels 1-13 (2.4 GHz band)
-- BLE uses same channels as Wi-Fi (channels 1, 6, 11 primarily)
-
-### Testing Strategy
-
-**Host Tests:**
-- Channel selection and hopping logic
-- Jamming pattern generation
-
-**Hardware Tests:**
-- Measure signal disruption on target channel with spectrum analyzer or Wi-Fi scanner
-- Verify jamming effectiveness vs. distance
-- Test impact on both Wi-Fi and BLE communications
-
-### Acceptance Criteria
-
-1. Can jam specific 2.4 GHz channels (1-13)
-2. Supports channel hopping to jam multiple channels
-3. Jamming intensity is user-configurable
-4. Successfully disrupts Wi-Fi/BLE communications in test environment
-5. Attack can be started, stopped, and monitored through UI
-
----
-
-## Implementation Priority & Dependencies
-
-### Phase 1: Foundation (Weeks 1-2)
-1. Wi-Fi attack infrastructure setup
-2. Deauthentication attack (simplest, validates architecture)
-3. Packet monitoring/injection framework
-
-### Phase 2: Advanced Wi-Fi Attacks (Weeks 3-4)
-4. Evil twin/evil portal attack
-5. PMKID capture attack
-6. WPS PIN brute force attack
-
-### Phase 3: Network Attacks (Weeks 5-6)
-7. ARP spoofing/poisoning attack
-8. DNS spoofing attack
-9. DHCP starvation attack
-
-### Phase 4: BLE & RFID Attacks (Weeks 7-8)
-10. BLE spam/flooding attack
-11. Card cloning/emulation attack
-12. Mifare Classic nested authentication attack (key recovery)
-
-### Phase 5: RF Jamming & Polish (Weeks 9-10)
-13. 2.4 GHz channel jamming attack
-14. UI polish and integration testing
-15. Documentation and user guide updates
-
----
-
-## Testing Strategy Overview
-
-### Host Tests (Pure C Logic)
-- Frame/packet construction and parsing
-- Algorithm correctness (brute force, crypto operations)
-- Data structure validation
-- File format handling
-
-### Emulator Tests (ESP-IDF Integration)
-- Wi-Fi/BLE stack interaction simulation
-- Network interface configuration
-- Task scheduling and concurrency
-
-### Hardware Tests (Real World Validation)
-- Actual attack execution against test targets
-- Range and effectiveness measurements
-- User experience validation
-- Battery impact assessment
-
----
-
-## Risk Assessment & Mitigation
+## 7. Risks and mitigations
 
 | Risk | Impact | Mitigation |
-|------|--------|------------|
-| ESP-IDF Wi-Fi API limitations | Some attacks may not be possible | Research alternative approaches, use raw socket access where needed |
-| Regulatory compliance (RF transmission) | Legal issues in some regions | Document power levels, provide user warnings, limit to authorized testing |
-| Battery drain during attacks | Reduced device usability | Implement power management, show battery impact estimates |
-| Attack detection by targets | Reduced effectiveness | Implement stealth modes, randomize timing, use realistic traffic patterns |
-| UI complexity for attack configuration | Poor user experience | Provide guided workflows, presets for common attacks, clear feedback |
+| --- | --- | --- |
+| ESP32-S3 promiscuous RX truncation / memory pressure | Capture/parser incompleteness or RAM exhaustion | Full-frame buffer with documented cap and truncation flags; PSRAM/chunked paths; host tests for limits |
+| Single radio (Wi-Fi/BLE, monitor/AP/STA exclusive) | Features cannot run simultaneously | Central radio arbiter; UI states limits; V2 ESP-NOW helper nodes for dual-radio scenarios |
+| No raw L2 in lwIP | ARP/DNS/DHCP poisoning blocked | V1.1 raw 802.11 L2 engine; keep L2 pure and host-tested |
+| MFRC522 read-only driver / Crypto1 complexity | NFC feature delay or incorrect auth | Dedicated host vectors and incremental driver task; hardware cannot emulate cards (documented) |
+| No microSD card in inventory | File/capture capacity limited | Internal flash storage partition + USB MSC export; SD abstraction ready for later card |
+| BLE/radio API behavior in ESP-IDF v6.1 | TX timing/error differences | Thin port with fake seam in emulator; HIL with phone scanner; bounded retries/errors |
+| IR receiver model / pin conflict | IR learn unreliable | Verify actual receiver module on HIL; IR RX GPIO 48 vs DevKit RGB LED caveat documented |
+| RF/regulatory and misuse | Legal/reputational risk | SECURITY_SCOPE boundaries, explicit confirmations, duration limits, no real jamming claim |
+| Storage USB MSC interference with running apps | Corruption/data loss | Detach/quiesce storage while exported; atomic writes; refusal paths |
+| Firmware image/flash space with added storage partition | Build/flash overflow | Fixed partition budget validation at build; host/emulator partition checks |
 
 ---
 
-## Success Metrics
+## 8. Success metrics (realistic)
 
-1. **Functional**: All 13 attack types work as specified against test targets
-2. **Usability**: Average user can execute basic attacks within 5 minutes of reading documentation
-3. **Reliability**: Attacks succeed >90% of the time under controlled conditions
-4. **Performance**: Attack execution overhead <10% of total operation time
-5. **Documentation**: Complete user guide with examples for each attack type
+V1 is successful when, with **existing hardware**:
+1. All 12 features meet their acceptance criteria in TASKS.md and are reachable from the UI.
+2. Host test suites for every pure core pass with spec-derived vectors; `scripts/test_host.sh`
+   green.
+3. Emulator scenarios pass where a port seam exists (`scripts/test_emu.sh`); `idf.py build`
+   and `scripts/fmt.sh --check` clean.
+4. HIL checklist on the breadboard kit passes for the owned hardware: display/input/buzzer/LED,
+   IR receiver module + LED, RC522 with verified cards, CP2102 lab UART, WiFi/BLE observation
+   and owned-target attack tests. SD card item is recorded `BLOCKED` (no card) without
+   blocking V1.
+5. Storage works end-to-end on internal flash and exports files to a PC over USB MSC.
+6. No feature advertises an unsupported capability (MFRC522 emulation, BLE sniffing, real
+   jamming, 5 GHz, online cracking); unavailable hardware shows a clear message.
+7. Every attack has confirmation, target naming, duration limit, stop path and result feedback.
 
 ---
 
-## Notes for Implementation Model
+## 9. Explicitly unsupported in V1
 
-- Follow existing codebase conventions (C11, 4-space indent, snake_case)
-- Use pure C cores with ESP-IDF ports following established patterns
-- All new components must pass layer checking (`scripts/check_layers.py`)
-- Host tests required for all pure logic; emulator tests for integration
-- Update TASKS.md with detailed implementation tasks as work progresses
-- Document any deviations from this plan in DECISIONS.md as ADRs
+- MFRC522 card emulation / UID spoofing (V2 PN532/PN7160)
+- BLE in-connection sniffing or eavesdropping (V2 nRF/Ubertooth)
+- Real continuous 2.4 GHz RF jamming (frame flood / channel congestion only; V3 SDR/PA)
+- 5 GHz Wi-Fi
+- GSM/IMSI capture or cellular interference
+- Online WPA cracking (offline hash export only; nested/hardnested on PC)
+- Battery operation, custom PCB, enclosure (V4)
+- microSD storage (module present, card not owned; internal flash + USB MSC in V1)
+- USB host/flash-drive mode (V2)
+- Module bus, PN532, CC1101, nRF, SDR, logic analyser, oscilloscope, 2.8" ILI9341

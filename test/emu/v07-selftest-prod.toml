@@ -1,4 +1,4 @@
-# STARK-0707 on the production image (ADR-0023 section 8): the Self-Test app. Run all executes the
+# AKN-0707 on the production image (ADR-0023 section 8): the Self-Test app. Run all executes the
 # six automated checks on the app worker through the real services: RAM (a 27.5 kB block, a quarter
 # of the largest free block, never taking free heap under 128 kB), flash (the chip the emulator
 # reports against the image header, then two read-only SHA-256 passes over the running image),

@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "ndef.h"
-#include "stark_err.h"
+#include "akn_err.h"
 
 typedef struct {
     uint8_t tnf;
@@ -22,7 +22,7 @@ typedef struct {
     const char *label;
     const uint8_t *msg;
     uint16_t len;
-    stark_err_t expect; /* ndef_parse() result */
+    akn_err_t expect; /* ndef_parse() result */
     uint8_t count;
     const ndef_vec_record_t *recs;
     bool canonical; /* ndef_encode() reproduces msg byte for byte */
@@ -34,7 +34,7 @@ typedef struct {
     const uint8_t *msg;
     uint16_t len;
     char kind;          /* 'U' or 'T' */
-    stark_err_t expect; /* ndef_uri_get() / ndef_text_get() result */
+    akn_err_t expect; /* ndef_uri_get() / ndef_text_get() result */
     const char *value;  /* the URI or text */
     const char *lang;   /* Text only */
     const char *line;   /* ndef_describe() of the record */

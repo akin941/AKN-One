@@ -1,5 +1,5 @@
 /*
- * selftestapp.h — private to the Self-Test app (TASKS.md STARK-0707, ADR-0023 §8): the home rows
+ * selftestapp.h — private to the Self-Test app (TASKS.md AKN-0707, ADR-0023 §8): the home rows
  * and the operator walk, as pure logic. selftest_views.c holds no service call and no UI call
  * (host-tested to every line); app_selftest.c drives the services, the worker and the screens.
  *
@@ -14,11 +14,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_diag.h"
+#include "akn_diag.h"
 
 #define STAPP_KEYS               6u     /* UP DOWN LEFT RIGHT OK BACK */
 #define STAPP_BUTTONS_TIMEOUT_MS 30000u /* the Buttons step ends after this long */
-#define STAPP_ROWS_MAX           (STARK_SELFTEST_MAX + 3u)
+#define STAPP_ROWS_MAX           (AKN_SELFTEST_MAX + 3u)
 
 /* The places of the checks the app observes itself in the table the root registers (the order of
  * main/selftest_checks.h, which test_selftest_checks.c compares against these). The checks before
@@ -44,21 +44,21 @@ typedef struct {
 size_t stview_rows(size_t checks, strow_t *out);
 
 /* A row's label: a constant, the check's name, or `summary` for the summary row. Never NULL. */
-const char *stview_label(const strow_t *row, const stark_selftest_row_t *results, size_t n,
+const char *stview_label(const strow_t *row, const akn_selftest_row_t *results, size_t n,
                          const char *summary);
 
 /* A check row's value: "pass", "FAIL", "skip", "attested" or "-"; NULL for any other row. */
-const char *stview_value(const strow_t *row, const stark_selftest_row_t *results, size_t n);
+const char *stview_value(const strow_t *row, const akn_selftest_row_t *results, size_t n);
 
 /* The summary line for the home list: "7 pass  3 attested  0 fail  0 skip", and, while some checks
  * are not run, "6 pass  0 att  1 fail  1 skip  2 left" (a screen row holds 38 characters). */
-void stview_summary(const stark_selftest_row_t *results, size_t n, char *buf, size_t cap);
-/* The summary in at most 27 cells for a 240-px row (STARK-1602): "6 pass 3 att 1 fail 0 skip",
+void stview_summary(const akn_selftest_row_t *results, size_t n, char *buf, size_t cap);
+/* The summary in at most 27 cells for a 240-px row (AKN-1602): "6 pass 3 att 1 fail 0 skip",
  * and while checks are left "6 pass 0 att 1 fail 3 left" (the skips are in their rows). */
-void stview_summary_short(const stark_selftest_row_t *results, size_t n, char *buf, size_t cap);
+void stview_summary_short(const akn_selftest_row_t *results, size_t n, char *buf, size_t cap);
 
 /* A result in words: "not run", "pass", "fail", "skip" or "attested". */
-const char *stview_result_word(stark_selftest_result_t r);
+const char *stview_result_word(akn_selftest_result_t r);
 
 /* ---- the operator walk -------------------------------------------------------------------- */
 
@@ -81,8 +81,8 @@ typedef struct {
     bool consumed; /* the event belonged to the walk (every key event does) */
     bool have;     /* a result to record: index, result, evidence */
     size_t index;  /* the check's place in the table */
-    stark_selftest_result_t result;
-    char evidence[STARK_SELFTEST_EVIDENCE + 1u];
+    akn_selftest_result_t result;
+    char evidence[AKN_SELFTEST_EVIDENCE + 1u];
     bool entered;  /* the step changed: redraw, and play the tones for STWALK_BUZZER */
     bool replay;   /* UP in the Buzzer step: play the tones again */
     bool finished; /* the walk is over, completed or ended by BACK */
@@ -91,7 +91,7 @@ typedef struct {
 /* Begins at the Buttons step. */
 void stwalk_start(stwalk_t *w, uint32_t now_ms);
 
-/* One key event (key 0..5, action a stark_key_action_t value). */
+/* One key event (key 0..5, action a akn_key_action_t value). */
 void stwalk_key(stwalk_t *w, uint8_t key, uint8_t action, stwalk_out_t *out);
 
 /* The clock moving on (once a second is enough): the Buttons step ends after 30 s. */

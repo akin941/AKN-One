@@ -2,20 +2,20 @@
  * subghz_view.c — the Sub-GHz app's rows (subghzapp.h): the meter's frequency, level and
  * bar, the scan's progress, peak and level, the capture's setup, progress and timing
  * histogram, the saved captures and one of them read back, or the one notice row when
- * there is no module. Text is built from stark_subghz's status each time; nothing stale
+ * there is no module. Text is built from akn_subghz's status each time; nothing stale
  * is ever kept.
  */
 #include <stdio.h>
 #include <string.h>
 #include "esp_attr.h"
 #include "gfx_font.h"
-#include "stark_subghz.h"
+#include "akn_subghz.h"
 #include "subghz_rssi.h"
 #include "subghzapp.h"
 
 #define ROWS_MAX                                                                                   \
     20 /* a file view: 6 rows, 8 bins, the rest, and the list's 16; a decode on a                  \
-        * 240-px panel: 1 + 1 + 4 bursts of 1 + 3 hex rows + 1 (STARK-1602) */
+        * 240-px panel: 1 + 1 + 4 bursts of 1 + 3 hex rows + 1 (AKN-1602) */
 #define VALUE_SIZE   24
 #define LABEL_SIZE   20
 #define BAR_CELLS    12
@@ -23,12 +23,12 @@
 #define BAR_SPAN_DB  80     /* a full bar: -30 dBm */
 #define NO_ROW       ((size_t) - 1)
 
-static stark_subghz_status_t s_st;
+static akn_subghz_status_t s_st;
 static bool s_ready;
 static bool s_seen_ready; /* a module was ready at some point in this session */
 static uint32_t s_hz = SGAPP_DEFAULT_HZ;
 static subghz_mod_t s_mod = SUBGHZ_MOD_OOK;
-/* NOTE: view tables live in PSRAM (STARK-1605): the narrow layout grew them, and the
+/* NOTE: view tables live in PSRAM (AKN-1605): the narrow layout grew them, and the
  * 200000 B internal floor has no room left (ADR-0044 revisit trigger). */
 static EXT_RAM_BSS_ATTR ui_menu_item_t s_items[ROWS_MAX];
 static EXT_RAM_BSS_ATTR char s_values[ROWS_MAX][VALUE_SIZE];
@@ -46,7 +46,7 @@ static sgapp_mode_t s_mode;
 static char s_file_name[16];
 static subghz_raw_t s_file;
 static subghz_dec_result_t s_dec; /* 232 B: what the analysis shows */
-static stark_err_t s_dec_err = STARK_OK;
+static akn_err_t s_dec_err = AKN_OK;
 static bool s_dec_from_file;
 
 void sgview_reset(void)
@@ -56,16 +56,16 @@ void sgview_reset(void)
     s_seen_ready = false;
     memset(&s_file, 0, sizeof s_file);
     memset(&s_dec, 0, sizeof s_dec);
-    s_dec_err = STARK_OK;
+    s_dec_err = AKN_OK;
     s_dec_from_file = false;
     s_file_name[0] = '\0';
 }
 
 void sgview_refresh(void)
 {
-    s_ready = stark_subghz_ready();
+    s_ready = akn_subghz_ready();
     s_seen_ready = s_seen_ready || s_ready;
-    stark_subghz_status(&s_st);
+    akn_subghz_status(&s_st);
 }
 
 bool sgview_ready(void)
@@ -105,7 +105,7 @@ void sgview_toggle_mod(void)
 
 sgcap_phase_t sgview_cap_phase(void)
 {
-    if (s_st.mode != STARK_SUBGHZ_CAPTURE) {
+    if (s_st.mode != AKN_SUBGHZ_CAPTURE) {
         return SGCAP_SETUP;
     }
     return s_st.capture_done ? SGCAP_DONE : SGCAP_RUNNING;
@@ -114,7 +114,7 @@ sgcap_phase_t sgview_cap_phase(void)
 bool sgview_capture_raw(subghz_raw_t *out, subghz_sym_t *symbols)
 {
     *out = (subghz_raw_t){s_st.hz, s_mod, SUBGHZ_RAW_RATE_DEFAULT, symbols, s_st.symbols};
-    return s_st.mode == STARK_SUBGHZ_CAPTURE && s_st.capture_done && subghz_raw_valid(out);
+    return s_st.mode == AKN_SUBGHZ_CAPTURE && s_st.capture_done && subghz_raw_valid(out);
 }
 
 void sgview_set_file(const char *name, const subghz_raw_t *raw)
@@ -125,7 +125,7 @@ void sgview_set_file(const char *name, const subghz_raw_t *raw)
 
 /* ---- analysis -------------------------------------------------------------------------- */
 
-stark_err_t sgview_decode(bool from_file)
+akn_err_t sgview_decode(bool from_file)
 {
     const subghz_sym_t *sym = from_file ? s_file.sym : sgfile_symbols();
     size_t n = from_file ? s_file.n : s_st.symbols;
@@ -139,7 +139,7 @@ const subghz_dec_result_t *sgview_decoded(void)
     return &s_dec;
 }
 
-stark_err_t sgview_decode_status(void)
+akn_err_t sgview_decode_status(void)
 {
     return s_dec_err;
 }
@@ -219,7 +219,7 @@ static void value_bar(size_t r, int16_t dbm_x2)
 
 static void meter_rows(void)
 {
-    bool live = s_st.mode == STARK_SUBGHZ_METER && s_st.valid;
+    bool live = s_st.mode == AKN_SUBGHZ_METER && s_st.valid;
     value_mhz(row("Frequency", true), s_hz);
     size_t level = row("RSSI", false);
     size_t bar = row("Level", false);
@@ -234,7 +234,7 @@ static void meter_rows(void)
 
 static void scan_rows(void)
 {
-    if (s_st.mode == STARK_SUBGHZ_SCAN && s_st.scan_done) {
+    if (s_st.mode == AKN_SUBGHZ_SCAN && s_st.scan_done) {
         value_mhz(row("Peak", false), s_st.hz);
         value_dbm(row("Level", false), s_st.dbm_x2);
         s_again_row = row("Scan again", true);
@@ -353,7 +353,7 @@ static const char *kind_label(uint8_t kind)
 static void decode_rows(void)
 {
     const subghz_dec_result_t *r = &s_dec;
-    if (s_dec_err != STARK_OK) {
+    if (s_dec_err != AKN_OK) {
         value_text(row("Cannot decode", true), "...");
         return;
     }
@@ -366,7 +366,7 @@ static void decode_rows(void)
     }
     /* NOTE: a hex row and its clusters ("1200/2400 us") are 29 cells, more than a 240-px row. */
     const size_t per =
-        DECODE_HEX_CHARS + 1u + 12u <= (size_t)stark_ui_text_cols(gfx_font_mono16.w, true)
+        DECODE_HEX_CHARS + 1u + 12u <= (size_t)akn_ui_text_cols(gfx_font_mono16.w, true)
             ? DECODE_HEX_CHARS
             : DECODE_HEX_NARROW;
     for (unsigned i = 0; i < r->n && i < DECODE_SHOWN; i++) {

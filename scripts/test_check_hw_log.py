@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/check_hw_log.py (STARK-0805)."""
+"""Unit tests for scripts/check_hw_log.py (AKN-0805)."""
 import contextlib
 import io
 import os

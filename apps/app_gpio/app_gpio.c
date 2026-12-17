@@ -1,6 +1,6 @@
 /*
- * app_gpio.c — GPIO (TASKS.md STARK-0702, STARK-0703, ADR-0023): reads, drives, pulses, PWMs and
- * measures the pins the lab offers (stark_lab), and leaves every pin in hi-Z with no pull when it
+ * app_gpio.c — GPIO (TASKS.md AKN-0702, AKN-0703, ADR-0023): reads, drives, pulses, PWMs and
+ * measures the pins the lab offers (akn_lab), and leaves every pin in hi-Z with no pull when it
  * stops. The home list shows the offered pins; OK opens one, and the pin's view has a Mode (Hi-Z,
  * Input, Output, PWM, Pulse), the settings that mode needs and an action row. Nothing is driven by
  * a setting: only an action does, and the first drive of a pin in a session asks a confirmation
@@ -17,17 +17,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include "gfx_font.h"
-#include "stark_app.h"
-#include "stark_caps.h"
-#include "stark_event.h"
-#include "stark_input.h"
-#include "stark_lab.h"
-#include "stark_log.h"
-#include "stark_module.h"
+#include "akn_app.h"
+#include "akn_caps.h"
+#include "akn_event.h"
+#include "akn_input.h"
+#include "akn_lab.h"
+#include "akn_log.h"
+#include "akn_module.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
-#define NOTE_PULSE_DONE   300 /* STARK_APP_REQ_NOTIFY arg: the worker's pulse has ended */
+#define NOTE_PULSE_DONE   300 /* AKN_APP_REQ_NOTIFY arg: the worker's pulse has ended */
 #define NOTE_MEASURE_DONE 301 /* ... the worker's measurement has ended */
 
 typedef enum { VIEW_HOME, VIEW_PIN } view_t;
@@ -36,13 +36,13 @@ typedef enum { BUSY_NONE, BUSY_PULSE, BUSY_MEASURE } busy_t;
 
 static view_t s_view;
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
 
 /* home */
-static stark_lab_pin_t s_pins[STARK_BOARD_LAB_PINS_MAX]; /* the offered pins, in table order */
+static akn_lab_pin_t s_pins[AKN_BOARD_LAB_PINS_MAX]; /* the offered pins, in table order */
 static size_t s_pin_count;
-static char s_home_label[STARK_BOARD_LAB_PINS_MAX][24];
-static ui_menu_item_t s_home_items[STARK_BOARD_LAB_PINS_MAX];
+static char s_home_label[AKN_BOARD_LAB_PINS_MAX][24];
+static ui_menu_item_t s_home_items[AKN_BOARD_LAB_PINS_MAX];
 static const ui_menu_item_t s_none_item = {.label = "No pins offered", .disabled = true};
 
 /* the open pin */
@@ -53,12 +53,12 @@ static gpioapp_cfg_t s_cfg;
 static gpioview_row_t s_kinds[GPIOVIEW_ROWS_MAX];
 static size_t s_kind_count;
 static ui_menu_item_t s_items[GPIOVIEW_ROWS_MAX];
-static stark_lab_info_t s_info;
+static akn_lab_info_t s_info;
 static bool s_level_read;
 static char s_probe[12];
 static char s_last_state[12];
 static char s_meas[40];       /* the Measure row's text */
-static char s_meas_short[24]; /* the same result for a 240-px row (STARK-1602) */
+static char s_meas_short[24]; /* the same result for a 240-px row (AKN-1602) */
 static act_t s_pending;       /* the action the confirmation is for */
 
 /* the pulse or the measurement on the worker: the UI task alone starts it, the worker alone
@@ -67,24 +67,24 @@ static struct {
     int pin;
     bool level;
     uint32_t us;
-    stark_err_t err;
-    stark_lab_meas_t meas;
+    akn_err_t err;
+    akn_lab_meas_t meas;
 } s_job;
 static busy_t s_busy;
 
 static void show(view_t view);
-static bool gpio_event(stark_screen_t *self, const stark_event_t *e);
+static bool gpio_event(akn_screen_t *self, const akn_event_t *e);
 
 /* ---- the pin as the service sees it ---------------------------------------------------- */
 
 /* Takes the pin's info (and the pad's level while it is an input); false once the pin is gone. */
 static bool take_info(void)
 {
-    if (stark_lab_info(s_pin, &s_info) != STARK_OK) {
+    if (akn_lab_info(s_pin, &s_info) != AKN_OK) {
         return false;
     }
-    if (s_info.mode == STARK_LAB_MODE_IN) {
-        (void)stark_lab_read(s_pin, &s_level_read);
+    if (s_info.mode == AKN_LAB_MODE_IN) {
+        (void)akn_lab_read(s_pin, &s_level_read);
     }
     return true;
 }
@@ -101,7 +101,7 @@ static void log_state(void)
     state_text(now, sizeof now);
     if (strcmp(now, s_last_state) != 0) {
         (void)snprintf(s_last_state, sizeof s_last_state, "%s", now);
-        STARK_LOGI("gpioapp", "pin %d %s", s_pin, now);
+        AKN_LOGI("gpioapp", "pin %d %s", s_pin, now);
     }
 }
 
@@ -113,18 +113,18 @@ static void fill_rows(void)
         bool pad = s_kinds[i] == GPIOVIEW_ROW_PAD;
         s_items[i] = (ui_menu_item_t){
             .label =
-                pad ? s_pad_label : gpioview_label(s_kinds[i], s_info.mode == STARK_LAB_MODE_PWM),
+                pad ? s_pad_label : gpioview_label(s_kinds[i], s_info.mode == AKN_LAB_MODE_PWM),
             .disabled = pad};
     }
 }
 
 static void withdrawn(void)
 {
-    STARK_LOGW("gpioapp", "pin %d withdrawn", s_pin);
+    AKN_LOGW("gpioapp", "pin %d withdrawn", s_pin);
     char msg[48];
     (void)snprintf(msg, sizeof msg, "Pin %d is not offered any more. It is released.", s_pin);
     show(VIEW_HOME);
-    (void)stark_ui_dialog_alert("Pin withdrawn", msg, NULL, NULL);
+    (void)akn_ui_dialog_alert("Pin withdrawn", msg, NULL, NULL);
 }
 
 /* Takes the info again and repaints; the rows are rebuilt in place (the selection stays). */
@@ -136,23 +136,23 @@ static void refresh_pin(void)
     }
     fill_rows();
     log_state();
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 /* ---- actions ----------------------------------------------------------------------------- */
 
 static void notify_done(int note)
 {
-    stark_event_t e = {.type = STARK_EVT_APP_REQUEST};
-    e.app.id = STARK_APP_REQ_NOTIFY;
+    akn_event_t e = {.type = AKN_EVT_APP_REQUEST};
+    e.app.id = AKN_APP_REQ_NOTIFY;
     e.app.arg = note;
-    (void)stark_event_publish(&e);
+    (void)akn_event_publish(&e);
 }
 
 static void pulse_worker(void *ctx)
 {
     (void)ctx;
-    s_job.err = stark_lab_pulse(s_job.pin, s_job.level, s_job.us);
+    s_job.err = akn_lab_pulse(s_job.pin, s_job.level, s_job.us);
     notify_done(NOTE_PULSE_DONE);
 }
 
@@ -164,87 +164,87 @@ static void pulse_worker(void *ctx)
 static void measure_worker(void *ctx)
 {
     (void)ctx;
-    uint32_t *ring = malloc(STARK_LAB_MEAS_RING * sizeof(uint32_t));
+    uint32_t *ring = malloc(AKN_LAB_MEAS_RING * sizeof(uint32_t));
     if (ring == NULL) {
-        s_job.err = STARK_ERR_NO_MEM;
+        s_job.err = AKN_ERR_NO_MEM;
     } else {
-        s_job.err = stark_lab_measure(s_job.pin, ring, STARK_LAB_MEAS_RING, &s_job.meas);
+        s_job.err = akn_lab_measure(s_job.pin, ring, AKN_LAB_MEAS_RING, &s_job.meas);
         free(ring);
     }
     notify_done(NOTE_MEASURE_DONE);
 }
 
 /*
- * A drive failed. STARK_ERR_IO is what the service returns for a contention (the pad did not follow
+ * A drive failed. AKN_ERR_IO is what the service returns for a contention (the pad did not follow
  * the level, the service logged `lab: contention pin`) and for a transport fault alike: both end in
  * hi-Z, and the alert says what the user needs to know. Anything else is a log line.
  */
-static void drive_failed(stark_err_t err)
+static void drive_failed(akn_err_t err)
 {
-    if (err == STARK_ERR_IO) {
+    if (err == AKN_ERR_IO) {
         char msg[64];
-        STARK_LOGW("gpioapp", "pin %d drive failed: released", s_pin);
+        AKN_LOGW("gpioapp", "pin %d drive failed: released", s_pin);
         (void)snprintf(msg, sizeof msg, "Pin %d did not follow what it drove. Released.", s_pin);
-        (void)stark_ui_dialog_alert("Contention", msg, NULL, NULL);
+        (void)akn_ui_dialog_alert("Contention", msg, NULL, NULL);
     } else {
-        STARK_LOGW("gpioapp", "pin %d not driven: %s", s_pin, stark_err_str(err));
+        AKN_LOGW("gpioapp", "pin %d not driven: %s", s_pin, akn_err_str(err));
     }
 }
 
 static void perform(act_t act)
 {
-    stark_err_t err = STARK_OK;
+    akn_err_t err = AKN_OK;
     switch (act) {
         case ACT_DRIVE:
-            err = stark_lab_write(s_pin, s_cfg.level);
+            err = akn_lab_write(s_pin, s_cfg.level);
             break;
         case ACT_TOGGLE: {
-            bool level = s_info.mode == STARK_LAB_MODE_OUT ? !s_info.level : !s_cfg.level;
-            err = s_info.mode == STARK_LAB_MODE_OUT ? stark_lab_toggle(s_pin)
-                                                    : stark_lab_write(s_pin, level);
-            s_cfg.level = err == STARK_OK ? level : s_cfg.level;
+            bool level = s_info.mode == AKN_LAB_MODE_OUT ? !s_info.level : !s_cfg.level;
+            err = s_info.mode == AKN_LAB_MODE_OUT ? akn_lab_toggle(s_pin)
+                                                    : akn_lab_write(s_pin, level);
+            s_cfg.level = err == AKN_OK ? level : s_cfg.level;
             break;
         }
         case ACT_PWM:
-            err = stark_lab_pwm_start(s_pin, s_cfg.hz, s_cfg.duty_pct);
+            err = akn_lab_pwm_start(s_pin, s_cfg.hz, s_cfg.duty_pct);
             break;
         case ACT_PULSE:
             s_job.pin = s_pin;
             s_job.level = s_cfg.level;
             s_job.us = s_cfg.width_us;
             s_busy = BUSY_PULSE;
-            err = stark_app_worker_start(pulse_worker, NULL);
-            if (err != STARK_OK) {
+            err = akn_app_worker_start(pulse_worker, NULL);
+            if (err != AKN_OK) {
                 s_busy = BUSY_NONE;
-                STARK_LOGW("gpioapp", "pin %d pulse refused: %s", s_pin, stark_err_str(err));
+                AKN_LOGW("gpioapp", "pin %d pulse refused: %s", s_pin, akn_err_str(err));
             }
             return; /* the result arrives as NOTE_PULSE_DONE */
         case ACT_NONE:
         default:
             return;
     }
-    if (err != STARK_OK) {
+    if (err != AKN_OK) {
         drive_failed(err);
     }
     refresh_pin();
 }
 
 /* The confirmation was answered: OK arms the pin and goes on, BACK leaves the pad released. */
-static void confirmed(stark_dialog_result_t result, void *ctx)
+static void confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
     act_t act = s_pending;
     s_pending = ACT_NONE;
-    if (result != STARK_DIALOG_OK) {
-        STARK_LOGI("gpioapp", "cancelled pin %d", s_pin);
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("gpioapp", "cancelled pin %d", s_pin);
         refresh_pin();
         return;
     }
-    if (stark_lab_arm(s_pin) != STARK_OK) {
+    if (akn_lab_arm(s_pin) != AKN_OK) {
         refresh_pin();
         return;
     }
-    STARK_LOGI("gpioapp", "armed pin %d", s_pin);
+    AKN_LOGI("gpioapp", "armed pin %d", s_pin);
     perform(act);
 }
 
@@ -255,17 +255,17 @@ static void request(act_t act)
         perform(act);
         return;
     }
-    stark_lab_pinstate_t st;
-    stark_err_t err = stark_lab_state(s_pin, &st);
-    if (err != STARK_OK) {
-        STARK_LOGW("gpioapp", "pin %d not read: %s", s_pin, stark_err_str(err));
+    akn_lab_pinstate_t st;
+    akn_err_t err = akn_lab_state(s_pin, &st);
+    if (err != AKN_OK) {
+        AKN_LOGW("gpioapp", "pin %d not read: %s", s_pin, akn_err_str(err));
         refresh_pin();
         return;
     }
-    const char *reads = st == STARK_LAB_PIN_FLOATING ? "floating"
-                        : st == STARK_LAB_PIN_HIGH   ? "high"
+    const char *reads = st == AKN_LAB_PIN_FLOATING ? "floating"
+                        : st == AKN_LAB_PIN_HIGH   ? "high"
                                                      : "low";
-    (void)stark_lab_hiz(
+    (void)akn_lab_hiz(
         s_pin); /* the probe left it an input: back to hi-Z until a drive is confirmed */
     char title[24];
     char msg[128];
@@ -273,9 +273,9 @@ static void request(act_t act)
     (void)snprintf(msg, sizeof msg,
                    "%s reads: %s. Own hardware only. Connected hardware may be damaged.", s_name,
                    reads);
-    STARK_LOGI("gpioapp", "confirm pin %d reads %s", s_pin, reads);
+    AKN_LOGI("gpioapp", "confirm pin %d reads %s", s_pin, reads);
     s_pending = act;
-    if (stark_ui_dialog_confirm(title, msg, confirmed, NULL) != STARK_OK) {
+    if (akn_ui_dialog_confirm(title, msg, confirmed, NULL) != AKN_OK) {
         s_pending = ACT_NONE;
     }
     refresh_pin();
@@ -283,18 +283,18 @@ static void request(act_t act)
 
 static void probe(void)
 {
-    stark_lab_pinstate_t st;
-    stark_err_t err = stark_lab_state(s_pin, &st);
-    if (err == STARK_OK) {
-        const char *text = st == STARK_LAB_PIN_FLOATING ? "floating"
-                           : st == STARK_LAB_PIN_HIGH   ? "high"
+    akn_lab_pinstate_t st;
+    akn_err_t err = akn_lab_state(s_pin, &st);
+    if (err == AKN_OK) {
+        const char *text = st == AKN_LAB_PIN_FLOATING ? "floating"
+                           : st == AKN_LAB_PIN_HIGH   ? "high"
                                                         : "low";
         (void)snprintf(s_probe, sizeof s_probe, "%s", text);
-        STARK_LOGI("gpioapp", "pin %d probe %s", s_pin, text);
-        (void)stark_lab_hiz(s_pin);
+        AKN_LOGI("gpioapp", "pin %d probe %s", s_pin, text);
+        (void)akn_lab_hiz(s_pin);
     } else {
         s_probe[0] = '\0';
-        STARK_LOGW("gpioapp", "pin %d not read: %s", s_pin, stark_err_str(err));
+        AKN_LOGW("gpioapp", "pin %d not read: %s", s_pin, akn_err_str(err));
     }
     refresh_pin();
 }
@@ -304,27 +304,27 @@ static void measure(void)
 {
     s_job.pin = s_pin;
     s_busy = BUSY_MEASURE;
-    stark_err_t err = stark_app_worker_start(measure_worker, NULL);
-    if (err != STARK_OK) {
+    akn_err_t err = akn_app_worker_start(measure_worker, NULL);
+    if (err != AKN_OK) {
         s_busy = BUSY_NONE;
-        STARK_LOGW("gpioapp", "pin %d measure refused: %s", s_pin, stark_err_str(err));
+        AKN_LOGW("gpioapp", "pin %d measure refused: %s", s_pin, akn_err_str(err));
         return;
     }
     (void)snprintf(s_meas, sizeof s_meas, "measuring...");
-    STARK_LOGI("gpioapp", "pin %d measuring", s_pin);
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    AKN_LOGI("gpioapp", "pin %d measuring", s_pin);
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 /* The worker's measurement ended: the result is the row's text, or why there is none. */
 static void measured(void)
 {
-    if (s_job.err == STARK_OK) {
-        stark_lab_meas_text(&s_job.meas, s_meas, sizeof s_meas);
+    if (s_job.err == AKN_OK) {
+        akn_lab_meas_text(&s_job.meas, s_meas, sizeof s_meas);
         gpioview_meas_short(&s_job.meas, s_meas_short, sizeof s_meas_short);
-        STARK_LOGI("gpioapp", "pin %d measure %s", s_pin, s_meas);
+        AKN_LOGI("gpioapp", "pin %d measure %s", s_pin, s_meas);
     } else {
         s_meas[0] = '\0';
-        STARK_LOGW("gpioapp", "pin %d not measured: %s", s_pin, stark_err_str(s_job.err));
+        AKN_LOGW("gpioapp", "pin %d not measured: %s", s_pin, akn_err_str(s_job.err));
     }
     refresh_pin();
 }
@@ -334,9 +334,9 @@ static void apply_mode(void)
 {
     s_probe[0] = '\0';
     s_meas[0] = '\0';
-    (void)stark_lab_hiz(s_pin);
+    (void)akn_lab_hiz(s_pin);
     if (s_cfg.mode == GPIOAPP_MODE_IN) {
-        (void)stark_lab_input(s_pin, s_cfg.pull);
+        (void)akn_lab_input(s_pin, s_cfg.pull);
     }
 }
 
@@ -344,9 +344,9 @@ static void apply_mode(void)
 
 static void open_pin(size_t index)
 {
-    const stark_lab_pin_t *p = &s_pins[index];
-    if (stark_lab_acquire(p->pin, "gpio") != STARK_OK) {
-        STARK_LOGW("gpioapp", "pin %d not available", p->pin);
+    const akn_lab_pin_t *p = &s_pins[index];
+    if (akn_lab_acquire(p->pin, "gpio") != AKN_OK) {
+        AKN_LOGW("gpioapp", "pin %d not available", p->pin);
         show(VIEW_HOME);
         return;
     }
@@ -359,7 +359,7 @@ static void open_pin(size_t index)
     s_last_state[0] = '\0';
     s_level_read = false;
     s_pending = ACT_NONE;
-    STARK_LOGI("gpioapp", "open pin %d %s", s_pin, s_name);
+    AKN_LOGI("gpioapp", "open pin %d %s", s_pin, s_name);
     (void)take_info();
     fill_rows();
     show(VIEW_PIN);
@@ -369,12 +369,12 @@ static void open_pin(size_t index)
 static void close_pin(void)
 {
     if (s_busy == BUSY_PULSE) {
-        stark_lab_pulse_cancel();
+        akn_lab_pulse_cancel();
     } else if (s_busy == BUSY_MEASURE) {
-        stark_lab_measure_cancel();
+        akn_lab_measure_cancel();
     }
-    stark_lab_release(s_pin);
-    STARK_LOGI("gpioapp", "close pin %d", s_pin);
+    akn_lab_release(s_pin);
+    AKN_LOGI("gpioapp", "close pin %d", s_pin);
     show(VIEW_HOME);
 }
 
@@ -396,7 +396,7 @@ static void activate(size_t index, void *ctx)
             break;
         case GPIOVIEW_ROW_READ:
             refresh_pin();
-            STARK_LOGI("gpioapp", "pin %d read %c", s_pin, s_level_read ? 'H' : 'L');
+            AKN_LOGI("gpioapp", "pin %d read %c", s_pin, s_level_read ? 'H' : 'L');
             break;
         case GPIOVIEW_ROW_MEASURE:
             measure();
@@ -408,8 +408,8 @@ static void activate(size_t index, void *ctx)
             request(ACT_TOGGLE);
             break;
         case GPIOVIEW_ROW_PWM:
-            if (s_info.mode == STARK_LAB_MODE_PWM) {
-                stark_lab_pwm_stop(); /* stopping needs no confirmation */
+            if (s_info.mode == AKN_LAB_MODE_PWM) {
+                akn_lab_pwm_stop(); /* stopping needs no confirmation */
                 refresh_pin();
             } else {
                 request(ACT_PWM);
@@ -452,13 +452,13 @@ static bool adjust(size_t index, int dir, void *ctx)
     }
     if (kind == GPIOVIEW_ROW_PULL) {
         static const char *const k_pull[] = {"none", "up", "down"};
-        (void)stark_lab_input(s_pin, s_cfg.pull);
+        (void)akn_lab_input(s_pin, s_cfg.pull);
         s_meas[0] = '\0'; /* a result belongs to the pull it was made with */
-        STARK_LOGI("gpioapp", "pin %d pull %s", s_pin, k_pull[s_cfg.pull]);
+        AKN_LOGI("gpioapp", "pin %d pull %s", s_pin, k_pull[s_cfg.pull]);
     } else if ((kind == GPIOVIEW_ROW_FREQ || kind == GPIOVIEW_ROW_DUTY) &&
-               s_info.mode == STARK_LAB_MODE_PWM) {
-        stark_err_t err = stark_lab_pwm_start(s_pin, s_cfg.hz, s_cfg.duty_pct); /* armed already */
-        if (err != STARK_OK) {
+               s_info.mode == AKN_LAB_MODE_PWM) {
+        akn_err_t err = akn_lab_pwm_start(s_pin, s_cfg.hz, s_cfg.duty_pct); /* armed already */
+        if (err != AKN_OK) {
             drive_failed(err);
         }
     }
@@ -474,8 +474,8 @@ static const char *value_of(size_t index, void *ctx)
         if (index >= s_pin_count) {
             return NULL;
         }
-        stark_lab_info_t info;
-        if (stark_lab_info(s_pins[index].pin, &info) != STARK_OK) {
+        akn_lab_info_t info;
+        if (akn_lab_info(s_pins[index].pin, &info) != AKN_OK) {
             return "Hi-Z"; /* the app holds no pin at home */
         }
         gpioview_state_text(&info, false, buf, sizeof buf);
@@ -486,9 +486,9 @@ static const char *value_of(size_t index, void *ctx)
     }
     /* NOTE: a result is only ever longer than a 240-px row when it is the last measurement, the
      * one s_meas_short holds. */
-    bool fits = strlen(gpioview_label(s_kinds[index], s_info.mode == STARK_LAB_MODE_PWM)) + 1u +
+    bool fits = strlen(gpioview_label(s_kinds[index], s_info.mode == AKN_LAB_MODE_PWM)) + 1u +
                     strlen(s_meas) <=
-                (size_t)stark_ui_text_cols(gfx_font_mono16.w, true);
+                (size_t)akn_ui_text_cols(gfx_font_mono16.w, true);
     const gpioview_t v = {.cfg = &s_cfg,
                           .info = &s_info,
                           .level_read = s_level_read,
@@ -500,12 +500,12 @@ static const char *value_of(size_t index, void *ctx)
 /* The home list: the pins offered now; logged as `gpioapp: home 38 39`. */
 static void fill_home(void)
 {
-    stark_lab_pin_t all[STARK_BOARD_LAB_PINS_MAX];
-    char text[8 * STARK_BOARD_LAB_PINS_MAX + 1] = "";
+    akn_lab_pin_t all[AKN_BOARD_LAB_PINS_MAX];
+    char text[8 * AKN_BOARD_LAB_PINS_MAX + 1] = "";
     size_t used = 0;
-    size_t n = stark_lab_pins(all, STARK_BOARD_LAB_PINS_MAX);
+    size_t n = akn_lab_pins(all, AKN_BOARD_LAB_PINS_MAX);
     s_pin_count = 0;
-    for (size_t i = 0; i < n && i < STARK_BOARD_LAB_PINS_MAX; i++) {
+    for (size_t i = 0; i < n && i < AKN_BOARD_LAB_PINS_MAX; i++) {
         if (all[i].offered) {
             gpioview_home_label(all[i].pin, all[i].name, s_home_label[s_pin_count],
                                 sizeof s_home_label[0]);
@@ -514,7 +514,7 @@ static void fill_home(void)
             used += (size_t)snprintf(text + used, sizeof text - used, " %d", all[i].pin);
         }
     }
-    STARK_LOGI("gpioapp", "home%s", text);
+    AKN_LOGI("gpioapp", "home%s", text);
 }
 
 /*
@@ -523,11 +523,11 @@ static void fill_home(void)
  * ui_menu_init() rewrites the whole screen, so the hook is carried over, and the first call
  * installs gpio_exit() as the screen's own, which the manager keeps and calls first on a pop.
  */
-static void gpio_exit(stark_screen_t *self);
+static void gpio_exit(akn_screen_t *self);
 
 static void show(view_t view)
 {
-    void (*on_exit)(stark_screen_t *) =
+    void (*on_exit)(akn_screen_t *) =
         s_menu.screen.on_exit != NULL ? s_menu.screen.on_exit : gpio_exit;
     s_view = view;
     if (view == VIEW_HOME) {
@@ -547,31 +547,31 @@ static void show(view_t view)
     s_menu_event = s_menu.screen.on_event;
     s_menu.screen.on_event = gpio_event;
     s_menu.screen.on_exit = on_exit;
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 /* Before the manager joins the worker: a pulse or a measurement that is waiting ends now. */
-static void gpio_exit(stark_screen_t *self)
+static void gpio_exit(akn_screen_t *self)
 {
     (void)self;
-    stark_lab_pulse_cancel();
-    stark_lab_measure_cancel();
+    akn_lab_pulse_cancel();
+    akn_lab_measure_cancel();
 }
 
-static bool gpio_event(stark_screen_t *self, const stark_event_t *e)
+static bool gpio_event(akn_screen_t *self, const akn_event_t *e)
 {
-    if (e->type == STARK_EVT_APP_REQUEST && e->app.id == STARK_APP_REQ_NOTIFY &&
+    if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY &&
         e->app.arg == NOTE_PULSE_DONE) {
         s_busy = BUSY_NONE;
         if (s_view == VIEW_PIN && s_job.pin == s_pin) {
-            if (s_job.err != STARK_OK) {
+            if (s_job.err != AKN_OK) {
                 drive_failed(s_job.err);
             }
             refresh_pin();
         }
         return true;
     }
-    if (e->type == STARK_EVT_APP_REQUEST && e->app.id == STARK_APP_REQ_NOTIFY &&
+    if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY &&
         e->app.arg == NOTE_MEASURE_DONE) {
         s_busy = BUSY_NONE;
         if (s_view == VIEW_PIN && s_job.pin == s_pin) {
@@ -579,11 +579,11 @@ static bool gpio_event(stark_screen_t *self, const stark_event_t *e)
         }
         return true;
     }
-    if (e->type == STARK_EVT_SYSTEM &&
-        ((e->system.id == STARK_SYS_MODULE) ||
-         (e->system.id == STARK_SYS_LAB && e->system.arg == STARK_LAB_EVT_PINS))) {
-        if (e->system.id == STARK_SYS_MODULE) {
-            stark_lab_refresh(); /* idempotent: the root has usually done it already */
+    if (e->type == AKN_EVT_SYSTEM &&
+        ((e->system.id == AKN_SYS_MODULE) ||
+         (e->system.id == AKN_SYS_LAB && e->system.arg == AKN_LAB_EVT_PINS))) {
+        if (e->system.id == AKN_SYS_MODULE) {
+            akn_lab_refresh(); /* idempotent: the root has usually done it already */
         }
         if (s_view == VIEW_PIN) {
             if (!take_info()) {
@@ -594,38 +594,38 @@ static bool gpio_event(stark_screen_t *self, const stark_event_t *e)
         }
         return s_menu_event(self, e);
     }
-    if (e->type == STARK_EVT_KEY && s_busy != BUSY_NONE) {
-        if (e->key.key == STARK_KEY_BACK && e->key.action == STARK_KEY_SHORT) {
+    if (e->type == AKN_EVT_KEY && s_busy != BUSY_NONE) {
+        if (e->key.key == AKN_KEY_BACK && e->key.action == AKN_KEY_SHORT) {
             close_pin();
         }
         return true; /* a key can neither repeat nor stack a pulse or a measurement */
     }
-    if (s_view == VIEW_PIN && e->type == STARK_EVT_KEY && e->key.key == STARK_KEY_BACK &&
-        e->key.action == STARK_KEY_SHORT) {
+    if (s_view == VIEW_PIN && e->type == AKN_EVT_KEY && e->key.key == AKN_KEY_BACK &&
+        e->key.action == AKN_KEY_SHORT) {
         close_pin(); /* BACK leaves the pin, not the app */
         return true;
     }
     return s_menu_event(self, e);
 }
 
-static stark_err_t gpio_start(void **state)
+static akn_err_t gpio_start(void **state)
 {
     (void)state;
     s_view = VIEW_HOME;
     s_busy = BUSY_NONE;
     s_pending = ACT_NONE;
     s_pin_count = 0;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void gpio_stop(void *state)
 {
     (void)state;
     s_busy = BUSY_NONE;
-    stark_lab_release_all(); /* every pin hi-Z with no pull; the worker is joined already */
+    akn_lab_release_all(); /* every pin hi-Z with no pull; the worker is joined already */
 }
 
-static stark_screen_t *gpio_screen(void *state)
+static akn_screen_t *gpio_screen(void *state)
 {
     (void)state;
     show(VIEW_HOME);
@@ -638,7 +638,7 @@ static const uint8_t k_icon[32] = {
     0x4F, 0xF2, 0x0F, 0xF0, 0x4F, 0xF2, 0x0F, 0xF0, 0x14, 0x28, 0x14, 0x28, 0x00, 0x00, 0x00, 0x00,
 };
 
-const stark_app_t app_gpio = {
+const akn_app_t app_gpio = {
     .id = "gpio",
     .title = "GPIO",
     .category = "Lab",

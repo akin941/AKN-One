@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generates docs/bringup/kit/assembly-b.html, the second assembly route (STARK-1608).
+"""Generates docs/bringup/kit/assembly-b.html, the second assembly route (AKN-1608).
 
 Route B puts everything on the 830-point board: ESP32, display and six buttons, then the
 optional status LED, buzzer, SPI junction and IR LED in columns 31-38; SD, RC522 and the IR
 receiver module sit on the table. The route is drawn for the owner's wide ESP32 board (headers
-1.0 inch apart, STARK-1610) as the owner built it (STARK-1611): the display's pins are in i19-i25,
+1.0 inch apart, AKN-1610) as the owner built it (AKN-1611): the display's pins are in i19-i25,
 and the front header, which has no free hole, is reached by four flat solid wires laid under the
 board before it goes in (ADR-0047). The pin map is the same as route A (assembly.html) and as
 wiring.pdf, so the same firmware runs on both.
@@ -175,7 +175,7 @@ def short(stage, p1, p2, color, frm, to, text, bulge=(6, 0)):
 
 # Stage 2 — solid wires under the ESP32 --------------------------------------------------------
 # NOTE: the owner's ESP32 stands on its header spacers, so a flat solid wire fits between the
-# board and the breadboard (STARK-1611, ADR-0047). Each front-header signal gets its own row
+# board and the breadboard (AKN-1611, ADR-0047). Each front-header signal gets its own row
 # (b, c, d, e) under the board and comes out left of it, in a column of its own (35-38). The wires
 # must go in before the ESP32: the holes are under it.
 LANES = [  # (gpio, label, row under the ESP32, column it comes out in, colour)
@@ -236,7 +236,7 @@ short(5, BB.pt(GND_LINK, "T-"), BB.pt(GND_LINK, "B-"), BLK,
 
 # Stage 6 — buttons ----------------------------------------------------------------------------
 # NOTE: OK and BACK sit in the board's left corners, legs two rows apart (i/g and d/b) as the
-# owner fits them, so row j and row a stay open for their wires and LEFT's (STARK-1612). A
+# owner fits them, so row j and row a stay open for their wires and LEFT's (AKN-1612). A
 # button's body covers the holes between its legs; check_covered() keeps wires out of them.
 # Columns 11-17 stay free.
 g.BUTTON_ROWS.setdefault("corner_up", ("i", "g"))
@@ -288,7 +288,7 @@ for name, gpio in KEYS:
           % (gnd_row, c + 2, rail_txt, name))
 
 # Stage 7 — display ----------------------------------------------------------------------------
-# NOTE: drawn where the owner put it (photo, STARK-1611): pins in row i, 19-25, the module lying
+# NOTE: drawn where the owner put it (photo, AKN-1611): pins in row i, 19-25, the module lying
 # forward over the board. Only row j stays free behind each pin.
 DCOL = {name: 19 + i for i, name in enumerate(g.DISPLAY_PINS)}
 add(7, lambda: g.display_on_board([DCOL[n] for n in g.DISPLAY_PINS], "i", BB),
@@ -504,7 +504,7 @@ STAGES = [
          cmds=True,
          post=["Yükleme ve test bitince <b>USB kablosunu çıkar</b>. Bundan sonra her aşamada sıra "
                "hep aynı: <b>USB çıkar → parçaları tak → kontrol et → USB tak → test et</b>."],
-         check="Konsolda <code>boot: stark-one …</code> satırları, kart adı <code>devkitc1-kit</code>, "
+         check="Konsolda <code>boot: akn-one …</code> satırları, kart adı <code>devkitc1-kit</code>, "
                "<code>boot: ui_ready in … ms</code>; reset döngüsü yok. <code>storage: no card</code> "
                "ve NFC'nin bulunamadığını söyleyen satır normaldir.",
          trouble="<i>Failed to connect</i>: BOOT düğmesini basılı tut, RST'ye bir kez bas, BOOT'u "
@@ -566,7 +566,7 @@ STAGES = [
                "tek board'da. Sonraki aşamaların hepsi isteğe bağlıdır.",
          trouble="Ekran karanlık: BLK kablosu (j25 → + ray) ve VCC (j20 → + ray). Arka ışık var ama "
                  "beyaz/gri: SCL/SDA/DC/RES yerlerini kontrol et. Renkler ters, görüntü aynalı veya "
-                 "baş aşağı: kablolar doğru; ayar <code>menuconfig → STARK → Display</code> altında "
+                 "baş aşağı: kablolar doğru; ayar <code>menuconfig → AKN → Display</code> altında "
                  "(INVERT, BGR, MIRROR, SWAP). Ne gördüğünü yaz, birlikte ayarlarız.",
          zoom=(150, 222, 560, 268)),
     dict(n=8, title="Durum LED'i — isteğe bağlı",
@@ -686,9 +686,9 @@ def master_table():
 
 def build():
     o = ['<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">'
-         '<title>STARK ONE — Yol B: ana cihaz tek board\'da</title><style>%s</style></head><body>'
+         '<title>AKN ONE — Yol B: ana cihaz tek board\'da</title><style>%s</style></head><body>'
          % g.CSS]
-    o.append('<h1>STARK ONE — Yol B: ana cihaz tek board\'da</h1>')
+    o.append('<h1>AKN ONE — Yol B: ana cihaz tek board\'da</h1>')
     o.append('<p class="meta">Kart: ESP32-S3 N16R8 (DevKitC-1 pin düzeni) · Firmware: '
              '<code>scripts/build.sh --docker --kit</code> (yol A ile aynı) · Bu kılavuz kurulumun '
              '<b>ikinci yolu</b>dur: her şey <b>tek büyük board\'da</b>; SD, RC522 ve IR alıcı '
@@ -774,7 +774,7 @@ def build():
 
 
 # ---------------------------------------------------------------------------------------------
-# Covered holes: nothing may be plugged into a hole that a part's body lies over (STARK-1612)
+# Covered holes: nothing may be plugged into a hole that a part's body lies over (AKN-1612)
 # ---------------------------------------------------------------------------------------------
 HOLE_RE = re.compile(r"(?<![A-Za-z0-9])([a-j])(\d{1,2})(?![0-9])")
 

@@ -15,7 +15,7 @@ void lab_uart_host_reset(void);
 uint64_t lab_uart_host_time_us(void);
 void lab_uart_host_set_time_us(uint64_t us);
 
-/* Faults: the transport call fails with STARK_ERR_IO (a read or a write: a negative result) after
+/* Faults: the transport call fails with AKN_ERR_IO (a read or a write: a negative result) after
  * `after` more successful calls of its kind (0: the next one), until cleared with after < 0. */
 typedef enum {
     LAB_UART_HOST_OPEN,

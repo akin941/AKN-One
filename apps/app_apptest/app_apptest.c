@@ -1,5 +1,5 @@
 /*
- * app_apptest.c — App Test (TASKS.md STARK-0105, STARK-0108): a list of
+ * app_apptest.c — App Test (TASKS.md AKN-0105, AKN-0108): a list of
  * platform services to exercise. `Confirm dialog` asks, and on OK opens a
  * `Done` alert from the confirm's `done` (a dialog opened from a dialog's
  * result); `Alert dialog` shows an alert; the worker and fault items are in
@@ -7,8 +7,8 @@
  */
 #include <stdio.h>
 #include "apptest.h"
-#include "stark_app.h"
-#include "stark_log.h"
+#include "akn_app.h"
+#include "akn_log.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
@@ -21,22 +21,22 @@ static const ui_menu_item_t k_items[] = {
 };
 
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
 
-static void alert_closed(stark_dialog_result_t result, void *ctx)
+static void alert_closed(akn_dialog_result_t result, void *ctx)
 {
     (void)result;
-    STARK_LOGI("apptest", "%s", (const char *)ctx);
+    AKN_LOGI("apptest", "%s", (const char *)ctx);
 }
 
-static void confirm_done(stark_dialog_result_t result, void *ctx)
+static void confirm_done(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
-    if (result == STARK_DIALOG_OK) {
-        STARK_LOGI("apptest", "confirmed");
-        (void)stark_ui_dialog_alert("Done", "Confirmed.", alert_closed, "done closed");
+    if (result == AKN_DIALOG_OK) {
+        AKN_LOGI("apptest", "confirmed");
+        (void)akn_ui_dialog_alert("Done", "Confirmed.", alert_closed, "done closed");
     } else {
-        STARK_LOGI("apptest", "cancelled");
+        AKN_LOGI("apptest", "cancelled");
     }
 }
 
@@ -47,30 +47,30 @@ static void activate(size_t index, void *ctx)
         /* A stack buffer on purpose: the dialog copies what it shows. */
         char message[64];
         (void)snprintf(message, sizeof message, "Run the confirmed action? (%s)", "App Test");
-        (void)stark_ui_dialog_confirm("Confirm", message, confirm_done, NULL);
+        (void)akn_ui_dialog_confirm("Confirm", message, confirm_done, NULL);
     } else if (index == 1) {
-        (void)stark_ui_dialog_alert("Alert", "This is an alert. OK or BACK closes it.",
+        (void)akn_ui_dialog_alert("Alert", "This is an alert. OK or BACK closes it.",
                                     alert_closed, "alert closed");
     } else if (index == 6) {
-        apptest_ir_self_test(); /* STARK-0304 */
+        apptest_ir_self_test(); /* AKN-0304 */
     } else {
         apptest_run(index - 2); /* the worker and fault items */
     }
 }
 
-/* The worker's progress arrives as STARK_APP_REQ_NOTIFY; keys go to the menu. */
-static bool apptest_event(stark_screen_t *self, const stark_event_t *e)
+/* The worker's progress arrives as AKN_APP_REQ_NOTIFY; keys go to the menu. */
+static bool apptest_event(akn_screen_t *self, const akn_event_t *e)
 {
-    if (e->type == STARK_EVT_APP_REQUEST && e->app.id == STARK_APP_REQ_NOTIFY) {
+    if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY) {
         (void)snprintf(s_worker_label, sizeof s_worker_label, "Worker demo  n=%d", (int)e->app.arg);
-        STARK_LOGI("apptest", "worker n=%d", (int)e->app.arg);
-        stark_ui_invalidate(self, stark_ui_content_rect());
+        AKN_LOGI("apptest", "worker n=%d", (int)e->app.arg);
+        akn_ui_invalidate(self, akn_ui_content_rect());
         return true;
     }
     return s_menu_event(self, e);
 }
 
-static stark_screen_t *apptest_screen(void *state)
+static akn_screen_t *apptest_screen(void *state)
 {
     (void)state;
     (void)snprintf(s_worker_label, sizeof s_worker_label, "Worker demo");
@@ -86,7 +86,7 @@ static const uint8_t k_icon[32] = {
     0x9B, 0x04, 0x8E, 0x04, 0x84, 0x04, 0x80, 0x04, 0xFF, 0xFC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-const stark_app_t app_apptest = {
+const akn_app_t app_apptest = {
     .id = "apptest",
     .title = "App Test",
     .category = "Tests",

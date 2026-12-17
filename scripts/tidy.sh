@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# scripts/tidy.sh — clang-tidy over the pure sources (STARK-0808, TESTING.md §3, ADR-0026)
+# scripts/tidy.sh — clang-tidy over the pure sources (AKN-0808, TESTING.md §3, ADR-0026)
 #
 # Usage:  scripts/tidy.sh [--list]
 #   --list  print the sources that are checked and the ones that are not, then exit

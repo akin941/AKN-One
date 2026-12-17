@@ -1,30 +1,30 @@
 /*
  * test_ui_nfc.c — the real NFC app on the host UI test port (TASKS.md
- * STARK-0404) with a fake stark_nfc: no module (nothing polled), waiting, a
+ * AKN-0404) with a fake akn_nfc: no module (nothing polled), waiting, a
  * tag with its NDEF records, identification-only and read-only tags (Write
  * disabled), the exact confirmation text, cancel writes nothing, write done /
  * failed / refused, BACK from the payloads to the view, Save dump refused
- * without a card and saved as nfc_NNNN.nfc with one (STARK-0405), and
+ * without a card and saved as nfc_NNNN.nfc with one (AKN-0405), and
  * polling stops with the app. Frames pinned after inspection.
  */
 #include <stdio.h>
 #include <string.h>
 #include "ndef.h"
-#include "stark_app.h"
-#include "stark_caps.h"
-#include "stark_display.h"
-#include "stark_event.h"
-#include "stark_hal_host_control.h"
-#include "stark_ui.h"
+#include "akn_app.h"
+#include "akn_caps.h"
+#include "akn_display.h"
+#include "akn_event.h"
+#include "akn_hal_host_control.h"
+#include "akn_ui.h"
 #include "ui_port.h"
 #include "ui_port_nfc.h"
 #include "ui_port_storage.h"
 #include "nfc_dump.h"
 #include "unity.h"
 
-extern const stark_app_t app_nfc;
-static const stark_app_t *const k_apps[] = {&app_nfc};
-static stark_nfc_read_t s_tag;
+extern const akn_app_t app_nfc;
+static const akn_app_t *const k_apps[] = {&app_nfc};
+static akn_nfc_read_t s_tag;
 
 void setUp(void)
 {}
@@ -33,10 +33,10 @@ void tearDown(void)
 
 static void frame(void)
 {
-    stark_ui_tick();
+    akn_ui_tick();
 }
 
-static void press(stark_key_t k)
+static void press(akn_key_t k)
 {
     ui_port_short(k);
     frame();
@@ -78,27 +78,27 @@ static void test_no_module(void)
 {
     hal_host_set_now_us(0);
     ui_port_nfc_reset();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_event_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_display_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_ui_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_init(k_apps, 1));
-    stark_app_set_caps(STARK_CAP_NFC); /* the launcher's gate; this tests the app's own views */
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("nfc"));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_event_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, 1));
+    akn_app_set_caps(AKN_CAP_NFC); /* the launcher's gate; this tests the app's own views */
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("nfc"));
     frame();
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: no module"));
     TEST_ASSERT_FALSE(ui_port_nfc_polling());
     pin("no_module", UINT64_C(0x510f4add15a0e62b));
-    press(STARK_KEY_OK); /* nothing selectable */
+    press(AKN_KEY_OK); /* nothing selectable */
     TEST_ASSERT_EQUAL(0, ui_port_nfc_writes());
-    press(STARK_KEY_BACK);
+    press(AKN_KEY_BACK);
 }
 
 static void test_tag_view_and_write(void)
 {
     ui_port_nfc_reset();
-    ui_port_nfc_set_module(STARK_NFC_READY);
+    ui_port_nfc_set_module(AKN_NFC_READY);
     ui_port_reset_records();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("nfc"));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("nfc"));
     frame();
     TEST_ASSERT_TRUE(ui_port_nfc_polling()); /* the field is on while the app is open */
     pin("waiting", UINT64_C(0xdcb8c0a88062f85a));
@@ -106,80 +106,80 @@ static void test_tag_view_and_write(void)
     uint8_t p1[64];
     uint8_t p2[64];
     ndef_record_t recs[2];
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      ndef_uri_make("https://example.com/stark", p1, sizeof p1, &recs[0]));
-    TEST_ASSERT_EQUAL(STARK_OK, ndef_text_make("en", "STARK ONE lab", p2, sizeof p2, &recs[1]));
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      ndef_uri_make("https://example.com/akn", p1, sizeof p1, &recs[0]));
+    TEST_ASSERT_EQUAL(AKN_OK, ndef_text_make("en", "AKN ONE lab", p2, sizeof p2, &recs[1]));
     make_tag(NFC_TECH_NTAG213, 0x00, true, recs, 2);
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("ntag_two_records", UINT64_C(0x85a29a240c605177));
+    pin("ntag_two_records", UINT64_C(0x36ce2a4121ca7db6));
 
     /* Write URI is the only selectable row */
-    press(STARK_KEY_OK);
-    press(STARK_KEY_OK); /* https://example.com/stark */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* https://example.com/akn */
     TEST_ASSERT_TRUE(
-        ui_port_log_contains("nfcapp: confirm 04303B46515C67: URI https://example.com/stark (22 B "
+        ui_port_log_contains("nfcapp: confirm 04303B46515C67: URI https://example.com/akn (20 B "
                              "of 141). Own tags only."));
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Write NFC tag?\""));
-    press(STARK_KEY_BACK); /* cancel */
+    press(AKN_KEY_BACK); /* cancel */
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: write cancelled"));
     TEST_ASSERT_EQUAL(0, ui_port_nfc_writes());
 
-    press(STARK_KEY_OK);
-    press(STARK_KEY_OK); /* confirm */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* confirm */
     frame();
     TEST_ASSERT_EQUAL(1, ui_port_nfc_writes());
     size_t len = 0;
     const uint8_t *msg = ui_port_nfc_last_write(&len);
     ndef_message_t m;
     char uri[48];
-    TEST_ASSERT_EQUAL(STARK_OK, ndef_parse(msg, len, &m));
-    TEST_ASSERT_EQUAL(STARK_OK, ndef_uri_get(&m.rec[0], uri, sizeof uri));
-    TEST_ASSERT_EQUAL_STRING("https://example.com/stark", uri);
+    TEST_ASSERT_EQUAL(AKN_OK, ndef_parse(msg, len, &m));
+    TEST_ASSERT_EQUAL(AKN_OK, ndef_uri_get(&m.rec[0], uri, sizeof uri));
+    TEST_ASSERT_EQUAL_STRING("https://example.com/akn", uri);
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: wrote 04303B46515C67"));
 
     /* back in the view: the Text payload this time, and the write fails */
-    ui_port_nfc_write_outcome(STARK_ERR_NO_SPACE, STARK_OK);
-    press(STARK_KEY_OK);
-    press(STARK_KEY_DOWN);
-    press(STARK_KEY_DOWN); /* Text: STARK ONE lab */
-    press(STARK_KEY_OK);
-    TEST_ASSERT_TRUE(ui_port_log_contains("Text en: STARK ONE lab (20 B of 141)"));
-    press(STARK_KEY_OK);
+    ui_port_nfc_write_outcome(AKN_ERR_NO_SPACE, AKN_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN); /* Text: AKN ONE lab */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("Text en: AKN ONE lab (18 B of 141)"));
+    press(AKN_KEY_OK);
     frame();
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: write failed: "));
 
     /* the service refuses (a write still pending) */
-    ui_port_nfc_write_outcome(STARK_OK, STARK_ERR_BUSY);
-    press(STARK_KEY_OK);
-    press(STARK_KEY_OK);
-    press(STARK_KEY_OK);
+    ui_port_nfc_write_outcome(AKN_OK, AKN_ERR_BUSY);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: write refused: "));
     TEST_ASSERT_EQUAL(2, ui_port_nfc_writes());
-    press(STARK_KEY_BACK); /* the payloads -> the view, not the launcher */
+    press(AKN_KEY_BACK); /* the payloads -> the view, not the launcher */
     TEST_ASSERT_TRUE(ui_port_nfc_polling());
 
-    /* Save dump (STARK-0405): no card, then a card and the worker */
-    ui_port_storage_set(STARK_STORAGE_ABSENT, 0, 0);
+    /* Save dump (AKN-0405): no card, then a card and the worker */
+    ui_port_storage_set(AKN_STORAGE_ABSENT, 0, 0);
     frame();
-    press(STARK_KEY_DOWN); /* Write URI -> Save dump */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_DOWN); /* Write URI -> Save dump */
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: save refused: no card"));
     ui_port_storage_clear_files();
-    ui_port_storage_set(STARK_STORAGE_MOUNTED, 1u << 20, 1u << 20);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 1u << 20, 1u << 20);
     ui_port_worker_inline(true);
     frame();
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     frame();
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: saved nfc_0001.nfc"));
     const char *text = ui_port_storage_file("nfc_0001.nfc");
     TEST_ASSERT_NOT_NULL(text);
     static nfc_dump_t back;
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_dump_parse(text, strlen(text), &back));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_dump_parse(text, strlen(text), &back));
     TEST_ASSERT_EQUAL(45, back.n_pages);
     TEST_ASSERT_EQUAL_HEX8(44, back.mem[44 * 4]);
-    press(STARK_KEY_DOWN); /* the view was rebuilt on DUMP_DONE: selection on Write URI */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_DOWN); /* the view was rebuilt on DUMP_DONE: selection on Write URI */
+    press(AKN_KEY_OK);
     frame();
     TEST_ASSERT_TRUE(ui_port_log_contains("nfcapp: saved nfc_0002.nfc"));
     ui_port_worker_inline(false);
@@ -193,32 +193,32 @@ static void test_tags_that_cannot_be_written(void)
     frame();
     pin("classic", UINT64_C(0xb30c1b59d6ffe276));
     ui_port_reset_records();
-    press(STARK_KEY_OK); /* nothing selectable */
+    press(AKN_KEY_OK); /* nothing selectable */
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
 
     uint8_t p[64];
     ndef_record_t r;
-    TEST_ASSERT_EQUAL(STARK_OK, ndef_text_make("en", "STARK ONE lab", p, sizeof p, &r));
+    TEST_ASSERT_EQUAL(AKN_OK, ndef_text_make("en", "AKN ONE lab", p, sizeof p, &r));
     make_tag(NFC_TECH_NTAG213, 0x00, false, &r, 1); /* read-only */
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    pin("read_only", UINT64_C(0x3fd72cfab4a69f26));
-    press(STARK_KEY_OK);
+    pin("read_only", UINT64_C(0xb351d5553b9eea57));
+    press(AKN_KEY_OK);
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
 
     make_tag(NFC_TECH_NTAG213, 0x00, true, NULL, 0); /* no NDEF yet, but formatted */
-    s_tag.read_err = STARK_ERR_NOT_FOUND;            /* the read stopped */
+    s_tag.read_err = AKN_ERR_NOT_FOUND;            /* the read stopped */
     ui_port_nfc_set_tag(&s_tag);
     frame();
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_FALSE(ui_port_log_contains("nfcapp: confirm"));
 
     ui_port_nfc_set_tag(NULL); /* left */
     frame();
-    ui_port_nfc_set_module(STARK_NFC_LOST);
+    ui_port_nfc_set_module(AKN_NFC_LOST);
     frame();
     pin("module_lost", UINT64_C(0x1f6ef515d1b10322));
-    press(STARK_KEY_BACK);
+    press(AKN_KEY_BACK);
     TEST_ASSERT_FALSE(ui_port_nfc_polling()); /* polling stops with the app */
 }
 

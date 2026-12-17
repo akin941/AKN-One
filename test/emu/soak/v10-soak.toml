@@ -1,4 +1,4 @@
-# STARK-1007 soak on the radio test image (ADR-0032), whose Wi-Fi and BLE transports are fakes:
+# AKN-1007 soak on the radio test image (ADR-0032), whose Wi-Fi and BLE transports are fakes:
 # about 55 s of emulated use — twelve entries into the Wi-Fi/BLE app with both radios streaming,
 # each left mid-stream (a cancelled scan), the sixth with the Wi-Fi radio failing to come up and
 # the ninth with the BLE controller failing. Gates: drops=0 on every diag line, the root heap

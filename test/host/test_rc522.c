@@ -1,5 +1,5 @@
 /*
- * test_rc522.c — the MFRC522 driver against the fake MFRC522 (STARK-1603, ADR-0045):
+ * test_rc522.c — the MFRC522 driver against the fake MFRC522 (AKN-1603, ADR-0045):
  * CRC_A against ISO/IEC 14443-3 Annex B, detection and VersionReg, the field, WUPA,
  * anticollision and select over 4-, 7- and 10-byte UIDs, a resolved collision, CRC
  * and parity errors, timeouts, HLTA, the 4-bit ACK/NAK — and that MFAuthent is never
@@ -18,13 +18,13 @@
 
 static uint32_t s_now;
 
-static stark_err_t io_write(void *ctx, uint8_t reg, const uint8_t *buf, size_t len)
+static akn_err_t io_write(void *ctx, uint8_t reg, const uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_rc522_write(reg, buf, len);
 }
 
-static stark_err_t io_read(void *ctx, uint8_t reg, uint8_t *buf, size_t len)
+static akn_err_t io_read(void *ctx, uint8_t reg, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_rc522_read(reg, buf, len);
@@ -50,9 +50,9 @@ static void start(uint8_t version)
     fake_rc522_reset(version);
     rc522_bind(&s_d, &k_io);
     uint8_t v = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_detect(&s_d, &v));
     TEST_ASSERT_EQUAL_HEX8(version, v);
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_field(&s_d, true));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_field(&s_d, true));
 }
 
 void setUp(void)
@@ -70,7 +70,7 @@ void tearDown(void)
 
 static void activate(bool *found, nfc_tag_t *tag)
 {
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_activate(&s_d, found, tag));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_activate(&s_d, found, tag));
 }
 
 static void test_crc_a_annex_b(void)
@@ -94,16 +94,16 @@ static void test_versions(void)
     }
     uint8_t v = 0;
     fake_rc522_reset(0x00); /* nothing on the wires */
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, rc522_detect(&s_d, &v));
     fake_rc522_reset(0xFF);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, rc522_detect(&s_d, &v));
     fake_rc522_reset(0x37); /* something else */
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, rc522_detect(&s_d, &v));
     TEST_ASSERT_EQUAL_HEX8(0x37, v);
     TEST_ASSERT_FALSE(rc522_version_known(0x90));
     fake_rc522_reset(0x92);
     fake_rc522_fault(FAKE_RC522_BUS_ERROR, -1);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, rc522_detect(&s_d, &v));
     TEST_ASSERT_GREATER_THAN(0, s_d.stats.bus_errors);
 }
 
@@ -112,21 +112,21 @@ static void test_detect_field_and_presence(void)
 {
     fake_rc522_reset(0x92);
     uint8_t v = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_detect(&s_d, &v));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_detect(&s_d, &v));
     TEST_ASSERT_FALSE(fake_rc522_stats()->field);
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_field(&s_d, true));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_field(&s_d, true));
     TEST_ASSERT_TRUE(fake_rc522_stats()->field);
     fake_rc522_tag(&k_fake_catalog[NTAG213].tag);
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_field(&s_d, false));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_field(&s_d, false));
     bool found = true;
     nfc_tag_t tag;
     activate(&found, &tag);
     TEST_ASSERT_FALSE(found); /* no field, no tag */
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_present(&s_d));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_present(&s_d));
     fake_rc522_fault(FAKE_RC522_ABSENT, -1); /* unplugged */
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, rc522_present(&s_d));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, rc522_present(&s_d));
     fake_rc522_fault(FAKE_RC522_NONE, 0);
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_present(&s_d));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_present(&s_d));
 }
 
 static void assert_tag(const fake_tag_t *want, const nfc_tag_t *got)
@@ -169,7 +169,7 @@ static void test_no_tag(void)
     TEST_ASSERT_EQUAL_UINT32(1, fake_rc522_stats()->wupa);
     uint8_t out[16];
     size_t got = 0;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND,
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
 }
 
@@ -194,7 +194,7 @@ static void test_collision_resolved(void)
     uint8_t out[16];
     size_t got = 0;
     /* The selected Classic answers (a NAK to READ), the other one stays silent. */
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     TEST_ASSERT_EQUAL_UINT32(0, s_d.stats.protocol_errors); /* one reply, no collision */
     /* Two 7-byte tags that differ only in the second cascade level. */
@@ -221,11 +221,11 @@ static void test_halt_and_wake(void)
     TEST_ASSERT_EQUAL_UINT32(1, fake_rc522_stats()->hlta);
     uint8_t out[16];
     size_t got = 0;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, /* a halted tag says nothing */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, /* a halted tag says nothing */
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     activate(&found, &tag); /* WUPA wakes it */
     TEST_ASSERT_TRUE(found);
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     TEST_ASSERT_EQUAL(16, got);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(k_fake_catalog[NTAG213].tag.mem, out, 16);
@@ -240,32 +240,32 @@ static void test_ack_and_nak(void)
     uint8_t out[16];
     size_t got = 99;
     static const uint8_t write[] = {0xA2, 0x04, 0x01, 0x02, 0x03, 0x04};
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_exchange(&s_d, write, sizeof write, out, 0, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_exchange(&s_d, write, sizeof write, out, 0, &got));
     TEST_ASSERT_EQUAL(0, got); /* the 4-bit ACK */
     TEST_ASSERT_EQUAL_HEX8_ARRAY(write + 2, &fake_rc522_current_tag()->mem[16], 4);
-    TEST_ASSERT_EQUAL(STARK_OK, rc522_exchange(&s_d, (const uint8_t[]){0x60}, 1, out, 8, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, rc522_exchange(&s_d, (const uint8_t[]){0x60}, 1, out, 8, &got));
     TEST_ASSERT_EQUAL(8, got);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(k_fake_catalog[NTAG213].tag.version, out, 8);
     /* An Ultralight has no GET_VERSION: a NAK. */
     setUp();
     fake_rc522_tag(&k_fake_catalog[ULTRALIGHT].tag);
     activate(&found, &tag);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, rc522_exchange(&s_d, (const uint8_t[]){0x60}, 1, out, 8, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, rc522_exchange(&s_d, (const uint8_t[]){0x60}, 1, out, 8, &got));
     /* A MIFARE Classic refuses an unauthenticated READ. */
     setUp();
     fake_rc522_tag(&k_fake_catalog[CLASSIC_1K].tag);
     activate(&found, &tag);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x04}, 2, out, 16, &got));
     /* A reply longer than asked for is refused. */
     setUp();
     fake_rc522_tag(&k_fake_catalog[NTAG213].tag);
     activate(&found, &tag);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 8, &got));
     uint8_t big[RC522_FRAME_MAX];
     memset(big, 0, sizeof big);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, rc522_exchange(&s_d, big, sizeof big, out, 16, &got));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, rc522_exchange(&s_d, big, sizeof big, out, 16, &got));
 }
 
 static void test_crc_error(void)
@@ -277,10 +277,10 @@ static void test_crc_error(void)
     uint8_t out[16];
     size_t got = 0;
     fake_rc522_fault(FAKE_RC522_BAD_CRC, 1);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     TEST_ASSERT_EQUAL_UINT32(1, s_d.stats.crc_errors);
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     /* A corrupt SAK: the activation sees no tag, without an error. */
     fake_rc522_fault(FAKE_RC522_BAD_CRC, 1);
@@ -291,7 +291,7 @@ static void test_crc_error(void)
     TEST_ASSERT_TRUE(found);
     /* Parity: the chip's own error report. */
     fake_rc522_fault(FAKE_RC522_PARITY, 1);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       rc522_exchange(&s_d, (const uint8_t[]){0x30, 0x00}, 2, out, 16, &got));
     TEST_ASSERT_EQUAL_UINT32(1, s_d.stats.protocol_errors);
 }
@@ -304,22 +304,22 @@ static void test_chip_timeout(void)
     bool found = false;
     nfc_tag_t tag;
     uint32_t t0 = s_now;
-    TEST_ASSERT_EQUAL(STARK_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
     TEST_ASSERT_FALSE(found);
     TEST_ASSERT_EQUAL_UINT32(1, s_d.stats.chip_timeouts);
     TEST_ASSERT_GREATER_OR_EQUAL(RC522_CHIP_TIMEOUT_MS, s_now - t0);
     activate(&found, &tag); /* the next frame is clean */
     TEST_ASSERT_TRUE(found);
     fake_rc522_fault(FAKE_RC522_BUS_ERROR, 1);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, rc522_activate(&s_d, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, rc522_activate(&s_d, &found, &tag));
     TEST_ASSERT_EQUAL_UINT32(1, s_d.stats.bus_errors);
     /* Unplugged mid-poll: all zeros never finish, all ones are nonsense; both are chip
      * errors (they count towards a lost module), never "no tag". */
     fake_rc522_fault(FAKE_RC522_ABSENT, -1);
-    TEST_ASSERT_EQUAL(STARK_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
     fake_rc522_fault(FAKE_RC522_FLOATING, -1);
-    TEST_ASSERT_EQUAL(STARK_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, rc522_present(&s_d));
+    TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, rc522_activate(&s_d, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, rc522_present(&s_d));
     TEST_ASSERT_EQUAL_UINT32(3, s_d.stats.chip_timeouts);
     fake_rc522_fault(FAKE_RC522_NONE, 0);
 }

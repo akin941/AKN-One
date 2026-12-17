@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/gen_subghz_vectors.py (TASKS.md STARK-0603, STARK-0604)."""
+"""Unit tests for scripts/gen_subghz_vectors.py (TASKS.md AKN-0603, AKN-0604)."""
 import os
 import sys
 import tempfile
@@ -128,7 +128,7 @@ class Output(unittest.TestCase):
 
 
 class Reference(unittest.TestCase):
-    """The independent reference decoder of STARK-0604 (docs/subghz-decode.md)."""
+    """The independent reference decoder of AKN-0604 (docs/subghz-decode.md)."""
 
     def test_the_three_spec_scenes(self):
         pwm, ppm, man, dense, slow = gen.scene_expectations()

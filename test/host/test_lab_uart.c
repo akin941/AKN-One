@@ -1,6 +1,6 @@
 /*
- * test_lab_uart.c — the UART tool's data rules (components/stark_lab/lab_uart.c, TASKS.md
- * STARK-0705, ADR-0023 §7) against the vectors of scripts/gen_lab_vectors.py, an independent Python
+ * test_lab_uart.c — the UART tool's data rules (components/akn_lab/lab_uart.c, TASKS.md
+ * AKN-0705, ADR-0023 §7) against the vectors of scripts/gen_lab_vectors.py, an independent Python
  * implementation: wire times and the loopback window, the byte ring and its loss count, the
  * judgement of a loopback, hex and ASCII rows, the send file's grammar, the log names and CRC-32,
  * and the fake peer's scenes. Proves the rules and their bounds, never a byte on a wire
@@ -22,21 +22,21 @@ static void test_the_lists(void)
 {
     static const uint32_t k_want[] = {1200,  2400,   4800,   9600,   19200, 38400,
                                       57600, 115200, 230400, 460800, 921600};
-    TEST_ASSERT_EQUAL_UINT(11, STARK_LAB_UART_BAUDS);
+    TEST_ASSERT_EQUAL_UINT(11, AKN_LAB_UART_BAUDS);
     for (size_t i = 0; i < 11; i++) {
-        TEST_ASSERT_EQUAL_UINT32(k_want[i], stark_lab_uart_baud(i));
+        TEST_ASSERT_EQUAL_UINT32(k_want[i], akn_lab_uart_baud(i));
         TEST_ASSERT_EQUAL_UINT(i, lab_uart_baud_index(k_want[i]));
     }
-    TEST_ASSERT_EQUAL_UINT32(0, stark_lab_uart_baud(11));
+    TEST_ASSERT_EQUAL_UINT32(0, akn_lab_uart_baud(11));
     TEST_ASSERT_EQUAL_UINT(SIZE_MAX, lab_uart_baud_index(14400));
     static const char *const k_fmt[] = {"8N1", "8E1", "8O1", "8N2", "7E1"};
     for (size_t i = 0; i < 5; i++) {
-        TEST_ASSERT_EQUAL_STRING(k_fmt[i], stark_lab_uart_fmt_name(i));
+        TEST_ASSERT_EQUAL_STRING(k_fmt[i], akn_lab_uart_fmt_name(i));
         TEST_ASSERT_EQUAL_STRING(k_fmt[i], lab_uart_fmt(i)->name);
         /* the fake peer's own table gives the same bits per character */
         TEST_ASSERT_EQUAL_UINT32(fake_lab_uart_bits((uint8_t)i), lab_uart_bits_per_char(i));
     }
-    TEST_ASSERT_NULL(stark_lab_uart_fmt_name(5));
+    TEST_ASSERT_NULL(akn_lab_uart_fmt_name(5));
     TEST_ASSERT_NULL(lab_uart_fmt(5));
     TEST_ASSERT_EQUAL_UINT32(10, lab_uart_bits_per_char(0)); /* 8N1 */
     TEST_ASSERT_EQUAL_UINT32(11, lab_uart_bits_per_char(1)); /* 8E1 */
@@ -59,7 +59,7 @@ static void test_wire_time_and_the_loopback_window(void)
     TEST_ASSERT_EQUAL_UINT32(0, lab_uart_wire_ms(0, 9600, 0));
     /* the slowest listen of all: 64 characters of 8N2 at 1 200 baud, twice, and 20 ms */
     TEST_ASSERT_EQUAL_UINT32(587, lab_uart_wire_ms(64, 1200, 3));
-    TEST_ASSERT_TRUE(lab_uart_loop_window_ms(1200, 3) < STARK_LAB_UART_TIMEOUT_MS_MAX);
+    TEST_ASSERT_TRUE(lab_uart_loop_window_ms(1200, 3) < AKN_LAB_UART_TIMEOUT_MS_MAX);
 }
 
 static void test_the_ring_follows_the_vectors(void)
@@ -87,10 +87,10 @@ static void test_the_ring_follows_the_vectors(void)
         static uint8_t all[4096];
         size_t got = lab_uart_ring_peek(&r, 0, all, sizeof all);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(v->count, got, msg);
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->crc, stark_lab_uart_crc32(0, all, got), msg);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->crc, akn_lab_uart_crc32(0, all, got), msg);
         size_t pn = lab_uart_ring_peek(&r, v->skip, all, v->take);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(v->peek_n, pn, msg);
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->peek_crc, stark_lab_uart_crc32(0, all, pn), msg);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->peek_crc, akn_lab_uart_crc32(0, all, pn), msg);
     }
 }
 
@@ -121,14 +121,14 @@ static void test_the_ring_never_loses_a_byte_without_counting_it(void)
 
 static void test_the_loopback_judgement_follows_the_vectors(void)
 {
-    uint8_t want[STARK_LAB_UART_LOOP_LEN];
+    uint8_t want[AKN_LAB_UART_LOOP_LEN];
     lab_uart_loop_pattern(want);
-    for (size_t i = 0; i < STARK_LAB_UART_LOOP_LEN; i++) {
+    for (size_t i = 0; i < AKN_LAB_UART_LOOP_LEN; i++) {
         TEST_ASSERT_EQUAL_UINT8((uint8_t)i, want[i]);
     }
     for (size_t i = 0; i < FAKE_LAB_UART_LOOP_VECS; i++) {
         const fake_lab_uart_loop_vec_t *v = &fake_lab_uart_loop_vecs[i];
-        stark_lab_loop_t r;
+        akn_lab_loop_t r;
         lab_uart_loop_check(v->rx, v->n_rx, v->sent, v->framing, v->parity, v->overrun, &r);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(v->status, (unsigned)r.status, v->name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->received, r.received, v->name);
@@ -139,7 +139,7 @@ static void test_the_loopback_judgement_follows_the_vectors(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->parity, r.parity, v->name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->overrun, r.overrun, v->name);
         /* AC 1: a mismatch is never reported as success */
-        if (r.status == STARK_LAB_LOOP_OK) {
+        if (r.status == AKN_LAB_LOOP_OK) {
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, r.errors, v->name);
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(r.sent, r.received, v->name);
             TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, r.first_mismatch, v->name);
@@ -150,34 +150,34 @@ static void test_the_loopback_judgement_follows_the_vectors(void)
 static void test_the_loopback_text(void)
 {
     char buf[48];
-    stark_lab_loop_t r = {
-        .status = STARK_LAB_LOOP_OK, .sent = 64, .received = 64, .first_mismatch = -1};
-    stark_lab_loop_text(&r, buf, sizeof buf);
+    akn_lab_loop_t r = {
+        .status = AKN_LAB_LOOP_OK, .sent = 64, .received = 64, .first_mismatch = -1};
+    akn_lab_loop_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("64/64 ok", buf);
-    stark_lab_loop_log_text(&r, buf, sizeof buf);
+    akn_lab_loop_log_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("64/64 ok", buf);
-    r = (stark_lab_loop_t){.status = STARK_LAB_LOOP_MISMATCH,
+    r = (akn_lab_loop_t){.status = AKN_LAB_LOOP_MISMATCH,
                            .sent = 64,
                            .received = 60,
                            .errors = 5,
                            .first_mismatch = 12};
-    stark_lab_loop_text(&r, buf, sizeof buf);
+    akn_lab_loop_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("60/64 differs at 12", buf);
-    stark_lab_loop_log_text(&r, buf, sizeof buf);
+    akn_lab_loop_log_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("60/64 mismatch first 12", buf);
-    r = (stark_lab_loop_t){.status = STARK_LAB_LOOP_LINE_ERRORS,
+    r = (akn_lab_loop_t){.status = AKN_LAB_LOOP_LINE_ERRORS,
                            .sent = 64,
                            .received = 64,
                            .errors = 2,
                            .first_mismatch = -1};
-    stark_lab_loop_text(&r, buf, sizeof buf);
+    akn_lab_loop_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("64/64 line errors 2", buf);
-    stark_lab_loop_log_text(&r, buf, sizeof buf);
+    akn_lab_loop_log_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("64/64 errors 2", buf);
-    r = (stark_lab_loop_t){.status = STARK_LAB_LOOP_NO_DATA, .sent = 64};
-    stark_lab_loop_text(&r, buf, sizeof buf);
+    r = (akn_lab_loop_t){.status = AKN_LAB_LOOP_NO_DATA, .sent = 64};
+    akn_lab_loop_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("No data back", buf);
-    stark_lab_loop_log_text(&r, buf, sizeof buf);
+    akn_lab_loop_log_text(&r, buf, sizeof buf);
     TEST_ASSERT_EQUAL_STRING("0/64 no data", buf);
 }
 
@@ -191,8 +191,8 @@ static void test_hex_and_ascii_rows_follow_the_vectors(void)
         char msg[32];
         snprintf(msg, sizeof msg, "row vector %u", (unsigned)i);
         TEST_ASSERT_TRUE(v->sz <= sizeof hex);
-        size_t hn = stark_lab_uart_hex_row(v->data, v->n, hex, v->sz);
-        size_t an = stark_lab_uart_ascii_row(v->data, v->n, asc, v->sz);
+        size_t hn = akn_lab_uart_hex_row(v->data, v->n, hex, v->sz);
+        size_t an = akn_lab_uart_ascii_row(v->data, v->n, asc, v->sz);
         if (v->sz > 0) {
             TEST_ASSERT_EQUAL_STRING_MESSAGE(v->hex, hex, msg);
             TEST_ASSERT_EQUAL_STRING_MESSAGE(v->ascii, asc, msg);
@@ -207,9 +207,9 @@ static void test_the_send_file_follows_the_vectors(void)
     TEST_ASSERT_TRUE(FAKE_LAB_UART_FILE_VECS >= 40u);
     for (size_t i = 0; i < FAKE_LAB_UART_FILE_VECS; i++) {
         const fake_lab_uart_file_vec_t *v = &fake_lab_uart_file_vecs[i];
-        uint8_t out[STARK_LAB_UART_SEND_MAX + 1];
+        uint8_t out[AKN_LAB_UART_SEND_MAX + 1];
         size_t count = 99;
-        stark_lab_file_t st = stark_lab_uart_parse_send(v->text, v->n, out, &count);
+        akn_lab_file_t st = akn_lab_uart_parse_send(v->text, v->n, out, &count);
         char msg[32];
         snprintf(msg, sizeof msg, "file vector %u", (unsigned)i);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(v->status, (unsigned)st, msg);
@@ -217,12 +217,12 @@ static void test_the_send_file_follows_the_vectors(void)
         if (v->n_out > 0) {
             TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(v->out, out, v->n_out, msg);
         }
-        TEST_ASSERT_TRUE_MESSAGE(count <= STARK_LAB_UART_SEND_MAX, msg);
+        TEST_ASSERT_TRUE_MESSAGE(count <= AKN_LAB_UART_SEND_MAX, msg);
     }
-    TEST_ASSERT_EQUAL_STRING("ok", stark_lab_uart_file_text(STARK_LAB_FILE_OK));
-    TEST_ASSERT_EQUAL_STRING("empty", stark_lab_uart_file_text(STARK_LAB_FILE_EMPTY));
-    TEST_ASSERT_EQUAL_STRING("too long", stark_lab_uart_file_text(STARK_LAB_FILE_TOO_BIG));
-    TEST_ASSERT_EQUAL_STRING("bad bytes", stark_lab_uart_file_text(STARK_LAB_FILE_BAD));
+    TEST_ASSERT_EQUAL_STRING("ok", akn_lab_uart_file_text(AKN_LAB_FILE_OK));
+    TEST_ASSERT_EQUAL_STRING("empty", akn_lab_uart_file_text(AKN_LAB_FILE_EMPTY));
+    TEST_ASSERT_EQUAL_STRING("too long", akn_lab_uart_file_text(AKN_LAB_FILE_TOO_BIG));
+    TEST_ASSERT_EQUAL_STRING("bad bytes", akn_lab_uart_file_text(AKN_LAB_FILE_BAD));
 }
 
 static void test_log_names_follow_the_vectors(void)
@@ -231,41 +231,41 @@ static void test_log_names_follow_the_vectors(void)
         const fake_lab_uart_parse_vec_t *v = &fake_lab_uart_parse_vecs[i];
         uint32_t number = 77;
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            v->ok, stark_lab_uart_log_name_parse(v->name, &number) ? 1u : 0u, v->name);
+            v->ok, akn_lab_uart_log_name_parse(v->name, &number) ? 1u : 0u, v->name);
         if (v->ok) {
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(v->number, number, v->name);
         } else {
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(77, number, v->name);
         }
     }
-    TEST_ASSERT_FALSE(stark_lab_uart_log_name_parse(NULL, NULL));
-    TEST_ASSERT_TRUE(stark_lab_uart_log_name_parse("uart_0042.log", NULL));
+    TEST_ASSERT_FALSE(akn_lab_uart_log_name_parse(NULL, NULL));
+    TEST_ASSERT_TRUE(akn_lab_uart_log_name_parse("uart_0042.log", NULL));
     for (size_t i = 0; i < FAKE_LAB_UART_NEXT_VECS; i++) {
         const fake_lab_uart_next_vec_t *v = &fake_lab_uart_next_vecs[i];
         char name[14] = "";
-        stark_err_t err = stark_lab_uart_log_name_next(v->highest, name, sizeof name);
+        akn_err_t err = akn_lab_uart_log_name_next(v->highest, name, sizeof name);
         if (v->no_space) {
-            TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, err);
+            TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, err);
         } else {
-            TEST_ASSERT_EQUAL(STARK_OK, err);
+            TEST_ASSERT_EQUAL(AKN_OK, err);
             TEST_ASSERT_EQUAL_STRING(v->name, name);
         }
     }
     char tiny[13];
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_lab_uart_log_name_next(0, tiny, sizeof tiny));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, stark_lab_uart_log_name_next(0, NULL, 14));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_lab_uart_log_name_next(0, tiny, sizeof tiny));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_lab_uart_log_name_next(0, NULL, 14));
 }
 
 static void test_crc32_follows_zlib(void)
 {
     for (size_t i = 0; i < FAKE_LAB_UART_CRC_VECS; i++) {
         const fake_lab_uart_crc_vec_t *v = &fake_lab_uart_crc_vecs[i];
-        TEST_ASSERT_EQUAL_HEX32(v->crc, stark_lab_uart_crc32(0, v->data, v->n));
+        TEST_ASSERT_EQUAL_HEX32(v->crc, akn_lab_uart_crc32(0, v->data, v->n));
     }
-    TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, stark_lab_uart_crc32(0, (const uint8_t *)"123456789", 9));
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, akn_lab_uart_crc32(0, (const uint8_t *)"123456789", 9));
     /* a CRC can be carried on across pieces */
-    uint32_t c = stark_lab_uart_crc32(0, (const uint8_t *)"1234", 4);
-    c = stark_lab_uart_crc32(c, (const uint8_t *)"56789", 5);
+    uint32_t c = akn_lab_uart_crc32(0, (const uint8_t *)"1234", 4);
+    c = akn_lab_uart_crc32(c, (const uint8_t *)"56789", 5);
     TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, c);
 }
 
@@ -274,7 +274,7 @@ static uint32_t scene_crc(fake_lab_uart_mode_t mode)
     uint32_t crc = 0;
     for (size_t j = 0; j < fake_lab_uart_scene_len(mode); j++) {
         uint8_t b = fake_lab_uart_scene_byte(mode, j);
-        crc = stark_lab_uart_crc32(crc, &b, 1);
+        crc = akn_lab_uart_crc32(crc, &b, 1);
     }
     return crc;
 }

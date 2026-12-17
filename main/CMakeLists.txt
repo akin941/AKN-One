@@ -6,30 +6,30 @@ if(GIT_FOUND)
     execute_process(
         COMMAND ${GIT_EXECUTABLE} describe --tags --always --dirty
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-        OUTPUT_VARIABLE STARK_FIRMWARE_VERSION
+        OUTPUT_VARIABLE AKN_FIRMWARE_VERSION
         OUTPUT_STRIP_TRAILING_WHITESPACE
         RESULT_VARIABLE GIT_RESULT
     )
     if(NOT GIT_RESULT EQUAL 0)
-        set(STARK_FIRMWARE_VERSION "dev")
+        set(AKN_FIRMWARE_VERSION "dev")
     endif()
 else()
-    set(STARK_FIRMWARE_VERSION "dev")
+    set(AKN_FIRMWARE_VERSION "dev")
 endif()
 
 # Build timestamp (UTC)
-string(TIMESTAMP STARK_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
+string(TIMESTAMP AKN_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
 
 # Generate version header in binary dir
 get_filename_component(MAIN_DIR ${CMAKE_CURRENT_LIST_FILE} DIRECTORY)
 configure_file(
-    ${MAIN_DIR}/stark_version.h.in
-    ${CMAKE_CURRENT_BINARY_DIR}/stark_version.h
+    ${MAIN_DIR}/akn_version.h.in
+    ${CMAKE_CURRENT_BINARY_DIR}/akn_version.h
 )
 
 idf_component_register(
     SRCS
-        stark_main.c
+        akn_main.c
         app_registry.c
         storage_ui.c
         module_bridge.c
@@ -43,30 +43,30 @@ idf_component_register(
         "."
         ${CMAKE_CURRENT_BINARY_DIR}
     REQUIRES
-        stark_err
-        stark_log
-        stark_app
-        stark_board
-        stark_buzzer
-        stark_diag
-        stark_display
-        stark_event
-        stark_fwupdate
-        stark_hal
-        stark_input
-        stark_ir
-        stark_lab
-        stark_lf
-        stark_module
-        stark_module_transport
-        stark_nfc
-        stark_power
-        stark_settings
-        stark_storage
-        stark_subghz
-        stark_ble
-        stark_wifi
-        stark_wifi_attack
-        stark_ui
+        akn_err
+        akn_log
+        akn_app
+        akn_board
+        akn_buzzer
+        akn_diag
+        akn_display
+        akn_event
+        akn_fwupdate
+        akn_hal
+        akn_input
+        akn_ir
+        akn_lab
+        akn_lf
+        akn_module
+        akn_module_transport
+        akn_nfc
+        akn_power
+        akn_settings
+        akn_storage
+        akn_subghz
+        akn_ble
+        akn_wifi
+        akn_wifi_attack
+        akn_ui
         spi_flash
 )

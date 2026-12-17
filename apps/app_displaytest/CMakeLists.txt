@@ -1,4 +1,4 @@
 idf_component_register(
     SRCS "app_displaytest.c"
-    REQUIRES stark_app stark_ui stark_gfx stark_hal stark_log
+    REQUIRES akn_app akn_ui akn_gfx akn_hal akn_log
     WHOLE_ARCHIVE)

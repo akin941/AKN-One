@@ -1,6 +1,6 @@
 /*
  * test_ir_codecs.c — RC5, RC6 mode 0 and SIRC 12/15/20 (TASKS.md
- * STARK-0302): every spec-derived vector (ADR-0019 §3), nominal encodings
+ * AKN-0302): every spec-derived vector (ADR-0019 §3), nominal encodings
  * equal to the generator's, exhaustive round trips, decoder order,
  * malformed input.
  */
@@ -53,7 +53,7 @@ static void assert_encodes_like(const ir_vector_t *v, ir_protocol_t p, uint32_t 
         .protocol = p, .address = v->address, .command = v->command, .toggle = v->toggle};
     ir_timings_t t;
     uint32_t carrier = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
     TEST_ASSERT_EQUAL_UINT32(carrier_want, carrier);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(v->n, t.n, v->label);
     TEST_ASSERT_EQUAL_UINT16_ARRAY(v->timings, t.us, v->n);
@@ -76,7 +76,7 @@ static void round_trip(ir_protocol_t p, uint16_t a, uint16_t c, uint8_t t)
     ir_frame_t g;
     ir_timings_t tm;
     uint32_t carrier;
-    TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &tm, &carrier));
+    TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &tm, &carrier));
     TEST_ASSERT_EQUAL_INT(p, ir_decode(&tm, &g));
     TEST_ASSERT_TRUE(g.address == a && g.command == c && g.toggle == t);
 }
@@ -125,7 +125,7 @@ static void test_encode_rejections(void)
         {.protocol = IR_PROTO_SIRC12, .command = 128},
     };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-        TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&bad[i], &t, &carrier));
+        TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&bad[i], &t, &carrier));
     }
 }
 

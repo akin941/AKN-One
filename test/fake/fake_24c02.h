@@ -1,7 +1,7 @@
 /*
  * fake_24c02.h — test-only 24C02 EEPROMs as seen over I2C (TASKS.md
- * STARK-0501, ADR-0021 §6). Pure C, linked by the host tests and by the
- * emulator test image's substitute stark_module_transport; never by the
+ * AKN-0501, ADR-0021 §6). Pure C, linked by the host tests and by the
+ * emulator test image's substitute akn_module_transport; never by the
  * production firmware.
  *
  * It answers transactions: an address ACK or NACK per device, and a word
@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_err.h"
+#include "akn_err.h"
 
 #define FAKE_24C02_SIZE    256
 #define FAKE_24C02_DEVICES 8 /* 0x50..0x57: the chip's A0-A2 straps */
@@ -39,11 +39,11 @@ void fake_24c02_remove(uint8_t addr);
 void fake_24c02_fault(fake_24c02_fault_t kind, int count);
 
 /* The transactions a master can make. */
-stark_err_t fake_24c02_probe(uint8_t addr);
-stark_err_t fake_24c02_write(uint8_t addr, const uint8_t *buf,
+akn_err_t fake_24c02_probe(uint8_t addr);
+akn_err_t fake_24c02_write(uint8_t addr, const uint8_t *buf,
                              size_t len); /* buf[0]: word address */
-stark_err_t fake_24c02_read(uint8_t addr, uint8_t *buf, size_t len);
-stark_err_t fake_24c02_read_at(uint8_t addr, uint8_t off, uint8_t *buf, size_t len);
+akn_err_t fake_24c02_read(uint8_t addr, uint8_t *buf, size_t len);
+akn_err_t fake_24c02_read_at(uint8_t addr, uint8_t off, uint8_t *buf, size_t len);
 
 /* Transactions since reset: bounded-work assertions. */
 unsigned fake_24c02_transactions(void);

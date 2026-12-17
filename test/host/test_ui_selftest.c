@@ -1,5 +1,5 @@
 /*
- * test_ui_selftest.c — the real Self-Test app on the host UI port (TASKS.md STARK-0707) over the
+ * test_ui_selftest.c — the real Self-Test app on the host UI port (TASKS.md AKN-0707) over the
  * real runner and service (selftest_core.c, selftest_svc.c: the real log lines and events) and a
  * table of fake checks: the home list before and after a run, Run all executing the automated
  * checks on the (inline) worker and then walking the operator through the keys, the colour bars,
@@ -12,28 +12,28 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "stark_app.h"
-#include "stark_display.h"
-#include "stark_event.h"
-#include "stark_hal_host_control.h"
-#include "stark_input.h"
-#include "stark_ui.h"
+#include "akn_app.h"
+#include "akn_display.h"
+#include "akn_event.h"
+#include "akn_hal_host_control.h"
+#include "akn_input.h"
+#include "akn_ui.h"
 #include "ui_port.h"
 #include "ui_port_selftest.h"
 #include "unity.h"
 
-extern const stark_app_t app_selftest;
-static const stark_app_t *const k_apps[] = {&app_selftest};
+extern const akn_app_t app_selftest;
+static const akn_app_t *const k_apps[] = {&app_selftest};
 static bool s_ui_ready;
 
-static stark_err_t s_export_err;
+static akn_err_t s_export_err;
 static size_t s_export_bytes;
 static unsigned s_exports;
 
-static stark_err_t fake_export(char *name, size_t cap, size_t *bytes)
+static akn_err_t fake_export(char *name, size_t cap, size_t *bytes)
 {
     s_exports++;
-    if (s_export_err == STARK_OK) {
+    if (s_export_err == AKN_OK) {
         (void)snprintf(name, cap, "report_0001.txt");
         *bytes = s_export_bytes;
     }
@@ -45,34 +45,34 @@ void setUp(void)
     hal_host_set_now_us(0);
     ui_port_worker_inline(true);
     ui_port_selftest_reset();
-    TEST_ASSERT_EQUAL(STARK_OK, ui_port_selftest_register(10));
-    stark_selftest_set_export(fake_export);
+    TEST_ASSERT_EQUAL(AKN_OK, ui_port_selftest_register(10));
+    akn_selftest_set_export(fake_export);
     s_exports = 0;
-    s_export_err = STARK_OK;
+    s_export_err = AKN_OK;
     s_export_bytes = 1432;
     if (!s_ui_ready) {
-        TEST_ASSERT_EQUAL(STARK_OK, stark_event_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_display_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_ui_init());
-        TEST_ASSERT_EQUAL(STARK_OK, stark_app_init(k_apps, 1));
+        TEST_ASSERT_EQUAL(AKN_OK, akn_event_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
+        TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, 1));
         s_ui_ready = true;
     }
 }
 
 void tearDown(void)
 {
-    (void)stark_ui_pop_to_root(); /* a failed test leaves no app running for the next one */
+    (void)akn_ui_pop_to_root(); /* a failed test leaves no app running for the next one */
     ui_port_worker_inline(false);
 }
 
 static void frame(void)
 {
-    stark_ui_tick();
+    akn_ui_tick();
 }
 
 /* One key, then two frames: a tick dispatches the events queued before it, so what the key's own
  * handling published (the worker's notification, a result) is seen by the second. */
-static void press(stark_key_t k)
+static void press(akn_key_t k)
 {
     ui_port_short(k);
     frame();
@@ -107,28 +107,28 @@ static unsigned count_logs(const char *needle)
 static void start(void)
 {
     ui_port_reset_records();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("selftest"));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("selftest"));
     frame();
 }
 
 static void diag_sample(void)
 {
-    stark_event_t e = {.type = STARK_EVT_SYSTEM};
-    e.system.id = STARK_SYS_DIAG_SAMPLE;
-    TEST_ASSERT_EQUAL(STARK_OK, stark_event_publish(&e));
+    akn_event_t e = {.type = AKN_EVT_SYSTEM};
+    e.system.id = AKN_SYS_DIAG_SAMPLE;
+    TEST_ASSERT_EQUAL(AKN_OK, akn_event_publish(&e));
     frame();
 }
 
 /* Run all (the selection starts on it): the automated checks, then the walk begins. */
 static void run_all(void)
 {
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
 }
 
 static void press_all_keys(void)
 {
-    static const stark_key_t k[] = {STARK_KEY_UP,    STARK_KEY_DOWN, STARK_KEY_LEFT,
-                                    STARK_KEY_RIGHT, STARK_KEY_OK,   STARK_KEY_BACK};
+    static const akn_key_t k[] = {AKN_KEY_UP,    AKN_KEY_DOWN, AKN_KEY_LEFT,
+                                    AKN_KEY_RIGHT, AKN_KEY_OK,   AKN_KEY_BACK};
     for (size_t i = 0; i < 6; i++) {
         press(k[i]);
     }
@@ -136,15 +136,15 @@ static void press_all_keys(void)
 
 static void answer_yes_to_all(void)
 {
-    press(STARK_KEY_OK); /* display */
-    press(STARK_KEY_OK); /* buzzer */
-    press(STARK_KEY_OK); /* LED */
+    press(AKN_KEY_OK); /* display */
+    press(AKN_KEY_OK); /* buzzer */
+    press(AKN_KEY_OK); /* LED */
 }
 
-static stark_selftest_row_t row(size_t i)
+static akn_selftest_row_t row(size_t i)
 {
-    stark_selftest_row_t rows[STARK_SELFTEST_MAX];
-    (void)stark_selftest_results(rows, STARK_SELFTEST_MAX);
+    akn_selftest_row_t rows[AKN_SELFTEST_MAX];
+    (void)akn_selftest_results(rows, AKN_SELFTEST_MAX);
     return rows[i];
 }
 
@@ -174,28 +174,28 @@ static void test_run_all_runs_the_automated_checks_then_walks_the_operator_throu
     }
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: walk start"));
     pin("walk_buttons", 0xb2e35f30d036af75ULL);
-    press(STARK_KEY_UP);
-    press(STARK_KEY_DOWN);
-    press(STARK_KEY_LEFT);
+    press(AKN_KEY_UP);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_LEFT);
     pin("walk_buttons_3", 0x51529be8f8896810ULL);
-    press(STARK_KEY_RIGHT);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_RIGHT);
+    press(AKN_KEY_OK);
     TEST_ASSERT_FALSE(ui_port_log_contains("selftest: buttons"));
-    press(STARK_KEY_BACK);
+    press(AKN_KEY_BACK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: buttons pass all 6 keys seen"));
     /* BACK was the last key: its release and short press did not answer the display question */
     TEST_ASSERT_FALSE(ui_port_log_contains("selftest: display"));
     pin("walk_display", 0xa401c93bfde23422ULL);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: display attested operator: bars and ramp"));
     TEST_ASSERT_EQUAL_INT(1, ui_port_buzzer_plays()); /* the three tones start with the step */
     pin("walk_buzzer", 0x24082ceca8f090ffULL);
-    press(STARK_KEY_UP);
+    press(AKN_KEY_UP);
     TEST_ASSERT_EQUAL_INT(2, ui_port_buzzer_plays()); /* UP plays them again */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: buzzer attested operator: heard three tones"));
     pin("walk_led", 0xb540c187fcce5585ULL);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: status led attested operator: blinks"));
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: summary 6 pass  3 attested  0 fail  1 skip"));
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: walk done"));
@@ -219,7 +219,7 @@ static void test_back_on_a_question_records_a_failure_and_ends_the_walk(void)
     start();
     run_all();
     press_all_keys();
-    press(STARK_KEY_BACK); /* "the display does not look right" */
+    press(AKN_KEY_BACK); /* "the display does not look right" */
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: display fail operator: not right"));
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: walk ended"));
     TEST_ASSERT_FALSE(ui_port_log_contains("selftest: summary")); /* two rows are still not run */
@@ -235,19 +235,19 @@ static void test_back_on_the_buzzer_or_the_led_records_that_one_and_leaves_the_r
     start();
     run_all();
     press_all_keys();
-    press(STARK_KEY_OK);
-    press(STARK_KEY_BACK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: buzzer fail operator: heard nothing"));
     TEST_ASSERT_EQUAL(ST_ATTESTED, row(7).result);
     TEST_ASSERT_EQUAL(ST_FAIL, row(8).result);
     TEST_ASSERT_EQUAL(ST_NOT_RUN, row(9).result);
-    press(STARK_KEY_BACK); /* leave the app */
+    press(AKN_KEY_BACK); /* leave the app */
     start();
     run_all();
     press_all_keys();
-    press(STARK_KEY_OK);
-    press(STARK_KEY_OK);
-    press(STARK_KEY_BACK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: status led fail operator: no blink"));
     TEST_ASSERT_EQUAL(ST_FAIL, row(9).result);
 }
@@ -256,8 +256,8 @@ static void test_the_buttons_step_ends_after_30_seconds_naming_the_missing_keys(
 {
     start();
     run_all();
-    press(STARK_KEY_UP);
-    press(STARK_KEY_DOWN);
+    press(AKN_KEY_UP);
+    press(AKN_KEY_DOWN);
     hal_host_set_now_us(29u * 1000000u);
     diag_sample();
     TEST_ASSERT_FALSE(ui_port_log_contains("selftest: buttons"));
@@ -289,25 +289,25 @@ static void test_ok_on_a_row_shows_its_result_and_evidence(void)
     run_all();
     press_all_keys();
     answer_yes_to_all();
-    press(STARK_KEY_DOWN); /* RAM: Run all is row 0, the summary row 1 is never selected */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_DOWN); /* RAM: Run all is row 0, the summary row 1 is never selected */
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"RAM\""));
     pin("alert_ram", 0xf5bf9f0dde0b4937ULL);
-    press(STARK_KEY_OK);
-    press(STARK_KEY_DOWN); /* Flash */
-    press(STARK_KEY_DOWN); /* Settings */
-    press(STARK_KEY_DOWN); /* Storage: skipped, with the state as its evidence */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_DOWN); /* Flash */
+    press(AKN_KEY_DOWN); /* Settings */
+    press(AKN_KEY_DOWN); /* Storage: skipped, with the state as its evidence */
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Storage\""));
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_EQUAL_UINT(0, ui_port_selftest_runs(0) - 1u); /* looking ran nothing again */
 }
 
 static void test_a_row_that_was_not_run_says_so(void)
 {
     start();
-    press(STARK_KEY_DOWN);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"RAM\""));
     pin("alert_not_run", 0x4b306f7caa5f5702ULL);
     TEST_ASSERT_EQUAL_UINT(0, ui_port_selftest_runs(0));
@@ -315,10 +315,10 @@ static void test_a_row_that_was_not_run_says_so(void)
 
 static void test_export_without_a_card_says_so_and_logs_it(void)
 {
-    s_export_err = STARK_ERR_STATE;
+    s_export_err = AKN_ERR_STATE;
     start();
-    press(STARK_KEY_UP); /* wraps to the last row: Export report */
-    press(STARK_KEY_OK);
+    press(AKN_KEY_UP); /* wraps to the last row: Export report */
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: export"));
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export skipped (no card)"));
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"No card\""));
@@ -329,8 +329,8 @@ static void test_export_without_a_card_says_so_and_logs_it(void)
 static void test_export_writes_the_report_and_names_it(void)
 {
     start();
-    press(STARK_KEY_UP);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_UP);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export report_0001.txt 1432 B"));
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Report saved\""));
     pin("alert_saved", 0x7e555032892a91ecULL);
@@ -338,10 +338,10 @@ static void test_export_writes_the_report_and_names_it(void)
 
 static void test_export_that_fails_names_the_error(void)
 {
-    s_export_err = STARK_ERR_IO;
+    s_export_err = AKN_ERR_IO;
     start();
-    press(STARK_KEY_UP);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_UP);
+    press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export failed: I/O error"));
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Export failed\""));
     TEST_ASSERT_FALSE(ui_port_log_contains("export skipped"));
@@ -359,7 +359,7 @@ static void test_a_second_run_clears_the_first_silently(void)
     TEST_ASSERT_EQUAL_UINT(2, ui_port_selftest_runs(0));
     TEST_ASSERT_EQUAL_UINT(1, count_logs("selftest: storage fail open failed"));
     press_all_keys();
-    press(STARK_KEY_BACK); /* the display does not look right this time */
+    press(AKN_KEY_BACK); /* the display does not look right this time */
     TEST_ASSERT_EQUAL(ST_FAIL, row(3).result);
     TEST_ASSERT_EQUAL(ST_FAIL, row(7).result);
     TEST_ASSERT_EQUAL(ST_NOT_RUN, row(8).result); /* the old yes is gone, not carried over */
@@ -370,8 +370,8 @@ static void test_a_second_run_clears_the_first_silently(void)
 static void test_a_second_press_on_run_all_while_it_runs_does_nothing(void)
 {
     start();
-    ui_port_short(STARK_KEY_OK);
-    ui_port_short(STARK_KEY_OK); /* queued before the worker's notification is seen */
+    ui_port_short(AKN_KEY_OK);
+    ui_port_short(AKN_KEY_OK); /* queued before the worker's notification is seen */
     frame();
     TEST_ASSERT_EQUAL_UINT(1, ui_port_selftest_runs(0));
     TEST_ASSERT_EQUAL_UINT(1, count_logs("selftestapp: run all"));
@@ -390,7 +390,7 @@ static void test_with_no_checks_registered_run_all_says_so(void)
 static void test_a_table_without_the_interactive_checks_has_no_walk(void)
 {
     ui_port_selftest_reset();
-    TEST_ASSERT_EQUAL(STARK_OK, ui_port_selftest_register(4));
+    TEST_ASSERT_EQUAL(AKN_OK, ui_port_selftest_register(4));
     start();
     run_all();
     TEST_ASSERT_TRUE(ui_port_log_contains("selftest: storage skip no card"));
@@ -406,9 +406,9 @@ static void test_a_worker_that_cannot_start_is_reported_and_nothing_runs(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: worker not started"));
     TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Self-Test\""));
     TEST_ASSERT_EQUAL_UINT(0, ui_port_selftest_runs(0));
-    press(STARK_KEY_OK); /* the alert */
-    press(STARK_KEY_UP);
-    press(STARK_KEY_OK); /* Export: the same */
+    press(AKN_KEY_OK); /* the alert */
+    press(AKN_KEY_UP);
+    press(AKN_KEY_OK); /* Export: the same */
     TEST_ASSERT_EQUAL_UINT(0, s_exports);
 }
 
@@ -417,14 +417,14 @@ static void test_leaving_mid_walk_stops_the_tones_and_the_app(void)
     start();
     run_all();
     press_all_keys();
-    press(STARK_KEY_OK); /* display: the tones start */
+    press(AKN_KEY_OK); /* display: the tones start */
     int stops = ui_port_buzzer_stops();
-    ui_port_key(STARK_KEY_BACK, STARK_KEY_PRESS);
-    ui_port_key(STARK_KEY_BACK, STARK_KEY_LONG); /* held: home from anywhere */
+    ui_port_key(AKN_KEY_BACK, AKN_KEY_PRESS);
+    ui_port_key(AKN_KEY_BACK, AKN_KEY_LONG); /* held: home from anywhere */
     frame();
     TEST_ASSERT_TRUE(ui_port_log_contains("app: stop selftest"));
     TEST_ASSERT_TRUE(ui_port_buzzer_stops() > stops);
-    ui_port_key(STARK_KEY_BACK, STARK_KEY_RELEASE);
+    ui_port_key(AKN_KEY_BACK, AKN_KEY_RELEASE);
     frame();
     /* the app starts again from nothing and the old walk is gone */
     start();
@@ -436,10 +436,10 @@ static void test_leaving_mid_walk_stops_the_tones_and_the_app(void)
 static void test_a_check_row_is_never_a_way_to_run_it_and_the_summary_row_is_never_selected(void)
 {
     start();
-    press(STARK_KEY_DOWN);
-    press(STARK_KEY_DOWN);
-    press(STARK_KEY_UP);
-    press(STARK_KEY_UP); /* back on Run all, the summary skipped both ways */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_UP);
+    press(AKN_KEY_UP); /* back on Run all, the summary skipped both ways */
     TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"Run all\""));
     TEST_ASSERT_FALSE(ui_port_log_contains("menu: sel=1"));
 }

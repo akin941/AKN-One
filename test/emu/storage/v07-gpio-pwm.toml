@@ -1,4 +1,4 @@
-# STARK-0702 on the test image (ADR-0023 §4, §9): PWM and pulse over the test-only pad model.
+# AKN-0702 on the test image (ADR-0023 §4, §9): PWM and pulse over the test-only pad model.
 # The pad model has no LEDC (esp-emu routes none to a pad, docs/VALIDATION.md §2), so the
 # duty and frequency arithmetic is proven on the host (test_lab_pwm) and this scenario shows what
 # the emulator can: the confirmation comes before the PWM, the request reaches the pad model as
@@ -19,8 +19,8 @@ presses = [
     { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (6 of 8)
     { key = "DOWN", at_ms = 1720, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (7 of 8)
     { key = "DOWN", at_ms = 1940, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (8 of 8)
-    { key = "DOWN", at_ms = 2060, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 2180, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "DOWN", at_ms = 2060, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 2180, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
     { key = "OK", at_ms = 2400, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # open pin 38
     { key = "RIGHT", at_ms = 3200, hold_ms = 60 },  # Mode: Input, Output, PWM (1 of 3)

@@ -1,4 +1,4 @@
-# STARK-1302 on the production image (ADR-0038): a key on the dimmed screen (70 s, after the dim
+# AKN-1302 on the production image (ADR-0038): a key on the dimmed screen (70 s, after the dim
 # at 60 s, before the off at 120 s) wakes it and is delivered as usual, since the screen was
 # visible: the launcher moves at once. Nothing turns the screen off.
 name = "emu-v13-power-dim"

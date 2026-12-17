@@ -1,7 +1,7 @@
-# STARK-0705 on the test image (ADR-0023 §7): the monitor logs what it receives to the card. The peer
+# AKN-0705 on the test image (ADR-0023 §7): the monitor logs what it receives to the card. The peer
 # talks (emu_lab_uart = 3: the text scene of 50 lines, 1 300 bytes, once from the moment the driver
 # opens) and the Log row is on, so the monitor writes logs/uart_0001.log through its 2 kB buffer
-# and, when it closes, says `log closed uart_0001.log 1300 bytes crc 0xdd1ba36f`: the CRC-32 of the bytes
+# and, when it closes, says `log closed uart_0001.log 1300 bytes crc 0x26ff6cd1`: the CRC-32 of the bytes
 # it wrote is the one scripts/gen_lab_vectors.py computes for the scene (and test_gen_lab_vectors
 # checks this line against it). The second run, with the binary scene (1 024 bytes), is the next
 # file, uart_0002.log. The console log carries names and counts only, never received bytes. After the
@@ -19,7 +19,7 @@ presses = [
     { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
     { key = "UP", at_ms = 800, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
     { key = "UP", at_ms = 1100, hold_ms = 60 },  # UART
     { key = "OK", at_ms = 1550, hold_ms = 60 },  # open the app
     { key = "DOWN", at_ms = 2050, hold_ms = 60 },  # toward Log (1 of 4)
@@ -38,7 +38,7 @@ presses = [
     { key = "OK", at_ms = 8350, hold_ms = 60 },  # Monitor again: the next file
     { key = "BACK", at_ms = 10850, hold_ms = 60 },  # close it
     { key = "BACK", at_ms = 11550, hold_ms = 60 },  # leave the app
-    { key = "UP", at_ms = 12250, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 12250, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 12400, hold_ms = 60 },  # NFC
     { key = "UP", at_ms = 12550, hold_ms = 60 },  # IR
     { key = "UP", at_ms = 12700, hold_ms = 60 },  # I2C
@@ -57,7 +57,7 @@ expect = [
     "uartapp: view ascii",
     "lab: uart closed",
     "uartapp: monitor closed",
-    "uartapp: log closed uart_0001.log 1300 bytes crc 0xdd1ba36f",
+    "uartapp: log closed uart_0001.log 1300 bytes crc 0x26ff6cd1",
     "uartapp: log started uart_0002.log",
     "uartapp: monitor closed",
     "uartapp: log closed uart_0002.log 1024 bytes crc 0x5d3de8ed",
@@ -73,7 +73,7 @@ forbid = [
     "uartapp: log failed",
     "uartapp: log not started",
     "uartapp: log refused",
-    "stark uart scene",
+    "akn uart scene",
     "lab: uart failed",
     "uartapp: not opened",
     "gpioapp: pin 38 not available",

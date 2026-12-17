@@ -1,5 +1,5 @@
 # Tier 3 replacement for test/scenarios/v0-boot-and-menu.yaml (ROADMAP V0
-# exit 2): boot -> navigate -> launch an app -> BACK. The launcher (STARK-0107)
+# exit 2): boot -> navigate -> launch an app -> BACK. The launcher (AKN-0107)
 # has a header row per category, in registry order: System (About,
 # Diagnostics), Tests (App Test, Buzzer Test, Display Test, Input Test),
 # Examples (Hello); the selection starts on About (row 1).

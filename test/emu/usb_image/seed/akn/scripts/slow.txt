@@ -1,0 +1,11 @@
+# akn-hid v1
+# Our own test script (AKN-1303): a slow, harmless run that outlasts the dim time.
+TEXT a
+DELAY 10000
+DELAY 10000
+DELAY 10000
+DELAY 10000
+DELAY 10000
+DELAY 10000
+DELAY 10000
+TEXT b

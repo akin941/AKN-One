@@ -1,6 +1,6 @@
 /*
  * test_subghz_rssi.c — RSSI conversion, text and the band-scan state machine
- * (TASKS.md STARK-0602, ADR-0022): every raw byte 0..255 against the datasheet
+ * (TASKS.md AKN-0602, ADR-0022): every raw byte 0..255 against the datasheet
  * formula written out again here, the scan's peak at each edge and in the
  * middle, ties, a flat floor, and a read or tune error mid-sweep. The scan runs
  * against an injected probe, so any sequence of readings can be played.
@@ -82,12 +82,12 @@ static unsigned s_fail_tune_at; /* 1-based tune number that fails (0: never) */
 static unsigned s_fail_read_at; /* 1-based read number that fails (0: never) */
 static bool s_just_tuned;       /* tuned, and not yet settled */
 
-static stark_err_t probe_tune(void *ctx, uint32_t hz)
+static akn_err_t probe_tune(void *ctx, uint32_t hz)
 {
     (void)ctx;
     s_tunes++;
     if (s_fail_tune_at != 0 && s_tunes == s_fail_tune_at) {
-        return STARK_ERR_TIMEOUT;
+        return AKN_ERR_TIMEOUT;
     }
     if (s_tunes <= SUBGHZ_SCAN_CHANNELS + 1) {
         s_tuned[s_tunes - 1] = hz;
@@ -95,10 +95,10 @@ static stark_err_t probe_tune(void *ctx, uint32_t hz)
     s_chan = (hz - SUBGHZ_SCAN_FIRST_HZ) / SUBGHZ_SCAN_STEP_HZ;
     s_reads_in = 0;
     s_just_tuned = true;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t probe_read(void *ctx, uint8_t *raw)
+static akn_err_t probe_read(void *ctx, uint8_t *raw)
 {
     (void)ctx;
     s_reads++;
@@ -106,15 +106,15 @@ static stark_err_t probe_read(void *ctx, uint8_t *raw)
         s_order_errors++; /* a read before the settle delay */
     }
     if (s_fail_read_at != 0 && s_reads == s_fail_read_at) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (s_chan >= SUBGHZ_SCAN_CHANNELS || s_reads_in >= SUBGHZ_SCAN_READS) {
         s_order_errors++;
         *raw = 0;
-        return STARK_OK;
+        return AKN_OK;
     }
     *raw = s_level[s_chan][s_reads_in++];
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void probe_delay(void *ctx, uint32_t ms)
@@ -266,7 +266,7 @@ static void test_a_tune_error_ends_the_sweep(void)
     s_fail_tune_at = 5;
     run_to_end();
     TEST_ASSERT_EQUAL(SUBGHZ_SCAN_FAILED, s_scan.state);
-    TEST_ASSERT_EQUAL(STARK_ERR_TIMEOUT, s_scan.err);
+    TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, s_scan.err);
     TEST_ASSERT_EQUAL(5, s_tunes);
     TEST_ASSERT_EQUAL(SUBGHZ_SCAN_FAILED, subghz_scan_step(&s_scan)); /* and stays failed */
     TEST_ASSERT_EQUAL(5, s_tunes);
@@ -281,7 +281,7 @@ static void test_a_read_error_mid_sweep_ends_the_sweep_at_any_read(void)
         s_fail_read_at = at;
         run_to_end();
         TEST_ASSERT_EQUAL(SUBGHZ_SCAN_FAILED, s_scan.state);
-        TEST_ASSERT_EQUAL(STARK_ERR_IO, s_scan.err);
+        TEST_ASSERT_EQUAL(AKN_ERR_IO, s_scan.err);
         TEST_ASSERT_EQUAL(at, s_reads);
     }
 }
@@ -298,7 +298,7 @@ static void test_restarting_forgets_the_old_peak_and_error(void)
     TEST_ASSERT_EQUAL(SUBGHZ_SCAN_FAILED, s_scan.state);
     flat(184);
     begin(); /* the new sweep starts clean */
-    TEST_ASSERT_EQUAL(STARK_OK, s_scan.err);
+    TEST_ASSERT_EQUAL(AKN_OK, s_scan.err);
     run_to_end();
     TEST_ASSERT_EQUAL_UINT32(433075000u, s_scan.peak_hz);
     TEST_ASSERT_EQUAL_INT16(-220, s_scan.peak_dbm_x2);

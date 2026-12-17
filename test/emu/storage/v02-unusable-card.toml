@@ -1,4 +1,4 @@
-# STARK-0207 on the storage test image (ROADMAP V0.2 exit 4, software half;
+# AKN-0207 on the storage test image (ROADMAP V0.2 exit 4, software half;
 # ADR-0018): the card is pulled and a card without a FAT volume put back —
 # `storage: unusable card: Not supported`, never formatted — and the device
 # stays fully usable.

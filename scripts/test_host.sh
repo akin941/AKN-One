@@ -36,7 +36,7 @@ CMAKE_ARGS=(
 )
 
 if [[ "$ENABLE_COVERAGE" == "true" ]]; then
-    CMAKE_ARGS+=(-DSTARK_COVERAGE=ON)
+    CMAKE_ARGS+=(-DAKN_COVERAGE=ON)
 fi
 
 echo "Configuring host tests..."
@@ -70,40 +70,40 @@ if [[ "$ENABLE_COVERAGE" == "true" ]]; then
             GCOV_EXECUTABLE="$LLVM_COV_BIN gcov"
         fi
         gcovr -r "$PROJECT_ROOT" \
-            --filter "$PROJECT_ROOT/components/stark_err" \
-            --filter "$PROJECT_ROOT/components/stark_event" \
-            --filter "$PROJECT_ROOT/components/stark_input" \
-            --filter "$PROJECT_ROOT/components/stark_gfx" \
-            --filter "$PROJECT_ROOT/components/stark_display/display_bands" \
-            --filter "$PROJECT_ROOT/components/stark_ui/ui_menu_model" \
-            --filter "$PROJECT_ROOT/components/stark_app/app_catalog" \
-            --filter "$PROJECT_ROOT/components/stark_ui/ui_format" \
-            --filter "$PROJECT_ROOT/components/stark_storage/storage_core" \
-            --filter "$PROJECT_ROOT/components/stark_storage/storage_path" \
-            --filter "$PROJECT_ROOT/components/stark_storage/storage_file" \
-            --filter "$PROJECT_ROOT/components/stark_settings/settings_core" \
-            --filter "$PROJECT_ROOT/components/stark_log/log_ring" \
-            --filter "$PROJECT_ROOT/components/stark_ir/" \
-            --filter "$PROJECT_ROOT/components/stark_nfc/" \
-            --filter "$PROJECT_ROOT/components/stark_module/" \
-            --filter "$PROJECT_ROOT/components/stark_subghz/" \
-            --filter "$PROJECT_ROOT/components/stark_lab/" \
-            --filter "$PROJECT_ROOT/components/stark_lab_transport/" \
-            --filter "$PROJECT_ROOT/components/stark_board/stark_board.c" \
+            --filter "$PROJECT_ROOT/components/akn_err" \
+            --filter "$PROJECT_ROOT/components/akn_event" \
+            --filter "$PROJECT_ROOT/components/akn_input" \
+            --filter "$PROJECT_ROOT/components/akn_gfx" \
+            --filter "$PROJECT_ROOT/components/akn_display/display_bands" \
+            --filter "$PROJECT_ROOT/components/akn_ui/ui_menu_model" \
+            --filter "$PROJECT_ROOT/components/akn_app/app_catalog" \
+            --filter "$PROJECT_ROOT/components/akn_ui/ui_format" \
+            --filter "$PROJECT_ROOT/components/akn_storage/storage_core" \
+            --filter "$PROJECT_ROOT/components/akn_storage/storage_path" \
+            --filter "$PROJECT_ROOT/components/akn_storage/storage_file" \
+            --filter "$PROJECT_ROOT/components/akn_settings/settings_core" \
+            --filter "$PROJECT_ROOT/components/akn_log/log_ring" \
+            --filter "$PROJECT_ROOT/components/akn_ir/" \
+            --filter "$PROJECT_ROOT/components/akn_nfc/" \
+            --filter "$PROJECT_ROOT/components/akn_module/" \
+            --filter "$PROJECT_ROOT/components/akn_subghz/" \
+            --filter "$PROJECT_ROOT/components/akn_lab/" \
+            --filter "$PROJECT_ROOT/components/akn_lab_transport/" \
+            --filter "$PROJECT_ROOT/components/akn_board/akn_board.c" \
             --filter "$PROJECT_ROOT/apps/app_gpio/gpio_views.c" \
             --filter "$PROJECT_ROOT/apps/app_i2c/i2c_views.c" \
             --filter "$PROJECT_ROOT/apps/app_spi/spi_views.c" \
             --filter "$PROJECT_ROOT/apps/app_uart/uart_views.c" \
             --filter "$PROJECT_ROOT/apps/app_uart/uart_log.c" \
             --filter "$PROJECT_ROOT/apps/app_selftest/selftest_views.c" \
-            --filter "$PROJECT_ROOT/components/stark_diag/selftest_" \
+            --filter "$PROJECT_ROOT/components/akn_diag/selftest_" \
             --filter "$PROJECT_ROOT/main/selftest_checks.c" \
             --filter "$PROJECT_ROOT/main/selftest_export.c" \
             --filter "$PROJECT_ROOT/main/selftest_sha256.c" \
             --filter "$PROJECT_ROOT/test/fake/fake_lab.c" \
-            --filter "$PROJECT_ROOT/components/stark_storage/log_rotate" \
-            --filter "$PROJECT_ROOT/components/stark_storage/storage_log" \
-            --filter "$PROJECT_ROOT/components/stark_buzzer/buzzer_volume" \
+            --filter "$PROJECT_ROOT/components/akn_storage/log_rotate" \
+            --filter "$PROJECT_ROOT/components/akn_storage/storage_log" \
+            --filter "$PROJECT_ROOT/components/akn_buzzer/buzzer_volume" \
             --gcov-executable "$GCOV_EXECUTABLE" \
             --xml --xml-pretty -o "$BUILD_DIR/coverage.xml"
         echo "Coverage report: $BUILD_DIR/coverage.xml"

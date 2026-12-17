@@ -1,7 +1,7 @@
 # Tier 3 replacement for test/scenarios/v0-boot.yaml (docs/VALIDATION.md):
 # the boot lines appear in this order, and the boot heap diagnostic clears
 # ROADMAP V0 exit 6. Presence and ordering only — never the numbers in the
-# lines (ADR-0011); the heap figure is memory, a legitimate gate. STARK-1503 (ADR-0041): once the
+# lines (ADR-0011); the heap figure is memory, a legitimate gate. AKN-1503 (ADR-0041): once the
 # UI runs, the OTA service reports the slot the bootloader chose; a flashed, never-updated image is
 # `normal` on ota_0 and nothing is confirmed.
 name = "emu-v0-boot"

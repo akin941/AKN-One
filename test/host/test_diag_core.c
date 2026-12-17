@@ -1,6 +1,6 @@
 /*
  * test_diag_core.c — diagnostics arithmetic and formatting (TASKS.md
- * STARK-0109).
+ * AKN-0109).
  */
 #include <string.h>
 #include "diag_core.h"
@@ -38,7 +38,7 @@ static void test_fps_saturates(void)
 
 static void test_format(void)
 {
-    stark_diag_snapshot_t s = {.heap_free = 314312,
+    akn_diag_snapshot_t s = {.heap_free = 314312,
                                .heap_min = 300000,
                                .fps_x10 = 305,
                                .ev_dropped = 0,
@@ -56,7 +56,7 @@ static void test_format(void)
 
 static void test_format_truncates_safely(void)
 {
-    stark_diag_snapshot_t s = {.heap_free = 314312};
+    akn_diag_snapshot_t s = {.heap_free = 314312};
     char buf[10];
     memset(buf, 'x', sizeof buf);
     int n = diag_format(&s, buf, sizeof buf);

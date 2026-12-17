@@ -82,33 +82,33 @@ void fake_24c02_fault(fake_24c02_fault_t kind, int count)
     s_fault_left = count;
 }
 
-stark_err_t fake_24c02_probe(uint8_t addr)
+akn_err_t fake_24c02_probe(uint8_t addr)
 {
     fake_24c02_fault_t f = take_fault(OP_PROBE);
     if (f == FAKE_24C02_TIMEOUT) {
-        return STARK_ERR_TIMEOUT;
+        return AKN_ERR_TIMEOUT;
     }
     if (f == FAKE_24C02_BUS_ERROR) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (f == FAKE_24C02_NACK_ADDR || chip_at(addr) == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_24c02_write(uint8_t addr, const uint8_t *buf, size_t len)
+akn_err_t fake_24c02_write(uint8_t addr, const uint8_t *buf, size_t len)
 {
     fake_24c02_fault_t f = take_fault(OP_WRITE);
     chip_t *c = chip_at(addr);
     if (f == FAKE_24C02_NACK_ADDR || c == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     if (f == FAKE_24C02_TIMEOUT) {
-        return STARK_ERR_TIMEOUT;
+        return AKN_ERR_TIMEOUT;
     }
     if (f == FAKE_24C02_BUS_ERROR || f == FAKE_24C02_NACK_DATA) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (len > 0) {
         c->ptr = buf[0];
@@ -116,27 +116,27 @@ stark_err_t fake_24c02_write(uint8_t addr, const uint8_t *buf, size_t len)
     for (size_t i = 1; i < len; i++) {
         c->mem[c->ptr++] = buf[i]; /* uint8_t: wraps at 256 */
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_24c02_read(uint8_t addr, uint8_t *buf, size_t len)
+akn_err_t fake_24c02_read(uint8_t addr, uint8_t *buf, size_t len)
 {
     fake_24c02_fault_t f = take_fault(OP_READ);
     chip_t *c = chip_at(addr);
     if (f == FAKE_24C02_NACK_ADDR || c == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     if (f == FAKE_24C02_TIMEOUT) {
-        return STARK_ERR_TIMEOUT;
+        return AKN_ERR_TIMEOUT;
     }
     if (f == FAKE_24C02_BUS_ERROR || f == FAKE_24C02_NACK_DATA) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (f == FAKE_24C02_TRUNCATE) {
         if (len > 0) {
             buf[0] = c->mem[c->ptr++];
         }
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     for (size_t i = 0; i < len; i++) {
         buf[i] = c->mem[c->ptr++];
@@ -144,13 +144,13 @@ stark_err_t fake_24c02_read(uint8_t addr, uint8_t *buf, size_t len)
     if (f == FAKE_24C02_BIT_FLIP && len > 0) {
         buf[len / 2] ^= 0x10u;
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_24c02_read_at(uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
+akn_err_t fake_24c02_read_at(uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
 {
-    stark_err_t err = fake_24c02_write(addr, &off, 1);
-    return err != STARK_OK ? err : fake_24c02_read(addr, buf, len);
+    akn_err_t err = fake_24c02_write(addr, &off, 1);
+    return err != AKN_OK ? err : fake_24c02_read(addr, buf, len);
 }
 
 unsigned fake_24c02_transactions(void)

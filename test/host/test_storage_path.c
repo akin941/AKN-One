@@ -1,6 +1,6 @@
 /*
  * test_storage_path.c — name rules, path building and errno mapping
- * (TASKS.md STARK-0203): every rejection class, exact output, truncation.
+ * (TASKS.md AKN-0203): every rejection class, exact output, truncation.
  */
 #include <errno.h>
 #include <string.h>
@@ -42,52 +42,52 @@ static void test_paths(void)
 {
     char out[STORAGE_PATH_MAX];
     TEST_ASSERT_EQUAL(
-        STARK_OK, storage_path_build("/sd", STARK_DIR_CAPTURES, "a.bin", false, out, sizeof out));
-    TEST_ASSERT_EQUAL_STRING("/sd/stark/captures/a.bin", out);
-    TEST_ASSERT_EQUAL(STARK_OK,
-                      storage_path_build("/sd", STARK_DIR_CONFIG, "a.bin", true, out, sizeof out));
-    TEST_ASSERT_EQUAL_STRING("/sd/stark/config/a.bin.tmp", out);
-    TEST_ASSERT_EQUAL(STARK_OK, storage_dir_path("/sd", STARK_DIR_LOGS, out, sizeof out));
-    TEST_ASSERT_EQUAL_STRING("/sd/stark/logs", out);
-    TEST_ASSERT_EQUAL(STARK_OK, storage_dir_path("/sd", STARK_DIR_APPS, out, sizeof out));
-    TEST_ASSERT_EQUAL_STRING("/sd/stark/apps", out);
-    TEST_ASSERT_EQUAL(STARK_OK, storage_dir_path("/sd", STARK_DIR_SCRIPTS, out, sizeof out));
-    TEST_ASSERT_EQUAL_STRING("/sd/stark/scripts", out);
+        AKN_OK, storage_path_build("/sd", AKN_DIR_CAPTURES, "a.bin", false, out, sizeof out));
+    TEST_ASSERT_EQUAL_STRING("/sd/akn/captures/a.bin", out);
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      storage_path_build("/sd", AKN_DIR_CONFIG, "a.bin", true, out, sizeof out));
+    TEST_ASSERT_EQUAL_STRING("/sd/akn/config/a.bin.tmp", out);
+    TEST_ASSERT_EQUAL(AKN_OK, storage_dir_path("/sd", AKN_DIR_LOGS, out, sizeof out));
+    TEST_ASSERT_EQUAL_STRING("/sd/akn/logs", out);
+    TEST_ASSERT_EQUAL(AKN_OK, storage_dir_path("/sd", AKN_DIR_APPS, out, sizeof out));
+    TEST_ASSERT_EQUAL_STRING("/sd/akn/apps", out);
+    TEST_ASSERT_EQUAL(AKN_OK, storage_dir_path("/sd", AKN_DIR_SCRIPTS, out, sizeof out));
+    TEST_ASSERT_EQUAL_STRING("/sd/akn/scripts", out);
     TEST_ASSERT_EQUAL(
-        STARK_ERR_INVALID_ARG,
-        storage_dir_path("/sd", (stark_dir_t)(STARK_DIR_SCRIPTS + 1), out, sizeof out));
+        AKN_ERR_INVALID_ARG,
+        storage_dir_path("/sd", (akn_dir_t)(AKN_DIR_SCRIPTS + 1), out, sizeof out));
 }
 
 static void test_path_errors(void)
 {
     char out[STORAGE_PATH_MAX];
     char tiny[16];
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      storage_path_build("/sd", STARK_DIR_LOGS, "../x", false, out, sizeof out));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      storage_path_build("/sd", (stark_dir_t)9, "x", false, out, sizeof out));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      storage_path_build(NULL, STARK_DIR_LOGS, "x", false, out, sizeof out));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      storage_dir_path("/sd", STARK_DIR_LOGS, NULL, sizeof out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      storage_path_build("/sd", AKN_DIR_LOGS, "../x", false, out, sizeof out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      storage_path_build("/sd", (akn_dir_t)9, "x", false, out, sizeof out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      storage_path_build(NULL, AKN_DIR_LOGS, "x", false, out, sizeof out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      storage_dir_path("/sd", AKN_DIR_LOGS, NULL, sizeof out));
     /* directory part does not fit */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
-                      storage_path_build("/sd", STARK_DIR_CAPTURES, "x", false, tiny, sizeof tiny));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      storage_path_build("/sd", AKN_DIR_CAPTURES, "x", false, tiny, sizeof tiny));
     /* directory fits, name does not */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, storage_path_build("/sd", STARK_DIR_LOGS, "abcdef",
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, storage_path_build("/sd", AKN_DIR_LOGS, "abcdef",
                                                                 false, tiny, sizeof tiny));
-    TEST_ASSERT_NULL(storage_dir_name((stark_dir_t)5)); /* one past STARK_DIR_SCRIPTS */
+    TEST_ASSERT_NULL(storage_dir_name((akn_dir_t)5)); /* one past AKN_DIR_SCRIPTS */
 }
 
 static void test_errno_mapping(void)
 {
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, storage_map_errno(ENOSPC));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, storage_map_errno(ENOENT));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, storage_map_errno(EEXIST));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, storage_map_errno(EINVAL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, storage_map_errno(ENAMETOOLONG));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_map_errno(EIO));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, storage_map_errno(EBADF));
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, storage_map_errno(ENOSPC));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, storage_map_errno(ENOENT));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, storage_map_errno(EEXIST));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, storage_map_errno(EINVAL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, storage_map_errno(ENAMETOOLONG));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_map_errno(EIO));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, storage_map_errno(EBADF));
 }
 
 int main(void)

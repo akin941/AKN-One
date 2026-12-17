@@ -1,4 +1,4 @@
-# STARK-0402 on the production image. esp-emu 0.44.0 models no I2C devices,
+# AKN-0402 on the production image. esp-emu 0.44.0 models no I2C devices,
 # so the bus is empty: the PN532's address is not acknowledged
 # (ESP_ERR_INVALID_RESPONSE), detection reports the module absent at once,
 # and boot carries on. This is the no-module path only — no PN532, no RF

@@ -1,7 +1,7 @@
 /*
- * fake_pn532.h — a test-only PN532 as seen over I2C (TASKS.md STARK-0402,
+ * fake_pn532.h — a test-only PN532 as seen over I2C (TASKS.md AKN-0402,
  * ADR-0020 §3). Pure C, linked by the host tests and by the emulator test
- * image's substitute stark_nfc_transport; never by the production firmware.
+ * image's substitute akn_nfc_transport; never by the production firmware.
  *
  * It answers frames, not API calls: the status byte and ready bit, ACK and
  * NACK, checksummed information frames, the application-error frame, and the
@@ -10,14 +10,14 @@
  * InDataExchange and InRelease — with a simulated tag behind them: Type 2
  * READ (0x30), WRITE (0xA2) and GET_VERSION (0x60), or an identification-only
  * tag that refuses every exchange. Its frame code is written independently of
- * stark_nfc's. RF and analogue behaviour are not modelled.
+ * akn_nfc's. RF and analogue behaviour are not modelled.
  */
 #pragma once
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_err.h"
+#include "akn_err.h"
 
 #define FAKE_MAX_PAGES  231 /* NTAG216 */
 #define FAKE_MAX_WRITES 256 /* WRITE page addresses remembered */
@@ -75,7 +75,7 @@ void fake_pn532_vanish_after(unsigned exchanges); /* the tag leaves after n more
 const fake_tag_t *fake_pn532_current_tag(void);   /* its memory, after writes; NULL: none */
 
 /* Transport-shaped: what an I2C write / read to the chip at 0x24 does. */
-stark_err_t fake_pn532_write(const uint8_t *buf, size_t len);
-stark_err_t fake_pn532_read(uint8_t *buf, size_t len);
+akn_err_t fake_pn532_write(const uint8_t *buf, size_t len);
+akn_err_t fake_pn532_read(uint8_t *buf, size_t len);
 
 const fake_pn532_stats_t *fake_pn532_stats(void);

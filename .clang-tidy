@@ -1,4 +1,4 @@
-# clang-tidy configuration (STARK-0808, TESTING.md §3, ADR-0026).
+# clang-tidy configuration (AKN-0808, TESTING.md §3, ADR-0026).
 #
 # Run by scripts/tidy.sh over the pure sources the host build compiles. Every enabled
 # finding fails CI. An inline suppression names the check and gives its reason:

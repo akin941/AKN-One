@@ -1,7 +1,7 @@
-# STARK-0405 on the storage test image with the fake PN532 transport: an
+# AKN-0405 on the storage test image with the fake PN532 transport: an
 # NTAG213 is dumped page by page and saved as captures/nfc_0001.nfc; a MIFARE
 # Classic, identified only, saves a dump without pages (nfc_0002.nfc). The
-# `stark-nfc 1` format round-trip is host-tested (test_nfc_dump.c).
+# `akn-nfc 1` format round-trip is host-tested (test_nfc_dump.c).
 name = "emu-v04-dump"
 image = "storage"
 heap_min = 200000
@@ -13,10 +13,10 @@ pokes = [
 presses = [
     { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 600, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (STARK-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (AKN-0505)
+    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (Lab: IR 13, NFC 14)
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 2800, hold_ms = 60 },  # Write URI -> Save dump

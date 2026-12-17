@@ -1,4 +1,4 @@
-# STARK ONE — Development Guide
+# AKN ONE — Development Guide
 
 This document describes how to set up the development environment, build the
 firmware, flash it to hardware, and use the Docker-based reproducible build path.
@@ -8,7 +8,7 @@ firmware, flash it to hardware, and use the Docker-based reproducible build path
 | Component          | Version / Tag    | Notes |
 |--------------------|------------------|-------|
 | ESP-IDF            | **v6.1**         | Latest stable minor release; Docker image `espressif/idf:v6.1` |
-| ILI9341 component  | **==2.1.0**      | Pinned in `components/stark_display/idf_component.yml` (fallback `==2.0.2`, ADR-0004); 2.1.0 builds and runs on v6.1 (STARK-0015), no fallback needed |
+| ILI9341 component  | **==2.1.0**      | Pinned in `components/akn_display/idf_component.yml` (fallback `==2.0.2`, ADR-0004); 2.1.0 builds and runs on v6.1 (AKN-0015), no fallback needed |
 | Unity (host tests) | **2.5.2**        | Vendored in `test/host/unity/` |
 | clang-format       | **17+**          | Matches `.clang-format` style |
 
@@ -47,7 +47,7 @@ idf.py --version
 ### 1.3 Verify with the project check script
 
 ```bash
-cd /path/to/stark-one
+cd /path/to/akn-one
 scripts/setup.sh
 scripts/check.sh
 ```
@@ -121,12 +121,12 @@ cd build/kit && python3 -m esptool --chip esp32s3 -p PORT -b 460800 write_flash 
 
 `PORT` is the DevKitC-1's serial port (`/dev/cu.usbserial-*` or `/dev/cu.usbmodem*` on macOS).
 CI (`firmware-kit`) builds the kit with zero warnings and uploads these files as
-`stark-one-kit-firmware`. The emulator never runs this image (esp-emu models an ILI9341
+`akn-one-kit-firmware`. The emulator never runs this image (esp-emu models an ILI9341
 only): its hardware behaviour is unverified until bring-up.
 
 ### 3.4 Build Output
 
-- ELF: `build/stark-one.elf`
+- ELF: `build/akn-one.elf`
 - Binary images: `build/flash_*_40m.bin`, `build/partition_table.bin`
 - `flasher_args.json` (used by Wokwi)
 - Size report: `idf.py size`
@@ -155,12 +155,12 @@ The bootloader, partition table, and application are flashed in one step.
 ### 4.2 Updating over USB (V2, ADR-0040)
 
 The owner can also update without a wired flash: open **Update firmware**, choose **Arm**, and copy
-`build/stark-one.bin` onto the removable disk that appears, as `firmware.bin`. Eject it, choose
+`build/akn-one.bin` onto the removable disk that appears, as `firmware.bin`. Eject it, choose
 **Check**, then **Apply**, and confirm the SHA-256. The image goes to the other OTA slot, boots
 pending, and confirms itself, or the bootloader rolls it back.
 
 Status: software / emulator-verified (2026-12-12). Real USB, real flash timing and power-loss
-recovery are **UNVERIFIED** until `docs/bringup/v1-fwupdate.md` is run. A wired `idf.py flash`
+recovery are **UNVERIFIED** until `docs/archive/legacy-bringup/v1-fwupdate.md` is run. A wired `idf.py flash`
 writes `ota_data_initial.bin` too, so it always boots `ota_0` again: it is the recovery path.
 
 ---
@@ -199,7 +199,7 @@ There is **no separate simulator firmware** — the production ESP-IDF build is 
 When the simulation starts, the serial monitor (UART0, 115200 baud) will show:
 
 ```
-boot: stark-one <version> idf=v6.1 heap=<bytes>
+boot: akn-one <version> idf=v6.1 heap=<bytes>
 boot: build: <timestamp> chip: esp32s3 rev: <n>
 ```
 
@@ -209,14 +209,14 @@ Where:
 - `<timestamp>` = UTC build timestamp (ISO 8601)
 - `<n>` = chip revision (0 for rev 0, etc.)
 
-This output comes from `main/stark_main.c` via `stark_log` and is the **same binary** flashed to hardware.
+This output comes from `main/akn_main.c` via `akn_log` and is the **same binary** flashed to hardware.
 
 ### 6.2 VS Code Extension (Interactive)
 
 1. Install the "Wokwi for VS Code" extension.
 2. Open the repository root (contains `diagram.json`, `wokwi.toml`).
 3. Press `F1` → **Wokwi: Start Simulator**.
-4. The simulator loads `build/flasher_args.json` (bootloader + partition table + app) and `build/stark-one.elf`.
+4. The simulator loads `build/flasher_args.json` (bootloader + partition table + app) and `build/akn-one.elf`.
 5. Serial output appears in the Wokwi terminal pane.
 
 ### 6.3 Headless CLI (CI / Automation)
@@ -233,7 +233,7 @@ wokwi-cli . --timeout 20000 --scenario test/scenarios/v0-boot-and-menu.yaml
 The CI workflow (`.github/workflows/ci.yml`) runs scenarios via the GitHub Action
 `wokwi/wokwi-ci-action`.
 
-### 6.4 Circuit Diagram (STARK-0003 baseline)
+### 6.4 Circuit Diagram (AKN-0003 baseline)
 
 `diagram.json` contains only the board (`board-esp32-s3-devkitc-1`) configured as the
 target SKU **ESP32-S3-WROOM-1-N16R8**:
@@ -246,28 +246,28 @@ target SKU **ESP32-S3-WROOM-1-N16R8**:
 }
 ```
 
-Plus a status LED on GPIO 18, driven by the STARK-0008 heartbeat (1 Hz, 10 % duty —
+Plus a status LED on GPIO 18, driven by the AKN-0008 heartbeat (1 Hz, 10 % duty —
 a 100 ms blink once a second).
-Plus the six keys (STARK-0012): `btn_up`/`btn_down`/`btn_left`/`btn_right`/`btn_ok`/`btn_back`
+Plus the six keys (AKN-0012): `btn_up`/`btn_down`/`btn_left`/`btn_right`/`btn_ok`/`btn_back`
 push buttons, D-pad layout, `bounce: "1"`, each wired from its GPIO to GND. Pressing
 one logs `key: <NAME> press`, then `release` and `short`/`long` (plus `repeat` while a
 direction key is held).
-Plus the ILI9341 panel (STARK-0015): `lcd`, `wokwi-ili9341`, rotated 90° so the 320×240
+Plus the ILI9341 panel (AKN-0015): `lcd`, `wokwi-ili9341`, rotated 90° so the 320×240
 landscape image reads upright; SCK/MOSI/MISO/CS/D-C/VCC/GND wired, RST and LED left
 unconnected (Wokwi models neither; firmware still drives them). Boot draws the colour-bar
 test pattern: red, green, blue, yellow, cyan, magenta, white, black left to right, a 1 px
 white border and a white marker top-left.
 
-> **Display SPI clock:** `CONFIG_STARK_DISPLAY_SPI_HZ` defaults to 40 MHz (production
+> **Display SPI clock:** `CONFIG_AKN_DISPLAY_SPI_HZ` defaults to 40 MHz (production
 > PCB, ARCHITECTURE §9). On a **breadboard, set it to 20 MHz**
-> (`idf.py menuconfig` → STARK → Display SPI clock = `20000000`): long jumper wires do
+> (`idf.py menuconfig` → AKN → Display SPI clock = `20000000`): long jumper wires do
 > not survive 40 MHz. Wokwi runs at either.
 
-Plus the passive buzzer (STARK-0020): `bz`, `wokwi-buzzer` (`volume: "0.1"`) from GPIO 17
-to GND, driven by `stark_buzzer` on LEDC channel 0 — a 20 ms click on each menu
+Plus the passive buzzer (AKN-0020): `bz`, `wokwi-buzzer` (`volume: "0.1"`) from GPIO 17
+to GND, driven by `akn_buzzer` on LEDC channel 0 — a 20 ms click on each menu
 selection change, a 60 ms low buzz on BACK at the root.
 
-The launcher ("STARK ONE") lists the V0 apps: About, Buzzer Test, Display Test,
+The launcher ("AKN ONE") lists the V0 apps: About, Buzzer Test, Display Test,
 Input Test — OK launches, BACK returns.
 
 ### 6.5 PSRAM Note
@@ -279,10 +279,10 @@ This proves V0 runs on the production SKU without using PSRAM.
 ignores or rejects it, the attribute will be dropped and the result recorded in
 [WOKWI.md §4](WOKWI.md).
 
-### 6.6 Production vs. stark-one-lab
+### 6.6 Production vs. akn-one-lab
 
 This repository contains the **production ESP-IDF firmware**. The separate
-`stark-one-lab` (if it exists) uses Arduino/PlatformIO for rapid hardware
+`akn-one-lab` (if it exists) uses Arduino/PlatformIO for rapid hardware
 bring-up experiments. They share no source code, no build system, and no
 configuration. Do not copy code or config between them.
 
@@ -298,12 +298,12 @@ All scripts use `set -euo pipefail` and return non-zero on errors.
 | `scripts/build.sh`   | Build locally or via `--docker`; `--kit` builds the breadboard kit into `build/kit` (§3.3, ADR-0045) |
 | `scripts/fmt.sh`     | Format sources with clang-format (`--check` for CI) |
 | `scripts/check.sh`   | Repository structure, shell syntax, ADR-0010 compliance, layer rules, script unit tests |
-| `scripts/check_layers.py` | Component dependency layer rules (ARCHITECTURE §10, STARK-0100) |
-| `scripts/test_host.sh` | Host unit tests (added by STARK-0005) |
+| `scripts/check_layers.py` | Component dependency layer rules (ARCHITECTURE §10, AKN-0100) |
+| `scripts/test_host.sh` | Host unit tests (added by AKN-0005) |
 | `scripts/test_emu.sh` | Emulator scenarios (`test/emu/*.toml`) on the production image — mandatory, free (docs/VALIDATION.md); `--image storage` runs `test/emu/storage/*.toml` on the storage test image (`scripts/build.sh --docker --emu-storage`, ADR-0018); `--image radio` runs `test/emu/radio/*.toml` on the radio test image (`--emu-radio`, ADR-0032); `--image lf` runs `test/emu/lf/*.toml` on the LF test image (`--emu-lf`, ADR-0035); `--image usb` runs `test/emu/usb/*.toml` on the USB test image (`--emu-usb`, ADR-0037); `--image fwupdate` runs `test/emu/fwupdate/*.toml` on the firmware-update test image (`--emu-fwupdate`, ADR-0044); `scripts/test_emu.sh test/emu/power/*.toml` runs the power scenes on production (minutes of idle each, ADR-0038) |
 | `scripts/check_emu_image.py` | Proves a test image differs from the production build only by its own contract: `--image storage` (five substitutions, ADR-0023) or `--image radio` (the two radio transports and the storage medium, ADR-0032/0033) or `--image lf` (the LF transport, the module EEPROM transport and the storage medium, ADR-0035) or `--image usb` (the USB transport and the storage medium, ADR-0037) or `--image fwupdate` (the staging volume's MSC component, with production's partition table exactly, ADR-0044) |
 | `scripts/install_esp_emu.sh` | Fetch the pinned esp-emulator and verify its SHA-256 |
-| `python3 -m starkcard …` | From `tools/`: read, `check`, `show` or `export --json` the card's files (ADR-0039, docs/host-tools.md). Standard library only, read-only. Held to the firmware by the host test `stark_starkcard_fixtures` |
+| `python3 -m akncard …` | From `tools/`: read, `check`, `show` or `export --json` the card's files (ADR-0039, docs/host-tools.md). Standard library only, read-only. Held to the firmware by the host test `akn_akncard_fixtures` |
 | `scripts/test_wokwi.sh` | Headless Wokwi scenarios — optional (ADR-0017) |
 
 Run locally before pushing:
@@ -313,7 +313,7 @@ scripts/fmt.sh --check
 scripts/build.sh          # or scripts/build.sh --docker
 ```
 
-**Host tools without a system install (STARK-0801).** The host tests need CMake and,
+**Host tools without a system install (AKN-0801).** The host tests need CMake and,
 for `--coverage`, gcovr; a git-ignored virtual environment at the repository root
 provides both:
 ```bash
@@ -332,7 +332,7 @@ a local convenience and is not part of the repository.
 ## 8. Project Structure Overview
 
 ```
-stark-one/
+akn-one/
 ├── .idf-version              # Pinned ESP-IDF tag (v6.1)
 ├── CMakeLists.txt            # ESP-IDF project root
 ├── sdkconfig.defaults        # Shared Kconfig defaults
@@ -340,15 +340,15 @@ stark-one/
 ├── partitions.csv            # V2 dual-OTA: nvs, phy_init, otadata, ota_0/1, fwstage (ADR-0040)
 ├── main/
 │   ├── CMakeLists.txt        # Main component registration
-│   └── stark_main.c          # Minimal app_main (STARK-0001)
-├── components/               # Firmware components (STARK-0002+)
-├── apps/                     # Application modules (STARK-0019+)
+│   └── akn_main.c          # Minimal app_main (AKN-0001)
+├── components/               # Firmware components (AKN-0002+)
+├── apps/                     # Application modules (AKN-0019+)
 ├── test/
-│   ├── host/                 # Host unit tests (STARK-0005+)
-│   └── scenarios/            # Wokwi CI scenarios (STARK-0021+)
+│   ├── host/                 # Host unit tests (AKN-0005+)
+│   └── scenarios/            # Wokwi CI scenarios (AKN-0021+)
 ├── scripts/                  # Build & check automation
 ├── docs/                     # Documentation
-└── wokwi.toml, diagram.json  # Wokwi config (STARK-0003+)
+└── wokwi.toml, diagram.json  # Wokwi config (AKN-0003+)
 ```
 
 ---

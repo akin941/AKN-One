@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* state: 0 ABSENT, 1 KNOWN, 2 GENERIC, 3 CONFLICT (stark_module.h) */
+/* state: 0 ABSENT, 1 KNOWN, 2 GENERIC, 3 CONFLICT (akn_module.h) */
 typedef struct {
     uint8_t cs;
     uint8_t state;

@@ -1,133 +1,138 @@
 # AKN ONE — Security Scope & Attack Boundaries
 
-This document defines what AKN ONE will and will not do as an attack-oriented cyberdeck.
-It is binding on feature design, not a disclaimer. Every attack tool must fit within
-these boundaries; anything outside them is rejected regardless of technical merit.
+This document defines what AKN ONE will and will not do as an attack-oriented cyberdeck. It is
+binding on feature design, not a disclaimer. Every attack tool must fit within these
+boundaries; anything outside them is rejected regardless of technical merit.
 
 ## 1. Product Thesis
 
-AKN ONE is an **attack-focused cybersecurity testing device**. Unlike defense/education
-tools that merely detect or simulate threats, AKN ONE actively performs attacks against
-targets the operator owns or has explicit authorization to test. The device maximizes use
-of all available components across every version for offensive security purposes.
+AKN ONE is an **attack-focused cybersecurity testing device**. Unlike defense/education tools
+that only detect or simulate threats, AKN ONE actively performs authorised attacks against
+targets the operator owns or has explicit permission to test. It maximizes use of the existing
+hardware inventory in V1 and adds capability only in later versions.
 
 ## 2. Authorized Use Contexts
 
-AKN ONE is designed for:
-- **Owned hardware testing**: Testing devices, networks, and systems you own
-- **Authorized penetration testing**: Systems with explicit written permission to attack
-- **CTF competitions**: Capture-the-flag environments where attacks are expected
-- **Lab environments**: Isolated test rigs for security research and development
-- **Educational attack labs**: Learning offensive techniques in controlled settings
+Designed for owned hardware, authorised penetration testing (explicit written permission), CTF
+environments, isolated lab test rigs and controlled educational attack labs. Identifiers are
+shown on the device screen and written to the operator's own storage; console logs carry counts.
 
 ## 3. Attack Categories & Scope
 
 ### 3.1 Wi-Fi Attacks (In-Scope)
-- Deauthentication attacks against specific APs/clients
-- Evil twin / evil portal creation with captive portal pages
-- Packet injection and monitoring
-- PMKID capture for offline cracking
-- WPS PIN brute force
-- Beacon spam
-- Channel jamming (2.4 GHz)
+- Survey and security audit (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF inspection)
+- Targeted/broadcast deauthentication and disassociation (reason code, duration limit, stop)
+- Beacon spam and probe request flood; evil twin + captive portal (AP + HTTP + DNS redirect)
+- PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export
+- V1.1: WPS PIN brute force, probe/beacon variants
+- Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
+WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a PC. No 5 GHz.
 
-### 3.2 Network Attacks (In-Scope)
-- ARP spoofing/poisoning on local networks
-- DNS spoofing for MITM scenarios
-- DHCP starvation attacks
-- Basic port scanning and service enumeration
-- Packet sniffing and analysis
+### 3.2 Network Attacks (In-Scope, station mode)
+- V1: ping sweep, ARP table, TCP port scan, DNS lookup, HTTP client, TLS certificate
+  inspection, subnet calculator on local authorised networks
+- V1.1 (raw L2 over 802.11): ARP spoofing/poisoning, DNS spoofing, DHCP starvation
 
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
-- BLE device discovery and enumeration
-- BLE spam/flooding
-- Basic pairing attack
-- RSSI-based proximity detection
+- BLE scanner, advertisement inspection and RSSI proximity
+- BLE advertising spam, UUID/device-name spoofing, iBeacon/Eddystone broadcast
+- BLE GATT explorer (connect, enumerate services/characteristics on owned devices)
+- V1.1: BLE connection flood. BLE in-connection sniffing/eavesdropping is **not supported** in V1.
 
-### 3.4 RFID/NFC Attacks (In-Scope)
-- Card reading, cloning, and emulation (Mifare Classic/Ultralight)
-- UID spoofing for access control testing
-- Mifare Classic nested authentication attack (key recovery)
-- Tag writing and data manipulation
-- Anti-collision testing
+### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
+- UID / ATQA / SAK identification and tag-type detection
+- Type 2 (NTAG/Ultralight) NDEF read/write
+- MIFARE Classic known/default dictionary auth, block read/write and dump
+- Offline nested/hardnested key recovery runs on a PC from captured data, not on the ESP32
+- **MFRC522 cannot emulate a card**; emulation is V2 (PN532/PN7160). Current driver is read-only; Crypto1/MFAuthent driver is a V1 task.
 
-### 3.5 RF Jamming (In-Scope)
-- 2.4 GHz channel jamming (Wi-Fi/BLE band)
-- Sub-GHz signal disruption (where legally permitted)
-- Carrier wave generation for interference testing
+### 3.5 RF Interference and "Jamming" (Bounded)
+The ESP32-S3 is a Wi-Fi/BLE transceiver, not an SDR or spectrum analyser. It emits valid
+802.11 frames via `esp_wifi_80211_tx`, so V1 provides **frame flood / channel congestion**
+only, labelled as such and never called a jammer. Real continuous 2.4 GHz RF jamming with
+SDR/PA hardware is V3 and subject to local RF regulation.
+
+### 3.6 Infrared and Lab Toolkits (In-Scope)
+IR learn/decode (NEC/NECX/RC5/RC6/SIRC/raw), replay of the operator's own captures/remotes,
+`.ir` profile storage; UART console, I2C scan, GPIO/PWM/frequency measurement, self-test, file
+manager (internal flash, SD when fitted), log export, system monitor, SHA/Base64/HEX, settings.
 
 ## 4. Explicit Exclusions (Out-of-Scope)
 
 The following are **not** features of AKN ONE, regardless of technical feasibility:
 
 ### 4.1 Covert/Stealth Attacks
-- No hidden background attack execution without user awareness
-- All attacks must be initiated through the UI with explicit confirmation
-- No autorun or scheduled attacks
+No hidden background execution, no autorun or scheduled attacks; every attack requires
+explicit UI confirmation, a duration limit and a stop path.
 
 ### 4.2 Remote Exploitation
-- No network-based remote code execution exploits
-- No vulnerability scanning for CVEs (that's a different tool class)
-- Focus is on RF, proximity, and local network attacks only
+No network-based remote code execution exploits; no CVE vulnerability scanner; focus is RF,
+proximity and local network testing only.
 
 ### 4.3 Cryptographic Breakthroughs
-- No real-time WPA/WPA2 cracking (offline PMKID capture only)
-- No RSA/ECC key factorization or brute force
-- Relies on protocol weaknesses, not computational crypto-breaking
+No real-time/online WPA/WPA2 cracking (offline hash export only), no RSA/ECC factorization or
+brute force; relies on protocol weaknesses, not crypto-breaking.
 
-### 4.4 Cellular/GSM Attacks
-- No IMSI catching / Stingray functionality
-- No SMS interception or manipulation
-- No cellular network jamming (different frequency bands)
+### 4.4 Cellular/GSM and Satellite/Long-Range RF
+No IMSI catching / Stingray, SMS interception, cellular jamming, satellite interference or long-range RF beyond handheld range (~10 m Wi-Fi, ~1 m NFC).
 
-### 4.5 Satellite/Long-Range RF
-- No satellite signal interference
-- No long-range RF attacks beyond typical handheld range (~10m for Wi-Fi, ~1m for NFC)
+### 4.5 Unsupported Hardware Capabilities
+No MFRC522 card emulation, no 5 GHz Wi-Fi, no BLE in-connection sniffing, no true continuous 2.4 GHz RF jamming in V1 (frame flood only).
+
+### 4.6 Data and Privacy
+Captures/card data stay on the operator's device/storage; no covert exfiltration, telemetry upload or third-party credential harvesting.
+
+### 4.7 Mass Targeting and Third-Party Harm
+No mass targeting, denial-of-service of third-party infrastructure or unattended attack runs.
+
+### 4.8 USB HID / Scripted Input (Dormant in V1)
+When enabled later, USB HID typing must: arm only from its app, require a per-run confirmation
+naming script and target ("only on a computer you own"), stay visible, abort on any key, and
+obey fixed length/time limits. It never runs at boot or without the operator present.
 
 ## 5. Hardware Constraints as Scope Boundaries
 
-AKN ONE's attack capabilities are bounded by its hardware:
-- **ESP32-S3 radio**: Limited to 2.4 GHz band (Wi-Fi/BLE), no 5 GHz support
-- **MFRC522 RFID reader**: 13.56 MHz only, no LF (125 kHz) without module
-- **No external antenna amplification**: Range limited by onboard antennas
-- **Single radio at a time**: Cannot simultaneously attack multiple bands
+- **ESP32-S3 radio**: 2.4 GHz Wi-Fi/BLE only; one radio (monitor, AP or STA; Wi-Fi/BLE shared).
+- **Promiscuous RX, not true monitor**: default 128-byte truncation; full-frame buffer is a V1 task.
+- **No raw L2 in lwIP**: ARP/DNS/DHCP attacks use raw 802.11 frames (V1.1).
+- **MFRC522**: 13.56 MHz ISO14443A only, no emulation; RFID test-card types must be verified.
+- **Storage**: V1 uses the 16 MB internal flash "storage" partition + USB MSC export; HW-203 is
+  present but **no microSD card is owned yet**.
+- **No battery/charger/fuel gauge** in V1; USB powered. No USB host adapter/USB flash in V1.
+- **IR**: receiver module and LED are added next; Flying Fish sensors are obstacle sensors, not IR remote receivers. No SDR/PA, logic analyser/oscilloscope, module-bus connector, PN532/CC1101 or 5 GHz.
 
 ## 6. Legal & Regulatory Considerations
 
-Operators are responsible for:
-- Obtaining authorization before attacking any system they don't own
-- Complying with local RF transmission regulations (FCC/ETSI limits)
-- Understanding that jamming may be illegal in some jurisdictions even on owned property
-- Respecting privacy laws when capturing network traffic or card data
+Operators must obtain authorization before testing systems they do not own, comply with local
+RF regulations, understand that interference may be illegal even on owned property, and respect
+privacy laws when capturing traffic or card data.
 
 ## 7. Version-Specific Scope Evolution
 
-### V1 (Current Hardware)
-All attacks using existing components: ESP32-S3 Wi-Fi/BLE, MFRC522 RFID, IR receiver/transmitter, SD card storage for captures and scripts.
-
-### V2+ (Future Modules)
-Additional attack capabilities may be added via module bus expansion:
-- Sub-GHz RF attacks with CC1101-class modules
-- 1-Wire/iButton attacks
-- USB HID "BadUSB" style attacks
-- Additional frequency bands with appropriate hardware
+**V1 — Existing Hardware Edition:** the 12 priority features in [Baslangıc.md](../Baslangıc.md)
+§4/§8 and [V1_PLAN.md](V1_PLAN.md); no feature requires new hardware.
+**V1.1 — Same hardware, later:** ARP/DNS/DHCP over raw L2, WPS PIN brute force, BLE connection
+flood, probe/beacon variants.
+**V2 — Peripheral Expansion:** PN532/PN7160 card emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE
+sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ESP-NOW nodes.
+**V3 — Advanced Hardware:** SDR/PA real jamming and spectrum analysis (regulation applies).
+**V4 — Portable Product:** battery, charger, fuel gauge, custom PCB, enclosure.
 
 ## 8. Design Principles for Attack Tools
 
-Every attack tool in AKN ONE must follow these principles:
-
-1. **Explicit initiation**: User must consciously start each attack through the UI
-2. **Target specification**: Attacks require explicit target selection (SSID, MAC, card UID, etc.)
-3. **Duration control**: All attacks have timeout or manual stop capability
-4. **Result feedback**: Attack progress and results shown on screen
-5. **Capture storage**: Successful captures saved to SD for later analysis
-6. **No side effects**: Attacks must not permanently alter target state unless that's the attack's purpose (e.g., card writing)
+1. **Explicit initiation**: the operator consciously starts each attack through the UI.
+2. **Target specification**: attacks require explicit target selection (SSID, MAC, UID, subnet).
+3. **Duration control**: every attack has a timeout and a working stop path.
+4. **Result feedback**: progress, counters and results are shown on screen.
+5. **Capture storage**: captures are saved on device (internal flash, SD when fitted).
+6. **No side effects**: never permanently alter a target unless that is the attack's purpose.
+7. **Honest capability UI**: unsupported or absent hardware shows unavailable, never faked.
 
 ## 9. Relationship to Other Documents
 
-- [PROJECT.md](../PROJECT.md): Product definition and goals
-- [ARCHITECTURE.md](../ARCHITECTURE.md): Technical implementation constraints
-- [TASKS.md](../TASKS.md): Specific attack tool implementations planned
-- [ROADMAP.md](../ROADMAP.md): Timeline for attack capability delivery
+- [Baslangıc.md](../Baslangıc.md): V1 scope and inventory
+- [PROJECT.md](../PROJECT.md): product definition and version model
+- [ARCHITECTURE.md](../ARCHITECTURE.md): technical constraints
+- [TASKS.md](../TASKS.md) / [ROADMAP.md](../ROADMAP.md): planned implementations and delivery
 
 This document evolves with the product. Changes require an ADR in DECISIONS.md.

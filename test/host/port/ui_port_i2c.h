@@ -1,11 +1,11 @@
 /*
  * ui_port_i2c.h — host UI test port: the lab service's I2C group behind the I2C app (TASKS.md
- * STARK-0704). It is stark_lab.h's stark_lab_i2c_*() implemented over the real rules
- * (components/stark_lab/lab_i2c.c), the production header's transport guard (the host shim of
+ * AKN-0704). It is akn_lab.h's akn_lab_i2c_*() implemented over the real rules
+ * (components/akn_lab/lab_i2c.c), the production header's transport guard (the host shim of
  * lab_transport_i2c.c) and the test-only bus (test/fake/fake_lab.c), with a test-only 24C02 behind
  * 0x50 and 0x51 and a PN532 stand-in behind 0x24, so the app is tested against the rules it ships
  * with and the bus it leaves can be inspected (fake_lab_i2c_calls(), fake_lab_i2c_reg()). No lock:
- * the host has one thread. It also supplies stark_board_pins() and stark_module_caps() to the
+ * the host has one thread. It also supplies akn_board_pins() and akn_module_caps() to the
  * guard.
  */
 #pragma once

@@ -1,5 +1,5 @@
 /*
- * test_power_idle.c — the backlight's idle policy (TASKS.md STARK-1301, ADR-0038): each transition
+ * test_power_idle.c — the backlight's idle policy (TASKS.md AKN-1301, ADR-0038): each transition
  * to the millisecond, a key from each state (consumed only from OFF), holds from each state,
  * release restarting the idle time, the setting "Off", a timeout change in each state, the dim
  * level, and the clock's wrap.
@@ -127,7 +127,7 @@ static void test_filter_swallows_a_whole_press(void)
                                                 POWER_KEY_LONG,   POWER_KEY_REPEAT,
                                                 POWER_KEY_REPEAT, POWER_KEY_RELEASE};
     /* A short press on a dark screen: PRESS, RELEASE and the SHORT that follows the release
-     * (the action a menu takes) are all consumed (STARK-1305's soak found the SHORT leaking). */
+     * (the action a menu takes) are all consumed (AKN-1305's soak found the SHORT leaking). */
     power_idle_init(&s_p, 1u, 0u);
     at(MIN, POWER_OFF);
     TEST_ASSERT_EQUAL_UINT(3u, press(4u, k_short, 3u, MIN));

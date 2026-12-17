@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# scripts/test_wokwi.sh — run the Wokwi CI scenarios headlessly (STARK-0021).
+# scripts/test_wokwi.sh — run the Wokwi CI scenarios headlessly (AKN-0021).
 #
 # Usage:  scripts/test_wokwi.sh [scenario.yaml ...]
 #         (default: every test/scenarios/*.yaml)
@@ -35,7 +35,7 @@ if ! command -v "$WOKWI_CLI" >/dev/null 2>&1; then
     echo "ERROR: wokwi-cli not found (set WOKWI_CLI or add it to PATH)" >&2
     exit 2
 fi
-if [[ ! -f build/flasher_args.json || ! -f build/stark-one.elf ]]; then
+if [[ ! -f build/flasher_args.json || ! -f build/akn-one.elf ]]; then
     echo "ERROR: no firmware in build/ — run scripts/build.sh first" >&2
     exit 2
 fi

@@ -80,34 +80,34 @@ static void f_ram_dwell(void *p, size_t n)
 
 /* ---- flash -------------------------------------------------------------------------------- */
 
-static stark_err_t f_flash_chip_size(uint32_t *bytes)
+static akn_err_t f_flash_chip_size(uint32_t *bytes)
 {
     if (fenv.chip_size_fails) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     *bytes = fenv.chip_size;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_flash_app(uint32_t *offset, uint32_t *size)
+static akn_err_t f_flash_app(uint32_t *offset, uint32_t *size)
 {
     if (fenv.app_fails) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     *offset = FENV_APP_OFFSET;
     *size = FENV_APP_SIZE;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_flash_read(uint32_t offset, void *buf, size_t n)
+static akn_err_t f_flash_read(uint32_t offset, void *buf, size_t n)
 {
     fenv.reads++;
     fenv.bytes_read += (uint32_t)n;
     if ((uint64_t)offset + n > FENV_FLASH_BYTES) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     if (fenv.read_fail_at >= offset && fenv.read_fail_at < offset + n) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (offset + n > fenv.max_offset_read) {
         fenv.max_offset_read = offset + (uint32_t)n;
@@ -116,36 +116,36 @@ static stark_err_t f_flash_read(uint32_t offset, void *buf, size_t n)
     if (fenv.corrupt_after_reads != 0u && fenv.reads > fenv.corrupt_after_reads && n > 0u) {
         ((uint8_t *)buf)[0] ^= 1u;
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 /* ---- settings ----------------------------------------------------------------------------- */
 
-static uint8_t f_setting_get(stark_setting_t key)
+static uint8_t f_setting_get(akn_setting_t key)
 {
     fenv.get_calls++;
     uint8_t v = fenv.setting[key];
     return fenv.unstable ? (uint8_t)(v + (fenv.get_calls & 1u)) : v;
 }
 
-static const stark_setting_desc_t *f_setting_desc(stark_setting_t key)
+static const akn_setting_desc_t *f_setting_desc(akn_setting_t key)
 {
     return fenv.no_desc ? NULL : settings_desc(key);
 }
 
-static stark_settings_source_t f_settings_source(void)
+static akn_settings_source_t f_settings_source(void)
 {
     return fenv.source;
 }
 
 /* ---- the card ----------------------------------------------------------------------------- */
 
-static stark_storage_state_t f_storage_state(void)
+static akn_storage_state_t f_storage_state(void)
 {
     return fenv.state;
 }
 
-static const char *f_storage_state_text(stark_storage_state_t s)
+static const char *f_storage_state_text(akn_storage_state_t s)
 {
     static const char *const k_text[] = {"not fitted", "no card", "mounted",
                                          "unusable",   "removed", "ejected"};
@@ -171,55 +171,55 @@ unsigned fenv_file_count(void)
     return n;
 }
 
-static stark_err_t f_storage_open(stark_dir_t dir, const char *name, stark_file_mode_t mode,
-                                  stark_file_t **out)
+static akn_err_t f_storage_open(akn_dir_t dir, const char *name, akn_file_mode_t mode,
+                                  akn_file_t **out)
 {
     (void)dir;
     fenv.opens++;
-    bool write = mode == STARK_FILE_WRITE_ATOMIC;
+    bool write = mode == AKN_FILE_WRITE_ATOMIC;
     if ((write && fenv.fault == FENV_OPEN_WRITE) || (!write && fenv.fault == FENV_OPEN_READ)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     fenv_file_t *file = write ? NULL : fenv_find(name);
     if (!write && file == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     for (int i = 0; i < HANDLES; i++) {
         if (!s_handles[i].used) {
             s_handles[i] =
                 (handle_t){.used = true, .write = write, .buf = s_pending[i], .file = file};
             snprintf(s_handles[i].name, sizeof s_handles[i].name, "%s", name);
-            *out = (stark_file_t *)&s_handles[i];
+            *out = (akn_file_t *)&s_handles[i];
             fenv.handles_open++;
-            return STARK_OK;
+            return AKN_OK;
         }
     }
-    return STARK_ERR_BUSY;
+    return AKN_ERR_BUSY;
 }
 
-static stark_err_t f_storage_write(stark_file_t *f, const void *buf, size_t len)
+static akn_err_t f_storage_write(akn_file_t *f, const void *buf, size_t len)
 {
     handle_t *h = (handle_t *)f;
     unsigned nth = fenv.writes++;
     if (fenv.fault == FENV_WRITE && nth == fenv.fail_nth) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (h->len + len > FENV_FILE_BYTES) {
-        return STARK_ERR_NO_SPACE;
+        return AKN_ERR_NO_SPACE;
     }
     memcpy(h->buf + h->len, buf, len);
     h->len += len;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_storage_close(stark_file_t *f)
+static akn_err_t f_storage_close(akn_file_t *f)
 {
     handle_t *h = (handle_t *)f;
     fenv.closes++;
-    stark_err_t err = STARK_OK;
+    akn_err_t err = AKN_OK;
     if (h->write) {
         if (fenv.fault == FENV_CLOSE) {
-            err = STARK_ERR_IO;
+            err = AKN_ERR_IO;
         } else {
             fenv_file_t *file = fenv_find(h->name);
             for (int i = 0; file == NULL && i < FENV_FILES; i++) {
@@ -228,7 +228,7 @@ static stark_err_t f_storage_close(stark_file_t *f)
                 }
             }
             if (file == NULL) {
-                err = STARK_ERR_NO_SPACE;
+                err = AKN_ERR_NO_SPACE;
             } else {
                 snprintf(file->name, sizeof file->name, "%s", h->name);
                 memcpy(file->data, h->buf, h->len);
@@ -242,7 +242,7 @@ static stark_err_t f_storage_close(stark_file_t *f)
     return err;
 }
 
-static void f_storage_discard(stark_file_t *f)
+static void f_storage_discard(akn_file_t *f)
 {
     handle_t *h = (handle_t *)f;
     fenv.discards++;
@@ -250,11 +250,11 @@ static void f_storage_discard(stark_file_t *f)
     fenv.handles_open--;
 }
 
-static stark_err_t f_storage_read(stark_file_t *f, void *buf, size_t len, size_t *got)
+static akn_err_t f_storage_read(akn_file_t *f, void *buf, size_t len, size_t *got)
 {
     handle_t *h = (handle_t *)f;
     if (fenv.fault == FENV_READ) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     size_t end = h->file->len;
     if (fenv.fault == FENV_SHORT_READ && end > 100u) {
@@ -270,62 +270,62 @@ static stark_err_t f_storage_read(stark_file_t *f, void *buf, size_t len, size_t
     }
     h->pos += n;
     *got = n;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_storage_remove(stark_dir_t dir, const char *name)
+static akn_err_t f_storage_remove(akn_dir_t dir, const char *name)
 {
     (void)dir;
     fenv.removes++;
     if (fenv.fault == FENV_REMOVE) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     fenv_file_t *file = fenv_find(name);
     if (file == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     file->used = false;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_storage_list(stark_dir_t dir, stark_storage_list_fn fn, void *ctx)
+static akn_err_t f_storage_list(akn_dir_t dir, akn_storage_list_fn fn, void *ctx)
 {
     (void)dir;
     if (fenv.fault == FENV_LIST) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     for (int i = 0; i < FENV_FILES; i++) {
         if (fenv.files[i].used && !fn(fenv.files[i].name, (uint32_t)fenv.files[i].len, ctx)) {
             break;
         }
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 /* ---- modules ------------------------------------------------------------------------------ */
 
-static size_t f_module_list(stark_module_entry_t *out, size_t max)
+static size_t f_module_list(akn_module_entry_t *out, size_t max)
 {
     size_t n = fenv.n_entries < max ? fenv.n_entries : max;
     memcpy(out, fenv.entries, n * sizeof out[0]);
     fenv.lists++;
     if (fenv.change_after_list != 0u && fenv.lists == fenv.change_after_list) {
-        fenv.entries[0].state = STARK_MODULE_KNOWN; /* a module was fitted a moment ago */
-        fenv.probe_result[0] = STARK_OK;
+        fenv.entries[0].state = AKN_MODULE_KNOWN; /* a module was fitted a moment ago */
+        fenv.probe_result[0] = AKN_OK;
     }
     return fenv.n_entries + fenv.list_overreport;
 }
 
-static stark_err_t f_eeprom_addr(uint8_t slot, uint8_t *addr)
+static akn_err_t f_eeprom_addr(uint8_t slot, uint8_t *addr)
 {
     if (fenv.no_eeprom_addr || slot >= 2u) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     *addr = (uint8_t)(0x50u + slot);
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_i2c_probe(uint8_t addr)
+static akn_err_t f_i2c_probe(uint8_t addr)
 {
     fenv.probes++;
     return fenv.probe_result[addr - 0x50u];
@@ -343,16 +343,16 @@ static size_t f_module_lines(char (*lines)[SELFTEST_MODULE_LINE], size_t max)
 
 /* ---- diagnostics and the report ----------------------------------------------------------- */
 
-static stark_err_t f_diag_snapshot(stark_diag_snapshot_t *out)
+static akn_err_t f_diag_snapshot(akn_diag_snapshot_t *out)
 {
     if (fenv.snap_fails) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     *out = fenv.snap;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static size_t f_diag_tasks(stark_diag_task_t *out, size_t max)
+static size_t f_diag_tasks(akn_diag_task_t *out, size_t max)
 {
     size_t n = fenv.n_tasks < max ? fenv.n_tasks : max;
     memcpy(out, fenv.tasks, n * sizeof out[0]);
@@ -366,7 +366,7 @@ static size_t f_log_tail(char *buf, size_t max)
     return n + fenv.tail_overreport;
 }
 
-static size_t f_results(stark_selftest_row_t *out, size_t max)
+static size_t f_results(akn_selftest_row_t *out, size_t max)
 {
     size_t n = fenv.n_rows < max ? fenv.n_rows : max;
     memcpy(out, fenv.rows, n * sizeof out[0]);
@@ -460,27 +460,27 @@ void fenv_reset(void)
     fenv.flash[1] = 3;
     fenv.flash[3] = 0x20; /* flash size nibble 2: 4 MB */
     (void)fenv_put_image(3, 4000, true);
-    for (int k = 0; k < (int)STARK_SET_COUNT; k++) {
-        fenv.setting[k] = settings_desc((stark_setting_t)k)->def;
+    for (int k = 0; k < (int)AKN_SET_COUNT; k++) {
+        fenv.setting[k] = settings_desc((akn_setting_t)k)->def;
     }
-    fenv.source = STARK_SETTINGS_FROM_NVS;
-    fenv.state = STARK_STORAGE_MOUNTED;
+    fenv.source = AKN_SETTINGS_FROM_NVS;
+    fenv.state = AKN_STORAGE_MOUNTED;
     fenv.entries[0] =
-        (stark_module_entry_t){.kind = STARK_MODULE_SLOT, .state = STARK_MODULE_ABSENT, .slot = 0};
+        (akn_module_entry_t){.kind = AKN_MODULE_SLOT, .state = AKN_MODULE_ABSENT, .slot = 0};
     fenv.entries[1] =
-        (stark_module_entry_t){.kind = STARK_MODULE_SLOT, .state = STARK_MODULE_ABSENT, .slot = 1};
-    fenv.entries[2] = (stark_module_entry_t){
-        .kind = STARK_MODULE_ONBOARD, .state = STARK_MODULE_KNOWN, .name = "IR"};
-    fenv.entries[3] = (stark_module_entry_t){
-        .kind = STARK_MODULE_BUS, .state = STARK_MODULE_ABSENT, .name = "PN532"};
+        (akn_module_entry_t){.kind = AKN_MODULE_SLOT, .state = AKN_MODULE_ABSENT, .slot = 1};
+    fenv.entries[2] = (akn_module_entry_t){
+        .kind = AKN_MODULE_ONBOARD, .state = AKN_MODULE_KNOWN, .name = "IR"};
+    fenv.entries[3] = (akn_module_entry_t){
+        .kind = AKN_MODULE_BUS, .state = AKN_MODULE_ABSENT, .name = "PN532"};
     fenv.n_entries = 4;
-    fenv.probe_result[0] = STARK_ERR_NOT_FOUND;
-    fenv.probe_result[1] = STARK_ERR_NOT_FOUND;
+    fenv.probe_result[0] = AKN_ERR_NOT_FOUND;
+    fenv.probe_result[1] = AKN_ERR_NOT_FOUND;
     fenv.snap.uptime_s = 12;
     fenv.snap.ev_published = 100;
     fenv.snap.heap_free = 226356;
     fenv.n_tasks = 3;
-    snprintf(fenv.tasks[0].name, sizeof fenv.tasks[0].name, "stark_ui");
+    snprintf(fenv.tasks[0].name, sizeof fenv.tasks[0].name, "akn_ui");
     fenv.tasks[0].stack_free = 2400;
     snprintf(fenv.tasks[1].name, sizeof fenv.tasks[1].name, "app_worker");
     fenv.tasks[1].stack_free = 1800;

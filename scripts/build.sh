@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# scripts/build.sh — build the STARK ONE firmware.
+# scripts/build.sh — build the AKN ONE firmware.
 #
 # Also writes build/merged-binary.bin (idf.py merge-bin): the single flash
 # image the esp-emulator tier runs (scripts/test_emu.sh, docs/VALIDATION.md).
@@ -92,39 +92,39 @@ IDF_TAG="$(tr -d '[:space:]' < .idf-version)"
 ROOT_IN="$PROJECT_ROOT"
 [[ "$USE_DOCKER" == "true" ]] && ROOT_IN=/p
 IDF_ARGS=()
-OUT="build/stark-one.elf, build/merged-binary.bin"
+OUT="build/akn-one.elf, build/merged-binary.bin"
 if [[ "$KIT" == "true" ]]; then
     # The production project with one more defaults file; ESP-IDF still adds each
     # file's .esp32s3 companion (sdkconfig.defaults.esp32s3) on its own.
     IDF_ARGS=(-B "$ROOT_IN/build/kit"
               -D "SDKCONFIG=$ROOT_IN/build/kit/sdkconfig"
               -D "SDKCONFIG_DEFAULTS=$ROOT_IN/sdkconfig.defaults;$ROOT_IN/boards/devkitc1-kit/sdkconfig.defaults")
-    OUT="build/kit/stark-one.elf, build/kit/flash_args, build/kit/merged-binary.bin"
+    OUT="build/kit/akn-one.elf, build/kit/flash_args, build/kit/merged-binary.bin"
 fi
 if [[ "$EMU_STORAGE" == "true" ]]; then
     IDF_ARGS=(-C "$ROOT_IN/test/emu/storage_image" -B "$ROOT_IN/build/emu-storage"
               -D "SDKCONFIG=$ROOT_IN/build/emu-storage/sdkconfig")
-    OUT="build/emu-storage/stark-one-emu-storage.elf, build/emu-storage/merged-binary.bin"
+    OUT="build/emu-storage/akn-one-emu-storage.elf, build/emu-storage/merged-binary.bin"
 fi
 if [[ "$EMU_RADIO" == "true" ]]; then
     IDF_ARGS=(-C "$ROOT_IN/test/emu/radio_image" -B "$ROOT_IN/build/emu-radio"
               -D "SDKCONFIG=$ROOT_IN/build/emu-radio/sdkconfig")
-    OUT="build/emu-radio/stark-one-emu-radio.elf, build/emu-radio/merged-binary.bin"
+    OUT="build/emu-radio/akn-one-emu-radio.elf, build/emu-radio/merged-binary.bin"
 fi
 if [[ "$EMU_LF" == "true" ]]; then
     IDF_ARGS=(-C "$ROOT_IN/test/emu/lf_image" -B "$ROOT_IN/build/emu-lf"
               -D "SDKCONFIG=$ROOT_IN/build/emu-lf/sdkconfig")
-    OUT="build/emu-lf/stark-one-emu-lf.elf, build/emu-lf/merged-binary.bin"
+    OUT="build/emu-lf/akn-one-emu-lf.elf, build/emu-lf/merged-binary.bin"
 fi
 if [[ "$EMU_USB" == "true" ]]; then
     IDF_ARGS=(-C "$ROOT_IN/test/emu/usb_image" -B "$ROOT_IN/build/emu-usb"
               -D "SDKCONFIG=$ROOT_IN/build/emu-usb/sdkconfig")
-    OUT="build/emu-usb/stark-one-emu-usb.elf, build/emu-usb/merged-binary.bin"
+    OUT="build/emu-usb/akn-one-emu-usb.elf, build/emu-usb/merged-binary.bin"
 fi
 if [[ "$EMU_FWUPDATE" == "true" ]]; then
     IDF_ARGS=(-C "$ROOT_IN/test/emu/fwupdate_image" -B "$ROOT_IN/build/emu-fwupdate"
               -D "SDKCONFIG=$ROOT_IN/build/emu-fwupdate/sdkconfig")
-    OUT="build/emu-fwupdate/stark-one-emu-fwupdate.elf, build/emu-fwupdate/merged-binary.bin"
+    OUT="build/emu-fwupdate/akn-one-emu-fwupdate.elf, build/emu-fwupdate/merged-binary.bin"
 fi
 
 if [[ "$USE_DOCKER" == "true" ]]; then

@@ -1,6 +1,6 @@
-# STARK-0109 (ROADMAP V0.1 exit 4) on the production image: Diagnostics
-# (row 2) refreshes once a second from stark_diag's sample — two
-# `diagnostics: heap=… fps=…` lines — and stark_diag's periodic line reports
+# AKN-0109 (ROADMAP V0.1 exit 4) on the production image: Diagnostics
+# (row 2) refreshes once a second from akn_diag's sample — two
+# `diagnostics: heap=… fps=…` lines — and akn_diag's periodic line reports
 # drops=0 (every scenario is checked for that). The screen's pixels are
 # asserted on the host UI port (test/host/test_ui_diagnostics.c).
 name = "emu-v01-diag"

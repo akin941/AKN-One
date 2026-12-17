@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 check_radio_rx.py — the Wi-Fi/BLE radios are receive-only by construction (ROADMAP V2 Wi-Fi/BLE
-exit 4, ADR-0027 decision 3, docs/SECURITY_SCOPE.md §3). STARK-1009.
+exit 4, ADR-0027 decision 3, docs/SECURITY_SCOPE.md §3). AKN-1009.
 
 Scans every C source and header under components/, apps/ and main/ (comments and string literals
 removed first, so a comment that says "no deauth" is not a finding) and fails when:
@@ -10,7 +10,7 @@ removed first, so a comment that says "no deauth" is not a finding) and fails wh
     `esp_ble_*`, `esp_bt_*`) is not on the ALLOWED list — the receive-only set the two
     transports use today;
   * an allowed call appears outside its transport (Wi-Fi calls only in
-    components/stark_wifi_transport, BLE calls only in components/stark_ble_transport);
+    components/akn_wifi_transport, BLE calls only in components/akn_ble_transport);
   * a FORBIDDEN identifier appears anywhere: a transmit, inject, advertise, connect or
     station/AP-mode primitive (`esp_wifi_80211_tx`, `ble_gap_adv_*`, `WIFI_MODE_AP`, …), or an
     identifier that pairs a sending verb with deauthentication, disassociation, beacons or probes
@@ -30,10 +30,10 @@ import re
 import sys
 from pathlib import Path
 
-WIFI_DIR = "components/stark_wifi_transport"
-BLE_DIR = "components/stark_ble_transport"
+WIFI_DIR = "components/akn_wifi_transport"
+BLE_DIR = "components/akn_ble_transport"
 
-# The receive-only call set (STARK-1005, STARK-1006). Each entry: name -> directory it may live in.
+# The receive-only call set (AKN-1005, AKN-1006). Each entry: name -> directory it may live in.
 ALLOWED = {
     "esp_wifi_init": WIFI_DIR,
     "esp_wifi_deinit": WIFI_DIR,
@@ -69,7 +69,7 @@ FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 
-SEND_NAME = re.compile(r"\b(stark_(?:wifi|ble)_transport_[A-Za-z0-9_]*(?:tx|send|inject|transmit|"
+SEND_NAME = re.compile(r"\b(akn_(?:wifi|ble)_transport_[A-Za-z0-9_]*(?:tx|send|inject|transmit|"
                        r"adv|beacon|write)[A-Za-z0-9_]*)\s*\(")
 
 COMMENT_OR_STRING = re.compile(

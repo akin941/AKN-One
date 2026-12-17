@@ -43,10 +43,10 @@ const char *uartview_home_value(size_t row, bool log_on, size_t baud, size_t fmt
         case UARTHOME_LOG:
             return log_on ? "on" : "off";
         case UARTHOME_BAUD:
-            (void)snprintf(buf, n, "%u", (unsigned)stark_lab_uart_baud(baud));
+            (void)snprintf(buf, n, "%u", (unsigned)akn_lab_uart_baud(baud));
             return buf;
         case UARTHOME_FORMAT: {
-            const char *name = stark_lab_uart_fmt_name(fmt);
+            const char *name = akn_lab_uart_fmt_name(fmt);
             return name != NULL ? name : "";
         }
         case UARTHOME_MONITOR:
@@ -87,11 +87,11 @@ void uartview_count_text(uint32_t v, char *buf, size_t n)
 
 void uartview_settings_text(size_t baud, size_t fmt, char *buf, size_t n)
 {
-    const char *name = stark_lab_uart_fmt_name(fmt);
-    (void)snprintf(buf, n, "%u %s", (unsigned)stark_lab_uart_baud(baud), name != NULL ? name : "");
+    const char *name = akn_lab_uart_fmt_name(fmt);
+    (void)snprintf(buf, n, "%u %s", (unsigned)akn_lab_uart_baud(baud), name != NULL ? name : "");
 }
 
-void uartview_stats_text(const stark_lab_uart_stats_t *st, char *buf, size_t n)
+void uartview_stats_text(const akn_lab_uart_stats_t *st, char *buf, size_t n)
 {
     char rx[12];
     char err[12];
@@ -163,9 +163,9 @@ void uartview_row_span(bool hex, size_t count, size_t row, size_t *skip, size_t 
 void uartview_row_text(bool hex, const uint8_t *bytes, size_t len, char *buf, size_t n)
 {
     if (hex) {
-        (void)stark_lab_uart_hex_row(bytes, len, buf, n);
+        (void)akn_lab_uart_hex_row(bytes, len, buf, n);
     } else {
-        (void)stark_lab_uart_ascii_row(bytes, len, buf, n);
+        (void)akn_lab_uart_ascii_row(bytes, len, buf, n);
     }
 }
 
@@ -205,24 +205,24 @@ void uartview_status_text(uartlog_state_t log, const char *name, uint32_t bytes,
     }
 }
 
-const char *uartview_error_text(stark_err_t err)
+const char *uartview_error_text(akn_err_t err)
 {
     switch (err) {
-        case STARK_ERR_BUSY:
+        case AKN_ERR_BUSY:
             return "pins in use";
-        case STARK_ERR_NOT_SUPPORTED:
+        case AKN_ERR_NOT_SUPPORTED:
             return "pins not offered";
-        case STARK_ERR_NO_MEM:
+        case AKN_ERR_NO_MEM:
             return "no memory";
-        case STARK_ERR_STATE:
+        case AKN_ERR_STATE:
             return "not ready";
-        case STARK_OK:
-        case STARK_ERR_INVALID_ARG:
-        case STARK_ERR_TIMEOUT:
-        case STARK_ERR_NOT_FOUND:
-        case STARK_ERR_IO:
-        case STARK_ERR_NO_SPACE:
-        case STARK_ERR_CANCELLED:
+        case AKN_OK:
+        case AKN_ERR_INVALID_ARG:
+        case AKN_ERR_TIMEOUT:
+        case AKN_ERR_NOT_FOUND:
+        case AKN_ERR_IO:
+        case AKN_ERR_NO_SPACE:
+        case AKN_ERR_CANCELLED:
         default:
             return "failed";
     }

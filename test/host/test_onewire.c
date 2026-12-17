@@ -1,5 +1,5 @@
 /*
- * test_onewire.c — the 1-Wire core (TASKS.md STARK-1103, scripts/gen_onewire_vectors.py): the
+ * test_onewire.c — the 1-Wire core (TASKS.md AKN-1103, scripts/gen_onewire_vectors.py): the
  * CRC-8 against the application-note example and every generated code, Read ROM and Search ROM
  * over modelled buses of 1, 2, 3 and 8 devices and two codes that differ in one serial bit, an
  * empty bus and a line held low, DS18B20 scratchpads at every resolution, and the read-only
@@ -65,22 +65,22 @@ static void test_command_table_exhaustive(void)
         s_bus.n = 1u;
         memcpy(s_bus.dev[0].rom, k_ow_roms[0], 8u);
         (void)fake_ow_reset(&s_bus);
-        stark_err_t err = ow_command(&s_ow, (uint8_t)c);
+        akn_err_t err = ow_command(&s_ow, (uint8_t)c);
         bool ok = c == 0x33u || c == 0xF0u || c == 0x55u || c == 0xCCu || c == 0x44u || c == 0xBEu;
         TEST_ASSERT_EQUAL(ok, ow_command_allowed((uint8_t)c));
         if (ok) {
             allowed++;
-            TEST_ASSERT_EQUAL(STARK_OK, err);
+            TEST_ASSERT_EQUAL(AKN_OK, err);
             TEST_ASSERT_EQUAL(1u, s_bus.nlog);
             TEST_ASSERT_EQUAL_HEX8(c, s_bus.log[0]);
         } else {
-            TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED, err);
+            TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, err);
             TEST_ASSERT_EQUAL(0u, s_bus.nlog); /* nothing reached the wire */
             TEST_ASSERT_EQUAL(0u, s_bus.nbits);
         }
     }
     TEST_ASSERT_EQUAL(6u, allowed);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_command(NULL, 0x33u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_command(NULL, 0x33u));
 }
 
 static void test_read_rom(void)
@@ -88,19 +88,19 @@ static void test_read_rom(void)
     uint8_t one[1] = {5};
     wire(one, 1u);
     uint8_t rom[8];
-    TEST_ASSERT_EQUAL(STARK_OK, ow_read_rom(&s_ow, rom));
+    TEST_ASSERT_EQUAL(AKN_OK, ow_read_rom(&s_ow, rom));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(k_ow_roms[5], rom, 8);
     /* Two devices answer at once: the wired-AND fails the CRC. */
     uint8_t two[2] = {0, 1};
     wire(two, 2u);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ow_read_rom(&s_ow, rom));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ow_read_rom(&s_ow, rom));
     wire(NULL, 0u);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, ow_read_rom(&s_ow, rom));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, ow_read_rom(&s_ow, rom));
     fake_ow_init(&s_bus);
     s_bus.stuck_low = true;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ow_read_rom(&s_ow, rom));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_read_rom(NULL, rom));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_read_rom(&s_ow, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ow_read_rom(&s_ow, rom));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_read_rom(NULL, rom));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_read_rom(&s_ow, NULL));
 }
 
 static void test_search_buses(void)
@@ -111,14 +111,14 @@ static void test_search_buses(void)
         ow_search_t s;
         memset(&s, 0, sizeof s);
         unsigned found = 0u;
-        while (ow_search_next(&s, &s_ow) == STARK_OK) {
+        while (ow_search_next(&s, &s_ow) == AKN_OK) {
             TEST_ASSERT_LESS_THAN_MESSAGE(v->n, found, v->name);
             TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(k_ow_roms[v->order[found]], s.rom, 8, v->name);
             found++;
         }
         TEST_ASSERT_EQUAL_MESSAGE(v->n, found, v->name);
         TEST_ASSERT_TRUE_MESSAGE(s.done, v->name);
-        TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
+        TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
         /* Only Search ROM was ever sent. */
         for (unsigned i = 0u; i < s_bus.nlog; i++) {
             TEST_ASSERT_EQUAL_HEX8(0xF0u, s_bus.log[i]);
@@ -131,15 +131,15 @@ static void test_search_empty_and_stuck(void)
     ow_search_t s;
     memset(&s, 0, sizeof s);
     wire(NULL, 0u);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
     memset(&s, 0, sizeof s);
     fake_ow_init(&s_bus);
     s_bus.stuck_low = true; /* presence, then 0 on every read: an all-zero code */
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ow_search_next(&s, &s_ow));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ow_search_next(&s, &s_ow));
     TEST_ASSERT_TRUE(s.done);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_search_next(NULL, &s_ow));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_search_next(&s, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, ow_search_next(&s, &s_ow));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_search_next(NULL, &s_ow));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_search_next(&s, NULL));
 }
 
 static bool vanish_reset(void *ctx)
@@ -159,7 +159,7 @@ static void test_search_device_leaves(void)
     ow_bus_t bus = {vanish_reset, fake_ow_read_bit, fake_ow_write_bit, &s_bus};
     ow_search_t s;
     memset(&s, 0, sizeof s);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ow_search_next(&s, &bus));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ow_search_next(&s, &bus));
     TEST_ASSERT_TRUE(s.done);
 }
 
@@ -169,22 +169,22 @@ static void test_match_and_scratchpad(void)
     wire(three, 3u);
     memcpy(s_bus.dev[1].scratch, k_ow_sps[5].sp, 9u);
     TEST_ASSERT_TRUE(fake_ow_reset(&s_bus));
-    TEST_ASSERT_EQUAL(STARK_OK, ow_match_rom(&s_ow, k_ow_roms[3]));
-    TEST_ASSERT_EQUAL(STARK_OK, ow_command(&s_ow, OW_CMD_READ_SCRATCHPAD));
+    TEST_ASSERT_EQUAL(AKN_OK, ow_match_rom(&s_ow, k_ow_roms[3]));
+    TEST_ASSERT_EQUAL(AKN_OK, ow_command(&s_ow, OW_CMD_READ_SCRATCHPAD));
     uint8_t sp[9];
     ow_read_bytes(&s_ow, sp, 9u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(k_ow_sps[5].sp, sp, 9);
     ds18b20_t t;
-    TEST_ASSERT_EQUAL(STARK_OK, ds18b20_scratchpad(sp, &t));
+    TEST_ASSERT_EQUAL(AKN_OK, ds18b20_scratchpad(sp, &t));
     TEST_ASSERT_EQUAL(k_ow_sps[5].c16, t.c16);
     /* Skip ROM and Convert T on a single device. */
     TEST_ASSERT_TRUE(fake_ow_reset(&s_bus));
-    TEST_ASSERT_EQUAL(STARK_OK, ow_command(&s_ow, OW_CMD_SKIP_ROM));
-    TEST_ASSERT_EQUAL(STARK_OK, ow_command(&s_ow, OW_CMD_CONVERT_T));
+    TEST_ASSERT_EQUAL(AKN_OK, ow_command(&s_ow, OW_CMD_SKIP_ROM));
+    TEST_ASSERT_EQUAL(AKN_OK, ow_command(&s_ow, OW_CMD_CONVERT_T));
     TEST_ASSERT_EQUAL(1u, s_bus.converts);
     TEST_ASSERT_TRUE(fake_ow_read_bit(&s_bus)); /* conversion done */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_match_rom(NULL, k_ow_roms[0]));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ow_match_rom(&s_ow, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_match_rom(NULL, k_ow_roms[0]));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ow_match_rom(&s_ow, NULL));
 }
 
 static void test_scratchpads(void)
@@ -192,22 +192,22 @@ static void test_scratchpads(void)
     for (size_t i = 0u; i < FAKE_OW_SPS; i++) {
         const fake_ow_sp_vec_t *v = &k_ow_sps[i];
         ds18b20_t t;
-        TEST_ASSERT_EQUAL(STARK_OK, ds18b20_scratchpad(v->sp, &t));
+        TEST_ASSERT_EQUAL(AKN_OK, ds18b20_scratchpad(v->sp, &t));
         TEST_ASSERT_EQUAL(v->resolution, t.resolution);
         TEST_ASSERT_EQUAL(v->c16, t.c16);
         TEST_ASSERT_EQUAL(v->power_on_value, t.power_on_value);
         uint8_t bad[9];
         memcpy(bad, v->sp, 9u);
         bad[0] ^= 0x01u;
-        TEST_ASSERT_EQUAL(STARK_ERR_IO, ds18b20_scratchpad(bad, &t));
+        TEST_ASSERT_EQUAL(AKN_ERR_IO, ds18b20_scratchpad(bad, &t));
     }
     static const uint8_t ff[9] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     static const uint8_t zero[9] = {0};
     ds18b20_t t;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ds18b20_scratchpad(ff, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, ds18b20_scratchpad(zero, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ds18b20_scratchpad(NULL, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ds18b20_scratchpad(ff, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ds18b20_scratchpad(ff, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, ds18b20_scratchpad(zero, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ds18b20_scratchpad(NULL, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ds18b20_scratchpad(ff, NULL));
 }
 
 int main(void)

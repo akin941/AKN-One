@@ -1,5 +1,5 @@
 /*
- * test_menu_model.c — host tests for the list-menu model (STARK-0018,
+ * test_menu_model.c — host tests for the list-menu model (AKN-0018,
  * TESTING.md §2 "menu model").
  */
 #include "ui_menu_model.h"
@@ -144,7 +144,7 @@ void test_disabled_items_are_skipped(void)
     assert_at(1, 0); /* item 1 on the first row would hide non-selectable 0: shown too */
 }
 
-/* ---- header reveal (STARK-0107) ------------------------------------------ */
+/* ---- header reveal (AKN-0107) ------------------------------------------ */
 
 void test_selection_below_a_header_keeps_the_header_in_view(void)
 {

@@ -1,6 +1,6 @@
 /*
  * test_uart_views.c — the UART app's rows and texts (apps/app_uart/uart_views.c, TASKS.md
- * STARK-0705): the home list, the monitor's header and its windows into the ring (rows aligned to
+ * AKN-0705): the home list, the monitor's header and its windows into the ring (rows aligned to
  * the newest byte, every scroll position), the counts, the Send view's rows and byte editor (every
  * byte reachable from every other by the nibble steps) and the texts of the failures. Pure.
  */
@@ -96,14 +96,14 @@ static void test_the_monitor_header(void)
     TEST_ASSERT_EQUAL_STRING("1200 7E1", b);
     uartview_settings_text(0, 9, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("1200 ", b);
-    stark_lab_uart_stats_t st = {.rx = 1234};
+    akn_lab_uart_stats_t st = {.rx = 1234};
     uartview_stats_text(&st, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("rx 1234  err 0  lost 0", b);
-    st = (stark_lab_uart_stats_t){
+    st = (akn_lab_uart_stats_t){
         .rx = 123456, .framing = 3, .parity = 4, .overrun = 5, .lost = 20000};
     uartview_stats_text(&st, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("rx 123.4k  err 12  lost 20.0k", b);
-    st = (stark_lab_uart_stats_t){.framing = 0xFFFFFFFFu, .parity = 0xFFFFFFFFu};
+    st = (akn_lab_uart_stats_t){.framing = 0xFFFFFFFFu, .parity = 0xFFFFFFFFu};
     uartview_stats_text(&st, b, sizeof b); /* the sum does not wrap */
     TEST_ASSERT_EQUAL_STRING("rx 0  err 4294.9M  lost 0", b);
     TEST_ASSERT_TRUE(strlen(b) <= 40); /* it fits the 40 columns of the 8x16 font */
@@ -227,16 +227,16 @@ static void test_the_status_line(void)
 
 static void test_failure_texts(void)
 {
-    TEST_ASSERT_EQUAL_STRING("pins in use", uartview_error_text(STARK_ERR_BUSY));
-    TEST_ASSERT_EQUAL_STRING("pins not offered", uartview_error_text(STARK_ERR_NOT_SUPPORTED));
-    TEST_ASSERT_EQUAL_STRING("no memory", uartview_error_text(STARK_ERR_NO_MEM));
-    TEST_ASSERT_EQUAL_STRING("not ready", uartview_error_text(STARK_ERR_STATE));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_ERR_IO));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_ERR_TIMEOUT));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_ERR_NO_SPACE));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_ERR_NOT_FOUND));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_ERR_INVALID_ARG));
-    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(STARK_OK));
+    TEST_ASSERT_EQUAL_STRING("pins in use", uartview_error_text(AKN_ERR_BUSY));
+    TEST_ASSERT_EQUAL_STRING("pins not offered", uartview_error_text(AKN_ERR_NOT_SUPPORTED));
+    TEST_ASSERT_EQUAL_STRING("no memory", uartview_error_text(AKN_ERR_NO_MEM));
+    TEST_ASSERT_EQUAL_STRING("not ready", uartview_error_text(AKN_ERR_STATE));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_IO));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_TIMEOUT));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_NO_SPACE));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_NOT_FOUND));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_INVALID_ARG));
+    TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_OK));
 }
 
 static void test_the_canned_sends(void)
@@ -266,7 +266,7 @@ static void test_the_canned_sends(void)
     TEST_ASSERT_EQUAL_STRING("", uartview_canned_label(5));
     for (size_t i = 0; i < UARTAPP_CANNED; i++) { /* every canned send fits one send */
         (void)uartview_canned(i, &n);
-        TEST_ASSERT_TRUE(n >= 1u && n <= STARK_LAB_UART_SEND_MAX);
+        TEST_ASSERT_TRUE(n >= 1u && n <= AKN_LAB_UART_SEND_MAX);
     }
 }
 

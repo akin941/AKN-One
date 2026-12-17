@@ -1,6 +1,6 @@
 /*
  * test_ui_displaytest.c — the real Display Test screen on the host UI test
- * port (TASKS.md STARK-0102, docs/VALIDATION.md §3.3): its Latin-1/Turkish
+ * port (TASKS.md AKN-0102, docs/VALIDATION.md §3.3): its Latin-1/Turkish
  * sample rows, in both fonts, are pixel-identical to a direct gfx_text()
  * render of the same string. This is the display-boundary replacement for
  * a screenshot; the panel glass is a HIL check.
@@ -8,16 +8,16 @@
 #include <stdio.h>
 #include <string.h>
 #include "gfx_font.h"
-#include "stark_app.h"
-#include "stark_display.h"
-#include "stark_event.h"
-#include "stark_hal_host_control.h"
-#include "stark_ui.h"
+#include "akn_app.h"
+#include "akn_display.h"
+#include "akn_event.h"
+#include "akn_hal_host_control.h"
+#include "akn_ui.h"
 #include "ui_port.h"
 #include "unity.h"
 
-extern const stark_app_t app_displaytest;
-static const stark_app_t *const k_apps[] = {&app_displaytest};
+extern const akn_app_t app_displaytest;
+static const akn_app_t *const k_apps[] = {&app_displaytest};
 
 /* Must match apps/app_displaytest/app_displaytest.c. */
 #define SAMPLE   "ÇĞİÖŞÜ çğıöşü äéñß"
@@ -57,13 +57,13 @@ static void assert_row_is_sample(const gfx_font_t *f, int16_t y)
 static void test_displaytest_sample_rows(void)
 {
     hal_host_set_now_us(0);
-    TEST_ASSERT_EQUAL(STARK_OK, stark_event_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_display_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_ui_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_init(k_apps, sizeof k_apps / sizeof k_apps[0]));
-    stark_ui_tick();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("displaytest"));
-    stark_ui_tick();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_event_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, sizeof k_apps / sizeof k_apps[0]));
+    akn_ui_tick();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("displaytest"));
+    akn_ui_tick();
     TEST_ASSERT_TRUE(ui_port_log_contains("app: start displaytest"));
     (void)ui_port_dump_ppm("ui_displaytest.ppm");
 

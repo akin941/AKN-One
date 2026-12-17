@@ -1,614 +1,401 @@
-# TASKS — AKN ONE implementation backlog
+# TASKS — AKN ONE V1 implementation backlog
 
 **How to use this file.** Work top to bottom. Take exactly one task, satisfy every
 acceptance criterion, stop, and let it be reviewed. Do **not** batch tasks. Do **not**
 implement anything a later task owns — an unused abstraction created early is a defect.
 
-Every task is written to be completable in one focused session. If a task turns out to
-be bigger than that, stop and split it rather than growing it.
+Every task is sized for one focused session. If it turns out larger, stop and split it.
 
-**Legend:** `Deps` = task IDs that must be complete first. `AC` = acceptance criteria,
-all of which must hold. Definition of done also requires [PROJECT.md §9](PROJECT.md).
+**Legend.** `Status`: PLANNED / IN PROGRESS / IMPLEMENTED / HOST_VERIFIED / SIM_VERIFIED /
+HIL_VERIFIED / BLOCKED. `Deps` = tasks that must complete first. `AC` = acceptance criteria.
+Definition of done also requires [PROJECT.md §8](PROJECT.md). V1 uses the existing hardware
+inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ---
 
-# Phase 1: Foundation (Weeks 1-2)
+## V1 foundation
 
-## AKN-0001 — Wi-Fi attack infrastructure setup
+### AKN-0001 — Wi-Fi attack infrastructure (existing skeleton)
 
-**Goal.** Establish the architectural foundation for all Wi-Fi attacks with monitor mode, frame construction, and transmission capabilities.
-
-**Files.** `components/stark_wifi_attack/` (new), including core/, port/, app/ subdirectories; CMakeLists.txt updates; ARCHITECTURE.md update.
-
-**Deps.** none
-
+**Status.** IN PROGRESS — pure frame builder and radio port skeleton committed; verify and complete ACs.
+**Goal.** Provide the shared Wi-Fi attack foundation: pure 802.11 management-frame construction and a thin ESP32-S3 radio port for monitor/promiscuous receive and frame transmission.
+**Files.** existing `wifi_attack` component: `core` frame builder (`dot11_mgmt.c`, public header), `port/wifi_attack_port.c`; host test `test_dot11_mgmt.c`; ADR; `scripts/check_radio_rx.py` update.
+**Deps.** none.
 **AC.**
-1. Component structure follows pure core + thin port pattern established in codebase
-2. Monitor/promiscuous mode can be entered and exited via `stark_wifi_attack_monitor()` API
-3. Basic 802.11 frame construction functions exist for management frames (deauth, probe)
-4. Frame transmission works via `esp_wifi_80211_tx()` integration
-5. Layer checking passes (`scripts/check_layers.py`)
-6. Host tests validate frame construction byte-level correctness
+1. Pure builder builds valid deauth, disassoc, probe request/response frames with correct MAC addresses, frame control, reason/status code and IEs; host byte-level vectors pass.
+2. Monitor/promiscuous enter/exit and channel set are exposed through a bounded radio API with start/stop symmetry and no radio activity before start.
+3. `esp_wifi_80211_tx()` sends exactly the built bytes; errors map to project error codes; TX refuses closed/invalid state.
+4. Radio lock (`check_radio_rx.py`) is replaced by the ADR-approved TX-capable policy in the same change; SSID/PMK/EAPOL data are never stored in frame builders.
+5. Layer check green; no GPIO or pin constants in the component.
+**Tests.** HOST (frame vectors) · EMU (no radio, port compile only) · HIL (later tasks observe frames).
+**Out of scope.** Specific attack apps; full-frame capture buffer (AKN-0004).
 
-**Out of scope.** Specific attack implementations (those come in later tasks).
+### AKN-0002 — Internal-flash storage backend
 
----
-
-## AKN-0002 — Deauthentication attack implementation
-
-**Goal.** Implement targeted and broadcast deauthentication attacks against Wi-Fi clients/APs.
-
-**Files.** `components/stark_wifi_attack/core/deauth.c`, `components/stark_wifi_attack/app/deauth_app.c`, UI integration files, host tests.
-
-**Deps.** AKN-0001
-
+**Status.** PLANNED
+**Goal.** Make V1 persistent storage work without a microSD card: a dedicated LittleFS/SPIFFS "storage" partition in the 16 MB internal flash behind the existing storage abstraction.
+**Files.** existing storage service and storage-medium interface; new internal-flash medium backend; partition table; Kconfig; host/emulator tests.
+**Deps.** none.
 **AC.**
-1. Can construct valid 802.11 deauthentication frames with correct headers and reason codes
-2. Targeted mode: send deauth to specific client/AP pair (user selects from scan results)
-3. Broadcast mode: send deauth to all clients on a channel
-4. Continuous mode: repeat deauth frames at user-configurable interval
-5. UI flow: scan → select target → configure parameters → start/stop attack
-6. Real-time feedback shows frames sent and observed disconnections
-7. Host tests validate frame construction; hardware test verifies actual client disconnection
+1. A dedicated "storage" partition is defined in the 16 MB flash table alongside the existing OTA/fwstage layout, with no overlap and build-time size validation.
+2. Existing storage API (states, atomic file write, append, list, remove, directories for captures/logs/apps/config/scripts) works unchanged on the flash backend.
+3. Medium selection is automatic at init: internal flash when no SD card answers; HW-203 SD remains the same abstraction for when a card is fitted.
+4. Power-loss/format/error paths are handled without crash; free-space reporting reflects the flash partition.
+5. Emulator test image exercises mount/write/read/list/delete; host test covers core path/name rules.
+**Tests.** HOST (path/name/format rules) · EMU (storage image) · HIL (none required without card).
+**Out of scope.** USB MSC export (AKN-0003); SD hardware bring-up.
 
-**Out of scope.** WPA3-specific deauth handling (not in V1 scope).
+### AKN-0003 — USB MSC storage export mode
 
----
-
-## AKN-0003 — Packet monitoring and injection framework
-
-**Goal.** Implement real-time packet capture, filtering, analysis, and custom packet injection.
-
-**Files.** `components/stark_wifi_attack/core/monitor.c`, `components/stark_wifi_attack/port/monitor.c`, UI integration, host tests.
-
-**Deps.** AKN-0001
-
+**Status.** PLANNED
+**Goal.** Expose the device's V1 storage as a USB mass-storage drive on a PC using the existing USB MSC device path, so captured files can be copied off the device.
+**Files.** existing USB MSC device component; storage service integration; file/System UI action; host/emulator tests; ADR if policy/partition ownership changes.
+**Deps.** AKN-0002.
 **AC.**
-1. Can enter monitor mode and capture all nearby Wi-Fi traffic
-2. Packet filtering by frame type, source/destination MAC, SSID works correctly
-3. Custom packet injection with arbitrary payloads succeeds via `esp_wifi_80211_tx()`
-4. Captured packets saved to SD card in documented format (PCAP-like)
-5. Basic protocol dissection displays meaningful information on screen (HTTP, DNS, TCP/IP headers)
-6. Real-time packet capture and display works with configurable refresh rate
-7. Host tests validate frame parsing and filtering logic
+1. Operator arms export explicitly from the UI; USB stack starts only while armed, never at boot and never unrequested.
+2. PC sees one removable drive containing the storage partition; files written by apps are readable and writable by the PC.
+3. Storage service is detached or quiesced safely while exported, and re-attached on stop; concurrent app writes are refused/queued with a clear message.
+4. Existing firmware-update staging volume path (dormant in V1) is not broken or reused for user storage.
+5. Export stop is always available and leaves storage mounted; host/emulator tests cover state machine and refusal paths.
+**Tests.** HOST (responsibility/state logic) · EMU (USB test image with fake host) · HIL (enumerate on PC).
+**Out of scope.** USB host/flash-drive mode (V2).
 
-**Out of scope.** Advanced protocol analysis beyond basic header dissection.
+### AKN-0004 — Full-frame promiscuous RX buffer and channel/RSSI history
 
----
-
-# Phase 2: Advanced Wi-Fi Attacks (Weeks 3-4)
-
-## AKN-0004 — Evil twin / evil portal attack
-
-**Goal.** Create rogue access points that mimic legitimate networks to capture credentials via captive portals.
-
-**Files.** `components/stark_wifi_attack/core/evil_twin.c`, `components/stark_wifi_attack/port/ap_mode.c`, captive portal HTML templates, UI integration, host tests.
-
-**Deps.** AKN-0001, AKN-0003
-
+**Status.** PLANNED
+**Goal.** Replace the 128-byte-truncated promiscuous receive assumption with a full-frame capture buffer and a channel/RSSI/acquisition history shared by Wi-Fi features.
+**Files.** existing Wi-Fi service/transport and receive dissector; new pure capture/history core; transport callback changes; host tests; emulator tests with fake frames.
+**Deps.** AKN-0001.
 **AC.**
-1. Can create rogue AP with custom SSID, channel, and security settings (WPA2-PSK)
-2. Captive portal serves HTML page to connected clients via ESP-IDF http_server component
-3. Captured credentials are displayed on screen and saved to SD card with timestamp
-4. Multiple built-in portal templates available (generic Wi-Fi login, social media mimic, email service mimic)
-5. Custom HTML templates can be loaded from SD card
-6. Handles multiple simultaneous client connections (up to 4)
-7. Host tests validate HTML template parsing and credential extraction logic
+1. Promiscuous RX copies complete 802.11 frames up to the documented maximum frame length, not truncated at 128 bytes; truncated input is flagged, never silently parsed.
+2. Channel scanning/hopping and per-channel RSSI/frame-count history are maintained in a bounded ring with deterministic timestamps.
+3. Capture path can feed the existing frame parser and a PCAP export writer without copying through the UI task; memory use stays within the documented budget.
+4. No transmit path is added by this task; radio state start/stop remains explicit and symmetric.
+5. Host tests validate capture record layout, truncation flags and history math; emulator uses fake frames.
+**Tests.** HOST · EMU (fake transport).
+**Out of scope.** Attack actions, pcap file export UI (feature tasks).
 
-**Out of scope.** HTTPS interception (requires certificate infrastructure not in V1).
+### AKN-0010 — BLE TX / advertising infrastructure
 
----
-
-## AKN-0005 — PMKID capture attack
-
-**Goal.** Capture PMKID values from Wi-Fi networks for offline password cracking.
-
-**Files.** `components/stark_wifi_attack/core/pmkid.c`, UI integration, host tests.
-
-**Deps.** AKN-0001, AKN-0003
-
+**Status.** PLANNED
+**Goal.** Add a thin BLE transmit/advertising port and pure advertisement builders so BLE spam/spoofing features can transmit valid advertisements while keeping existing scan-only behavior intact.
+**Files.** existing BLE service/transport; new pure advertising builder; BLE TX port; policy/limit core; host tests; emulator tests; update radio lock in ADR.
+**Deps.** none.
 **AC.**
-1. Can detect and capture EAPOL frames containing PMKID values in monitor mode
-2. Correctly parses and extracts PMKID from frame data (HMAC-SHA1 validation)
-3. Displays captured PMKID with associated network information (SSID, BSSID, timestamp)
-4. Saves captures to SD card in documented format compatible with cracking tools (hashcat/john)
-5. Works against both WPA-PSK and WPA2-PSK networks
-6. Host tests validate EAPOL frame parsing and PMKID extraction logic
+1. Pure builders produce valid advertising payloads: flags, service UUID list, local name, manufacturer data, iBeacon and Eddystone frame layouts; host byte vectors pass.
+2. Port starts/stops non-connectable advertising at a caller-specified interval through the BLE stack; start/stop is symmetric and never starts at boot.
+3. Rate/duration limits are enforced by a pure policy core; callers cannot exceed configured limits.
+4. Radio receive-only lock is updated in the same ADR-approved change; scanning remains passive and unaffected.
+5. Emulator compiles the port with a fake seam; host tests cover builders and policy.
+**Tests.** HOST · EMU.
+**Out of scope.** Spam app UI/presets (AKN-0011); connection flood (V1.1).
 
-**Out of scope.** Offline password cracking itself (that's done on external machine).
+### AKN-0013 — RC522 Crypto1/MFAuthent offensive driver
 
----
-
-## AKN-0006 — WPS PIN brute force attack
-
-**Goal.** Brute-force WPS PIN codes to gain access to protected Wi-Fi networks.
-
-**Files.** `components/stark_wifi_attack/core/wps.c`, UI integration, host tests.
-
-**Deps.** AKN-0001, AKN-0003
-
+**Status.** PLANNED
+**Goal.** Replace the deliberately read-only RC522 behaviour with a driver supporting MIFARE Classic authentication and block read/write, plus hooks for dictionary auth and dump flows.
+**Files.** existing NFC service/RC522 pure core and transport; new Crypto1/auth and block R/W functions; host tests with known vectors; ADR for the read-only policy change.
+**Deps.** none.
 **AC.**
-1. Can detect WPS-enabled access points during scanning (via probe responses/beacon frames)
-2. Constructs valid WPS negotiation messages (M1-M8) with correct formatting
-3. Brute-force algorithm correctly iterates through PIN space using split verification (first 4 digits, then last 3)
-4. Handles AP lockout/rate limiting with appropriate backoff and randomized timing
-5. Successfully derives PSK from discovered PIN and connects to network
-6. Displays progress and estimated time remaining during attack
-7. Host tests validate WPS message construction, PIN checksum calculation, and brute-force algorithm logic
+1. Driver authenticates ISO14443A MIFARE Classic sectors with supplied 6-byte keys (Crypto1/MFAuthent sequence) and reports auth success/failure distinctly.
+2. Block read/write works for documented data blocks; sector trailer writes are gated and refused unless explicitly armed and confirmed.
+3. Operations have timeouts and abort cleanly on card removal; no card emulation or UID spoofing is added (hardware cannot).
+4. Pure Crypto1/PRNG/parity logic is host-tested against known vectors; hardware SPI transaction boundaries are covered by port tests.
+5. Type 2 NDEF read/write path and existing tag-identify behaviour remain working; `check_lf_ro.py`-style locks are not weakened outside the approved ADR.
+**Tests.** HOST · HIL (real RC522 and verified cards).
+**Out of scope.** Card emulation (V2 PN532/PN7160); nested/hardnested on-device recovery.
 
-**Out of scope.** Pixie Dust attack variant (requires additional crypto libraries not in V1).
+### AKN-0019 — Hardware Lab & Diagnostics completion
 
----
-
-# Phase 3: Network Attacks (Weeks 5-6)
-
-## AKN-0007 — ARP spoofing/poisoning attack
-
-**Goal.** Insert attacker into communication between two hosts by poisoning their ARP caches.
-
-**Files.** `components/stark_net_attack/` (new), including core/arp.c, port/, app/; UI integration, host tests.
-
-**Deps.** AKN-0001
-
+**Status.** PLANNED
+**Goal.** Bring the existing lab/diagnostics components to V1 acceptance on the breadboard kit: UART console, I2C scan, GPIO/PWM/frequency measurement and self-test, with honest pin availability.
+**Files.** existing lab/diagnostic/board components and apps (GPIO, I2C, SPI, UART, Self-Test); board classification/kit fixups; host tests; HIL checklist.
+**Deps.** none (AKN-0002 optional for report export).
 **AC.**
-1. Can discover hosts on local network via ARP scanning
-2. Constructs valid gratuitous ARP reply packets with correct headers
-3. Successfully poisons ARP caches of target hosts (verified via `arp -a` on victims)
-4. Can optionally forward traffic between poisoned hosts (MITM mode)
-5. Attack can be started, stopped, and targeted through UI
-6. Host tests validate ARP packet construction and IP/MAC address manipulation logic
-
-**Out of scope.** IPv6 NDP spoofing (not in V1 scope).
+1. UART console (monitor/send/loopback/auto-baud) works on lab UART 38/39 with CP2102 at 3.3 V TTL and refuses unsupported pin/level use.
+2. I2C scan/report works on pins 1/2 when a device is present and reports an empty bus cleanly when not.
+3. GPIO/PWM output and frequency/duty measurement work on offered lab pins with confirmation and safe release to hi-Z.
+4. Self-test runs automated checks and operator-attested checks on the kit; report export works using V1 storage when available.
+5. No GPIO numbers outside board source; host tests cover pin classification and view logic.
+**Tests.** HOST · EMU · HIL (CP2102, I2C device, bench measurement).
+**Out of scope.** New lab hardware or oscilloscope-level features.
 
 ---
 
-## AKN-0008 — DNS spoofing attack
+## V1 Wi-Fi features
 
-**Goal.** Redirect users to attacker-controlled servers by providing fake DNS responses.
+### AKN-0005 — Wi-Fi Survey & Security Analyzer
 
-**Files.** `components/stark_net_attack/core/dns.c`, UI integration, host tests.
-
-**Deps.** AKN-0007
-
+**Status.** PLANNED
+**Goal.** Deliver feature 1: AP scan, channel/RSSI history and security audit (RSN/WPS/cipher/PMF) with honest security findings.
+**Files.** existing Wi-Fi survey/dissector cores and service; new security-audit pure core (RSN IE, WPS IE, AKM/cipher/PMF); new V1 app; host tests; emulator tests; save to V1 storage.
+**Deps.** AKN-0004.
 **AC.**
-1. Can intercept DNS queries from target hosts (via ARP spoofing MITM position)
-2. Constructs valid DNS responses with custom IP addresses and correct headers
-3. Response ID matches original query ID for proper client association
-4. Can target specific domains or spoof all DNS queries
-5. Attack integrates with ARP spoofing for full MITM capability
-6. Host tests validate DNS packet parsing, construction, and domain name encoding/decoding
+1. AP list shows SSID, BSSID, channel, RSSI, PHY/band and first/last seen; channel/RSSI history graph is available from the capture history.
+2. Security audit parses RSN/WPA IEs and reports cipher suites, AKM, PMF (802.11w) capability/required, WEP/open flags and WPS presence/enabled state.
+3. Findings use careful wording ("WPS enabled", "PMF absent", "open") and never claim a vulnerability that was not observed.
+4. Survey can be saved to V1 storage and read back; identifiers stay on screen/storage, not console logs.
+5. Host tests validate IE parsing on spec-derived vectors; emulator uses fake frames.
+**Tests.** HOST · EMU · HIL (real APs).
+**Out of scope.** Active probing or authentication.
 
-**Out of scope.** DNSSEC bypass (not in V1 scope).
+### AKN-0006 — Wi-Fi Deauth/Dissoc attack
 
----
-
-## AKN-0009 — DHCP starvation attack
-
-**Goal.** Exhaust DHCP server's address pool to prevent legitimate clients from obtaining addresses.
-
-**Files.** `components/stark_net_attack/core/dhcp.c`, UI integration, host tests.
-
-**Deps.** AKN-0007
-
+**Status.** PLANNED
+**Goal.** Deliver feature 2: targeted/broadcast deauth and disassociation against authorised APs/clients, with reason code, duration limit and stop.
+**Files.** `wifi_attack` pure deauth/dissoc controller loop; frame builder extensions if needed; new app UI; host tests; HIL checklist.
+**Deps.** AKN-0001, AKN-0004, AKN-0005 (target selection).
 **AC.**
-1. Can generate DHCPDISCOVER packets with randomized fake MAC addresses
-2. Attack rate is configurable (packets per second) through UI
-3. Successfully exhausts DHCP address pool on test network
-4. Legitimate clients unable to obtain IP addresses during attack
-5. Attack can be stopped and network recovers normally afterward
-6. Host tests validate DHCP packet construction, transaction ID generation, and option field encoding
+1. User selects a target from the survey (AP/client pair) or broadcast on a channel, and chooses reason code, interval and bounded duration.
+2. Explicit confirmation names target BSSID/MAC and duration before TX starts; BACK/stop stops immediately and returns the radio to a safe state.
+3. Counters show frames sent, interval, elapsed/remaining time and stop reason; no hidden background continuation.
+4. UI warns that WPA3/802.11w PMF prevents deauth and labels the active mode honestly.
+5. Pure controller/state tests and frame byte vectors pass; HIL observes client disconnection on an owned test network.
+**Tests.** HOST · HIL.
+**Out of scope.** PMF bypass; WPS attacks (V1.1).
 
-**Out of scope.** Rogue DHCP server setup (not in V1 scope).
+### AKN-0007 — Beacon Spam / Probe Request Flood
 
----
-
-# Phase 4: BLE & RFID Attacks (Weeks 7-8)
-
-## AKN-0010 — BLE spam/flooding attack
-
-**Goal.** Overwhelm nearby BLE devices or scanners with excessive advertisements.
-
-**Files.** `components/stark_ble_attack/` (new), including core/spam.c, port/, app/; UI integration, host tests.
-
-**Deps.** none (uses existing ESP32-S3 BLE stack)
-
+**Status.** PLANNED
+**Goal.** Deliver feature 3: configurable beacon spam and probe request flood with bounded rate, duration and stop.
+**Files.** `wifi_attack` pure builders for beacon and probe-request frames; flood controller core; app UI; host tests; HIL checklist.
+**Deps.** AKN-0001, AKN-0004.
 **AC.**
-1. Can generate and transmit BLE advertisements at configurable rates
-2. Supports multiple flooding modes: advertisement spam, connection attempts, UUID spam
-3. Attack intensity is user-configurable through UI
-4. Successfully interferes with normal BLE operation in test environment (verified with phone scanner app)
-5. Attack can be started, stopped, and monitored through UI
-6. Host tests validate advertisement data construction and UUID generation logic
+1. Builders generate valid beacon frames (fixed parameters + SSID/IE) and probe requests (wildcard or SSID list) with host byte vectors.
+2. App supports fixed SSID list, random/generated SSID mode and probe flood mode with configurable rate/burst interval and bounded duration.
+3. Explicit confirmation and stop path; counters show frames sent and elapsed time; radio channel selection is visible.
+4. UI states this is frame-level spam, not continuous RF jamming.
+5. Host tests cover builders, SSID limits and rate math; HIL observes frames on a second device.
+**Tests.** HOST · HIL.
+**Out of scope.** True RF jamming; deauth (AKN-0006).
 
-**Out of scope.** Targeted BLE device attacks beyond flooding (not in V1 scope).
+### AKN-0008 — Evil Twin + Captive Portal
 
----
-
-## AKN-0011 — Card cloning & emulation attack
-
-**Goal.** Copy RFID/NFC card data and emulate the original card for access control bypass.
-
-**Files.** `components/stark_rfid_attack/` (new), including core/clone.c, app/; UI integration, host tests.
-
-**Deps.** none (uses existing stark_nfc component)
-
+**Status.** PLANNED
+**Goal.** Deliver feature 4: rogue AP with HTTP captive portal and DNS redirect to capture submitted credentials on authorised networks.
+**Files.** `wifi_attack` AP-mode port, HTTP server, DNS redirect core/port; portal template core; capture store; app UI; host tests; emulator tests; HIL checklist.
+**Deps.** AKN-0001, AKN-0002, AKN-0005 (SSID/channel selection).
 **AC.**
-1. Can read complete data from Mifare Classic 1K/4K and Ultralight cards
-2. Stores cloned card images to SD card with metadata (date, location, notes, UID)
-3. Can write stored images to blank/rewritable cards
-4. Emulated cards successfully interact with test readers
-5. Card database UI allows browsing, selecting, and managing cloned cards
-6. Host tests validate card image format validation and sector/block data manipulation logic
+1. User selects SSID/channel/security mode, chooses a built-in or user-stored portal template, confirms and starts the AP; stop tears down AP/HTTP/DNS cleanly.
+2. HTTP server serves the portal and records form submissions with timestamp and client address into V1 storage; DNS redirect sends client queries to the device portal address.
+3. UI displays connected clients and captures; captures are readable from the file manager.
+4. UI/documentation states the single-radio limit: the same radio cannot run evil twin AP and deauth/monitor simultaneously.
+5. Pure template/form-parsing tests pass; emulator covers AP/http/dns state without radio; HIL verifies association and portal submission from a phone on an owned network.
+**Tests.** HOST · EMU · HIL.
+**Out of scope.** HTTPS interception, simultaneous multi-radio operations, stealth/auto-run.
 
-**Out of scope.** Mifare DESFire attacks (different crypto, not in V1 scope).
+### AKN-0009 — PMKID / EAPOL 4-way capture, trigger and export
 
----
-
-## AKN-0012 — Mifare Classic nested authentication attack (key recovery)
-
-**Goal.** Implement the Mifare Classic nested authentication attack for key recovery over captured traces using simplified crypto operations.
-
-**Files.** `components/stark_rfid_attack/core/mifare.c`, UI integration, host tests.
-
-**Deps.** AKN-0011
-
+**Status.** PLANNED
+**Goal.** Deliver feature 5: capture PMKID and EAPOL 4-way handshake frames, optionally trigger a handshake, and export hashcat 22000 and pcap files.
+**Files.** `wifi_attack` pure EAPOL/PMKID parser + hashcat-22000/pcap writers; capture/trigger controller; storage integration; app UI; host tests; HIL checklist.
+**Deps.** AKN-0001, AKN-0002, AKN-0004, AKN-0005.
 **AC.**
-1. Implements key recovery over captured traces using simplified crypto operations
-2. App UI walks each step and shows recovered keys
-3. Shows theoretical key recovery with simplified crypto operations (XOR, bit manipulation)
-4. Provides context on real-world applicability and limitations
-5. Clearly distinguishes between simulation and actual attack execution in UI
-6. Host tests validate crypto operation correctness and authentication trace parsing logic
-
-**Out of scope.** Full computational nested attack requiring significant processing power.
+1. Parser extracts PMKID from EAPOL-Key M1 and 4-way handshake messages (M1–M4) from full frames, with host vectors for both.
+2. Trigger mode sends bounded deauth frames to an authorised client/AP to elicit a handshake, with wrapper of AKN-0006 policy and stop.
+3. Export writes valid hashcat mode 22000 lines and pcap files to V1 storage; exported file is read back and validated.
+4. UI shows captured SSID/BSSID/type (PMKID vs handshake) and export path; offline cracking is explicitly a PC task.
+5. Single-radio use is documented (capture/trigger are not simultaneous with AP mode).
+**Tests.** HOST (parser/export vectors) · HIL (owned WPA2 network; verify hashcat reads export and pcap parses).
+**Out of scope.** On-device cracking; WPA3 SAE.
 
 ---
 
-# Phase 5: RF Jamming & Polish (Weeks 9-10)
+## V1 BLE features
 
-## AKN-0013 — 2.4 GHz channel jamming attack
+### AKN-0011 — BLE Scanner + Advertising Spam
 
-**Goal.** Disrupt Wi-Fi/BLE communications on specific channels or all channels through RF interference.
-
-**Files.** `components/stark_rf_jam/` (new), including core/channel.c, port/, app/; UI integration, host tests.
-
-**Deps.** AKN-0001
-
+**Status.** PLANNED
+**Goal.** Deliver feature 6: scanner view plus advertising spam with adv/UUID/device spoofing and iBeacon/Eddystone broadcasting.
+**Files.** existing BLE scan core/service; new spam controller/presets in pure core; app UI; host tests; emulator tests; HIL checklist.
+**Deps.** AKN-0010.
 **AC.**
-1. Can jam specific 2.4 GHz channels (1-13) with continuous transmission
-2. Supports channel hopping to jam multiple channels rapidly
-3. Jamming intensity is user-configurable through UI
-4. Successfully disrupts Wi-Fi/BLE communications in test environment (verified with spectrum analyzer or Wi-Fi scanner)
-5. Attack can be started, stopped, and monitored through UI
-6. Host tests validate channel selection and hopping logic
+1. Scanner shows address, address type, name, RSSI, last seen and parsed advertisement fields; passive scan only.
+2. Spam modes: advertisement flood, UUID spam, device-name spoof, iBeacon and Eddystone broadcast; parameters/rates bounded and visible.
+3. Explicit confirmation and stop; counters show advertisements sent and elapsed time; radio scan is stopped while TX is active.
+4. Host tests validate payload vectors, preset generation and rate policy; HIL observes advertisements with a phone BLE scanner.
+**Tests.** HOST · EMU (fake seam) · HIL.
+**Out of scope.** Connection flood (V1.1); sniffing/eavesdropping (V2).
 
-**Out of scope.** 5 GHz band jamming (ESP32-S3 is 2.4 GHz only).
+### AKN-0012 — BLE GATT Explorer
 
----
-
-## AKN-0014 — UI polish and integration testing
-
-**Goal.** Refine all attack tool UIs for consistency, usability, and proper integration with the main menu system.
-
-**Files.** All app/ files across attack components; `apps/` launcher updates; theme adjustments if needed.
-
-**Deps.** AKN-0002 through AKN-0013
-
+**Status.** PLANNED
+**Goal.** Deliver feature 7: connect to an owned BLE device and enumerate its GATT services and characteristics.
+**Files.** BLE GATT client port; pure service/characteristic formatting core; app UI; host tests; emulator tests with fake GATT; HIL checklist.
+**Deps.** AKN-0010.
 **AC.**
-1. All attack tools have consistent UI patterns (scan → select → configure → execute → results)
-2. Main menu properly categorizes all attacks under appropriate sections
-3. Attack status indicators and progress displays work correctly across all tools
-4. Error handling and user feedback are consistent and informative
-5. Integration testing verifies all 13 attack types can be launched from main menu
-6. Battery impact estimates displayed for power-intensive attacks
-
-**Out of scope.** New attack functionality (polish only).
+1. User selects a scanned device, connects, discovers services and characteristics (UUIDs and properties) and disconnects cleanly on BACK/timeout.
+2. Only owned/target devices: explicit target selection and confirmation; connection timeout and disconnect are always available.
+3. UI lists services/characteristics with properties; read of a characteristic is optional, explicit and logged with result (no hidden writes).
+4. Host tests cover UUID/format/view logic; emulator uses fake GATT responses; HIL verifies against an owned BLE peripheral.
+**Tests.** HOST · EMU · HIL.
+**Out of scope.** Writes/exploitation, pairing attacks, concurrent scanning.
 
 ---
 
-## AKN-0015 — Documentation and user guide updates
+## V1 NFC/RFID and IR features
 
-**Goal.** Complete comprehensive documentation for all V1 attack features including user guides, examples, and safety information.
+### AKN-0014 — NFC/RFID ISO14443A Toolkit app
 
-**Files.** `docs/` updates; README.md; PROJECT.md if needed; in-app help text.
-
-**Deps.** AKN-0014
-
+**Status.** PLANNED
+**Goal.** Deliver feature 8: identify UID/ATQA/SAK, read/write Type 2 NDEF, and perform MIFARE Classic dictionary auth + block read/write + dump.
+**Files.** existing NFC service/Type 2 cores; RC522 driver from AKN-0013; new dictionary/auth/dump core; new app UI; storage save; host tests; HIL checklist.
+**Deps.** AKN-0002, AKN-0013.
 **AC.**
-1. User guide includes step-by-step instructions for each of the 13 attack types
-2. Examples provided for common attack scenarios (e.g., testing home Wi-Fi security)
-3. Safety and regulatory information included (RF transmission warnings, authorized testing notes)
-4. Hardware requirements clearly documented (existing components only for V1)
-5. Troubleshooting section addresses common issues
-6. All documentation reviewed for accuracy against implemented features
+1. Tag view identifies UID, ATQA, SAK and inferred tag type; unsupported/unknown tags are labelled, not guessed.
+2. Type 2 (NTAG/Ultralight) NDEF read/write handles valid NDEF messages and reports capacity/errors.
+3. MIFARE Classic flow authenticates using a bundled known/default key dictionary (small, documented), reads/writes selected blocks and writes a full dump to V1 storage with metadata.
+4. UI clearly states card emulation is not supported on MFRC522 and that nested/hardnested recovery is a PC/offline task.
+5. Host tests cover identify/NDEF/block/dump pure cores; HIL verifies with the real RC522 and card types present (type documented).
+**Tests.** HOST · HIL.
+**Out of scope.** Card emulation, UID spoofing, LF 125 kHz, DESFire.
 
-**Out of scope.** Video tutorials or external marketing materials.
+### AKN-0015 — IR Learn/Replay + profile manager
 
----
-
-# Phase 6: Additional Attack Features (Weeks 9-10)
-
-## AKN-0016 — BLE Connection Flood attack
-
-**Goal.** Overwhelm a target BLE device with rapid connection attempts to cause denial of service.
-
-**Files.** `components/stark_ble_attack/core/flood.c`, UI integration, host tests.
-
-**Deps.** AKN-0010
-
+**Status.** PLANNED
+**Goal.** Deliver feature 9: learn/decode/replay IR protocols (NEC/NECX/RC5/RC6/SIRC/raw) and manage `.ir` profiles in V1 storage.
+**Files.** existing IR service/codecs/RMT port; profile manager core `.ir` format; app UI updates; host tests; HIL checklist (IR receiver/TX wired).
+**Deps.** AKN-0002.
 **AC.**
-1. Can initiate rapid BLE connection attempts to a specific target device address
-2. Connection rate is user-configurable through UI
-3. Successfully causes target device to become unresponsive or drop connections in test environment
-4. Attack can be started, stopped, and monitored through UI
-5. Host tests validate connection attempt logic and timing
-
-**Out of scope.** Targeted BLE protocol attacks beyond flooding.
+1. Learn mode captures and decodes NEC/NECX/RC5/RC6/SIRC and raw timings, showing protocol, address/command and raw timing view.
+2. Replay sends saved signals through IR TX with explicit selection/confirmation (own devices only) and a stop path; TX guard rules remain enforced.
+3. Profile manager lists, saves, renames and deletes `.ir` files in V1 storage; file format is documented and round-trips.
+4. UI states receiver/transmitter hardware is optional and reports unavailable when absent.
+5. Host tests cover codecs/profile round-trip; HIL verifies with the real receiver module and an IR LED driver.
+**Tests.** HOST · HIL (IR RX/TX module).
+**Out of scope.** Unknown-protocol inference without reference; Flying Fish obstacle sensors as IR receivers.
 
 ---
 
-## AKN-0017 — BLE traffic capture / eavesdropping analysis
+## V1 Network, System, Lab features
 
-**Goal.** Demonstrate BLE traffic interception and analysis capabilities through simulation.
+### AKN-0016 — Network Toolkit core (STA)
 
-**Files.** `components/stark_ble_attack/core/eavesdrop.c`, UI integration, host tests.
-
-**Deps.** AKN-0010
-
+**Status.** PLANNED
+**Goal.** Deliver feature 10 core: station-mode connect and network discovery tools — ping sweep, ARP table, TCP port scan, DNS lookup and subnet calculator.
+**Files.** new `net_toolkit` component (pure ping/scan/subnet/DNS core + lwIP STA port); app UI; host tests; emulator tests with fake socket layer; HIL checklist.
+**Deps.** AKN-0002 (for result storage) — radio arbitration via AKN-0001 policy.
 **AC.**
-1. Can scan for and display nearby BLE advertisements with device information
-2. App UI shows captured advertisement/service data with device details
-3. Shows sample intercepted data patterns (device names, service UUIDs, manufacturer data)
-4. Provides context on security implications of unencrypted BLE traffic
-5. Displays live captured traffic with source addresses and timestamps
+1. UI connects to an operator-configured network (SSID/password) with explicit confirmation; connection state/errors are visible and disconnect restores radio idle.
+2. Ping sweep discovers live hosts on the chosen subnet; ARP table view lists MAC/IP pairs observed; TCP port scan scans a bounded port range with timeout/stop.
+3. DNS lookup resolves A/AAAA/PTR with explicit timeout; subnet calculator handles CIDR/mask/host-range math purely.
+4. Operations are bounded (host count, port range, duration) and have a stop path; single-radio limit (STA only, no Wi-Fi attack simultaneously) is stated in UI.
+5. Host tests cover packet/math/format cores and timeout state; emulator runs app with fake sockets; HIL on an owned lab subnet.
+**Tests.** HOST · EMU · HIL.
+**Out of scope.** ARP/DNS/DHCP attacks (V1.1); UDP scan unless bounded.
 
-**Out of scope.** Real-time decryption of encrypted BLE connections.
+### AKN-0017 — Network Toolkit HTTP client + TLS certificate inspection
 
----
-
-## AKN-0018 — Wi-Fi Channel Analyzer
-
-**Goal.** Analyze channel usage, interference, and traffic density across all 2.4 GHz channels.
-
-**Files.** `components/stark_wifi_attack/core/analyzer.c`, UI integration, host tests.
-
-**Deps.** AKN-0003
-
+**Status.** PLANNED
+**Goal.** Deliver feature 10 remainder: HTTP client and TLS certificate inspector for authorised endpoints.
+**Files.** `net_toolkit` pure HTTP/TLS metadata formatting core; lwIP/TLS port; app UI; host tests; emulator tests; HIL checklist.
+**Deps.** AKN-0016.
 **AC.**
-1. Can scan all 13 channels and measure signal strength/traffic on each
-2. Displays channel utilization graph showing busy vs. clear channels
-3. Identifies sources of interference (overlapping APs, non-Wi-Fi devices)
-4. Provides recommendations for optimal channel selection
-5. Results can be saved to SD card
+1. HTTP client sends bounded GET/HEAD to an operator-entered URL/host and shows status code, headers and size-limited body preview.
+2. TLS inspector connects to a chosen host:port and displays certificate subject, issuer, validity dates and chain summary without writing trust changes.
+3. Requests have timeouts and stop; failures (DNS, timeout, TLS error) are shown clearly, no hangs in UI task.
+4. Host tests cover response/parsing/format logic with vectors; emulator uses fake transport; HIL against an owned local endpoint.
+**Tests.** HOST · EMU · HIL.
+**Out of scope.** Web vulnerability scanning, exploit payloads, certificate installation.
 
-**Out of scope.** 5 GHz band analysis (ESP32-S3 is 2.4 GHz only).
+### AKN-0018 — System / Files / Crypto
 
----
-
-## AKN-0019 — Wi-Fi RSSI Meter/History
-
-**Goal.** Measure and track signal strength over time for network quality assessment.
-
-**Files.** `components/stark_wifi_attack/core/rssi.c`, UI integration, host tests.
-
-**Deps.** AKN-0003
-
+**Status.** PLANNED
+**Goal.** Deliver feature 11: file manager (V1 internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX utilities and settings.
+**Files.** existing storage/settings/diag/log components; new file-manager and crypto utility pure cores; new/updated apps; host tests; emulator tests.
+**Deps.** AKN-0002, AKN-0003.
 **AC.**
-1. Can measure RSSI of specific AP or all nearby networks
-2. Displays real-time signal strength with historical graph
-3. Logs RSSI measurements over time to SD card
-4. Provides signal quality assessment (excellent/good/fair/poor)
-5. Useful for identifying weak spots in network coverage
-
-**Out of scope.** Advanced RF propagation modeling.
+1. File manager lists directories on active storage (internal flash or SD), shows size/space, views text files, confirms delete and reports unavailable when storage is absent.
+2. Log export and system monitor (CPU/RAM/PSRAM/flash/uptime/tasks/logs/version) work on device; limits and refresh behavior are shown.
+3. Crypto tools compute SHA-256/SHA-512, Base64 encode/decode and HEX/ASCII conversion correctly on vectors; random bytes use platform RNG.
+4. Settings cover existing controls plus storage/network/developer options that V1 actually supports; factory reset is confirmed.
+5. Host tests cover file paths, hash/encoding and view models; emulator exercises file and system flows.
+**Tests.** HOST · EMU.
+**Out of scope.** Compression/encryption of files; cloud sync.
 
 ---
 
-# Phase 7: Non-Attack Toolkits (Weeks 11-14)
+## V1 integration and release
 
-## AKN-0020 — Infrared Toolkit completion
+### AKN-0020 — UI integration, launcher categories and V1 acceptance pass
 
-**Goal.** Complete IR receiver/transmitter functionality with protocol identification and remote control capabilities.
-
-**Files.** `apps/app_ir/` updates, `components/stark_ir/` enhancements if needed, UI integration.
-
-**Deps.** none (uses existing stark_ir component)
-
+**Status.** PLANNED
+**Goal.** Integrate all V1 apps into a consistent launcher/UI, verify all 12 features have real UI flows and honest unavailable/limits text, and run the V1 acceptance pass.
+**Files.** app registry/launcher screens/category order; per-app confirmations/status/progress/stop wiring; host render tests; emulator scenarios.
+**Deps.** AKN-0005 … AKN-0019.
 **AC.**
-1. Can receive and identify common IR protocols (NEC, RC5, Sony SIRC, etc.)
-2. Signal viewer displays pulse durations and protocol details
-3. Remote control functionality works with user-defined device profiles
-4. Profile manager allows saving/loading remote configurations to SD card
-5. Hardware diagnostics test IR receiver and transmitter
+1. All V1 apps appear in the launcher under clear categories; test/example apps are grouped separately; existing baseline apps still launch.
+2. Every attack flow follows scan/select/configure/confirm/run/stop/results; stop is always reachable and visible.
+3. Unavailable hardware (no RC522, no IR module, no SD card, no network) shows a clear message and never crashes.
+4. Host render tests cover 240×240 layouts; emulator smoke scenarios launch every V1 app.
+5. No V0.x "complete" claims remain in UI/docs; every feature has an accurate status label.
+**Tests.** HOST · EMU · HIL checklist.
+**Out of scope.** New attack functionality.
 
-**Out of scope.** Learning unknown protocols without reference signal.
+### AKN-0021 — V1 documentation and HIL checklist review
 
----
-
-## AKN-0021 — Hardware Diagnostics Toolkit
-
-**Goal.** Provide comprehensive hardware testing and monitoring tools for all peripherals.
-
-**Files.** `apps/app_diagnostics/` updates, new diagnostic apps as needed, UI integration.
-
-**Deps.** none (uses existing stark_diag component)
-
+**Status.** PLANNED
+**Goal.** Finalize V1 user/developer documentation and the HIL checklist matching implemented features and owner inventory.
+**Files.** README.md, PROJECT.md, HARDWARE.md, ROADMAP.md, TASKS.md, docs/V1_PLAN.md, docs/SECURITY_SCOPE.md, bring-up checklist references, in-app help text.
+**Deps.** AKN-0020.
 **AC.**
-1. UART console functionality works with authorized test hardware
-2. I2C device discovery identifies connected devices and addresses
-3. GPIO monitor shows pin states and allows manual control for testing
-4. ADC monitor displays analog input readings in real-time
-5. PWM test generates configurable waveforms on output pins
-6. Frequency measurement tool measures signal frequencies accurately
-7. Hardware self-test runs comprehensive checks on all peripherals
-8. Peripheral information displays detailed specs of connected devices
-
-**Out of scope.** External oscilloscope-level measurements beyond ESP32-S3 capabilities.
+1. Every V1 feature has a user flow description, limits and unsupported-capability notes.
+2. Hardware requirements match the owner inventory; no required part is absent from the kit.
+3. HIL checklist lists IR receiver model, buzzer, RC522, SD card (blocked, no card), CP2102 and notes no battery in V1.
+4. Security and regulatory notes are present; doc links resolve.
+**Tests.** DOC review.
+**Out of scope.** Marketing/video material.
 
 ---
 
-## AKN-0022 — Crypto Toolkit
+## V1.1 extensions (same hardware, later)
 
-**Goal.** Provide cryptographic calculation and utility tools for security testing.
+### AKN-0022 — Raw L2 frame engine + ARP spoofing/poisoning
 
-**Files.** `components/stark_crypto/` (new), app integration, host tests.
-
-**Deps.** none
-
+**Status.** PLANNED
+**Goal.** Build raw 802.11 data-frame/LLC/ARP codec and TX port (lwIP lacks raw L2), then ARP poison/restore on an authorised local network.
+**Files.** new pure raw-L2/ARP core; `net_attack` component port over 802.11 TX; app UI; host tests; HIL checklist; ADR + radio policy.
+**Deps.** AKN-0001, AKN-0016.
 **AC.**
-1. MD5 calculator works correctly (educational/legacy use)
-2. SHA-256 and SHA-512 calculators produce correct hashes
-3. HMAC calculator supports configurable keys and algorithms
-4. Password generator creates secure random passwords with configurable length/character sets
-5. Random bytes generator uses ESP32-S3 hardware RNG for true randomness
-6. Base64 encoder/decoder handles all valid inputs correctly
-7. HEX/ASCII converter works bidirectionally
-8. File integrity checker computes and verifies file hashes
+1. Pure raw-L2 and ARP packet builders/parsers pass host vectors; TX port sends valid 802.11 data frames.
+2. ARP poisoning targets explicit IP/MAC pairs, shows status, and restores victim caches on stop/exit.
+3. Bounded duration, confirmation and stop; lab-network warning; no stealth/autorun.
+**Tests.** HOST · HIL.
+**Out of scope.** IPv6 NDP; automatic target discovery beyond ARP scan.
 
-**Out of scope.** Full cryptographic suite (AES, RSA, etc.) — focus on hash/utility tools.
+### AKN-0023 — DNS spoofing + DHCP starvation
 
----
-
-## AKN-0023 — Security Lab
-
-**Goal.** Create controlled laboratory environment for testing attack scenarios and validating defense mechanisms.
-
-**Files.** `components/stark_lab/` enhancements, new lab apps, UI integration.
-
-**Deps.** AKN-0002 through AKN-0019 (attack tools must exist first)
-
+**Status.** PLANNED
+**Goal.** Add DNS spoofing over the raw-L2 MITM position and bounded DHCP starvation on a lab network.
+**Files.** `net_attack` pure DNS/DHCP packet cores; raw-L2 port; app UI; host tests; HIL checklist.
+**Deps.** AKN-0022.
 **AC.**
-1. Deauthentication event detection and simulation works correctly
-2. Wireless disconnection monitor tracks and logs connection drops
-3. RF interference detection visualizes jamming effects on signal quality
-4. Rogue access point awareness identifies unauthorized APs in scan results
-5. Captive portal demonstration creates test evil twin scenarios
-6. NFC authentication education demonstrates card emulation testing concepts
-7. Access control concepts and bypass testing provide educational scenarios
-8. Wireless security configuration audit evaluates network security settings
-9. Security event logger records all lab activities with timestamps
+1. DNS parser/builder matches query IDs and returns configured A records; host vectors pass.
+2. DHCP discover flood uses randomized MACs at a bounded rate; stop ends traffic and network recovers.
+3. Both features require explicit target/network confirmation and bounded duration; results shown on screen.
+**Tests.** HOST · HIL.
+**Out of scope.** Rogue DHCP server, DNSSEC bypass.
 
-**Out of scope.** Automated vulnerability scanning beyond manual test scenarios.
+### AKN-0024 — WPS PIN brute force + BLE connection flood + probe/beacon variants
 
----
-
-## AKN-0024 — Files Management
-
-**Goal.** Provide comprehensive file browser and management interface for SD card storage.
-
-**Files.** `apps/app_storage/` updates, new file manager app if needed, UI integration.
-
-**Deps.** none (uses existing stark_storage component)
-
+**Status.** PLANNED
+**Goal.** Add remaining V1.1 extensions: WPS PIN flow with backoff, BLE connection flood and extra probe/beacon patterns.
+**Files.** `wifi_attack` WPS core/port and variants; `ble` connection-attempt port; app UIs; host tests; HIL checklist; ADRs.
+**Deps.** AKN-0005, AKN-0006, AKN-0011, AKN-0016.
 **AC.**
-1. File browser navigates directory structure with proper icons for file types
-2. Text file viewer displays contents of text-based files with scroll support
-3. File information shows size, date modified, permissions for selected files
-4. Storage information displays total/used/free space on SD card
-5. Log export functionality saves system logs to user-accessible files
-6. Delete confirmation prevents accidental file removal
-7. Storage diagnostics checks SD card health and reports errors
-
-**Out of scope.** Advanced file operations (compression, encryption) beyond basic management.
+1. WPS core builds M1–M8 messages, checks PIN checksum and iterates split PIN space with backoff; host vectors pass.
+2. BLE connection flood attempts bounded connections to an explicit owned device with rate limit and stop.
+3. Probe/beacon variant presets run within the same duration/stop policy as AKN-0007.
+**Tests.** HOST · HIL.
+**Out of scope.** Pixie Dust crypto; BLE sniffing.
 
 ---
 
-## AKN-0025 — System Monitoring
+## Notes
 
-**Goal.** Provide comprehensive system information and monitoring tools for device status.
-
-**Files.** `apps/app_selftest/` updates, new system monitor app if needed, UI integration.
-
-**Deps.** none (uses existing stark_diag component)
-
-**AC.**
-1. CPU information displays processor type, speed, and current load
-2. Internal RAM monitor shows used/free heap with real-time updates
-3. PSRAM monitor displays external memory usage statistics
-4. Flash information shows partition layout and free space
-5. Uptime counter tracks device operating time accurately
-6. Task diagnostics lists all FreeRTOS tasks with priority and stack usage
-7. Module manager shows status of all loaded firmware modules
-8. System logs display recent events with severity levels
-9. Firmware version displays current build information
-10. Hardware self-test runs comprehensive system checks
-11. Restart functionality reboots device cleanly
-12. Safe mode boots minimal configuration for troubleshooting
-13. Error history maintains log of past system errors
-
-**Out of scope.** Remote monitoring or network-based status reporting.
-
----
-
-## AKN-0026 — Settings Management
-
-**Goal.** Provide comprehensive device settings interface for user customization.
-
-**Files.** `apps/app_settings/` updates, UI integration.
-
-**Deps.** none (uses existing stark_settings component)
-
-**AC.**
-1. Display settings allow brightness adjustment and theme selection
-2. Sound settings configure buzzer volume and notification tones
-3. Input settings adjust button debounce timing and long-press duration
-4. Theme settings provide light/dark mode options with custom color schemes
-5. Network settings manage Wi-Fi/BLE configuration parameters
-6. Storage settings control SD card mount points and auto-mount behavior
-7. Module settings enable/disable optional firmware modules
-8. Developer settings expose advanced debugging options
-9. Factory reset restores default settings with confirmation dialog
-
-**Out of scope.** User account management or cloud-based settings sync.
-
----
-
-# Phase 8: Final Polish & Release (Weeks 15-16)
-
-## AKN-0027 — Comprehensive UI polish and integration testing
-
-**Goal.** Refine all tool UIs for consistency, usability, and proper integration with the main menu system across all V1 features.
-
-**Files.** All app/ files; `apps/` launcher updates; theme adjustments if needed.
-
-**Deps.** AKN-0002 through AKN-0026
-
-**AC.**
-1. All tools have consistent UI patterns (scan → select → configure → execute → results)
-2. Main menu properly categorizes all features under appropriate sections
-3. Status indicators and progress displays work correctly across all tools
-4. Error handling and user feedback are consistent and informative
-5. Integration testing verifies all V1 features can be launched from main menu
-6. Battery impact estimates displayed for power-intensive operations
-
-**Out of scope.** New functionality (polish only).
-
----
-
-## AKN-0028 — Complete documentation and user guide updates
-
-**Goal.** Finalize comprehensive documentation for all V1 features including user guides, examples, safety information, and technical reference.
-
-**Files.** `docs/` updates; README.md; PROJECT.md if needed; in-app help text.
-
-**Deps.** AKN-0027
-
-**AC.**
-1. User guide includes step-by-step instructions for each V1 feature
-2. Examples provided for common use cases (security testing, hardware diagnostics)
-3. Safety and regulatory information included (RF transmission warnings, authorized testing notes)
-4. Hardware requirements clearly documented (existing components only for V1)
-5. Troubleshooting section addresses common issues across all features
-6. All documentation reviewed for accuracy against implemented features
-
-**Out of scope.** Video tutorials or external marketing materials.
-
----
-
-# Notes
-
-- Task IDs use AKN-XXXX prefix to distinguish from legacy STARK tasks
-- Each task follows the pure core + thin port architecture pattern
-- Host tests required for all pure logic; emulator/hardware tests for integration
-- Update DECISIONS.md with ADRs if architectural deviations are needed
-- Follow existing codebase conventions: C11, 4-space indent, snake_case, 100-column soft limit
+- Task IDs use the `AKN-XXXX` prefix; legacy/dormant history is in `docs/archive/`.
+- Each task follows the pure core + thin port pattern (ARCHITECTURE.md §2).
+- Host tests are required for all pure logic; emulator tests for integration where a seam exists; HIL for real hardware.
+- Update DECISIONS.md with ADRs for architectural deviations and for any change to read-only locks.
+- V1 uses existing inventory only; absent hardware must be reported as unavailable, never faked.
+- Conventions: C11, 4-space indent, `snake_case`, 100-column soft limit.

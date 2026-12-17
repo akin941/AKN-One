@@ -1,4 +1,4 @@
-# STARK-1009, the V2 Wi-Fi/BLE exit soak, on the radio test image (ADR-0032/0033): four passes
+# AKN-1009, the V2 Wi-Fi/BLE exit soak, on the radio test image (ADR-0032/0033): four passes
 # of the whole user path with both fakes streaming — open the app, the AP list and AP 2's
 # detail, the device list and device 1's detail, a confirmed save to the card, leave. The
 # card's seed holds wifi_0041.txt, so the four saves are wifi_0042 … wifi_0045, each read back
@@ -174,5 +174,5 @@ expect_re = [
     'wifi: scan stopped',
     'app: stop wifi',
 ]
-forbid = [ "00:11:22", "55:44:33", "bssid=", "Stark\"", "name=", "task_wdt", "did not come up",
+forbid = [ "00:11:22", "55:44:33", "bssid=", "Akn\"", "name=", "task_wdt", "did not come up",
            "capture failed", "read-back mismatch", "capture refused", "wifi_0046" ]

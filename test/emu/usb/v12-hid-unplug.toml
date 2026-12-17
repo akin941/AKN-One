@@ -1,4 +1,4 @@
-# STARK-1206 on the USB test image: the fake host unplugs after 40 reports (20 keystrokes) of our
+# AKN-1206 on the USB test image: the fake host unplugs after 40 reports (20 keystrokes) of our
 # own long.txt. The run ends "unplug" on line 3 with 20 keys typed, every key released (the last
 # report the host took was a release), and the keyboard is uninstalled. The host decoded exactly
 # the script's first 20 characters (hash 0xd0cb8885).

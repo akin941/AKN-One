@@ -1,153 +1,120 @@
 # AKN ONE
 
-An attack-oriented cyberdeck for cybersecurity testing and penetration analysis.
+AKN ONE is a battery-less, handheld, modular, **attack-oriented cybersecurity testing device**
+(cyberdeck). Firmware: **AKN OS**. It targets authorised Wi-Fi, BLE, RFID/NFC, IR, local
+network and hardware-lab testing on the operator's own or explicitly permitted systems.
 
-AKN ONE is an ESP32-S3 based handheld security tool: a colour TFT UI, a 6-key navigation
-cluster, and a comprehensive suite of **attack applications** (Wi-Fi deauth/jamming/evil-portal,
-network spoofing, Bluetooth flooding, RFID/NFC cloning/emulation, RF jamming) built on a clean,
-extensible firmware architecture. It is designed for offensive security testing — not just
-detection or education — maximizing the use of every available component across all versions.
+- Repository: https://github.com/akin941/AKN-One
+- Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
-> **Status: V0.7 complete (software / lab-protocol-verified; no pad has been driven, no wire measured and no real peripheral has answered on real hardware, physical lab-tool checks at V1)**
-> (STARK-0701 … 0708, ADR-0023; V0.6: STARK-0601 … 0606, ADR-0022; V0.5: STARK-0501 … 0505, ADR-0021;
-> V0.4: STARK-0401 … 0405, ADR-0020; V0.3: STARK-0301 … 0307, ADR-0019; V0.2: STARK-0201 … 0207,
-> ADR-0018; V0.1: STARK-0100 … 0110; V0: STARK-0001 … 0021). On top of V0.6's Sub-GHz module, V0.7
-> adds the everyday bench tools, behind one pin-safety service:
-> - **GPIO**: read, drive, toggle, pulse, pull and PWM out on the pins `stark_board` offers (the two
->   lab UART pins, and an empty module slot's three), with weakest drive strength, a confirmation
->   before any drive, a read-back that releases a contended pin, and frequency and duty measured
->   from timestamped edges (1 Hz to 50 kHz);
-> - **I2C**: an address-only scanner with known-device hints, register read, a confirmed dump and
->   confirmed writes, and refusals for the module ID EEPROMs and the NFC reader;
-> - **SPI**: a one-transaction probe on a leased module slot, refused on any slot a driver owns;
-> - **UART**: a hex/ASCII monitor, send, a 64-byte loopback test, auto-baud and logging to the card;
-> - **Self-Test**: automated RAM, flash, settings, storage, module-bus and event checks, four
->   operator-attested checks recorded as `attested` and never `pass`, and a bounded report to the card.
->
-> Eighteen apps. Validation is free and local: host tests with spec-derived vectors from an
-> independent Python reference, the production services run against a **test-only pad, bus, SPI and
-> UART model** at one transport seam, the pinned ESP-IDF build, and the firmware in Espressif's
-> esp-emulator. Neither the model nor the emulator has a pad that moves, a drive strength, a clock edge
-> or a real device. The offered pins on the board, drive and contention, PWM and measurement accuracy
-> against a reference, real I²C and SPI parts, the UART against an adapter and the self-test on silicon
-> are V1 hardware gates (`docs/bringup/v1-labtools.md`, ROADMAP V1 exit 13), alongside the Sub-GHz module
-> (`docs/bringup/v1-subghz.md`), the PN532 and antenna (`docs/bringup/v1-nfc.md`), the module connector
-> (`docs/bringup/v1-modules.md`), the IR front-end (`docs/bringup/v1-ir.md`) and the real microSD card
-> (docs/measurements.md). Earlier milestones: V0.6 added the Sub-GHz module (RSSI meter, band scan,
-> capture, decoders, and replay of our own captures behind fixed transmit limits); V0.5 the module bus;
-> V0.4 NFC; V0.3 infrared; V0.2 storage and settings.
->
-> **V2 Wi-Fi/BLE analysis: complete (software / emulator-verified, 2026-12-04; STARK-1001 … 1009,
-> ADR-0027 … 0033).** A receive-only instrument on the ESP32-S3's own radios: promiscuous 802.11 and
-> passive BLE discovery, a channel/RSSI survey, the AP and device lists with each one's dissected
-> header fields, and the survey saved to the card (`docs/wifi-format.md`). There is no transmit
-> path in the tree, and `scripts/check_radio_rx.py` fails CI if one appears. esp-emu runs neither
-> radio, so the app path runs on a radio test image with fake transports; real scanning, the real
-> stacks' memory, PSRAM stacks under flash writes and RF are V1 gates (`docs/bringup/v1-radio.md`,
-> ROADMAP V1 exit 14).
->
-> **V2 RFID/1-Wire: complete (software / emulator-verified, 2026-12-05; STARK-1100 … 1108,
-> ADR-0034, ADR-0035).**
-> * **What it does.** An LF lab module reads our own 125 kHz EM4100 tags and HID Prox cards,
->   scans its 1-Wire bus for iButtons and DS18B20 thermometers, and saves a read to the card
->   (`docs/lf-format.md`).
-> * **Read-only by construction.** The firmware cannot emulate, clone or write a tag or a device,
->   and `scripts/check_lf_ro.py` fails CI if that changes.
-> * **How it was tested.** esp-emu has no coil and no bus, so the path runs on an LF test image
->   with a fake transport.
-> * **What is left for V1.** Real tags, the coil, the 1-Wire timing and the card are V1 gates
->   (`docs/bringup/v1-lf.md`, ROADMAP V1 exit 15).
->
-> **V2 USB-HID: complete (software / emulator-verified, 2026-12-05; STARK-1200 … 1208,
-> ADR-0036, ADR-0037).**
-> * **What it does.** A keyboard on the native USB port types the user's own `stark-hid v1`
->   scripts from the card into the user's own computer (`docs/hid-format.md`).
-> * **The limits.** It is armed only from the HID Keyboard app and needs a confirmation for each
->   run. It is visible while it types, any key aborts, and it runs under fixed limits
->   (SECURITY_SCOPE §4.8). `scripts/check_hid_policy.py` fails CI if any of that changes.
-> * **How it was tested.** esp-emu has no USB device, so the path runs on a USB test image whose
->   host is a fake.
-> * **What is left for V1.** Real hosts, typing accuracy and abort latency are V1 gates
->   (`docs/bringup/v1-hid.md`, ROADMAP V1 exit 16).
->
-> **V2 power management, part 1: complete (software / emulator-verified, 2026-12-06; STARK-1300 …
-> 1305, ADR-0038).**
-> * **The screen.** It dims, then turns off when idle (Settings → "Screen off", 2 min by
->   default). The key that wakes a dark screen is consumed, so a dark screen never acts on a key.
-> * **Visible work.** A running app worker, such as a HID run, a save or a scan, holds the screen
->   on.
-> * **Light sleep.** Automatic light sleep was evaluated and left off: its internal-RAM cost
->   breaks the 200 kB floor on a test image.
-> * **What is left for V1.** The battery waits for the V1 parts. The backlight current and the
->   timings on hardware are V1 gates (`docs/bringup/v1-power.md`, ROADMAP V1 exit 17).
->
-> **V1 breadboard kit: software complete (2026-12-13; STARK-1600 … 1605, ADR-0045).** The
-> owner's parts run the same firmware as a board variant (`scripts/build.sh --kit`):
-> * a DevKitC-1 N16R8;
-> * a 1.3" ST7789 240×240 panel on its own SPI bus;
-> * an RC522 reader beside the PN532 path.
->
-> Every screen lays out at 240 px. The build guide, in Turkish with a PDF, is in
-> [docs/bringup/kit/](docs/bringup/kit/). Nothing on the kit's hardware is verified yet.
->
-> **V2 USB firmware update: complete (software / emulator-verified, 2026-12-12; STARK-1500 … 1507,
-> ADR-0040 … ADR-0044).**
-> * **What it does.** The owner arms Update firmware, and the device shows one removable disk on
->   its native USB port. They copy a released `firmware.bin` onto it. The device verifies the
->   image (project, version, size, SHA-256) and shows it, and writes it to the other slot only
->   after a confirmation that names the hash.
-> * **Recovery.** The new slot boots pending and confirms itself once the UI runs. An image that
->   never gets there is rolled back by the bootloader. Anti-rollback is on.
-> * **The limits.** The USB stack is installed only while the app is armed. Nothing is written
->   before the whole image verifies. A wired `idf.py flash` is unchanged and always the way back.
-> * **How it was tested.** The core is host-tested. The whole path runs on a fwupdate test image
->   whose host is a fake: a good image applied and confirmed, bad ones refused, and three applies
->   in a soak.
-> * **What is left for V1.** Real enumeration, the copy, flash timing and a power loss during the
->   apply are V1 gates (`docs/bringup/v1-fwupdate.md`, ROADMAP V1 exit 18).
->
-> **V2 host tools: complete (2026-12-10; STARK-1400 … 1404, ADR-0039).** `tools/starkcard`, a
-> standard-library-only, read-only Python tool: `check`, `show` and `export --json` over every
-> file the device writes to the card (the ir, rf and nfc captures, the Wi-Fi/BLE survey, the LF
-> read, the HID record and HID scripts). A file is recognised by its header line. It is held to
-> the firmware by `test/host/gen_card_fixtures.c`, which writes one file of each kind with the
-> firmware's own writers for the host test to check (`docs/host-tools.md`).
+> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 37
+> reusable components and 22 apps (UI, display, input, event bus, storage, settings, log,
+> diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, etc.), plus the `wifi_attack`
+> attack-component skeleton (AKN-0001, one commit). V1 attack features and supporting
+> infrastructure (internal-flash storage + USB MSC export, full-frame RX buffer, BLE TX, RC522
+> Crypto1, raw L2) are still to be built. Earlier history is legacy/dormant (archive:
+> `docs/archive/`). Documentation is updated for the new V1 scope; the authoritative inventory
+> is [Baslangıc.md](Baslangıc.md) §3.
+
+## Hardware inventory (single source: Baslangıc.md §3)
+
+| Item | Qty | Notes |
+| --- | --- | --- |
+| ESP32-S3 N16R8 (16 MB flash, 8 MB PSRAM) | 1 + 1 spare | Main board on breadboard; second unit spare |
+| GMT130-V1.0 1.3" 240×240 ST7789 SPI TFT | 1 | SPI3, no CS (tied low), SPI mode 3 |
+| 4-way + OK + BACK buttons | 6 | UP/DOWN/LEFT/RIGHT/OK/BACK, wired now |
+| Passive buzzer, heartbeat LED | 1 each | Wired now |
+| External-antenna ESP32-U | 1 | Auxiliary node; V2 ESP-NOW helper candidate |
+| ESP32-C3 Super Mini | 2 | Auxiliary nodes; V2 ESP-NOW helper candidates |
+| MFRC522 / RC522 RFID reader | 1 | SPI2, wired next step; read-only driver today |
+| RFID test cards / keyfobs | – | Card type to be verified |
+| HW-203 SPI SD-card module | 1 | SPI2 CS 8; **no microSD card yet** |
+| IR remote receiver module; IR LED/transmitter | 1 each | IR RX 48 / IR TX 47, BC337-40 driver; added next step |
+| Flying Fish IR obstacle sensor | 2 | Obstacle sensor, **not** an IR remote receiver |
+| CP2102 USB-TTL; digital multimeter | 1 each | Lab UART 38/39; bench measurement |
+| LM2596, HW-131 (power only, not storage), BC337-40, resistors, capacitors | – | Power and bench spares |
+| Breadboard, jumpers, perfboards | – | Prototype assembly |
+
+**On the breadboard now:** ESP32-S3 N16R8, 1.3" ST7789 display, six buttons, buzzer and
+heartbeat LED. Others (RC522, IR receiver/transmitter, HW-203, ESP32-C3, ESP32-U, CP2102,
+LM2596...) are added next.
+
+**Not owned / not a V1 acceptance criterion:** microSD card, battery/charger/fuel gauge,
+PN532/PN7160, nRF24, CC1101, SX1276, SDR dongle, USB OTG adapter/USB flash, logic
+analyser/oscilloscope, module-bus connector, 2.8" ILI9341 display.
+
+## Build and test
+
+```bash
+scripts/build.sh --docker          # pinned ESP-IDF v6.1 (recommended)
+scripts/build.sh --docker --kit    # breadboard kit image -> build/kit/
+idf.py --target esp32s3 build      # local ESP-IDF build
+scripts/fmt.sh --check && scripts/test_host.sh && scripts/test_emu.sh
+```
+Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Applications
+
+### Existing 22 apps (infrastructure / lab baseline)
+
+| App | Actual function |
+| --- | --- |
+| About | Firmware, IDF, chip, flash, board, heap and uptime |
+| Diagnostics | Heap/task table/FPS snapshot, refreshed every second |
+| Self-Test | Automated RAM/flash/settings/storage/module/event checks + attested checks and report export |
+| Input Test | Live key state, last action and press counters |
+| Display Test | Colour bars, gradient, grid, font samples and live FPS |
+| Buzzer Test | Fixed tones and a short melody |
+| App Test | Dialog, worker and fault-handling service test harness |
+| Hello | Reference app showing uptime |
+| HID Keyboard | USB HID typing of user-owned scripts on the card (dormant in V1) |
+| Update firmware | USB-staged `firmware.bin` verify, apply and rollback (dormant in V1) |
+| GPIO | Read/drive/pulse/PWM and frequency/duty measurement on offered lab pins |
+| I2C | Address scan, register read/dump and confirmed write |
+| SPI | One bounded SPI transaction on an uncontested module slot |
+| UART | Lab UART monitor, send, loopback, auto-baud and logging |
+| NFC | Tag view, Type 2 NDEF read/write, dump and save (current driver read-only) |
+| IR | Receive/decode, raw capture, save and replay of own captures |
+| Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
+| WiFi/BLE | Receive-only Wi-Fi promiscuous survey and passive BLE scan; save survey |
+| RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
+| Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
+| Storage | Card state, eject/mount and write test (no microSD card yet) |
+| Settings | Brightness, volume, key repeat, log level, screen-off and restore defaults |
+
+### Planned V1 attack / test apps (priority order)
+
+| # | App / feature |
+| --- | --- |
+| 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) |
+| 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) |
+| 3 | Beacon Spam / Probe Request Flood |
+| 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) |
+| 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export |
+| 6 | BLE Scanner + Advertising Spam (adv/UUID/device spoofing, iBeacon/Eddystone) |
+| 7 | BLE GATT Explorer (connect, service/characteristic discovery) |
+| 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK, Type 2 NDEF, MIFARE Classic dictionary auth/dump; no emulation) |
+| 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) |
+| 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator |
+| 11 | System / Files / Crypto: file manager (internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX, settings |
+| 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test |
 
 ## Documents
 
 | Document | Purpose |
 | --- | --- |
-| [PROJECT.md](PROJECT.md) | Product definition, scope, goals, non-goals, glossary |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Firmware layering, components, APIs, threading & memory model |
-| [HARDWARE.md](HARDWARE.md) | Target hardware, pin map, electrical constraints, BOM, PCB path |
-| [docs/host-tools.md](docs/host-tools.md) | `starkcard`: read, check and export the card's files on a PC |
-| [WOKWI.md](WOKWI.md) | Simulation as a first-class dev environment: setup, `diagram.json`, limits |
-| [ROADMAP.md](ROADMAP.md) | Milestones V0 → V2 with entry/exit criteria |
-| [TASKS.md](TASKS.md) | Implementation backlog — small, testable, dependency-ordered tasks |
-| [DECISIONS.md](DECISIONS.md) | Architecture Decision Records (ADR-0001 …) with rejected alternatives |
-| [TESTING.md](TESTING.md) | Test strategy, quality gates, CI pipeline definition |
-| [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy: what this device will and will not do |
-| [AGENTS.md](AGENTS.md) | Working agreement for coding agents (OpenCode) and humans |
+| [Baslangıc.md](Baslangıc.md) | Project directive, V1 scope and physical inventory (authoritative) |
+| [PROJECT.md](PROJECT.md) / [HARDWARE.md](HARDWARE.md) | Product definition, V1–V4 model, scope, users, constraints; inventory, kit pin map, later parts, absent hardware |
+| [TASKS.md](TASKS.md) | AKN-0001… backlog, dependencies, acceptance criteria |
+| [docs/V1_PLAN.md](docs/V1_PLAN.md) | V1 architecture, 12 feature plans, limits, tests, risks |
+| [ROADMAP.md](ROADMAP.md) | V1 → V1.1 → V2 → V3 → V4 roadmap and HIL gates |
+| [HANDOFF.md](HANDOFF.md) | Implementation handoff, read order, sequence, checklists |
+| [AGENTS.md](AGENTS.md) / [ARCHITECTURE.md](ARCHITECTURE.md) / [DECISIONS.md](DECISIONS.md) | Agent agreement; firmware layering and APIs; ADRs |
+| [TESTING.md](TESTING.md) / [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Test strategy and build/simulation guide |
+| [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
 
-## Quick orientation
+## Safety and scope
 
-* **MCU:** ESP32-S3 (DevKitC-1 for V0, ESP32-S3-WROOM-1 N16R8 on the custom PCB)
-* **Framework:** ESP-IDF v6.1 (pinned), C11, CMake
-* **Display:** ILI9341 2.8" 320×240 SPI, driven through `esp_lcd`
-* **UI:** in-house `stark_gfx` + `stark_ui` (LVGL deliberately deferred — see ADR-0005)
-* **Validation:** host tests + Espressif's esp-emulator running the *same* build
-  artifact as real hardware, locally and in CI; Wokwi optional (ADR-0017)
-* **First milestone (V0):** boot → display → 6 buttons → menu → buzzer, in Wokwi
-
-## Where to start
-
-Read [PROJECT.md](PROJECT.md), then [ARCHITECTURE.md](ARCHITECTURE.md), then
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) to build, test and simulate. New work starts
-from the next unfinished task in [TASKS.md](TASKS.md).
-
-## Use policy
-
-AKN ONE is developed for use on hardware we own, our own RF/NFC/IR test rigs,
-lab environments, CTF systems, and systems we are explicitly authorised to test or attack.
-See [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) — it defines the boundaries of
-attack tool design, not a disclaimer.
+AKN ONE is for hardware and networks the operator owns, lab environments, CTF systems and
+targets with explicit permission. Every attack is UI-initiated, names its target, has a
+duration limit and can be stopped. See [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md).

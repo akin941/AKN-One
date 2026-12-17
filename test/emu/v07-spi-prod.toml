@@ -1,4 +1,4 @@
-# STARK-0706 on the production image (ADR-0023 §6, §9). esp-emu answers at 0x50 (its built-in
+# AKN-0706 on the production image (ADR-0023 §6, §9). esp-emu answers at 0x50 (its built-in
 # EEPROM reads blank), so slot 0 reads as a generic module and slot 1 has no chip select at all:
 # the SPI app lists both with their reason, OK on either is refused with an alert, no lease is
 # claimed and no transfer is made. The real transport guard and the real module table are in the
@@ -13,7 +13,7 @@ presses = [
     { key = "UP", at_ms = 400, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 550, hold_ms = 60 },  # Settings
     { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
     { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART
     { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI
     { key = "OK", at_ms = 1650, hold_ms = 60 },  # open the app: both slots listed

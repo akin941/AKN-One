@@ -1,6 +1,6 @@
 /*
  * test_nfc_rc522.c — the production reader, writer and dump through the RC522 frontend
- * against the fake MFRC522 (STARK-1603, ADR-0045), over the same spec-derived catalogue
+ * against the fake MFRC522 (AKN-1603, ADR-0045), over the same spec-derived catalogue
  * the PN532 path reads (test/fake/fake_tag_catalog.h): every tag identified and read as on
  * the PN532 path, dumps, NDEF write round trips, a tag leaving mid-read and mid-write, and
  * no MFAuthent ever (checked after every test).
@@ -23,13 +23,13 @@
 
 static uint32_t s_now;
 
-static stark_err_t io_write(void *ctx, uint8_t reg, const uint8_t *buf, size_t len)
+static akn_err_t io_write(void *ctx, uint8_t reg, const uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_rc522_write(reg, buf, len);
 }
 
-static stark_err_t io_read(void *ctx, uint8_t reg, uint8_t *buf, size_t len)
+static akn_err_t io_read(void *ctx, uint8_t reg, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_rc522_read(reg, buf, len);
@@ -50,8 +50,8 @@ static void io_delay(void *ctx, uint32_t ms)
 static const rc522_io_t k_io = {io_write, io_read, io_now, io_delay, NULL};
 static rc522_t s_d;
 static nfc_frontend_t s_fe;
-static stark_nfc_read_t s_out;
-static stark_nfc_read_t s_again;
+static akn_nfc_read_t s_out;
+static akn_nfc_read_t s_again;
 static nfc_dump_t s_dump;
 static uint8_t s_msg[NFC_NDEF_MAX];
 
@@ -61,10 +61,10 @@ void setUp(void)
     rc522_bind(&s_d, &k_io);
     nfc_frontend_rc522(&s_fe, &s_d);
     nfc_chip_t chip;
-    TEST_ASSERT_EQUAL(STARK_OK, s_fe.detect(s_fe.ctx, &chip));
+    TEST_ASSERT_EQUAL(AKN_OK, s_fe.detect(s_fe.ctx, &chip));
     TEST_ASSERT_EQUAL_HEX8(0x92, chip.ver);
     TEST_ASSERT_EQUAL_STRING("rc522", s_fe.name);
-    TEST_ASSERT_EQUAL(STARK_OK, s_fe.field(s_fe.ctx, true));
+    TEST_ASSERT_EQUAL(AKN_OK, s_fe.field(s_fe.ctx, true));
 }
 
 /* SECURITY_SCOPE §3: no authentication was ever started, and every WRITE stayed inside
@@ -91,16 +91,16 @@ static void place(const fake_catalog_entry_t *e)
     }
 }
 
-static void read_tag(stark_nfc_read_t *out)
+static void read_tag(akn_nfc_read_t *out)
 {
     bool found = false;
     nfc_tag_t tag;
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_reader_poll(&s_fe, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_reader_poll(&s_fe, &found, &tag));
     TEST_ASSERT_TRUE(found);
     nfc_reader_read(&s_fe, &tag, out);
 }
 
-static void assert_entry(const fake_catalog_entry_t *e, const stark_nfc_read_t *r)
+static void assert_entry(const fake_catalog_entry_t *e, const akn_nfc_read_t *r)
 {
     const char *l = e->label;
     TEST_ASSERT_EQUAL_MESSAGE(e->tag.uid_len, r->tag.uid_len, l);
@@ -159,13 +159,13 @@ static void test_vanish_at_every_exchange(void)
         fake_rc522_vanish_after(k);
         read_tag(&s_out);
         TEST_ASSERT_EQUAL_MEMORY(e->tag.uid, s_out.tag.uid, e->tag.uid_len);
-        if (s_out.read_err == STARK_OK) {
+        if (s_out.read_err == AKN_OK) {
             assert_entry(e, &s_out);
             completed = true;
             TEST_ASSERT_GREATER_THAN(3, k);
             continue;
         }
-        TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, s_out.read_err);
+        TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, s_out.read_err);
         TEST_ASSERT_FALSE(s_out.ndef_present);
         TEST_ASSERT_EQUAL(0, s_out.ndef_len);
         uint8_t zero[NFC_NDEF_MAX] = {0};
@@ -180,7 +180,7 @@ static void test_crc_error_mid_read(void)
     place(&k_fake_catalog[7]); /* two records: several READs */
     bool found = false;
     nfc_tag_t tag;
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_reader_poll(&s_fe, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_reader_poll(&s_fe, &found, &tag));
     fake_rc522_fault(FAKE_RC522_BAD_CRC, 1); /* GET_VERSION's reply */
     nfc_reader_read(&s_fe, &tag, &s_out);
     /* NOTE: a corrupt reply reads as a refusal (as the PN532 reports its CRC error
@@ -196,20 +196,20 @@ static void test_no_tag_and_swap(void)
 {
     bool found = true;
     nfc_tag_t tag;
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_reader_poll(&s_fe, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_reader_poll(&s_fe, &found, &tag));
     TEST_ASSERT_FALSE(found);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, nfc_reader_reselect(&s_fe, &tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, nfc_reader_reselect(&s_fe, &tag));
     place(&k_fake_catalog[0]);
     read_tag(&s_out);
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_reader_reselect(&s_fe, &s_out.tag));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_reader_reselect(&s_fe, &s_out.tag));
     place(&k_fake_catalog[3]);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, nfc_reader_reselect(&s_fe, &s_out.tag));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, nfc_reader_reselect(&s_fe, &s_out.tag));
     /* Swapped between poll and read: the new tag is not selected, so nothing answers. */
     place(&k_fake_catalog[4]);
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_reader_poll(&s_fe, &found, &tag));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_reader_poll(&s_fe, &found, &tag));
     place(&k_fake_catalog[0]);
     nfc_reader_read(&s_fe, &tag, &s_out);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, s_out.read_err);
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, s_out.read_err);
     TEST_ASSERT_EQUAL(NFC_TECH_ULTRALIGHT, s_out.tag.tech);
     TEST_ASSERT_FALSE(s_out.ndef_present);
 }
@@ -224,7 +224,7 @@ static void test_dump_every_catalogue_tag(void)
         setUp();
         fake_rc522_tag(&e->tag);
         read_tag(&s_out);
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump), e->label);
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump), e->label);
         if (e->tag.type2 && s_out.tag.pages > 0) {
             TEST_ASSERT_EQUAL_MESSAGE(s_out.tag.pages, s_dump.n_pages, e->label);
             TEST_ASSERT_EQUAL_MEMORY_MESSAGE(e->tag.mem, s_dump.mem, s_dump.n_pages * 4u, e->label);
@@ -236,9 +236,9 @@ static void test_dump_every_catalogue_tag(void)
     fake_rc522_tag(&k_fake_catalog[0].tag);
     read_tag(&s_out);
     fake_rc522_tag(&k_fake_catalog[3].tag);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump));
     fake_rc522_tag(NULL);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, nfc_reader_dump(&s_fe, &s_out.tag, &s_dump));
 }
 
 static nfc_tag_t tag_of(const fake_tag_t *t)
@@ -254,7 +254,7 @@ static size_t uri_message(const char *uri)
 {
     uint8_t payload[128];
     ndef_record_t r;
-    TEST_ASSERT_EQUAL(STARK_OK, ndef_uri_make(uri, payload, sizeof payload, &r));
+    TEST_ASSERT_EQUAL(AKN_OK, ndef_uri_make(uri, payload, sizeof payload, &r));
     return ndef_encode(&r, 1, s_msg, sizeof s_msg);
 }
 
@@ -263,23 +263,23 @@ static void test_write_round_trip(void)
     const fake_tag_t *t = &k_fake_catalog[BLANK_215].tag;
     fake_rc522_tag(t);
     nfc_tag_t tag = tag_of(t);
-    size_t n = uri_message("https://example.com/stark");
+    size_t n = uri_message("https://example.com/akn");
     uint16_t pages = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
     TEST_ASSERT_EQUAL((2 + n + 1 + 3) / 4, pages);
     TEST_ASSERT_EQUAL_UINT32(pages, fake_rc522_stats()->writes);
     read_tag(&s_out);
-    TEST_ASSERT_EQUAL(STARK_OK, s_out.read_err);
+    TEST_ASSERT_EQUAL(AKN_OK, s_out.read_err);
     TEST_ASSERT_TRUE(s_out.ndef_present);
     TEST_ASSERT_EQUAL(n, s_out.ndef_len);
     TEST_ASSERT_EQUAL_MEMORY(s_msg, s_out.ndef, n);
     /* The largest message the CC allows, then one byte more. */
     uint16_t cap = nfc_t2_ndef_capacity(496);
     memset(s_msg, 0xA5, sizeof s_msg);
-    TEST_ASSERT_EQUAL(STARK_OK, nfc_writer_write(&s_fe, &tag, s_msg, cap, &pages));
+    TEST_ASSERT_EQUAL(AKN_OK, nfc_writer_write(&s_fe, &tag, s_msg, cap, &pages));
     read_tag(&s_out);
     TEST_ASSERT_EQUAL(cap, s_out.ndef_len);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, nfc_writer_write(&s_fe, &tag, s_msg, cap + 1u, &pages));
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, nfc_writer_write(&s_fe, &tag, s_msg, cap + 1u, &pages));
 }
 
 static void test_write_refusals(void)
@@ -289,16 +289,16 @@ static void test_write_refusals(void)
     const fake_tag_t *ro = &k_fake_catalog[READ_ONLY].tag;
     fake_rc522_tag(ro);
     nfc_tag_t tag = tag_of(ro);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
     TEST_ASSERT_EQUAL_UINT32(0, fake_rc522_stats()->writes);
     nfc_tag_t other = tag_of(&k_fake_catalog[BLANK_215].tag);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, nfc_writer_write(&s_fe, &other, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, nfc_writer_write(&s_fe, &other, s_msg, n, &pages));
     fake_rc522_tag(NULL);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, nfc_writer_write(&s_fe, &other, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, nfc_writer_write(&s_fe, &other, s_msg, n, &pages));
     const fake_tag_t *classic = &k_fake_catalog[CLASSIC_1K].tag;
     fake_rc522_tag(classic);
     tag = tag_of(classic); /* identified only: its READ is refused, nothing written */
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, nfc_writer_write(&s_fe, &tag, s_msg, n, &pages));
     TEST_ASSERT_EQUAL_UINT32(0, fake_rc522_stats()->writes);
     TEST_ASSERT_EQUAL(0, pages);
 }
@@ -307,7 +307,7 @@ static void test_write_refusals(void)
 static void test_write_tag_leaves(void)
 {
     const fake_tag_t *t = &k_fake_catalog[BLANK_215].tag;
-    size_t n = uri_message("https://example.com/stark");
+    size_t n = uri_message("https://example.com/akn");
     bool completed = false;
     for (unsigned k = 0; k < 20 && !completed; k++) {
         setUp();
@@ -315,12 +315,12 @@ static void test_write_tag_leaves(void)
         fake_rc522_vanish_after(k);
         nfc_tag_t tag = tag_of(t);
         uint16_t pages = 0;
-        stark_err_t err = nfc_writer_write(&s_fe, &tag, s_msg, n, &pages);
-        if (err == STARK_OK) {
+        akn_err_t err = nfc_writer_write(&s_fe, &tag, s_msg, n, &pages);
+        if (err == AKN_OK) {
             completed = true;
             continue;
         }
-        TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, err);
+        TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, err);
     }
     TEST_ASSERT_TRUE(completed);
 }

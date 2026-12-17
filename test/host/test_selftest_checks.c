@@ -1,5 +1,5 @@
 /*
- * test_selftest_checks.c — the ten self-test checks (TASKS.md STARK-0707) against a healthy and a
+ * test_selftest_checks.c — the ten self-test checks (TASKS.md AKN-0707) against a healthy and a
  * broken environment, one broken call at a time: a corrupted RAM word, a heap at its floor, a flash
  * size mismatch, a digest mismatch, a read error, NVS unreadable, a card that fails at each step of
  * the write, a module that declares and does not ACK, a drop count of one, a stack of 128 B. Also
@@ -15,7 +15,7 @@
 #include "selftestapp.h"
 #include "unity.h"
 
-static char ev[STARK_SELFTEST_EVIDENCE + 1];
+static char ev[AKN_SELFTEST_EVIDENCE + 1];
 
 void setUp(void)
 {
@@ -26,11 +26,11 @@ void setUp(void)
 void tearDown(void)
 {}
 
-static stark_selftest_result_t run(stark_selftest_result_t (*check)(char *, size_t))
+static akn_selftest_result_t run(akn_selftest_result_t (*check)(char *, size_t))
 {
     memset(ev, 0, sizeof ev);
-    stark_selftest_result_t r = check(ev, sizeof ev);
-    TEST_ASSERT_TRUE_MESSAGE(strlen(ev) <= STARK_SELFTEST_EVIDENCE, "evidence too long");
+    akn_selftest_result_t r = check(ev, sizeof ev);
+    TEST_ASSERT_TRUE_MESSAGE(strlen(ev) <= AKN_SELFTEST_EVIDENCE, "evidence too long");
     return r;
 }
 
@@ -39,7 +39,7 @@ static stark_selftest_result_t run(stark_selftest_result_t (*check)(char *, size
 static void test_the_table_is_ten_checks_in_the_documented_order(void)
 {
     size_t n = 0;
-    const stark_selftest_check_t *t = selftest_checks_table(&n);
+    const akn_selftest_check_t *t = selftest_checks_table(&n);
     TEST_ASSERT_EQUAL_size_t(10, n);
     TEST_ASSERT_EQUAL_size_t(SELFTEST_COUNT, n);
     static const char *const k_names[10] = {
@@ -64,7 +64,7 @@ static void test_the_table_is_ten_checks_in_the_documented_order(void)
 static void test_every_check_says_so_when_no_environment_is_bound(void)
 {
     selftest_checks_bind(NULL);
-    stark_selftest_result_t (*checks[])(char *, size_t) = {
+    akn_selftest_result_t (*checks[])(char *, size_t) = {
         selftest_check_ram,     selftest_check_flash,   selftest_check_settings,
         selftest_check_storage, selftest_check_modules, selftest_check_events};
     for (size_t i = 0; i < sizeof checks / sizeof checks[0]; i++) {
@@ -98,7 +98,7 @@ static void test_ram_never_takes_free_heap_below_128_kb(void)
         selftest_checks_bind(&fenv_env);
         fenv.free_total = free_total;
         fenv.largest = free_total;
-        stark_selftest_result_t r = run(selftest_check_ram);
+        akn_selftest_result_t r = run(selftest_check_ram);
         TEST_ASSERT_EQUAL_size_t(0, fenv.allocated);
         TEST_ASSERT_EQUAL_UINT(fenv.allocs, fenv.frees);
         if (fenv.allocs > 0u) {
@@ -272,7 +272,7 @@ static void test_flash_passes_with_two_read_only_passes_over_the_image(void)
     memcpy(before, fenv.flash, sizeof before);
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_flash));
     TEST_ASSERT_EQUAL_MEMORY(before, fenv.flash, sizeof before); /* nothing was written */
-    char want[STARK_SELFTEST_EVIDENCE + 1];
+    char want[AKN_SELFTEST_EVIDENCE + 1];
     char h[65];
     sha(fenv.flash + FENV_APP_OFFSET, len, h);
     snprintf(want, sizeof want, "4 MB, image %lu B, sha %.8s", (unsigned long)len, h);
@@ -368,7 +368,7 @@ static void test_image_length_walks_header_segments_padding_and_digest(void)
             for (int digest = 0; digest < 2; digest++) {
                 uint32_t want = fenv_put_image(segs, bytes, digest != 0);
                 uint32_t got = 0;
-                TEST_ASSERT_EQUAL(STARK_OK, selftest_image_length(&fenv_env, FENV_APP_OFFSET,
+                TEST_ASSERT_EQUAL(AKN_OK, selftest_image_length(&fenv_env, FENV_APP_OFFSET,
                                                                   FENV_APP_SIZE, &got));
                 TEST_ASSERT_EQUAL_UINT32(want, got);
                 TEST_ASSERT_EQUAL_UINT32(0, (want - (digest ? 32u : 0u)) % 16u);
@@ -382,37 +382,37 @@ static void test_image_length_rejects_what_is_not_an_image(void)
     uint32_t got = 99;
     uint32_t want = fenv_put_image(3, 4000, true);
     /* the limit is the partition: an image longer than it, or a limit that cuts a segment */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, want - 1u, &got));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, 24u + 8u + 100u, &got));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, 30u, &got));
-    TEST_ASSERT_EQUAL(STARK_OK, selftest_image_length(&fenv_env, FENV_APP_OFFSET, want, &got));
+    TEST_ASSERT_EQUAL(AKN_OK, selftest_image_length(&fenv_env, FENV_APP_OFFSET, want, &got));
     TEST_ASSERT_EQUAL_UINT32(want, got);
     got = 99;
     /* a segment header that claims four gigabytes */
     fenv.flash[FENV_APP_OFFSET + 24 + 7] = 0xFF;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     (void)fenv_put_image(3, 4000, true);
     fenv.flash[FENV_APP_OFFSET + 1] = 0; /* no segments */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     fenv.flash[FENV_APP_OFFSET + 1] = 17; /* too many */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     fenv.flash[FENV_APP_OFFSET + 1] = 3;
     fenv.flash[FENV_APP_OFFSET] = 0xE8; /* not the magic */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     fenv.flash[FENV_APP_OFFSET] = 0xE9;
     /* reads that fail: the header, then a segment header */
     fenv.read_fail_at = FENV_APP_OFFSET;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     fenv.read_fail_at = FENV_APP_OFFSET + 24u + 3u;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO,
+    TEST_ASSERT_EQUAL(AKN_ERR_IO,
                       selftest_image_length(&fenv_env, FENV_APP_OFFSET, FENV_APP_SIZE, &got));
     TEST_ASSERT_EQUAL_UINT32(99, got); /* *length is untouched on every failure */
 }
@@ -423,17 +423,17 @@ static void test_settings_pass_with_valid_values_whatever_the_store_says(void)
 {
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_settings));
     TEST_ASSERT_EQUAL_STRING("5 settings valid, from nvs", ev);
-    fenv.source = STARK_SETTINGS_FROM_DEFAULTS;
+    fenv.source = AKN_SETTINGS_FROM_DEFAULTS;
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_settings));
     TEST_ASSERT_EQUAL_STRING("5 settings valid, from defaults", ev);
 }
 
 static void test_settings_fail_when_the_store_is_unusable_or_a_value_is_wrong(void)
 {
-    fenv.source = STARK_SETTINGS_FROM_RAM; /* NVS could not be opened */
+    fenv.source = AKN_SETTINGS_FROM_RAM; /* NVS could not be opened */
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_settings));
     TEST_ASSERT_EQUAL_STRING("store unavailable, RAM only", ev);
-    fenv.source = STARK_SETTINGS_FROM_NVS;
+    fenv.source = AKN_SETTINGS_FROM_NVS;
     fenv.no_desc = true;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_settings));
     TEST_ASSERT_EQUAL_STRING("setting 0 has no descriptor", ev);
@@ -446,12 +446,12 @@ static void test_settings_fail_when_the_store_is_unusable_or_a_value_is_wrong(vo
         int key;
         uint8_t value;
         const char *text;
-    } k_bad[] = {{STARK_SET_BRIGHTNESS, 105, "brightness=105 is invalid"},
-                 {STARK_SET_BRIGHTNESS, 0, "brightness=0 is invalid"},
-                 {STARK_SET_BRIGHTNESS, 15, "brightness=15 is invalid"},
-                 {STARK_SET_VOLUME, 4, "volume=4 is invalid"},
-                 {STARK_SET_REPEAT, 3, "repeat=3 is invalid"},
-                 {STARK_SET_LOG_LEVEL, 200, "loglvl=200 is invalid"}};
+    } k_bad[] = {{AKN_SET_BRIGHTNESS, 105, "brightness=105 is invalid"},
+                 {AKN_SET_BRIGHTNESS, 0, "brightness=0 is invalid"},
+                 {AKN_SET_BRIGHTNESS, 15, "brightness=15 is invalid"},
+                 {AKN_SET_VOLUME, 4, "volume=4 is invalid"},
+                 {AKN_SET_REPEAT, 3, "repeat=3 is invalid"},
+                 {AKN_SET_LOG_LEVEL, 200, "loglvl=200 is invalid"}};
     for (size_t i = 0; i < sizeof k_bad / sizeof k_bad[0]; i++) {
         fenv_reset();
         selftest_checks_bind(&fenv_env);
@@ -476,15 +476,15 @@ static void test_storage_writes_reads_back_and_deletes_a_4_kb_file(void)
 static void test_storage_skips_without_a_card_fails_for_a_lost_one_and_says_what_it_found(void)
 {
     static const struct {
-        stark_storage_state_t state;
-        stark_selftest_result_t result;
+        akn_storage_state_t state;
+        akn_selftest_result_t result;
         const char *text;
-    } k[] = {{STARK_STORAGE_NOT_FITTED, ST_SKIP, "not fitted"},
-             {STARK_STORAGE_ABSENT, ST_SKIP, "no card"},
-             {STARK_STORAGE_EJECTED, ST_SKIP, "ejected"},
+    } k[] = {{AKN_STORAGE_NOT_FITTED, ST_SKIP, "not fitted"},
+             {AKN_STORAGE_ABSENT, ST_SKIP, "no card"},
+             {AKN_STORAGE_EJECTED, ST_SKIP, "ejected"},
              /* a card that was mounted and went away, or answers and holds no volume, is a fault */
-             {STARK_STORAGE_UNUSABLE, ST_FAIL, "unusable"},
-             {STARK_STORAGE_REMOVED, ST_FAIL, "removed"}};
+             {AKN_STORAGE_UNUSABLE, ST_FAIL, "unusable"},
+             {AKN_STORAGE_REMOVED, ST_FAIL, "removed"}};
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
         fenv.state = k[i].state;
         TEST_ASSERT_EQUAL(k[i].result, run(selftest_check_storage));
@@ -551,30 +551,30 @@ static void test_modules_pass_when_the_table_agrees_with_the_probes(void)
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("table agrees with probes, 2 slots", ev);
     TEST_ASSERT_EQUAL_UINT(2, fenv.probes);     /* the two slots; the providers have no EEPROM */
-    fenv.entries[0].state = STARK_MODULE_KNOWN; /* a module that answers */
-    fenv.probe_result[0] = STARK_OK;
-    fenv.entries[1].state = STARK_MODULE_GENERIC;
-    fenv.probe_result[1] = STARK_OK;
+    fenv.entries[0].state = AKN_MODULE_KNOWN; /* a module that answers */
+    fenv.probe_result[0] = AKN_OK;
+    fenv.entries[1].state = AKN_MODULE_GENERIC;
+    fenv.probe_result[1] = AKN_OK;
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_modules));
-    fenv.entries[1].state = STARK_MODULE_CONFLICT;
+    fenv.entries[1].state = AKN_MODULE_CONFLICT;
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_modules));
 }
 
 static void test_modules_fail_for_a_module_that_declares_and_does_not_ack(void)
 {
-    fenv.entries[0].state = STARK_MODULE_KNOWN;
+    fenv.entries[0].state = AKN_MODULE_KNOWN;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("slot 0 present, 0x50 no ACK", ev);
     fenv_reset();
     selftest_checks_bind(&fenv_env);
-    fenv.entries[1].state = STARK_MODULE_GENERIC;
+    fenv.entries[1].state = AKN_MODULE_GENERIC;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("slot 1 present, 0x51 no ACK", ev);
 }
 
 static void test_modules_fail_for_an_empty_slot_that_acks(void)
 {
-    fenv.probe_result[1] = STARK_OK;
+    fenv.probe_result[1] = AKN_OK;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("slot 1 empty, 0x51 ACKs", ev);
 }
@@ -582,7 +582,7 @@ static void test_modules_fail_for_an_empty_slot_that_acks(void)
 static void test_modules_look_twice_when_the_table_changes_under_them(void)
 {
     fenv.probe_result[0] =
-        STARK_OK; /* a module was fitted a moment ago: the table is a second old */
+        AKN_OK; /* a module was fitted a moment ago: the table is a second old */
     fenv.change_after_list = 1;
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_UINT(2, fenv.lists);
@@ -590,32 +590,32 @@ static void test_modules_look_twice_when_the_table_changes_under_them(void)
 
 static void test_modules_do_not_retry_a_bus_fault(void)
 {
-    fenv.probe_result[0] = STARK_ERR_TIMEOUT;
+    fenv.probe_result[0] = AKN_ERR_TIMEOUT;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("probe 0x50 failed: Timeout", ev);
     TEST_ASSERT_EQUAL_UINT(1, fenv.probes);
     fenv.probes = 0;
-    fenv.probe_result[0] = STARK_ERR_NOT_FOUND;
-    fenv.probe_result[1] = STARK_ERR_IO;
+    fenv.probe_result[0] = AKN_ERR_NOT_FOUND;
+    fenv.probe_result[1] = AKN_ERR_IO;
     TEST_ASSERT_EQUAL(ST_FAIL, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("probe 0x51 failed: I/O error", ev);
 }
 
 static void test_modules_skip_without_a_bus_or_without_a_slot_to_check(void)
 {
-    fenv.probe_result[0] = STARK_ERR_STATE;
+    fenv.probe_result[0] = AKN_ERR_STATE;
     TEST_ASSERT_EQUAL(ST_SKIP, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("no I2C bus", ev);
-    fenv.probe_result[0] = STARK_ERR_NOT_SUPPORTED;
+    fenv.probe_result[0] = AKN_ERR_NOT_SUPPORTED;
     TEST_ASSERT_EQUAL(ST_SKIP, run(selftest_check_modules));
-    fenv.probe_result[0] = STARK_ERR_NOT_FOUND;
+    fenv.probe_result[0] = AKN_ERR_NOT_FOUND;
     fenv.no_eeprom_addr = true;
     TEST_ASSERT_EQUAL(ST_SKIP, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("no slot with an ID EEPROM", ev);
     fenv.no_eeprom_addr = false;
     fenv.n_entries = 0;
     TEST_ASSERT_EQUAL(ST_SKIP, run(selftest_check_modules));
-    fenv.n_entries = STARK_MODULE_ENTRIES;
+    fenv.n_entries = AKN_MODULE_ENTRIES;
     fenv.list_overreport = 7; /* a service that counts more entries than it was given room for */
     TEST_ASSERT_EQUAL(ST_PASS, run(selftest_check_modules));
     TEST_ASSERT_EQUAL_STRING("table agrees with probes, 2 slots", ev);

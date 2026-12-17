@@ -1,5 +1,5 @@
 /*
- * test_module_claim.c — CS / IRQ arbitration (TASKS.md STARK-0503, ADR-0021 §5)
+ * test_module_claim.c — CS / IRQ arbitration (TASKS.md AKN-0503, ADR-0021 §5)
  * on an injected table with two wired slots, over the fake 24C02: independent
  * claims, chip selects never crossed, every refusal, and a lease that dies with
  * its module. Software only: real signals are V1 (ROADMAP V1 exit 11).
@@ -12,17 +12,17 @@
 
 #define A0   0x50
 #define A1   0x51
-#define BOTH (STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ)
+#define BOTH (AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ)
 
 static module_core_t s_c;
 
-static stark_err_t io_probe(void *ctx, uint8_t addr)
+static akn_err_t io_probe(void *ctx, uint8_t addr)
 {
     (void)ctx;
     return fake_24c02_probe(addr);
 }
 
-static stark_err_t io_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
+static akn_err_t io_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_24c02_read_at(addr, off, buf, len);
@@ -57,18 +57,18 @@ static void test_two_slots_never_crossed(void)
     fit(A0, FAKE_MODULE_SPI_IRQ);
     fit(A1, FAKE_MODULE_SPI_IRQ_B);
     ticks(2);
-    stark_module_lease_t a;
-    stark_module_lease_t b;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, BOTH, "a", &a));
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 1, BOTH, "b", &b));
+    akn_module_lease_t a;
+    akn_module_lease_t b;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, BOTH, "a", &a));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 1, BOTH, "b", &b));
     int cs;
     int i0;
     int i1;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_lease_pins(&s_c, &a, &cs, &i0, &i1));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_lease_pins(&s_c, &a, &cs, &i0, &i1));
     TEST_ASSERT_EQUAL(40, cs);
     TEST_ASSERT_EQUAL(41, i0);
     TEST_ASSERT_EQUAL(42, i1);
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_lease_pins(&s_c, &b, &cs, &i0, &i1));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_lease_pins(&s_c, &b, &cs, &i0, &i1));
     TEST_ASSERT_EQUAL(38, cs);
     TEST_ASSERT_EQUAL(39, i0);
     TEST_ASSERT_EQUAL(3, i1);
@@ -82,53 +82,53 @@ static void test_only_the_claimed_lines(void)
 {
     fit(A0, FAKE_MODULE_SPI_IRQ);
     ticks(2);
-    stark_module_lease_t l;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, STARK_CAP_MOD_SPI, "a", &l));
+    akn_module_lease_t l;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, AKN_CAP_MOD_SPI, "a", &l));
     int cs;
     int i0;
     int i1;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
     TEST_ASSERT_EQUAL(40, cs);
     TEST_ASSERT_EQUAL(-1, i0);
     TEST_ASSERT_EQUAL(-1, i1);
     module_core_release(&s_c, &l);
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, STARK_CAP_MOD_IRQ, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, AKN_CAP_MOD_IRQ, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
     TEST_ASSERT_EQUAL(-1, cs);
     TEST_ASSERT_EQUAL(41, i0);
-    TEST_ASSERT_EQUAL_INT(STARK_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, NULL, &i0, &i1));
-    TEST_ASSERT_EQUAL_INT(STARK_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, &cs, NULL, &i1));
-    TEST_ASSERT_EQUAL_INT(STARK_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, &cs, &i0, NULL));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, NULL, &i0, &i1));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, &cs, NULL, &i1));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, module_core_lease_pins(&s_c, &l, &cs, &i0, NULL));
 }
 
 static void test_refusals(void)
 {
-    stark_module_lease_t l;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, module_core_claim(&s_c, 0, BOTH, "a", &l)); /* empty */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, module_core_claim(&s_c, 2, BOTH, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, module_core_claim(&s_c, 0, BOTH, NULL, &l));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, module_core_claim(&s_c, 0, BOTH, "a", NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, module_core_claim(&s_c, 0, 0, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, module_core_claim(&s_c, 0, STARK_CAP_NFC, "a", &l));
+    akn_module_lease_t l;
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, module_core_claim(&s_c, 0, BOTH, "a", &l)); /* empty */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, module_core_claim(&s_c, 2, BOTH, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, module_core_claim(&s_c, 0, BOTH, NULL, &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, module_core_claim(&s_c, 0, BOTH, "a", NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, module_core_claim(&s_c, 0, 0, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, module_core_claim(&s_c, 0, AKN_CAP_NFC, "a", &l));
 
     fit(A0, FAKE_MODULE_BAD_CRC); /* generic */
     ticks(2);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, module_core_claim(&s_c, 0, BOTH, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, module_core_claim(&s_c, 0, BOTH, "a", &l));
 
     fit(A0, FAKE_MODULE_SPI_ONLY); /* declares SPI, not IRQ */
     ticks(2);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED, module_core_claim(&s_c, 0, BOTH, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED,
-                      module_core_claim(&s_c, 0, STARK_CAP_MOD_IRQ, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, STARK_CAP_MOD_SPI, "a", &l));
-    stark_module_lease_t other;
-    TEST_ASSERT_EQUAL(STARK_ERR_BUSY,
-                      module_core_claim(&s_c, 0, STARK_CAP_MOD_SPI, "b", &other)); /* one owner */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, module_core_claim(&s_c, 0, BOTH, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED,
+                      module_core_claim(&s_c, 0, AKN_CAP_MOD_IRQ, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, AKN_CAP_MOD_SPI, "a", &l));
+    akn_module_lease_t other;
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY,
+                      module_core_claim(&s_c, 0, AKN_CAP_MOD_SPI, "b", &other)); /* one owner */
 
     fit(A0, FAKE_MODULE_NFC_CARRIER); /* conflict */
     fit(A1, FAKE_MODULE_NFC_RIVAL);
     ticks(2);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, module_core_claim(&s_c, 1, STARK_CAP_MOD_IRQ, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, module_core_claim(&s_c, 1, AKN_CAP_MOD_IRQ, "a", &l));
 }
 
 static void test_unwired_slot_refused_on_the_real_table(void)
@@ -136,19 +136,19 @@ static void test_unwired_slot_refused_on_the_real_table(void)
     module_core_init(&s_c, &k_io, k_board, 2);
     fit(A1, FAKE_MODULE_SPI_IRQ);
     ticks(2);
-    stark_module_lease_t l;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED,
-                      module_core_claim(&s_c, 1, STARK_CAP_MOD_SPI, "a", &l));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED,
-                      module_core_claim(&s_c, 1, STARK_CAP_MOD_IRQ, "a", &l));
+    akn_module_lease_t l;
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED,
+                      module_core_claim(&s_c, 1, AKN_CAP_MOD_SPI, "a", &l));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED,
+                      module_core_claim(&s_c, 1, AKN_CAP_MOD_IRQ, "a", &l));
 }
 
 static void test_stale_after_removal_replacement_release(void)
 {
     fit(A0, FAKE_MODULE_SPI_IRQ);
     ticks(2);
-    stark_module_lease_t l;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, BOTH, "a", &l));
+    akn_module_lease_t l;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, BOTH, "a", &l));
     TEST_ASSERT_TRUE(module_core_lease_valid(&s_c, &l));
 
     fake_24c02_remove(A0); /* one miss: still valid (debounced) */
@@ -159,26 +159,26 @@ static void test_stale_after_removal_replacement_release(void)
     int cs;
     int i0;
     int i1;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, module_core_lease_pins(&s_c, &l, &cs, &i0, &i1));
     module_core_release(&s_c, &l); /* a stale release is harmless */
 
     fit(A0, FAKE_MODULE_SPI_IRQ); /* the same module back: the old lease stays dead */
     ticks(2);
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, &l));
-    stark_module_lease_t l2;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, BOTH, "a", &l2));
+    akn_module_lease_t l2;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, BOTH, "a", &l2));
     module_core_release(&s_c, &l); /* a stale release does not free the new owner */
     TEST_ASSERT_TRUE(module_core_lease_valid(&s_c, &l2));
 
     fit(A0, FAKE_MODULE_SPI_IRQ_B); /* replaced */
     ticks(2);
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, &l2));
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, BOTH, "a", &l2));
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, BOTH, "a", &l2));
     module_core_release(&s_c, &l2);
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, &l2));
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, BOTH, "b", &l2)); /* free again */
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, BOTH, "b", &l2)); /* free again */
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, NULL));
-    stark_module_lease_t bad = {.slot = 9, .gen = 0};
+    akn_module_lease_t bad = {.slot = 9, .gen = 0};
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, &bad));
 }
 
@@ -186,8 +186,8 @@ static void test_conflict_revokes(void)
 {
     fit(A0, FAKE_MODULE_ALL_KNOWN_SLOT); /* NFC + IRQ */
     ticks(2);
-    stark_module_lease_t l;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_c, 0, STARK_CAP_MOD_IRQ, "a", &l));
+    akn_module_lease_t l;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_c, 0, AKN_CAP_MOD_IRQ, "a", &l));
     fit(A1, FAKE_MODULE_NFC_RIVAL);
     ticks(2);
     TEST_ASSERT_FALSE(module_core_lease_valid(&s_c, &l));
@@ -205,7 +205,7 @@ static uint32_t rnd(void)
 /* At most one live lease per slot, and a live lease always names a known module. */
 static void test_random_sequences(void)
 {
-    stark_module_lease_t held[2] = {{0}, {0}};
+    akn_module_lease_t held[2] = {{0}, {0}};
     bool has[2] = {false, false};
     for (int i = 0; i < 10000; i++) {
         uint8_t slot = (uint8_t)(rnd() & 1u);
@@ -218,9 +218,9 @@ static void test_random_sequences(void)
                 fake_24c02_remove(addr);
                 break;
             case 2: {
-                stark_module_lease_t l;
-                stark_err_t e = module_core_claim(&s_c, slot, STARK_CAP_MOD_IRQ, "t", &l);
-                if (e == STARK_OK) {
+                akn_module_lease_t l;
+                akn_err_t e = module_core_claim(&s_c, slot, AKN_CAP_MOD_IRQ, "t", &l);
+                if (e == AKN_OK) {
                     TEST_ASSERT_FALSE(has[slot] && module_core_lease_valid(&s_c, &held[slot]));
                     held[slot] = l;
                     has[slot] = true;
@@ -236,12 +236,12 @@ static void test_random_sequences(void)
                 break;
         }
         (void)module_core_tick(&s_c);
-        stark_module_entry_t list[2];
+        akn_module_entry_t list[2];
         (void)module_core_list(&s_c, list, 2);
         for (int s = 0; s < 2; s++) {
             if (has[s] && module_core_lease_valid(&s_c, &held[s])) {
-                TEST_ASSERT_EQUAL(STARK_MODULE_KNOWN, list[s].state);
-                TEST_ASSERT_NOT_EQUAL(0, list[s].declared & STARK_CAP_MOD_IRQ);
+                TEST_ASSERT_EQUAL(AKN_MODULE_KNOWN, list[s].state);
+                TEST_ASSERT_NOT_EQUAL(0, list[s].declared & AKN_CAP_MOD_IRQ);
             }
         }
     }

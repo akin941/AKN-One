@@ -1,5 +1,5 @@
 /*
- * fake_rc522.h — a test-only NXP MFRC522 as seen through its registers (STARK-1603,
+ * fake_rc522.h — a test-only NXP MFRC522 as seen through its registers (AKN-1603,
  * ADR-0045). Pure C, linked by the host tests only; never by any firmware image (esp-emu
  * models no RC522, so the emulator keeps the PN532 path).
  *
@@ -12,7 +12,7 @@
  * READY / ACTIVE / HALT, REQA and WUPA, bit-oriented anticollision and select over cascade
  * levels 1..3 with BCC and cascade tag, CRC_A both ways, HLTA, and for Type 2 tags READ,
  * WRITE (4-bit ACK) and GET_VERSION; everything else is a 4-bit NAK. Its CRC_A and bit
- * handling are written independently of stark_nfc's. RF and analogue behaviour, and the
+ * handling are written independently of akn_nfc's. RF and analogue behaviour, and the
  * chip's timer, are not modelled: a frame nobody answers sets TimerIRq at once.
  */
 #pragma once
@@ -21,7 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "fake_pn532.h"
-#include "stark_err.h"
+#include "akn_err.h"
 
 typedef enum {
     FAKE_RC522_NONE = 0,
@@ -60,7 +60,7 @@ void fake_rc522_vanish_after(unsigned exchanges); /* the tag leaves after n more
 const fake_tag_t *fake_rc522_current_tag(void);   /* its memory, after writes; NULL: none */
 
 /* Register-shaped: what the driver's io write / read to a register does. */
-stark_err_t fake_rc522_write(uint8_t reg, const uint8_t *buf, size_t len);
-stark_err_t fake_rc522_read(uint8_t reg, uint8_t *buf, size_t len);
+akn_err_t fake_rc522_write(uint8_t reg, const uint8_t *buf, size_t len);
+akn_err_t fake_rc522_read(uint8_t reg, uint8_t *buf, size_t len);
 
 const fake_rc522_stats_t *fake_rc522_stats(void);

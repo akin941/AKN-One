@@ -1,5 +1,5 @@
 /*
- * subghz_send.c — the Sub-GHz app's replay step (TASKS.md STARK-0605, ADR-0022 §6,
+ * subghz_send.c — the Sub-GHz app's replay step (TASKS.md AKN-0605, ADR-0022 §6,
  * SECURITY_SCOPE §4): the capture the file view opened is checked against the transmit policy,
  * shown in a confirmation that says exactly what will be sent (the file, the frequency, the
  * duration, the symbols, the duty budget left) and sent once, only on OK. The service checks
@@ -9,8 +9,8 @@
  * repeats, queues or retries one.
  */
 #include <stdio.h>
-#include "stark_log.h"
-#include "stark_subghz.h"
+#include "akn_log.h"
+#include "akn_subghz.h"
 #include "subghz_rssi.h"
 #include "subghzapp.h"
 #include "ui_dialog.h"
@@ -92,22 +92,22 @@ static void explain(subghz_tx_verdict_t v, uint32_t wait_ms)
     sgsend_refusal_text(v, wait_ms, text, sizeof text);
     s_note = "refused";
     changed(); /* the Replay row says so behind the alert */
-    (void)stark_ui_dialog_alert("Not sent", text, NULL, NULL);
+    (void)akn_ui_dialog_alert("Not sent", text, NULL, NULL);
 }
 
-static void send_confirmed(stark_dialog_result_t result, void *ctx)
+static void send_confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
-    if (result != STARK_DIALOG_OK) {
-        STARK_LOGI("subghzapp", "tx cancelled"); /* nothing was sent */
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("subghzapp", "tx cancelled"); /* nothing was sent */
         return;
     }
     subghz_tx_info_t info;
-    subghz_tx_verdict_t v = stark_subghz_tx_start(sgfile_loaded(), s_name, s_hash, &info);
+    subghz_tx_verdict_t v = akn_subghz_tx_start(sgfile_loaded(), s_name, s_hash, &info);
     if (v == SUBGHZ_TX_OK) {
         s_sending = true; /* exactly one transmission is queued; its event ends the wait */
         s_note = "";
-        STARK_LOGI("subghzapp", "tx confirmed %s", s_name);
+        AKN_LOGI("subghzapp", "tx confirmed %s", s_name);
         changed(); /* "sending...", the row dimmed */
     } else {
         explain(v, info.wait_ms); /* the service logged the reason */
@@ -125,7 +125,7 @@ void sgsend_confirm(void)
     }
     (void)snprintf(s_name, sizeof s_name, "%s", sgfile_loaded_name());
     s_note = "";
-    subghz_tx_verdict_t v = stark_subghz_tx_check(raw, s_name, &info);
+    subghz_tx_verdict_t v = akn_subghz_tx_check(raw, s_name, &info);
     if (v != SUBGHZ_TX_OK) {
         explain(v, info.wait_ms);
         return;
@@ -138,26 +138,26 @@ void sgsend_confirm(void)
                    "%s MHz, %lu ms, %u symbols. Duty left %lu s. Own devices only.", mhz,
                    (unsigned long)info.duration_ms, (unsigned)raw->n,
                    (unsigned long)(info.budget_left_ms / 1000u));
-    STARK_LOGI("subghzapp", "confirm %s: %s", s_name, msg);
-    (void)stark_ui_dialog_confirm(title, msg, send_confirmed, NULL);
+    AKN_LOGI("subghzapp", "confirm %s: %s", s_name, msg);
+    (void)akn_ui_dialog_confirm(title, msg, send_confirmed, NULL);
 }
 
-bool sgsend_event(const stark_event_t *e)
+bool sgsend_event(const akn_event_t *e)
 {
-    if (e->type != STARK_EVT_SYSTEM || e->system.id != STARK_SYS_SUBGHZ || !s_sending) {
+    if (e->type != AKN_EVT_SYSTEM || e->system.id != AKN_SYS_SUBGHZ || !s_sending) {
         return false;
     }
     switch (e->system.arg) {
-        case STARK_SUBGHZ_EVT_TX_DONE:
-            STARK_LOGI("subghzapp", "sent %s", s_name);
+        case AKN_SUBGHZ_EVT_TX_DONE:
+            AKN_LOGI("subghzapp", "sent %s", s_name);
             s_note = "sent";
             break;
-        case STARK_SUBGHZ_EVT_TX_FAILED:
-            STARK_LOGW("subghzapp", "send failed: %s", s_name);
+        case AKN_SUBGHZ_EVT_TX_FAILED:
+            AKN_LOGW("subghzapp", "send failed: %s", s_name);
             s_note = "failed";
             break;
-        case STARK_SUBGHZ_EVT_TX_REFUSED:
-            STARK_LOGW("subghzapp", "send refused: %s", s_name);
+        case AKN_SUBGHZ_EVT_TX_REFUSED:
+            AKN_LOGW("subghzapp", "send refused: %s", s_name);
             s_note = "refused";
             break;
         default:

@@ -1,4 +1,4 @@
-# STARK-0202 on the storage test image (ADR-0018): the mounted "card" is
+# AKN-0202 on the storage test image (ADR-0018): the mounted "card" is
 # pulled (the harness clears the test medium's presence flag over GDB): the
 # next presence probe reports it, the volume is released, the status bar
 # turns to the error glyph and the "SD card removed" alert opens — no panic.

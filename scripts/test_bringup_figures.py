@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/bringup_figures.py (STARK-0807)."""
+"""Unit tests for scripts/bringup_figures.py (AKN-0807)."""
 import contextlib
 import io
 import os
@@ -12,12 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bringup_figures as bf  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-# The production firmware's console from CI's esp-emulator run (STARK-0805's fixture).
+# The production firmware's console from CI's esp-emulator run (AKN-0805's fixture).
 FIXTURE = (HERE / "testdata/emu-v0-boot-and-menu.log").read_text()
 
 
 def boot(ui_ready=185, heap=231952, refresh=(9,), diag=(), extra=()):
-    lines = ["ESP-ROM:esp32s3-20210327", "boot: stark-one dev idf=v6.1 heap=295608",
+    lines = ["ESP-ROM:esp32s3-20210327", "boot: akn-one dev idf=v6.1 heap=295608",
              "boot: ui_ready in %d ms" % ui_ready, "diag: heap=%d" % heap]
     lines += ["display: full refresh %d ms" % ms for ms in refresh]
     lines += ["diag: heap=%d min=%d fps=%s drops=%d overruns=%d" % d for d in diag]
@@ -79,7 +79,7 @@ class Figures(unittest.TestCase):
         self.assertEqual(row(many, "Heap, first")[2], "largest change -700 B (n=5)")
 
     def test_missing_figures_are_not_gated(self):
-        s = bf.summarise(["boot: stark-one dev idf=v6.1 heap=1\n"])
+        s = bf.summarise(["boot: akn-one dev idf=v6.1 heap=1\n"])
         for metric, _target, value, verdict in bf.rows(s):
             self.assertEqual(value, "—", metric)
             self.assertIsNone(verdict, metric)
@@ -113,7 +113,7 @@ class Cli(unittest.TestCase):
             empty = self.write(d, "empty.log", "no firmware here\n")
             code, _, err = run(empty)
             self.assertEqual(code, 2)
-            self.assertIn("no `boot: stark-one` line", err)
+            self.assertIn("no `boot: akn-one` line", err)
             self.assertEqual(run(ok, "--compare", empty)[0], 2)
 
 

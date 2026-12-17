@@ -1,8 +1,8 @@
-# STARK-0505 (ROADMAP V0.5) on the test image with the fake 24C02 and fake PN532
+# AKN-0505 (ROADMAP V0.5) on the test image with the fake 24C02 and fake PN532
 # transports (ADR-0021 §6): 60 s of module churn with the inspector open — modules
 # inserted, corrupted and replaced in both slots, bus faults, and the reader leaving
 # and returning, twice over — then the NFC app, and idle at the launcher so
-# stark_diag's last line (~61 s) is taken at the root menu, as the first one was.
+# akn_diag's last line (~61 s) is taken at the root menu, as the first one was.
 # Gates: drops=0 on every diag line and root heap within 1 kB. The esp-emulator-soak
 # job runs it. Integration evidence only: no connectors, no insertion, no real bus.
 name = "emu-v05-soak"
@@ -45,15 +45,15 @@ presses = [
     { key = "OK", at_ms = 1800, hold_ms = 60 },   # its details
     { key = "BACK", at_ms = 54000, hold_ms = 60 },
     { key = "BACK", at_ms = 54500, hold_ms = 60 },
-    { key = "UP", at_ms = 54800, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way up
-    { key = "UP", at_ms = 55100, hold_ms = 60 },  # UART (STARK-0705): crossed on the way up
-    { key = "UP", at_ms = 55500, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 54800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way up
+    { key = "UP", at_ms = 55100, hold_ms = 60 },  # UART (AKN-0705): crossed on the way up
+    { key = "UP", at_ms = 55500, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 55900, hold_ms = 60 },  # NFC
     { key = "OK", at_ms = 56200, hold_ms = 60 },
     { key = "BACK", at_ms = 58000, hold_ms = 60 },
-    { key = "DOWN", at_ms = 58300, hold_ms = 60 },  # SPI (STARK-0706): crossed on the way down
-    { key = "DOWN", at_ms = 58600, hold_ms = 60 },  # UART (STARK-0705): crossed on the way down
-    { key = "DOWN", at_ms = 58900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): crossed on the way down
+    { key = "DOWN", at_ms = 58300, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
+    { key = "DOWN", at_ms = 58600, hold_ms = 60 },  # UART (AKN-0705): crossed on the way down
+    { key = "DOWN", at_ms = 58900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way down
     { key = "DOWN", at_ms = 59300, hold_ms = 60 }, # Modules
     { key = "DOWN", at_ms = 59500, hold_ms = 60 }, # Settings
     { key = "DOWN", at_ms = 59700, hold_ms = 60 }, # Storage

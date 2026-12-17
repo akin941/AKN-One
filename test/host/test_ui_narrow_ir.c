@@ -1,5 +1,5 @@
 /*
- * test_ui_narrow_ir.c — the IR app on a 240x240 panel (TASKS.md STARK-1602), on the fakes of
+ * test_ui_narrow_ir.c — the IR app on a 240x240 panel (TASKS.md AKN-1602), on the fakes of
  * test_ui_ir.c: the captures of four protocols and a raw signal, each decoded value whole.
  */
 #include <stdio.h>
@@ -7,22 +7,22 @@
 #include "ir_codec.h"
 #include "ir_raw.h"
 #include "irapp.h"
-#include "stark_app.h"
-#include "stark_caps.h"
-#include "stark_display.h"
-#include "stark_event.h"
-#include "stark_hal_host_control.h"
-#include "stark_theme.h"
-#include "stark_ui.h"
+#include "akn_app.h"
+#include "akn_caps.h"
+#include "akn_display.h"
+#include "akn_event.h"
+#include "akn_hal_host_control.h"
+#include "akn_theme.h"
+#include "akn_ui.h"
 #include "ui_port.h"
 #include "ui_port_ir.h"
 #include "ui_port_narrow.h"
 #include "unity.h"
 
-extern const stark_app_t app_ir;
-static const stark_app_t *const k_apps[] = {&app_ir};
+extern const akn_app_t app_ir;
+static const akn_app_t *const k_apps[] = {&app_ir};
 
-#define X STARK_THEME_TEXT_X
+#define X AKN_THEME_TEXT_X
 
 void setUp(void)
 {}
@@ -34,27 +34,27 @@ static void capture(ir_protocol_t p, uint16_t a, uint16_t c)
     ir_signal_t s = {.frame = {.protocol = p, .address = a, .command = c}};
     (void)ir_encode(&s.frame, &s.timings, &s.carrier_hz);
     ui_port_ir_receive(&s);
-    stark_ui_tick();
+    akn_ui_tick();
 }
 
 static void test_the_captures(void)
 {
     hal_host_set_now_us(0);
     ui_port_narrow_begin();
-    TEST_ASSERT_EQUAL(STARK_OK, stark_event_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_display_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_ui_init());
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_init(k_apps, 1));
-    stark_app_set_caps(STARK_CAP_IR_TX | STARK_CAP_IR_RX);
-    TEST_ASSERT_EQUAL(STARK_OK, stark_app_launch("ir"));
-    stark_ui_tick();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_event_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, 1));
+    akn_app_set_caps(AKN_CAP_IR_TX | AKN_CAP_IR_RX);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("ir"));
+    akn_ui_tick();
     ui_port_narrow_assert_inside("empty", true);
     capture(IR_PROTO_NEC, 0x00, 0x12);
     capture(IR_PROTO_RC5, 0x05, 0x35);
     capture(IR_PROTO_SIRC20, 0x1A5, 0x33);
     ir_signal_t raw = {.carrier_hz = 38000, .timings = {.n = 5, .us = {3000, 700, 900, 700, 900}}};
     ui_port_ir_receive(&raw);
-    stark_ui_tick();
+    akn_ui_tick();
     ui_port_narrow_assert_inside("captures", true);
     ui_port_narrow_assert_row("captures", 0, X, "Save last", NULL, true, false);
     ui_port_narrow_assert_row("captures", 2, X, "RAW 5", "38k n5", false, false);

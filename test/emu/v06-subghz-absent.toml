@@ -1,4 +1,4 @@
-# STARK-0601 on the production image (ADR-0022 §8). esp-emu 0.44.0 has no radio
+# AKN-0601 on the production image (ADR-0022 §8). esp-emu 0.44.0 has no radio
 # model and slot 0 reads as an unknown EEPROM ("generic (blank)" since esp-emu 1.x, ADR-0021), so
 # nothing declares a radio: the Sub-GHz service says so once, never claims the
 # slot or opens the transport, and bit 5 is never effective. The boot is

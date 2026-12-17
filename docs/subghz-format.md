@@ -1,13 +1,17 @@
 # The `rf` file format (version 1)
 
-STARK ONE stores Sub-GHz captures as small text files under `/sd/stark/captures/`
-(`rf_NNNN.rf`, TASKS.md STARK-0603, ADR-0022) so they can be read on a PC. Written and
-parsed by `components/stark_subghz/subghz_raw.c`. A capture is the demodulated data line
+> **Status (AKN ONE V1): dormant / out of V1 scope (archive reference).** V1 has no CC1101
+> Sub-GHz radio ([Baslangıc.md](../Baslangıc.md) §3); this format is kept as a historical
+> reference.
+
+AKN ONE stores Sub-GHz captures as small text files under `/sd/akn/captures/`
+(`rf_NNNN.rf`, TASKS.md AKN-0603, ADR-0022) so they can be read on a PC. Written and
+parsed by `components/akn_subghz/subghz_raw.c`. A capture is the demodulated data line
 of the radio as timed symbols; it is **our own data**, not a code database (SECURITY_SCOPE
 §2): there is no import of third-party sets.
 
 ```
-stark-subghz 1
+akn-subghz 1
 freq 433920000
 mod ook
 rate 4800
@@ -24,7 +28,7 @@ The five header lines come **first, once each, in this order**; then the symbol 
 
 | Line | Meaning |
 | --- | --- |
-| `stark-subghz 1` | Format and version, nothing else on the line |
+| `akn-subghz 1` | Format and version, nothing else on the line |
 | `freq <hz>` | Receive frequency in Hz, **433050000–434790000** (the band lock, ADR-0022 §5) |
 | `mod ook` or `mod 2fsk` | The modulation the capture was received in |
 | `rate <baud>` | The data rate of the receive profile, 600–50000 (4800 for a capture made by the app) |
@@ -52,7 +56,7 @@ nothing.
 
 ## Parsing is strict
 
-The parser accepts exactly the grammar above and answers `STARK_ERR_INVALID_ARG` to everything
+The parser accepts exactly the grammar above and answers `AKN_ERR_INVALID_ARG` to everything
 else — a missing or repeated header line, a header line out of order, an unknown key, a
 frequency outside the band, a wrong sign order, a zero, a value over 1 s, a total over 2 s, more
 symbols than declared, fewer than declared (a truncated file), anything after the last symbol,
@@ -77,10 +81,10 @@ The app and the log show the durations grouped by ±20 %: the shortest duration 
 `lo`, starts a bin holding every duration up to 1.5 × `lo` (a window of ±20 % about 1.25 × `lo`);
 at most 8 bins, ascending, each with its count and mean (rounded to the nearest µs), and what is
 longer than the eighth bin counted as "Longer". The grouping does not depend on the order of the
-symbols. The decoders of STARK-0604 use the first group of at least two members as the shortest
+symbols. The decoders of AKN-0604 use the first group of at least two members as the shortest
 cluster and do their own two-cluster split (docs/subghz-decode.md).
 
-## Replay (STARK-0605)
+## Replay (AKN-0605)
 
 A saved capture can be sent once, after a confirmation, under the fixed limits of ADR-0022 §6
 (433.05–434.79 MHz, `PATABLE` 0x60, at most 2048 symbols and 2 s, 360 s an hour, an off-time of
@@ -97,5 +101,5 @@ the test-only fake CC1101 plays on GDO2: pulse-width, pulse-distance and Manches
 round-number timings, and two limit scenes. They are **spec-derived, never recordings of a real
 device**, and each carries the expectation a capture of it must meet (symbols kept, fingerprint,
 histogram), computed by code written independently of the firmware. Captures of our own remote
-join at V1 (docs/bringup/v1-subghz.md). The decoder vectors (STARK-0604) live in
+join at V1 (docs/archive/legacy-bringup/v1-subghz.md). The decoder vectors (AKN-0604) live in
 `test/fake/fake_subghz_decode_vectors.h`, host tests only (docs/subghz-decode.md).

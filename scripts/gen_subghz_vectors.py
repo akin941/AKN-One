@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-gen_subghz_vectors.py — the Sub-GHz scene catalogue (TASKS.md STARK-0603,
+gen_subghz_vectors.py — the Sub-GHz scene catalogue (TASKS.md AKN-0603,
 ADR-0022 §4) written as test/fake/fake_subghz_scenes.h.
 
 Every scene is SPEC-DERIVED, NOT A RECORDING OF A REAL DEVICE. They are generic
-modulations built from the definitions in TASKS.md STARK-0604 (pulse-width,
+modulations built from the definitions in TASKS.md AKN-0604 (pulse-width,
 pulse-distance, Manchester) with round-number timings, plus two limit scenes (more
 than 2048 symbols, more than 2 s). The expectations next to each scene (the symbols
 a capture keeps, their FNV-1a fingerprint and the timing histogram) are computed
-here, by code written independently of the firmware's (components/stark_subghz/
+here, by code written independently of the firmware's (components/akn_subghz/
 subghz_raw.c), so the firmware is tested against them and never against itself.
 
-STARK-0604 adds the decoder vectors (test/fake/fake_subghz_decode_vectors.h, host tests only):
-captures built from known bits (TASKS.md STARK-0604 definitions of pulse-width, pulse-distance
+AKN-0604 adds the decoder vectors (test/fake/fake_subghz_decode_vectors.h, host tests only):
+captures built from known bits (TASKS.md AKN-0604 definitions of pulse-width, pulse-distance
 and Manchester, with +-10 % jitter, tolerance edges, noise and the limit cases) and an
 INDEPENDENT reference decoder (ref_decode, written here from docs/subghz-decode.md and not from
-components/stark_subghz/subghz_decode.c). Every vector's expectation is built from the bits it
+components/akn_subghz/subghz_decode.c). Every vector's expectation is built from the bits it
 was made of, and generation fails unless the reference decoder agrees; the firmware's results
 (including the measured short and long clusters, to the microsecond) are then checked against
 the reference's.
@@ -40,7 +40,7 @@ BINS = 8
 GAP_US = 12_000  # the idle time between repeats of a frame
 
 
-# ---- the capture rules (TASKS.md STARK-0603) --------------------------------
+# ---- the capture rules (TASKS.md AKN-0603) --------------------------------
 
 def capture(symbols):
     """What a capture keeps of a stream: leading silence dropped, same-sign symbols
@@ -195,7 +195,7 @@ def render():
         "",
         "#include <stddef.h>",
         "#include <stdint.h>",
-        '#include "stark_subghz_transport.h"',
+        '#include "akn_subghz_transport.h"',
         "",
         "typedef struct {",
         "    const char *name;",
@@ -232,7 +232,7 @@ def render():
     return "\n".join(lines)
 
 
-# ---- the reference decoder (TASKS.md STARK-0604, docs/subghz-decode.md) ---------------------
+# ---- the reference decoder (TASKS.md AKN-0604, docs/subghz-decode.md) ---------------------
 #
 # Written from the rules in docs/subghz-decode.md, with lists where the firmware streams, so
 # that an error in one is unlikely to be repeated in the other. Integer arithmetic only: a mean
@@ -698,7 +698,7 @@ def decode_vectors():
 
 
 def scene_expectations():
-    """The reference's reading of each scene as a capture keeps it (STARK-0604 AC 1)."""
+    """The reference's reading of each scene as a capture keeps it (AKN-0604 AC 1)."""
     return [ref_decode(capture(syms)) for _, _, syms in scenes()]
 
 
@@ -715,7 +715,7 @@ def render_decode():
         "",
         "#include <stddef.h>",
         "#include <stdint.h>",
-        '#include "stark_subghz_transport.h"',
+        '#include "akn_subghz_transport.h"',
         "",
         "typedef struct {",
         "    const char *kind;   /* \"pwm\" / \"ppm\" / \"manchester\" */",

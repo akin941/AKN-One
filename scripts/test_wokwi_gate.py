@@ -19,7 +19,7 @@ class Classify(unittest.TestCase):
         self.assertFalse(self.required("ARCHITECTURE.md", "ROADMAP.md", "DECISIONS.md",
                                        "TESTING.md", "README.md", "WOKWI.md"))
         self.assertFalse(self.required("docs/measurements.md", "docs/bringup/v1.md"))
-        self.assertFalse(self.required("components/stark_gfx/fonts/README.md",
+        self.assertFalse(self.required("components/akn_gfx/fonts/README.md",
                                        "apps/README.md"))
 
     def test_ci_and_lint_tooling_not_required(self):
@@ -31,10 +31,10 @@ class Classify(unittest.TestCase):
         self.assertFalse(self.required("test/host/test_gfx.c", "test/host/CMakeLists.txt"))
 
     def test_firmware_sources_required(self):
-        self.assertTrue(self.required("components/stark_ui/ui_stack.c"))
-        self.assertTrue(self.required("components/stark_ui/include/stark_ui.h"))
+        self.assertTrue(self.required("components/akn_ui/ui_stack.c"))
+        self.assertTrue(self.required("components/akn_ui/include/akn_ui.h"))
         self.assertTrue(self.required("apps/app_about/app_about.c"))
-        self.assertTrue(self.required("main/stark_main.c"))
+        self.assertTrue(self.required("main/akn_main.c"))
         self.assertTrue(self.required("main/CMakeLists.txt"))
 
     def test_simulator_inputs_required(self):
@@ -45,17 +45,17 @@ class Classify(unittest.TestCase):
         self.assertTrue(self.required("scripts/test_wokwi.sh"))
 
     def test_build_configuration_required(self):
-        for p in ("CMakeLists.txt", "components/stark_ui/CMakeLists.txt",
-                  "components/stark_ui/Kconfig", "sdkconfig.defaults",
+        for p in ("CMakeLists.txt", "components/akn_ui/CMakeLists.txt",
+                  "components/akn_ui/Kconfig", "sdkconfig.defaults",
                   "sdkconfig.defaults.esp32s3", "partitions.csv", "dependencies.lock",
-                  "components/stark_display/idf_component.yml", ".idf-version",
+                  "components/akn_display/idf_component.yml", ".idf-version",
                   "scripts/build.sh", "scripts/setup.sh", "tools/fontconv.py"):
             self.assertTrue(self.required(p), p)
 
     def test_mixed_change_set_required(self):
-        required, relevant = gate.classify(["TASKS.md", "components/stark_gfx/gfx_draw.c"])
+        required, relevant = gate.classify(["TASKS.md", "components/akn_gfx/gfx_draw.c"])
         self.assertTrue(required)
-        self.assertEqual(relevant, ["components/stark_gfx/gfx_draw.c"])
+        self.assertEqual(relevant, ["components/akn_gfx/gfx_draw.c"])
 
     def test_unknown_and_empty_required(self):
         self.assertTrue(self.required("some/new/thing.bin"))
@@ -104,7 +104,7 @@ class ChangedFiles(unittest.TestCase):
 
     def test_push_with_source_change(self):
         self.commit("TASKS.md")
-        head = self.commit("components/stark_ui/ui_stack.c")
+        head = self.commit("components/akn_ui/ui_stack.c")
         self.assertTrue(self.decide("push", self.base, head))
 
     def test_base_ahead_uses_merge_base(self):
@@ -113,7 +113,7 @@ class ChangedFiles(unittest.TestCase):
         self.git("checkout", "-q", "-b", "feature")
         head = self.commit("docs/x.md")
         self.git("checkout", "-q", "main")
-        base = self.commit("main/stark_main.c")
+        base = self.commit("main/akn_main.c")
         self.assertEqual(self.git("merge-base", base, head), branch)
         self.assertFalse(self.decide("pull_request", base, head))
 

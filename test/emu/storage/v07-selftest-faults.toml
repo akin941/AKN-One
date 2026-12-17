@@ -1,4 +1,4 @@
-# STARK-0707 on the test image (ADR-0023 section 8, section 9): the checks that can be broken from
+# AKN-0707 on the test image (ADR-0023 section 8, section 9): the checks that can be broken from
 # outside fail, and nothing panics. The card is pulled (emu_medium_present = 0) before Run all: the
 # storage service reports it (`storage: card removed`, and the status bar's alert, which the first
 # OK closes) and a card that was mounted and went away is a fault, not an absent card, so the

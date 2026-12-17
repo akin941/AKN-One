@@ -1,4 +1,4 @@
-# STARK-1206 on the production image (real esp_tinyusb linked; esp-emu has no card and no USB
+# AKN-1206 on the production image (real esp_tinyusb linked; esp-emu has no card and no USB
 # OTG model). The HID Keyboard row is in the launcher with no capability gate (ADR-0036 §3). The
 # app opens; with no card there is no script, so arming is refused before the stack is ever
 # installed: on this image the real install cannot be reached in the emulator, and it is a V1

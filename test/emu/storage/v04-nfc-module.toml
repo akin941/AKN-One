@@ -1,4 +1,4 @@
-# STARK-0402 on the storage test image, whose stark_nfc_transport is the
+# AKN-0402 on the storage test image, whose akn_nfc_transport is the
 # test-only fake PN532 (ADR-0020 §3): the production driver detects it at
 # boot — GetFirmwareVersion, SAMConfiguration, RFConfiguration — through the
 # same API the I2C transport serves. Integration evidence, not RF evidence.

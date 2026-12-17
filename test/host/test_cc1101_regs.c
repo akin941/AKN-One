@@ -1,5 +1,5 @@
 /*
- * test_cc1101_regs.c — the CC1101 register profiles (TASKS.md STARK-0601,
+ * test_cc1101_regs.c — the CC1101 register profiles (TASKS.md AKN-0601,
  * ADR-0022 §5). The frequency and data-rate vectors were computed in Python from
  * the datasheet formulas (round(f * 2^16 / 26e6), and
  * baud = 26e6 * (256 + M) * 2^E / 2^28 with the first E that puts 256 + M in
@@ -28,7 +28,7 @@ static void test_freq_vectors(void)
     };
     for (size_t i = 0; i < sizeof v / sizeof v[0]; i++) {
         uint8_t out[3] = {0xEE, 0xEE, 0xEE};
-        TEST_ASSERT_EQUAL(STARK_OK, cc1101_freq_regs(v[i].hz, out));
+        TEST_ASSERT_EQUAL(AKN_OK, cc1101_freq_regs(v[i].hz, out));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(v[i].r, out, 3);
     }
 }
@@ -39,17 +39,17 @@ static void test_freq_outside_the_band_is_refused(void)
                                    434790001u, 868000000u, 915000000u, 0xFFFFFFFFu};
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         uint8_t out[3] = {0xEE, 0xEE, 0xEE};
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_INVALID_ARG, cc1101_freq_regs(bad[i], out), "band");
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_INVALID_ARG, cc1101_freq_regs(bad[i], out), "band");
         TEST_ASSERT_EQUAL_HEX8(0xEE, out[0]); /* nothing is written for a refused request */
     }
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_freq_regs(433920000u, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_freq_regs(433920000u, NULL));
 }
 
 static void test_every_in_band_frequency_encodes_inside_the_band(void)
 {
     for (uint32_t hz = CC1101_HZ_MIN; hz <= CC1101_HZ_MAX; hz += 997u) {
         uint8_t r[3];
-        TEST_ASSERT_EQUAL(STARK_OK, cc1101_freq_regs(hz, r));
+        TEST_ASSERT_EQUAL(AKN_OK, cc1101_freq_regs(hz, r));
         uint32_t word = ((uint32_t)r[0] << 16) | ((uint32_t)r[1] << 8) | r[2];
         TEST_ASSERT_TRUE(word >= 1091552u && word <= 1095938u);
     }
@@ -67,7 +67,7 @@ static void test_rate_vectors(void)
     for (size_t i = 0; i < sizeof v / sizeof v[0]; i++) {
         uint8_t e = 0xEE;
         uint8_t m = 0xEE;
-        TEST_ASSERT_EQUAL(STARK_OK, cc1101_rate_regs(v[i].baud, &e, &m));
+        TEST_ASSERT_EQUAL(AKN_OK, cc1101_rate_regs(v[i].baud, &e, &m));
         TEST_ASSERT_EQUAL_HEX8(v[i].e, e);
         TEST_ASSERT_EQUAL_HEX8(v[i].m, m);
     }
@@ -78,18 +78,18 @@ static void test_rate_is_close_everywhere_and_refused_outside(void)
     for (uint32_t baud = CC1101_BAUD_MIN; baud <= CC1101_BAUD_MAX; baud += 37u) {
         uint8_t e;
         uint8_t m;
-        TEST_ASSERT_EQUAL(STARK_OK, cc1101_rate_regs(baud, &e, &m));
+        TEST_ASSERT_EQUAL(AKN_OK, cc1101_rate_regs(baud, &e, &m));
         TEST_ASSERT_TRUE(e <= 15);
         double got = 26e6 * (256.0 + m) * (double)(1u << e) / 268435456.0;
         TEST_ASSERT_TRUE_MESSAGE(got > baud * 0.997 && got < baud * 1.003, "within 0.3 %");
     }
     uint8_t e = 0;
     uint8_t m = 0;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_rate_regs(0, &e, &m));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_rate_regs(599, &e, &m));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_rate_regs(50001, &e, &m));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_rate_regs(4800, NULL, &m));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, cc1101_rate_regs(4800, &e, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_rate_regs(0, &e, &m));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_rate_regs(599, &e, &m));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_rate_regs(50001, &e, &m));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_rate_regs(4800, NULL, &m));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, cc1101_rate_regs(4800, &e, NULL));
 }
 
 static uint8_t value_of(const cc1101_reg_t *r, size_t n, uint8_t addr, bool *found)

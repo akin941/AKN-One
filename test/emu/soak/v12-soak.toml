@@ -1,4 +1,4 @@
-# STARK-1208, the V2 USB-HID exit soak, on the USB test image (ADR-0037): three passes of the whole
+# AKN-1208, the V2 USB-HID exit soak, on the USB test image (ADR-0037): three passes of the whole
 # user path. Each pass:
 #   * opens the app;
 #   * runs our own hello.txt to the end (the fake host decodes the service's stream hash, the keys

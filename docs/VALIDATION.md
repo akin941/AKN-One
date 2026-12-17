@@ -1,6 +1,12 @@
 # Validation — tiers, the free emulator, and the coverage matrix
 
-**Owner decision (final): STARK ONE never depends on a paid Wokwi plan.** Every
+> **Scope note (AKN ONE V1).** This document describes the V0.x infrastructure period and
+> remains valid for infrastructure (UI/event/storage/board) verification. The attack-oriented
+> direction and the 12-feature V1 scope are in [README.md](../README.md), [PROJECT.md](../PROJECT.md),
+> [TASKS.md](../TASKS.md) and [V1_PLAN.md](V1_PLAN.md). Archived bring-up checklists now live
+> under `docs/archive/legacy-bringup/` and are not current requirements.
+
+**Owner decision (final): AKN ONE never depends on a paid Wokwi plan.** Every
 mandatory check is free and runs both locally and in GitHub Actions. Wokwi remains an
 optional, supplemental simulator. ADR-0017 records the decision; this document is the
 working reference.
@@ -39,7 +45,7 @@ Rules:
 
 ## 2. esp-emulator — what was verified, and what it cannot do
 
-Pinned in `scripts/esp_emu.lock`: **esp-emu 1.5.0** since STARK-1501 (0.44.0 before; the bump
+Pinned in `scripts/esp_emu.lock`: **esp-emu 1.5.0** since AKN-1501 (0.44.0 before; the bump
 fixes an Xtensa register-window defect, esp-emulator GH #96, ADR-0017 addendum) (Apache-2.0,
 <https://github.com/espressif/esp-emulator>), release artifacts for Linux x86_64,
 Linux arm64 and macOS Apple Silicon, each with its SHA-256 (checked against the
@@ -47,7 +53,7 @@ release's `SHA256SUMS` and GitHub's asset digests). `scripts/install_esp_emu.sh`
 re-verifies the checksum before every extraction and fails on a mismatch. A version
 bump is a deliberate change with a full emulator run — never "latest".
 
-**Verified with this project's firmware (STARK ONE, ESP-IDF v6.1, 2026-09-27):**
+**Verified with this project's firmware (AKN ONE, ESP-IDF v6.1, 2026-09-27):**
 
 | Capability | Result |
 | --- | --- |
@@ -60,26 +66,26 @@ bump is a deliberate change with a full emulator run — never "latest".
 | GPIO controller: inputs with pull-ups read released | ✅ `GPIO_IN` reads `0xffd9ffff` with the six keys high; no spurious key events |
 | GDB remote stub (breakpoint, `set var`, continue) on core 0 | ✅ used for key injection (below) |
 | Emulated-time scheduling independent of host speed | ✅ presses land at the same `now_ms` on every run |
-| SPI2 with a second device attached and nothing behind it (STARK-0201) | ✅ `sdmmc_card_init` fails at once: every production boot logs `storage: no card`, retries are silent, the UI stays responsive |
-| Flash persistence across a reboot (STARK-0204) | ✅ `--save-state` writes the emulated flash (NVS included) back into the image when the run is terminated; booting it again loads `settings: … (nvs)`. A scenario's `control` "reset" therefore ends a phase and the next phase is a new esp-emu run over the same image |
-| In-process chip reset over `--control-tcp` (STARK-0204) | ⚠️ the reset works, but the 0.44.0 GDB stub drops its connection, so key injection cannot continue across it — hence the phase-per-run mechanism above |
-| `erase-region` over `--control-tcp` (STARK-0204) | ✅ `control: erased flash 24576 bytes at 0x9000` — the NVS partition wiped mid-run; sent fire-and-forget, because GDB holds the CPU while the command is written and the emulator answers only once it resumes |
-| A "pulled" card's sector I/O failing (storage test image, STARK-0207) | ✅ the test medium re-registers the volume's diskio with WL calls gated on `emu_medium_present`: a pull mid-write fails the next sector write (`wtest failed: I/O error at 20480`) exactly as a removed card would |
-| The production firmware through the RMT loopback (STARK-0304) | ✅ App Test's IR self-test: NEC, NECX, RC5, RC6, SIRC-12/15/20 each encoded → gated → RMT TX → loopback → RMT RX → decoded to the sent values, 7/7 (`v03-ir-loopback`); without the loopback each reports a timeout, no panic (`v03-ir-noloop`); heap Δ 0 over three runs. Baseband only — no carrier, no light |
-| Saved signals replayed through the RMT loopback (storage test image, STARK-0306) | ✅ the FAT partition is seeded at build time with the spec-derived `lab_*.ir` files (ESP-IDF's `fatfs_create_spiflash_image`). IR → Browse → `lab_nec.ir` → confirm → `ir: tx NEC` → `ir: rx NEC addr=0x00 cmd=0x12`; that capture saved as `ir_0001.ir`, listed first and replayed; the RAW seed comes back as `ir: rx RAW n=13`; `lab_bad.ir` listed `(invalid)` and never sent; BACK on the confirm cancels; a send inside 1 s is refused (`v03-replay`). Baseband only |
-| The production image on the empty bus (STARK-0402) | ✅ `nfc: no module (Not found)` right after `ir: init`; boot continues, no retry storm (`v04-nfc-boot`). Boot heap −2 428 B for the I²C driver and the PN532 state |
-| The fake PN532 behind the test image's transport (STARK-0402) | ✅ `nfc: pn532 fw 1.6`: the production driver's detection sequence answered by `test/fake/fake_pn532.c` through the substituted `stark_nfc_transport` (`storage/v04-nfc-module`). Integration only, not RF |
-| I²C master with nothing on the bus (V0.4 planning) | ✅ ESP-IDF's `i2c_basic` example on the esp32s3 model: `i2c_new_master_bus` succeeds and a transaction to an absent address returns `ESP_ERR_INVALID_RESPONSE` (0x108, ESP-IDF's address-NACK result) at once — no hang. esp-emu 0.44.0 has **no** external I²C device model, so the production image sees no PN532 (ADR-0020). **Corrected at STARK-0502:** the bus is not completely empty. `i2c_master_probe` and a read at **0x50** succeed and read all zeros; 0x10, 0x24, 0x51 and 0x52 NACK. The behaviour is undocumented and has no CLI option. A descriptor-less device at 0x50 is what the production image's slot 0 sees (`generic (bad magic)`) |
+| SPI2 with a second device attached and nothing behind it (AKN-0201) | ✅ `sdmmc_card_init` fails at once: every production boot logs `storage: no card`, retries are silent, the UI stays responsive |
+| Flash persistence across a reboot (AKN-0204) | ✅ `--save-state` writes the emulated flash (NVS included) back into the image when the run is terminated; booting it again loads `settings: … (nvs)`. A scenario's `control` "reset" therefore ends a phase and the next phase is a new esp-emu run over the same image |
+| In-process chip reset over `--control-tcp` (AKN-0204) | ⚠️ the reset works, but the 0.44.0 GDB stub drops its connection, so key injection cannot continue across it — hence the phase-per-run mechanism above |
+| `erase-region` over `--control-tcp` (AKN-0204) | ✅ `control: erased flash 24576 bytes at 0x9000` — the NVS partition wiped mid-run; sent fire-and-forget, because GDB holds the CPU while the command is written and the emulator answers only once it resumes |
+| A "pulled" card's sector I/O failing (storage test image, AKN-0207) | ✅ the test medium re-registers the volume's diskio with WL calls gated on `emu_medium_present`: a pull mid-write fails the next sector write (`wtest failed: I/O error at 20480`) exactly as a removed card would |
+| The production firmware through the RMT loopback (AKN-0304) | ✅ App Test's IR self-test: NEC, NECX, RC5, RC6, SIRC-12/15/20 each encoded → gated → RMT TX → loopback → RMT RX → decoded to the sent values, 7/7 (`v03-ir-loopback`); without the loopback each reports a timeout, no panic (`v03-ir-noloop`); heap Δ 0 over three runs. Baseband only — no carrier, no light |
+| Saved signals replayed through the RMT loopback (storage test image, AKN-0306) | ✅ the FAT partition is seeded at build time with the spec-derived `lab_*.ir` files (ESP-IDF's `fatfs_create_spiflash_image`). IR → Browse → `lab_nec.ir` → confirm → `ir: tx NEC` → `ir: rx NEC addr=0x00 cmd=0x12`; that capture saved as `ir_0001.ir`, listed first and replayed; the RAW seed comes back as `ir: rx RAW n=13`; `lab_bad.ir` listed `(invalid)` and never sent; BACK on the confirm cancels; a send inside 1 s is refused (`v03-replay`). Baseband only |
+| The production image on the empty bus (AKN-0402) | ✅ `nfc: no module (Not found)` right after `ir: init`; boot continues, no retry storm (`v04-nfc-boot`). Boot heap −2 428 B for the I²C driver and the PN532 state |
+| The fake PN532 behind the test image's transport (AKN-0402) | ✅ `nfc: pn532 fw 1.6`: the production driver's detection sequence answered by `test/fake/fake_pn532.c` through the substituted `akn_nfc_transport` (`storage/v04-nfc-module`). Integration only, not RF |
+| I²C master with nothing on the bus (V0.4 planning) | ✅ ESP-IDF's `i2c_basic` example on the esp32s3 model: `i2c_new_master_bus` succeeds and a transaction to an absent address returns `ESP_ERR_INVALID_RESPONSE` (0x108, ESP-IDF's address-NACK result) at once — no hang. esp-emu 0.44.0 has **no** external I²C device model, so the production image sees no PN532 (ADR-0020). **Corrected at AKN-0502:** the bus is not completely empty. `i2c_master_probe` and a read at **0x50** succeed and read all zeros; 0x10, 0x24, 0x51 and 0x52 NACK. The behaviour is undocumented and has no CLI option. A descriptor-less device at 0x50 is what the production image's slot 0 sees (`generic (bad magic)`) |
 | RMT TX → RX loopback (`--rmt-loopback`, V0.3 planning) | ✅ `0:2` on esp32s3 with 0.44.0 (first TX → first RX channel): ESP-IDF's `ir_nec_transceiver` example decodes its own NEC frames; `0:4` delivered nothing there. Since 1.x the pair is `0:4` (RX channels 4-7). Baseband, exact durations, no carrier (ADR-0019 §2) |
-| GDB writes to a RAM global (`pokes`, storage test image, STARK-0202) | ✅ `emu_medium_present` flips stick; removal and reinsertion land at the scheduled emulated time |
-| GPIO output read back as an input (`GPIO_MODE_INPUT_OUTPUT`, STARK-0701 probe, 2026-11-24) | ✅ on pads 38, 39, 40 and 3: driven 0 reads 0, driven 1 reads 1; `gpio_set_drive_capability(GPIO_DRIVE_CAP_0)` then `gpio_get_drive_capability` returns `GPIO_DRIVE_CAP_0`. The lab's contention check (drive, wait, read back) therefore runs for real. The drive strength itself has no observable effect |
-| GPIO any-edge interrupt from a pad the firmware itself toggles (STARK-0701 probe) | ✅ 20 software toggles of pad 38 gave 20 ISR calls on pad 38 and none on pad 39 (no wire joins two pads). Edge capture of a self-driven pad is available to a test image; an *external* signal is still not |
-| I²C sweep 0x08 to 0x77 and register access (STARK-0701 probe) | ✅ 112 `i2c_master_probe` calls (5 ms timeout each, about 3.2 ms of emulated time in all): exactly **0x50** answers; a write to 0x51 at 400 kHz returns `ESP_ERR_INVALID_RESPONSE` (264, the address NACK). The built-in EEPROM at 0x50 reads zeros **and accepts writes**: A5 5A written at register 0x10 is read back from register 0x10 (a plain read after a write returned zeros). Correction to the "reads zeros" fact above: the bus does not refuse a write there, so STARK-0704's refusal of writes to 0x50 is firmware's, never the bus's |
-| The GPIO interrupt service and an any-edge handler (STARK-0703, `v07-measure-prod`) | ✅ `gpio_install_isr_service(ESP_INTR_FLAG_IRAM)`, `gpio_set_intr_type(GPIO_INTR_ANYEDGE)`, `gpio_isr_handler_add` with an `IRAM_ATTR` handler and the removal again all return OK on the production image; an unconnected pull-up pad raises no interrupt in a 20 ms gate and a 4 s window (the pad reads high throughout), so the Measure row answers `no signal (high)`; no `gpio:` error line. A pad the firmware toggles itself raised 20 of 20 interrupts in the STARK-0701 probe, but the GPIO app never measures a pad it drives, so no edge is ever stamped in the production image |
-| The I²C app on the production image (STARK-0704, `v07-i2c-prod`) | ✅ The scan (112 `i2c_master_probe` calls through the lab transport, 5 ms each) logs `lab: i2c scan found 0x50`: **the whole list is 0x50**, so 0x10, 0x24, 0x51 and 0x52 NACK as the STARK-0701 probe found. A register read of 0x50 (8 bytes from register 0, one `i2c_master_transmit_receive` on a device handle attached for the call and removed after it) returns eight zeros, and the handle coexists with the module task's own handle at the same address. A write to 0x50 is refused by the service before the bus is touched (the emulator's EEPROM would take it), no confirmation is asked, and a read after it is zero again. No second device and no waveform exist in the emulator, so this is the real driver and transport on the one thing the model has, never evidence of a device |
-| UART1 bridged to a host peer, `--uart1-tcp` (STARK-0705 probe, 2026-11-24, throwaway task on the production image, not committed) | ✅ on the **S3 model** (upstream verified it on C3 and P4 only). `uart_driver_install(UART_NUM_1, 4096, 0, 0, NULL, 0)`, `uart_param_config` (115 200 8N1) and `uart_set_pin(38, 39)` return OK; the emulator listens and the host peer connects (the bridge does not depend on the pins). The device's 64-byte pattern `00..3f` reaches the peer intact; the peer's 1 000, 3 000 and 20 000 bytes in one burst come back through the device's echo task identical, **none lost** (the driver's 4 kB buffer is drained by the task as it fills); the first 256 bytes of the reply arrive 174 µs of emulated time after the device sent. **No baud timing**: 20 000 bytes make the round trip in 0.08 s of wall time where 115 200 baud needs 1.7 s each way, so bytes arrive at once whatever baud is configured, and framing, parity and noise cannot be produced. The emulated clock runs at about 0.3× wall time, so a peer that answers within a millisecond of wall time answers within microseconds of emulated time. With no client connected TX is discarded (the harness fails a scenario whose peer cannot connect) |
-| The UART app on the production image (STARK-0705, `v07-uart-prod`) | ✅ A host peer on `--uart1-tcp` (`uart1_peer = "echo"`: it sends back every byte it receives and nothing of its own). The monitor opens the real driver receive-only (no TX pad routed; the peer is silent) and BACK removes it and releases both pins; the loopback view asks the confirmation once, routes TX, sends the 64-byte pattern as two writes of 32 and reads it back **64/64 ok** at 115 200, then at 230 400 (the driver's baud changes) and at 230 400 8E1 (the driver is installed again, TX still routed; ESP-IDF logs `GPIO 38 is not usable, maybe used by others` there: its own reservation of the previous install); leaving removes the driver and releases both pins. This is the real driver, transport and service on the one thing the model has: byte transport. It never shows a baud rate, a level or an error (the model produces none) |
-| Wear-levelled FAT on an internal-flash partition (storage test image, STARK-0201) | ✅ formatted on first boot, mounted at `/sd`: `storage: mounted emu-flashfat total=972 free=972` (kB) |
+| GDB writes to a RAM global (`pokes`, storage test image, AKN-0202) | ✅ `emu_medium_present` flips stick; removal and reinsertion land at the scheduled emulated time |
+| GPIO output read back as an input (`GPIO_MODE_INPUT_OUTPUT`, AKN-0701 probe, 2026-11-24) | ✅ on pads 38, 39, 40 and 3: driven 0 reads 0, driven 1 reads 1; `gpio_set_drive_capability(GPIO_DRIVE_CAP_0)` then `gpio_get_drive_capability` returns `GPIO_DRIVE_CAP_0`. The lab's contention check (drive, wait, read back) therefore runs for real. The drive strength itself has no observable effect |
+| GPIO any-edge interrupt from a pad the firmware itself toggles (AKN-0701 probe) | ✅ 20 software toggles of pad 38 gave 20 ISR calls on pad 38 and none on pad 39 (no wire joins two pads). Edge capture of a self-driven pad is available to a test image; an *external* signal is still not |
+| I²C sweep 0x08 to 0x77 and register access (AKN-0701 probe) | ✅ 112 `i2c_master_probe` calls (5 ms timeout each, about 3.2 ms of emulated time in all): exactly **0x50** answers; a write to 0x51 at 400 kHz returns `ESP_ERR_INVALID_RESPONSE` (264, the address NACK). The built-in EEPROM at 0x50 reads zeros **and accepts writes**: A5 5A written at register 0x10 is read back from register 0x10 (a plain read after a write returned zeros). Correction to the "reads zeros" fact above: the bus does not refuse a write there, so AKN-0704's refusal of writes to 0x50 is firmware's, never the bus's |
+| The GPIO interrupt service and an any-edge handler (AKN-0703, `v07-measure-prod`) | ✅ `gpio_install_isr_service(ESP_INTR_FLAG_IRAM)`, `gpio_set_intr_type(GPIO_INTR_ANYEDGE)`, `gpio_isr_handler_add` with an `IRAM_ATTR` handler and the removal again all return OK on the production image; an unconnected pull-up pad raises no interrupt in a 20 ms gate and a 4 s window (the pad reads high throughout), so the Measure row answers `no signal (high)`; no `gpio:` error line. A pad the firmware toggles itself raised 20 of 20 interrupts in the AKN-0701 probe, but the GPIO app never measures a pad it drives, so no edge is ever stamped in the production image |
+| The I²C app on the production image (AKN-0704, `v07-i2c-prod`) | ✅ The scan (112 `i2c_master_probe` calls through the lab transport, 5 ms each) logs `lab: i2c scan found 0x50`: **the whole list is 0x50**, so 0x10, 0x24, 0x51 and 0x52 NACK as the AKN-0701 probe found. A register read of 0x50 (8 bytes from register 0, one `i2c_master_transmit_receive` on a device handle attached for the call and removed after it) returns eight zeros, and the handle coexists with the module task's own handle at the same address. A write to 0x50 is refused by the service before the bus is touched (the emulator's EEPROM would take it), no confirmation is asked, and a read after it is zero again. No second device and no waveform exist in the emulator, so this is the real driver and transport on the one thing the model has, never evidence of a device |
+| UART1 bridged to a host peer, `--uart1-tcp` (AKN-0705 probe, 2026-11-24, throwaway task on the production image, not committed) | ✅ on the **S3 model** (upstream verified it on C3 and P4 only). `uart_driver_install(UART_NUM_1, 4096, 0, 0, NULL, 0)`, `uart_param_config` (115 200 8N1) and `uart_set_pin(38, 39)` return OK; the emulator listens and the host peer connects (the bridge does not depend on the pins). The device's 64-byte pattern `00..3f` reaches the peer intact; the peer's 1 000, 3 000 and 20 000 bytes in one burst come back through the device's echo task identical, **none lost** (the driver's 4 kB buffer is drained by the task as it fills); the first 256 bytes of the reply arrive 174 µs of emulated time after the device sent. **No baud timing**: 20 000 bytes make the round trip in 0.08 s of wall time where 115 200 baud needs 1.7 s each way, so bytes arrive at once whatever baud is configured, and framing, parity and noise cannot be produced. The emulated clock runs at about 0.3× wall time, so a peer that answers within a millisecond of wall time answers within microseconds of emulated time. With no client connected TX is discarded (the harness fails a scenario whose peer cannot connect) |
+| The UART app on the production image (AKN-0705, `v07-uart-prod`) | ✅ A host peer on `--uart1-tcp` (`uart1_peer = "echo"`: it sends back every byte it receives and nothing of its own). The monitor opens the real driver receive-only (no TX pad routed; the peer is silent) and BACK removes it and releases both pins; the loopback view asks the confirmation once, routes TX, sends the 64-byte pattern as two writes of 32 and reads it back **64/64 ok** at 115 200, then at 230 400 (the driver's baud changes) and at 230 400 8E1 (the driver is installed again, TX still routed; ESP-IDF logs `GPIO 38 is not usable, maybe used by others` there: its own reservation of the previous install); leaving removes the driver and releases both pins. This is the real driver, transport and service on the one thing the model has: byte transport. It never shows a baud rate, a level or an error (the model produces none) |
+| Wear-levelled FAT on an internal-flash partition (storage test image, AKN-0201) | ✅ formatted on first boot, mounted at `/sd`: `storage: mounted emu-flashfat total=972 free=972` (kB) |
 
 **Not available, and not faked:**
 
@@ -90,9 +96,9 @@ bump is a deliberate change with a full emulator run — never "latest".
 | GDB breakpoints in code running on **core 1** are never reported (0.44.0): the core stalls silently. | Injection uses the input service on core 0 (`esp_timer` task, default affinity). Nothing on the UI task (core 1) can be probed with breakpoints — so no frame capture in the emulator. Should the timer task move cores, every input scenario fails loudly (the schedule never completes), it cannot pass falsely. |
 | LEDC/buzzer waveform, status-LED level and backlight are not observable from outside. | Buzzer/LED/backlight logic stays host- or HIL-verified (§3.2). |
 | Timing is modelled. | Informational only; performance gates stay on hardware at V1 (ADR-0011). |
-| **Pull resistors are not modelled** (STARK-0701 probe): an input configured with a pull-down, a pull-up or no pull reads **high** on every unconnected pad tried (38, 39, 40, 3), with the input buffer off or on, and a pad released after being driven low also reads high (floating = high) | The lab's pad-state probe (each pull for 2 ms, `stark_lab_state()`) can only report "driven high" for an unconnected pad on the production image, and a pull-down read never returns low. Host tests and the test image's pad model carry that logic; no acceptance criterion depends on it. The earlier fact stands: a pull-up read is high |
-| **LEDC does not reach a pad** (STARK-0701 probe): a pad routed to LEDC (timer 2, channel 2, 10 bit) at 1 kHz 50 %, at 100 % duty and at 20 Hz read low in every sample (4 000 at 1 kHz, 40 000 at 20 Hz) with no pad interrupt, whether the input buffer was enabled by `gpio_set_direction` or not | The PWM output and the frequency and duty measurement of one pad against another (STARK-0702, 0703) are proven on the host and the test image only. LEDC itself configures (`ledc_timer_config`, `ledc_channel_config` return OK) |
-| ESP-IDF, not the emulator (seen in the same runs): `gpio_config()` reserves a pad it makes an output and logs `gpio: conflict found for GPIO[n]` on every later output configuration of the pad, and LEDC logs `GPIO n is not usable, maybe conflict with others` for a reserved pad; `gpio_reset_pin()` revokes the reservation. A 20 Hz LEDC timer at 10 bit on an 80 MHz clock needs a divider above the 10-bit integer limit, and reconfiguring a configured timer for it fails with `timer clock conflict` | `stark_hal_gpio_*` lab pad calls track the pads they made outputs and reset them on release (no warning per drive); the PWM floor of 100 Hz in ADR-0023 §4 is the right one (80 MHz / (100 × 1024) = 781 < 1 024) |
+| **Pull resistors are not modelled** (AKN-0701 probe): an input configured with a pull-down, a pull-up or no pull reads **high** on every unconnected pad tried (38, 39, 40, 3), with the input buffer off or on, and a pad released after being driven low also reads high (floating = high) | The lab's pad-state probe (each pull for 2 ms, `akn_lab_state()`) can only report "driven high" for an unconnected pad on the production image, and a pull-down read never returns low. Host tests and the test image's pad model carry that logic; no acceptance criterion depends on it. The earlier fact stands: a pull-up read is high |
+| **LEDC does not reach a pad** (AKN-0701 probe): a pad routed to LEDC (timer 2, channel 2, 10 bit) at 1 kHz 50 %, at 100 % duty and at 20 Hz read low in every sample (4 000 at 1 kHz, 40 000 at 20 Hz) with no pad interrupt, whether the input buffer was enabled by `gpio_set_direction` or not | The PWM output and the frequency and duty measurement of one pad against another (AKN-0702, 0703) are proven on the host and the test image only. LEDC itself configures (`ledc_timer_config`, `ledc_channel_config` return OK) |
+| ESP-IDF, not the emulator (seen in the same runs): `gpio_config()` reserves a pad it makes an output and logs `gpio: conflict found for GPIO[n]` on every later output configuration of the pad, and LEDC logs `GPIO n is not usable, maybe conflict with others` for a reserved pad; `gpio_reset_pin()` revokes the reservation. A 20 Hz LEDC timer at 10 bit on an 80 MHz clock needs a divider above the 10-bit integer limit, and reconfiguring a configured timer for it fails with `timer clock conflict` | `akn_hal_gpio_*` lab pad calls track the pads they made outputs and reset them on release (no warning per drive); the PWM floor of 100 Hz in ADR-0023 §4 is the right one (80 MHz / (100 × 1024) = 781 < 1 024) |
 
 **Input injection.** `scripts/test_emu.py` sets a breakpoint on the first statement of
 `input_core_update()` and, while the emulated `now_ms` lies inside a scenario's press
@@ -158,44 +164,44 @@ all fail with a precise message, and a real firmware regression (UP/DOWN swapped
 
 | Evidence (task) | Now |
 | --- | --- |
-| Screenshots decoded against a pattern model: seams, partial = requested region, full ≡ partial (STARK-0016) | Band arithmetic host-tested (`test_display_bands.c`), primitives pixel-exact (`test_gfx.c`), and the real launcher on the host UI test port (§3.3): frame golden, every pixel drawn, identical frames at band heights 7 / 40 / 240, exact render area per interaction. Glass: **4** |
-| Panel orientation / mirror / BGR (STARK-0015) | **4** — HIL checklist (TESTING §5 item 3) |
-| Status LED heartbeat on GPIO 18 (STARK-0008 `expect-pin`) | Not observable in the emulator; **4** at V1. Logic is a thin `esp_timer` port |
-| Buzzer notes start and stop (STARK-0020 VCD) | Not observable in the emulator; the deadline logic is a candidate for a host test port; audible output **4** |
-| Heap after 10× launch/exit per app (STARK-0020) | Repeatable as an emulator scenario (heap lines), no longer Wokwi-only |
+| Screenshots decoded against a pattern model: seams, partial = requested region, full ≡ partial (AKN-0016) | Band arithmetic host-tested (`test_display_bands.c`), primitives pixel-exact (`test_gfx.c`), and the real launcher on the host UI test port (§3.3): frame golden, every pixel drawn, identical frames at band heights 7 / 40 / 240, exact render area per interaction. Glass: **4** |
+| Panel orientation / mirror / BGR (AKN-0015) | **4** — HIL checklist (TESTING §5 item 3) |
+| Status LED heartbeat on GPIO 18 (AKN-0008 `expect-pin`) | Not observable in the emulator; **4** at V1. Logic is a thin `esp_timer` port |
+| Buzzer notes start and stop (AKN-0020 VCD) | Not observable in the emulator; the deadline logic is a candidate for a host test port; audible output **4** |
+| Heap after 10× launch/exit per app (AKN-0020) | Repeatable as an emulator scenario (heap lines), no longer Wokwi-only |
 
 ### 3.3 The host UI test port (Tier 4B)
 
-`test/host/port/` runs the production `stark_ui`, `stark_app` launcher, list menu,
-status bar and `stark_gfx` on the host against test backends: `stark_display` over a
+`test/host/port/` runs the production `akn_ui`, `akn_app` launcher, list menu,
+status bar and `akn_gfx` on the host against test backends: `akn_display` over a
 320×240 RGB565 framebuffer, filled band by band with the production `display_bands()`
-walk into poisoned band buffers (an undrawn pixel shows as magenta); `stark_event` over
-the production core without locks; a `stark_buzzer` recorder; an `esp_log` capture;
+walk into poisoned band buffers (an undrawn pixel shows as magenta); `akn_event` over
+the production core without locks; a `akn_buzzer` recorder; an `esp_log` capture;
 the fake HAL clock. Shim headers (`esp_log.h`, `sdkconfig.h`) are visible only to
 these targets, never to pure-core tests. Tests drive key events and assert on pixels,
 render areas, captured log lines and buzzer calls — exactly what the firmware hands
-to `stark_display_render()`, not what a panel shows.
+to `akn_display_render()`, not what a panel shows.
 
 `test_ui_launcher.c` (the V0 launcher): registry log; first frame is one full-screen
 render with no undrawn pixel and matches its reviewed golden hash; an idle tick renders
 nothing; DOWN repaints rows 0–1 with a click; the UP wrap repaints rows 0–3 (V0's
-bounding-box damage, refined by STARK-0101); OK launches, BACK stops and restores the
+bounding-box damage, refined by AKN-0101); OK launches, BACK stops and restores the
 selection; the launcher redrawn at band heights 7 and 240 is pixel-identical; BACK at
 the root rejects with no render; a failed render is logged, not fatal. Building it
 also exposed a latent defect — `ui_statusbar.c` used `NULL` without `<stddef.h>`,
 compiling on target only through an ESP-IDF header — fixed with the port.
 
 `test_ui_apps.c` pins the real Input Test (idle and key held), Buzzer Test and Display
-Test frames; they proved STARK-0103's theme refactor pixel-identical.
+Test frames; they proved AKN-0103's theme refactor pixel-identical.
 
 A golden is recorded only after the rendered frame (`build-host/*.ppm`) was looked at;
 a deliberate visual change updates it in the same commit. A one-pixel shift of the
 menu text inset fails it.
 
-The breadboard kit's 240×240 panel (STARK-1602, ADR-0045): `ui_port_set_width()` narrows
+The breadboard kit's 240×240 panel (AKN-1602, ADR-0045): `ui_port_set_width()` narrows
 the fake panel, keeping the 320-px framebuffer stride, so the columns right of it stay
 poisoned. Thirteen `test_ui_narrow*.c` suites, each linking what its 320-px suite links
-(`stark_narrow_ui_test()` in `test/host/CMakeLists.txt`), run the launcher, status bar,
+(`akn_narrow_ui_test()` in `test/host/CMakeLists.txt`), run the launcher, status bar,
 dialog, the V0 screens and the Settings, IR, NFC, Sub-GHz, Storage, Modules, Diagnostics,
 Self-Test, GPIO, I2C, SPI and UART screens at 240 px with `ui_port_narrow.h`: nothing drawn
 right of the panel and every pixel on it drawn; each value-carrying text compared glyph for
@@ -225,7 +231,7 @@ microSD behaviour is never claimed below V1. Per exit criterion:
 | 4. Mount failure leaves device usable | every mount result in the state machine | every boot is a no-card boot: all apps usable | unformatted medium → `unusable card` | no card / non-FAT / faulty card |
 
 **The storage test image** (`test/emu/storage_image/`) builds the repository's `main`,
-apps and components with only `stark_storage_medium` replaced by an internal-flash FAT
+apps and components with only `akn_storage_medium` replaced by an internal-flash FAT
 volume (wear-levelled partition, mounted at `/sd`) whose presence and "formatted" flags
 the harness flips with GDB (`pokes`). Its partition table adds that FAT partition.
 `scripts/check_emu_image.py` proves in CI that it differs from the production build in
@@ -249,8 +255,8 @@ carrier was generated, light left an LED, a receiver demodulated it, or that tim
 survive real hardware — tolerance is proven on the host with jittered spec-derived
 vectors.
 
-**Status (STARK-0307): every software half met** — evidence in docs/measurements.md
-"V0.3 exit criteria"; every physical half open in `docs/bringup/v1-ir.md`.
+**Status (AKN-0307): every software half met** — evidence in docs/measurements.md
+"V0.3 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-ir.md`.
 
 | Exit criterion | Host | Emulator (production / storage image, loopback) | Physical, deferred to HIL (V1) |
 | --- | --- | --- | --- |
@@ -273,15 +279,15 @@ claimed below V1.
   disappearing or vanishing mid-transaction.
 * **Emulator, production image:** an empty I²C bus, so the evidence is the no-module
   path only.
-* **Emulator, test image:** `stark_nfc_transport` is substituted by one built on the
-  same fake (as `stark_storage_medium` is, ADR-0018 §3); GDB pokes choose the tag
+* **Emulator, test image:** `akn_nfc_transport` is substituted by one built on the
+  same fake (as `akn_storage_medium` is, ADR-0018 §3); GDB pokes choose the tag
   (`emu_nfc_tag`) and faults (`emu_nfc_fault`). This proves the production driver, NFC
   task, app, UI and storage work together over a modelled PN532.
 * **Not proven anywhere before V1:** PN532 electrical I²C, the RF field and antenna,
   ISO 14443 timing, range and orientation, real tags.
 
-**Status (STARK-0405): every software half met** — evidence in docs/measurements.md
-"V0.4 exit criteria"; every physical half open in `docs/bringup/v1-nfc.md`.
+**Status (AKN-0405): every software half met** — evidence in docs/measurements.md
+"V0.4 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-nfc.md`.
 
 | Exit criterion | Host | Emulator (production / test image) | Physical, deferred to HIL (V1) |
 | --- | --- | --- | --- |
@@ -305,7 +311,7 @@ or shared-SPI signal is never claimed below V1.
 * **Emulator, production image:** esp-emu acknowledges 0x50 and reads a blank EEPROM (0xFF
   since 1.x; zeros on 0.44.0), and NACKs
   the other addresses tried (§2), so slot 0 is an unknown EEPROM and slot 1 has none.
-* **Emulator, test image:** `stark_module_transport` is substituted with one built on
+* **Emulator, test image:** `akn_module_transport` is substituted with one built on
   the same fake; GDB pokes choose modules (`emu_mod_slot0/1`) and faults
   (`emu_mod_fault`). A test-only stand-in driver (`emu_mod_traffic`) runs real
   `spi_device` transfers on `MOD_CS`, with nothing on the other end.
@@ -313,9 +319,9 @@ or shared-SPI signal is never claimed below V1.
   supply limits, insertion and removal, hotplug safety, bus recovery, two modules on SPI
   with the panel, chip-select isolation, contention and timing, module power-up.
 
-**Status (STARK-0505): exits 1 and 2 met in software; exit 3 is a V1 gate.** Evidence in
+**Status (AKN-0505): exits 1 and 2 met in software; exit 3 is a V1 gate.** Evidence in
 docs/measurements.md "V0.5 exit criteria"; every physical half is open in
-`docs/bringup/v1-modules.md`.
+`docs/archive/legacy-bringup/v1-modules.md`.
 
 | Exit criterion | Host | Emulator (production / test image) | Physical, deferred to HIL (V1) |
 | --- | --- | --- | --- |
@@ -338,7 +344,7 @@ receiving is never claimed below V1.
   the app on the host UI port. Fault injection reaches every transfer of a send.
 * **Emulator, production image:** slot 0 reads as an unknown EEPROM, so the radio is
   never declared, the row is dimmed and the boot is unaffected (`v06-subghz-absent`).
-* **Emulator, test image:** `stark_subghz_transport` is substituted by one built on the
+* **Emulator, test image:** `akn_subghz_transport` is substituted by one built on the
   fake (the fourth and last allowed substitution); GDB pokes choose the module
   (`emu_mod_slot0 = 32`), the chip, the air (`emu_sg_carrier_khz`, `emu_sg_level`), the scene
   (`emu_sg_scene`), the own receiver (`emu_sg_own_rx`) and faults (`emu_sg_fault`).
@@ -350,8 +356,8 @@ receiving is never claimed below V1.
   GDO0, RSSI against a real level, timing of a real remote, power, on-air time, spurious
   emissions, antenna and matching, the shared SPI bus with a real chip.
 
-**Status (STARK-0606): every software half met** — evidence in docs/measurements.md
-"V0.6 exit criteria"; every physical half open in `docs/bringup/v1-subghz.md`.
+**Status (AKN-0606): every software half met** — evidence in docs/measurements.md
+"V0.6 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-subghz.md`.
 
 | Exit criterion | Host | Emulator (test image) | Physical, deferred to HIL (V1) |
 | --- | --- | --- | --- |
@@ -364,23 +370,23 @@ receiving is never claimed below V1.
 
 V0.7 completion means **software / lab-protocol verified**: a pad driven, a wire measured or a
 real peripheral answering is never claimed below V1 (ROADMAP V1 exit 13). Landed so far:
-STARK-0701 (pin safety and the lab seam), STARK-0702 (the GPIO app), STARK-0703 (frequency and duty
-measurement), STARK-0704 (the I²C scanner), STARK-0705 (the UART tool), STARK-0706 (the SPI probe), STARK-0707 (the self-test and the report) and STARK-0708 (the exit: the soak, the
+AKN-0701 (pin safety and the lab seam), AKN-0702 (the GPIO app), AKN-0703 (frequency and duty
+measurement), AKN-0704 (the I²C scanner), AKN-0705 (the UART tool), AKN-0706 (the SPI probe), AKN-0707 (the self-test and the report) and AKN-0708 (the exit: the soak, the
 measurements, the restated budget and the V1 checklist). **V0.7 is complete as software / lab-protocol verified.**
 
-**What runs where (STARK-0701).**
+**What runs where (AKN-0701).**
 * **Host:** the board's pin classes for every number from -1 to 64 and the offer table derived
   from the pin map (`test_board_pins`); the test-only pad model (`test_fake_lab`: hi-Z, pulls,
   outputs, external sources, wires, faults); the pure pad decisions over the real module core and
   the fake 24C02 (`test_lab_pins`: the offer for each slot state, acquire, the arm, contention,
   the state probe, hot-plug withdrawal, a sweep of every service call against every number); the
   production transport over the fake HAL (`test_lab_service`: the sweep again at the transport).
-  `lab_pins.c`, `lab_transport_hal.c`, `fake_lab.c` and the new part of `stark_board.c` run at
+  `lab_pins.c`, `lab_transport_hal.c`, `fake_lab.c` and the new part of `akn_board.c` run at
   100 % lines under ASan and UBSan.
 * **Emulator, production image:** the lab starts after the module table and logs the offer:
   slot 0 reads generic (esp-emu answers at 0x50), so exactly `lab: pins 38 39`
   (`v07-lab-boot`). Nothing is driven.
-* **Emulator, test image:** `stark_lab_transport` is substituted by the pad model (the fifth and
+* **Emulator, test image:** `akn_lab_transport` is substituted by the pad model (the fifth and
   last allowed substitution, checked by `scripts/check_emu_image.py`); the offer follows slot 0
   through production code and a pulled module logs each withdrawn pin (`storage/v07-pins`).
 * **Probes** (docs/VALIDATION.md §2): the output pad reads back and a self-driven pad raises its
@@ -389,7 +395,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
 * **Not proven anywhere before V1:** that the offered pins are the only reachable ones, drive
   strength, hi-Z on the board, the current into or out of a pin, 3.3 V tolerance.
 
-**What runs where (STARK-0702).**
+**What runs where (AKN-0702).**
 * **Host:** the PWM and pulse rules and the LEDC arithmetic swept over every frequency from 100 to
   40 000 Hz (`test_lab_pwm`: divider in range, error at most 0.2 %, 997 ppm worst); the pure core's new
   calls (`test_lab_pins`: toggle, info, hi-Z, one PWM at a time, every exit path stopping it, a pulse
@@ -411,7 +417,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
 * **Not proven anywhere before V1:** the PWM waveform on a logic analyser, a pulse's width, a
   short to the idle level during a pulse, a PWM against a driven pad, drive strength.
 
-**What runs where (STARK-0703).**
+**What runs where (AKN-0703).**
 * **Host:** the arithmetic (`test_lab_meas`: 79 edge sets from `scripts/gen_lab_vectors.py`, whose
   independent Python reference computes every expected result exactly; 49 of them are also held to the
   accuracy of ADR-0023 §4, ±0.5 % to 10 kHz and ±2 % to 50 kHz, ±2 and ±5 points of duty, with seeded
@@ -438,7 +444,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   (the handler is in IRAM so it should not), and a PWM wired into another pad: the GPIO app holds one
   pin at a time, so that check needs a signal generator or another tool (ADR-0023, 0703 addendum 10).
 
-**What runs where (STARK-0704).**
+**What runs where (AKN-0704).**
 * **Host:** the sweep's rules (`test_lab_i2c`: 15 sweeps from `scripts/gen_lab_vectors.py` whose independent
   Python reference computes the list, the error count, the status and the number of probes: none, one, all
   112, the edges, one and two timeouts, a NACK or an ACK between errors, three in a row at the start, the
@@ -464,7 +470,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   bus recovery after a device is pulled mid-transaction, and the lab's temporary device handle sharing the
   bus with the NFC and module handles at the real clocks (ADR-0023, 0704 addendum 2).
 
-**What runs where (STARK-0705).**
+**What runs where (AKN-0705).**
 * **Host:** the data rules (`test_lab_uart`: wire times and the loopback window, the 4 kB ring and its loss count over 14
   sequences, the judgement of 21 loopbacks, 29 hex and ASCII rows, 41 send files against the strict grammar, the log
   names, zlib's CRC-32, and the fake peer's two scenes against the CRC-32 the generator computes), auto-baud
@@ -476,7 +482,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   baud or format, the ring and its counters, errors and a buffer overrun counted and announced at most ten times a second,
   the loopback at every baud and format and against a matching, a garbling, a slow, a mute and a talking peer, every
   transport failure ending the session with the driver removed, auto-baud holding the RX pin only for the capture), the
-  app's rows (`test_uart_views`), the card log over an in-memory `stark_storage` (`test_uart_log`: numbering, the 2 kB buffer,
+  app's rows (`test_uart_views`), the card log over an in-memory `akn_storage` (`test_uart_log`: numbering, the 2 kB buffer,
   the sync every 4 kB, 1 MiB exactly, a card that goes away, every card error) and the app on the UI port
   (`test_ui_uart`: 37 frames pinned after inspection). `lab_uart.c`, `lab_autobaud.c`, `lab_uart_svc.c`, `uart_views.c`,
   `uart_log.c` and `fake_lab.c` run at 100 % lines; `scripts/test_emu_harness.py` covers the `uart1_peer` thread.
@@ -492,7 +498,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   handling at 921 600 baud with the driver's 2 kB buffer while the card or a flash write holds the CPU (ADR-0023, 0705
   addendum).
 
-**What runs where (STARK-0706).**
+**What runs where (AKN-0706).**
 * **Host:** the probe's rules (`test_lab_spi`, over the real module core and the fake 24C02, the host shim of the transport's
   SPI group and the test-only SPI devices): which slot may be probed and why not (220 vectors from `scripts/gen_lab_vectors.py`
   whose independent Python reference decides every state against 22 declared-bit mixes, with and without the chip select, and
@@ -523,7 +529,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   flash's JEDEC ID, the refusal on a real Sub-GHz module, and how a breakout's own pull-ups and levels behave (ADR-0023, 0706
   addendum).
 
-**What runs where (STARK-0707).**
+**What runs where (AKN-0707).**
 * **Host:** the runner (`test_selftest_core`: ordering, the 10 s deadline and its edge, an unknown return value, registration
   limits, a check that overruns, a run that never returned, evidence limits, the summary arithmetic, clearing a row silently); the
   ten checks against a model of the machine that is broken one call at a time (`test_selftest_checks`: a stuck bit in every one of
@@ -554,7 +560,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   image's digest, the cache and flash timing under the two passes), and a report written to and read from a real card (ADR-0023,
   0707 addendum).
 
-**What runs where (STARK-0708, the exit).**
+**What runs where (AKN-0708, the exit).**
 * **Host and emulator:** nothing new is built; the exit adds the soak and the evidence tables. `soak/v07-soak` drives the real
   apps and services over the fake lab transport twice through Self-Test with an export, GPIO (a confirmed drive, a contention
   against an injected short, PWM wired to a pad, a pulse, a measured external source and a slot pin withdrawn by a module appearing),
@@ -564,7 +570,7 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   names, for each of the five exit criteria, the host tests and emulator scenarios that are its software half.
 * **CI:** the test-image scenarios run as four parallel shards from one image build (`scripts/emu_shards.py`, section 5 and
   TESTING.md section 7), and each soak is its own matrix entry. No scenario was dropped or weakened.
-* **Not claimed anywhere before V1:** every physical half is a blank check in `docs/bringup/v1-labtools.md` (ROADMAP V1 exit 13): the
+* **Not claimed anywhere before V1:** every physical half is a blank check in `docs/archive/legacy-bringup/v1-labtools.md` (ROADMAP V1 exit 13): the
   offered pins on the board, drive strength, contention, hi-Z, the PWM waveform, the measurement accuracy and the interrupt's latency
   against a generator, real I²C and SPI parts, the UART against an adapter and a long log, and the self-test on silicon with each
   attested check really observed. The plan's "PWM on `LAB_UART_TX` wired into `LAB_UART_RX`" needs two live pins, which the one-pin
@@ -578,48 +584,48 @@ The onboard radios run in neither emulator nor host: esp-emu 0.44.0 models the N
 split three ways, and each figure is labelled by where it came from — a fake-transport figure is
 never offered as the production radio stack's.
 
-| Stage (STARK-1007) | Production image, real radio libraries linked | Radio test image, fake transports (ADR-0032) | Physical HIL (V1) |
+| Stage (AKN-1007) | Production image, real radio libraries linked | Radio test image, fake transports (ADR-0032) | Physical HIL (V1) |
 | --- | --- | --- | --- |
 | Boot, internal RAM ≥ 200 000 (int and all-time int_min; PSRAM not counted) | ✅ every production scene (`heap_min`, `mem_min` on `diag: mem boot`): 211 592 B, min 209 776 | ✅ (that image) | re-measure on silicon |
 | App open / radio start / active scan / scan stop / app close, internal RAM ≥ 200 000 | — the scan cannot run (controller not modelled); not claimed | ✅ `radio/v10-*`, `soak/v10-soak`: `mem_min` on every `diag: mem` point | **UNVERIFIED** — the real esp_wifi / controller allocations at start and during simultaneous scanning |
 | Lifecycle, cancellation mid-scan, repeated entry/exit, open/close balance, no per-cycle leak | — | ✅ `v10-radio-lifecycle` (4 cycles, spread 0 B), `soak/v10-soak` (12 cycles) | **UNVERIFIED** with the real stacks |
-| A radio that does not come up (open fails), the other still scanning; module state on `STARK_SYS_WIFI`/`STARK_SYS_BLE` events | — | ✅ `v10-radio-errors` | real failure modes |
+| A radio that does not come up (open fails), the other still scanning; module state on `AKN_SYS_WIFI`/`AKN_SYS_BLE` events | — | ✅ `v10-radio-errors` | real failure modes |
 | Counters and UI refresh from frames/adverts through the services and the event path | — | ✅ `v10-radio-scan` (4 APs on 3 channels, 3 advertisers) | real air |
-| PSRAM task stacks (stark_wifi / stark_ble) safe under flash erase/write | source audit only (ADR-0031 §4) | boots and runs; says nothing about cache-disabled windows | **UNVERIFIED** — settings/NVS writes while both radios scan |
+| PSRAM task stacks (akn_wifi / akn_ble) safe under flash erase/write | source audit only (ADR-0031 §4) | boots and runs; says nothing about cache-disabled windows | **UNVERIFIED** — settings/NVS writes while both radios scan |
 | RF performance, coexistence, timing, power | — | — | **UNVERIFIED** |
-| Detail view: the dissected header fields of an AP's latest frame and a device's advert (STARK-1008) | — | ✅ `v10-radio-detail` | real frames |
-| Exit soak: the whole user path four times (open, lists, both details, a confirmed save read back, leave), no leak, no identifier on the console (STARK-1009) | — | ✅ `soak/v10-exit-soak` (stop-heap spread 0 B, root heap Δ 96 B, lowest int_min 229 180 — that image's) | **UNVERIFIED** — `docs/bringup/v1-radio.md` checks 4-6, 18-19 |
-| Receive-only by construction: no transmit, inject, advertise, connect or station/AP primitive; passive BLE discovery; Wi-Fi in `WIFI_MODE_NULL` (exit 4, STARK-1009) | ✅ `scripts/check_radio_rx.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on the air — `docs/bringup/v1-radio.md` checks 7 and 15 (a monitor-mode adapter and a BLE sniffer see nothing from the device) |
-| Capture to card: `logs/wifi_NNNN.txt` written, read back and matching; refused without a card; internal RAM ≥ 200 000 after the write (`wifi-save`) (STARK-1008, ADR-0033) | — (no card in the emulator's production image) | ✅ `v10-radio-capture`, `v10-radio-nocard` on the emulated flash-FAT card; every line host-tested (`test_wifi_log`, `test_ble_svc`) | **UNVERIFIED** — a real microSD while both radios scan |
+| Detail view: the dissected header fields of an AP's latest frame and a device's advert (AKN-1008) | — | ✅ `v10-radio-detail` | real frames |
+| Exit soak: the whole user path four times (open, lists, both details, a confirmed save read back, leave), no leak, no identifier on the console (AKN-1009) | — | ✅ `soak/v10-exit-soak` (stop-heap spread 0 B, root heap Δ 96 B, lowest int_min 229 180 — that image's) | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-radio.md` checks 4-6, 18-19 |
+| Receive-only by construction: no transmit, inject, advertise, connect or station/AP primitive; passive BLE discovery; Wi-Fi in `WIFI_MODE_NULL` (exit 4, AKN-1009) | ✅ `scripts/check_radio_rx.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on the air — `docs/archive/legacy-bringup/v1-radio.md` checks 7 and 15 (a monitor-mode adapter and a BLE sniffer see nothing from the device) |
+| Capture to card: `logs/wifi_NNNN.txt` written, read back and matching; refused without a card; internal RAM ≥ 200 000 after the write (`wifi-save`) (AKN-1008, ADR-0033) | — (no card in the emulator's production image) | ✅ `v10-radio-capture`, `v10-radio-nocard` on the emulated flash-FAT card; every line host-tested (`test_wifi_log`, `test_ble_svc`) | **UNVERIFIED** — a real microSD while both radios scan |
 
 The physical rows are the V1 HIL gates for this family: ROADMAP V1 exit 14 and
-`docs/bringup/v1-radio.md` (25 blank checks, STARK-1009). No watchdog is disabled to make a scene pass, and no scan is faked as real.
+`docs/archive/legacy-bringup/v1-radio.md` (25 blank checks, AKN-1009). No watchdog is disabled to make a scene pass, and no scan is faked as real.
 
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)
 
 esp-emu has no coil and no 1-Wire line. The decoders and the 1-Wire protocol are pure and
-host-tested against spec-derived vectors with independent Python references (STARK-1101…1103);
+host-tested against spec-derived vectors with independent Python references (AKN-1101…1103);
 the module's ownership is host-tested (`test_lf_mod.c`) and runs in the emulator on the LF test
 image, whose LF transport is a fake replaying the same vectors and a modelled bus (ADR-0035 §3).
 
 | Stage | Production image | LF test image (fakes) | Physical HIL (V1) |
 | --- | --- | --- | --- |
 | Boot, internal RAM ≥ 200 000 with the LF code linked | ✅ every production scene (`heap_min`, `mem_min` on `diag: mem boot`) | ✅ (that image) | re-measure |
-| The module claimed, LF125/ONEWIRE confirmed and withdrawn with it; a line held low; an open that fails (STARK-1104) | — no module in production scenes | ✅ `lf/v11-lf-module`, `v11-lf-line-low`, `v11-lf-open-fails` | a real module, hot-plugged |
-| Read EM4100 and HID, an empty field; 1-Wire scan and temperatures; the save read back; the module pulled mid-read (STARK-1105/1106) | — | ✅ `lf/v11-lf-read`, `v11-lf-onewire`, `v11-lf-save`, `v11-lf-pulled`; every line of the file host-tested (`test_lf_log`), the sessions too (`test_lf_session`) | **UNVERIFIED** — real tags, a real bus, a real card |
+| The module claimed, LF125/ONEWIRE confirmed and withdrawn with it; a line held low; an open that fails (AKN-1104) | — no module in production scenes | ✅ `lf/v11-lf-module`, `v11-lf-line-low`, `v11-lf-open-fails` | a real module, hot-plugged |
+| Read EM4100 and HID, an empty field; 1-Wire scan and temperatures; the save read back; the module pulled mid-read (AKN-1105/1106) | — | ✅ `lf/v11-lf-read`, `v11-lf-onewire`, `v11-lf-save`, `v11-lf-pulled`; every line of the file host-tested (`test_lf_log`), the sessions too (`test_lf_session`) | **UNVERIFIED** — real tags, a real bus, a real card |
 | Internal RAM ≥ 200 000 at every point of the app | — | ✅ `int` at every point; `int_min` at boot (the flash-FAT medium's mount transient after it, ADR-0035 addendum) | re-measure with a real card |
-| Read-only by construction: no emulate, clone or tag-write function; one transport owner; one bus writer; six 1-Wire commands (exit 4, STARK-1107) | ✅ `scripts/check_lf_ro.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on the air — STARK-1108's checklist (nothing modulates the field, nothing is written to a device) |
-| Exit soak: three passes of the whole path with a hot-plug (STARK-1108) | — | ✅ `soak/v11-soak` (root heap Δ 96 B, `lf-stop` spread 0 B) | **UNVERIFIED** — `docs/bringup/v1-lf.md` checks 20–25 |
-| Carrier, envelope and 1-Wire timing on real pins | — | — (the fake has none) | **UNVERIFIED** — `docs/bringup/v1-lf.md` (25 blank checks; ROADMAP V1 exit 15) |
+| Read-only by construction: no emulate, clone or tag-write function; one transport owner; one bus writer; six 1-Wire commands (exit 4, AKN-1107) | ✅ `scripts/check_lf_ro.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on the air — AKN-1108's checklist (nothing modulates the field, nothing is written to a device) |
+| Exit soak: three passes of the whole path with a hot-plug (AKN-1108) | — | ✅ `soak/v11-soak` (root heap Δ 96 B, `lf-stop` spread 0 B) | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-lf.md` checks 20–25 |
+| Carrier, envelope and 1-Wire timing on real pins | — | — (the fake has none) | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-lf.md` (25 blank checks; ROADMAP V1 exit 15) |
 
 ---
 
 ### 3.13 V2 — USB-HID on our own, consenting machines (ADR-0036, ADR-0037)
 
 esp-emu has no USB OTG device. The key map, the parser, the policy, the runner and the session are
-pure and host-tested against an independent Python reference (STARK-1201…1205). The app runs in the
+pure and host-tested against an independent Python reference (AKN-1201…1205). The app runs in the
 emulator on the USB test image, whose transport is a fake host that decodes the reports through its
 own US table (ADR-0037).
 
@@ -627,11 +633,11 @@ own US table (ADR-0037).
 | --- | --- | --- | --- |
 | Boot, internal RAM ≥ 200 000 with the stack, the service and the app linked | ✅ `v0-boot` (`int_min` 207 540), `v12-hid-prod` (205 832 in the app) | ✅ `usb/v12-usb-boot` (that image) | re-measure; the armed state's memory |
 | Nothing installs the stack at boot; arming without an accepted script is refused | ✅ `v12-hid-prod` | ✅ `v12-usb-boot` (no `emu-usb:` line), `v12-hid-refused`, `v12-hid-nocard` | **UNVERIFIED** — no typing at boot or on a plug |
-| A run: confirm, type, keys up, disarm; the host decodes the script's stream hash; the record saved and read back (STARK-1206) | — (no card, no USB model) | ✅ `v12-hid-run` | **UNVERIFIED** — enumeration and typing on our own hosts |
+| A run: confirm, type, keys up, disarm; the host decodes the script's stream hash; the record saved and read back (AKN-1206) | — (no card, no USB model) | ✅ `v12-hid-run` | **UNVERIFIED** — enumeration and typing on our own hosts |
 | Ends: an abort key, an unplug, a suspend (keys released, stack uninstalled) | — | ✅ `v12-hid-abort`, `v12-hid-unplug`, `v12-hid-suspend`; every millisecond in `test_hid_run` and `test_hid_session` | **UNVERIFIED** — abort latency |
 | Every limit refused, at its boundary on the host | — | ✅ `v12-hid-refused`; boundaries in `test_hid_script` | — |
-| Exit soak: three passes of runs, records, aborts and an unplug (STARK-1208) | — | ✅ `soak/v12-soak` (root heap Δ 96 B, `hid-stop` spread 0 B) | **UNVERIFIED** — `docs/bringup/v1-hid.md` (22 blank checks; ROADMAP V1 exit 16) |
-| The policy by construction: one stack owner, armed only by the app, one boot keyboard, the ADR's limits, five commands (exit 4, STARK-1207) | ✅ `scripts/check_hid_policy.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on a real bus: a USB analyser or the host's device list shows one keyboard, Espressif's VID |
+| Exit soak: three passes of runs, records, aborts and an unplug (AKN-1208) | — | ✅ `soak/v12-soak` (root heap Δ 96 B, `hid-stop` spread 0 B) | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-hid.md` (22 blank checks; ROADMAP V1 exit 16) |
+| The policy by construction: one stack owner, armed only by the app, one boot keyboard, the ADR's limits, five commands (exit 4, AKN-1207) | ✅ `scripts/check_hid_policy.py` over the whole tree, every CI run (`check.sh`) | — | **UNVERIFIED** on a real bus: a USB analyser or the host's device list shows one keyboard, Espressif's VID |
 
 
 
@@ -656,28 +662,28 @@ Not a V0.x prerequisite. When the breadboard exists (ROADMAP "V1 prototype"):
 
 ### 3.14 V2 — power management, part 1 (ADR-0038)
 
-The idle policy is pure and host-tested (STARK-1301). On the production image the service dims and
-turns the backlight off, and the waking key on a dark screen is consumed (STARK-1302). esp-emu
+The idle policy is pure and host-tested (AKN-1301). On the production image the service dims and
+turns the backlight off, and the waking key on a dark screen is consumed (AKN-1302). esp-emu
 draws the panel but has no backlight current, so the levels show only as log lines.
 
 | Stage | Production image | Physical HIL (V1) |
 | --- | --- | --- |
 | ACTIVE → DIM → OFF on time; a key from OFF consumed, from DIM delivered | ✅ `power/v13-power-idle`, `v13-power-dim`; to the millisecond in `test_power_idle` | **UNVERIFIED** — backlight current at 100 %, 20 %, 0 |
 | "Screen off" set, committed, applied; Off never dims | ✅ `power/v13-power-setting`, `test_ui_settings` | — |
-| Visible work holds the screen on: a 70 s run never dims; a stopped app releases its hold (STARK-1303) | ✅ `usb/v13-power-hold` (USB test image) | **UNVERIFIED** — a HID run, a scan and a save on hardware |
-| Exit soak: three passes of a held worker, dim, off and a consumed OK (STARK-1305) | ✅ `soak/v13-soak` (heap Δ 0 B) | **UNVERIFIED** — `docs/bringup/v1-power.md` (14 blank checks; ROADMAP V1 exit 17) |
+| Visible work holds the screen on: a 70 s run never dims; a stopped app releases its hold (AKN-1303) | ✅ `usb/v13-power-hold` (USB test image) | **UNVERIFIED** — a HID run, a scan and a save on hardware |
+| Exit soak: three passes of a held worker, dim, off and a consumed OK (AKN-1305) | ✅ `soak/v13-soak` (heap Δ 0 B) | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-power.md` (14 blank checks; ROADMAP V1 exit 17) |
 | Every earlier scene unchanged under the default (2 min; the longest key gap is 52 s) | ✅ the full production set, the soaks | — |
 
 ### 3.15 V2 — USB firmware update (ADR-0040 … ADR-0044)
 
-The core is pure and host-tested (STARK-1502, 1503). esp-emu has no USB OTG device, so the whole
+The core is pure and host-tested (AKN-1502, 1503). esp-emu has no USB OTG device, so the whole
 path runs on the fwupdate test image, whose host is a fake that stages the image's own binary
 (ADR-0044). Its flash is not real flash, and it cannot lose power mid-write.
 
 | Stage | Host / emulator | Physical HIL (V1) |
 | --- | --- | --- |
 | Every refusal, before a byte is written; every transition | ✅ `test_fw_image`, `test_fw_apply`, `test_fw_update` | — |
-| Arm, check, apply on confirmation, restart, self-confirm | ✅ `fwupdate/v15-fw-apply` | **UNVERIFIED** — `docs/bringup/v1-fwupdate.md` checks 3–11 |
+| Arm, check, apply on confirmation, restart, self-confirm | ✅ `fwupdate/v15-fw-apply` | **UNVERIFIED** — `docs/archive/legacy-bringup/v1-fwupdate.md` checks 3–11 |
 | SHA-256 mismatch and wrong project refused; the slot untouched | ✅ `fwupdate/v15-fw-refused` | **UNVERIFIED** — check 8 |
 | Older version refused | ✅ `test_fw_image`, `test_fw_apply` (host only, ADR-0044 §3) | **UNVERIFIED** — check 14 (burns an eFuse) |
 | Three applies in a row, alternating slots; memory stable | ✅ `soak/v15-soak` (lowest `int_min` 200 452 B) | **UNVERIFIED** — check 15 |

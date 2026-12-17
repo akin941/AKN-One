@@ -1,10 +1,14 @@
 # Wi-Fi/BLE survey file — `logs/wifi_NNNN.txt`
 
-The Wi-Fi/BLE app (TASKS.md STARK-1008) saves its survey to the user's own card, on a
+> **Status (AKN ONE V1): historical reference.** The receive-only survey format below comes
+> from the V0.x programme. V1 adds PCAP capture and hashcat 22000 export alongside the survey
+> log ([SECURITY_SCOPE.md](SECURITY_SCOPE.md) §3.1, [V1_PLAN.md](V1_PLAN.md) §2.5).
+
+The Wi-Fi/BLE app (TASKS.md AKN-1008) saves its survey to the user's own card, on a
 confirmed press, as the next free `logs/wifi_NNNN.txt` (`0001` … `9999`; after `9999` a save is
 refused with `no space`). Every line comes from pure, host-tested code: the Wi-Fi half from
-`components/stark_wifi/wifi_log.c` (`test/host/test_wifi_log.c`), the BLE half from
-`ble_svc_line()` in `components/stark_ble/ble_svc.c` (`test/host/test_ble_svc.c`).
+`components/akn_wifi/wifi_log.c` (`test/host/test_wifi_log.c`), the BLE half from
+`ble_svc_line()` in `components/akn_ble/ble_svc.c` (`test/host/test_ble_svc.c`).
 
 **What is in it — aggregate and header fields only** (docs/SECURITY_SCOPE.md §2): per-channel
 frame counts and RSSI, the distinct BSSIDs, the capture summaries (channel, frame type/subtype,
@@ -17,7 +21,7 @@ the file is printed to the console: the app logs only its name, size and hash.
 ASCII text, one record per line, `\n` line endings, no blank lines. In order:
 
 ```
-# stark-one wifi survey v1
+# akn-one wifi survey v1
 wifi channel=<c> aps=<n> frames=<total> captures=<held>/<pushed>
 chan=<n> frames=<f> rssi=<min>/<max>/<last>          one per channel 1..14 that saw a frame
 ap=<bssid>                                            one per distinct BSSID, first seen first
@@ -43,7 +47,7 @@ dev=<addr> type=<t> rssi=<dbm> name=<name>            one per advertiser, first 
 
 The app's worker (`apps/app_wifi/wifi_files.c`) snapshots the survey, the capture ring and the
 device list when the save is confirmed, lists `logs/` for the highest existing `wifi_NNNN.txt`,
-writes the next one atomically (`STARK_FILE_WRITE_ATOMIC`: a failed save leaves no partial file)
+writes the next one atomically (`AKN_FILE_WRITE_ATOMIC`: a failed save leaves no partial file)
 while hashing what it writes (FNV-1a 32-bit), then reads the file back and compares length and
 hash. The log line is
 
@@ -57,11 +61,11 @@ mounted card the save is refused before it starts (`wifi: capture refused (<stor
 
 ## Example
 
-The radio test image's seed (`test/emu/radio_image/seed/stark/logs/wifi_0041.txt`), made from
+The radio test image's seed (`test/emu/radio_image/seed/akn/logs/wifi_0041.txt`), made from
 the spec-derived host vector (BSSID `00:11:22:33:44:55`, not a real network):
 
 ```
-# stark-one wifi survey v1
+# akn-one wifi survey v1
 wifi channel=6 aps=1 frames=1 captures=1/1
 chan=6 frames=1 rssi=-42/-42/-42
 ap=00:11:22:33:44:55

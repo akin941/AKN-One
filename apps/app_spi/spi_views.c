@@ -1,5 +1,5 @@
 /*
- * spi_views.c — the SPI app's setup rows and texts (spiapp.h, TASKS.md STARK-0706): which rows a
+ * spi_views.c — the SPI app's setup rows and texts (spiapp.h, TASKS.md AKN-0706): which rows a
  * view shows, what each says and what LEFT/RIGHT does to it. Pure: no service call, no UI call, no
  * allocation; every string is written into the caller's buffer or is a constant.
  */
@@ -23,7 +23,7 @@ void spiview_cfg_reset(spiapp_cfg_t *c)
 
 uint32_t spiview_hz(const spiapp_cfg_t *c)
 {
-    return stark_lab_spi_clock(c->clock);
+    return akn_lab_spi_clock(c->clock);
 }
 
 bool spiview_preset(spiapp_cfg_t *c, size_t preset)
@@ -99,24 +99,24 @@ const char *spiview_note(void)
     return "Own hardware only";
 }
 
-const char *spiview_error_text(stark_err_t err)
+const char *spiview_error_text(akn_err_t err)
 {
-    if (err == STARK_ERR_BUSY) {
+    if (err == AKN_ERR_BUSY) {
         return "slot busy";
     }
-    if (err == STARK_ERR_NOT_SUPPORTED) {
+    if (err == AKN_ERR_NOT_SUPPORTED) {
         return "refused";
     }
-    if (err == STARK_ERR_NOT_FOUND) {
+    if (err == AKN_ERR_NOT_FOUND) {
         return "no module";
     }
-    if (err == STARK_ERR_INVALID_ARG) {
+    if (err == AKN_ERR_INVALID_ARG) {
         return "bad value";
     }
-    return err == STARK_ERR_STATE ? "not confirmed" : "bus error";
+    return err == AKN_ERR_STATE ? "not confirmed" : "bus error";
 }
 
-const char *spiview_slot_value(const stark_lab_spi_slot_t *s)
+const char *spiview_slot_value(const akn_lab_spi_slot_t *s)
 {
     return s->eligible ? s->name : s->why;
 }
@@ -138,7 +138,7 @@ const char *spiview_value(const spiview_row_t *row, const spiapp_cfg_t *c, const
 {
     switch (row->kind) {
         case SPIROW_CLOCK:
-            return stark_lab_spi_clock_text(spiview_hz(c));
+            return akn_lab_spi_clock_text(spiview_hz(c));
         case SPIROW_MODE:
             (void)snprintf(buf, n, "%u", (unsigned)c->mode);
             return buf;
@@ -161,7 +161,7 @@ const char *spiview_value(const spiview_row_t *row, const spiapp_cfg_t *c, const
             size_t left = from < result_len ? result_len - from : 0u;
             size_t take = left < SPIAPP_RESULT_PER ? left : SPIAPP_RESULT_PER;
             if (row->kind == SPIROW_HEX) {
-                (void)stark_lab_i2c_hex(result + from, take, buf, n);
+                (void)akn_lab_i2c_hex(result + from, take, buf, n);
             } else {
                 ascii_row(result + from, take, buf, n);
             }
@@ -200,7 +200,7 @@ bool spiview_adjust(spiapp_cfg_t *c, const spiview_row_t *row, int dir)
     switch (row->kind) {
         case SPIROW_CLOCK:
             before = c->clock;
-            c->clock = clamp_step(c->clock, dir, 0u, (uint8_t)(STARK_LAB_SPI_CLOCKS - 1u));
+            c->clock = clamp_step(c->clock, dir, 0u, (uint8_t)(AKN_LAB_SPI_CLOCKS - 1u));
             return c->clock != before;
         case SPIROW_MODE:
             before = c->mode;
@@ -231,7 +231,7 @@ bool spiview_adjust(spiapp_cfg_t *c, const spiview_row_t *row, int dir)
 void spiview_message(uint8_t slot, const spiapp_cfg_t *c, char *buf, size_t n)
 {
     char data[3u * SPIAPP_BYTES_MAX];
-    (void)stark_lab_i2c_hex(c->data, c->count, data, sizeof data);
+    (void)akn_lab_i2c_hex(c->data, c->count, data, sizeof data);
     (void)snprintf(buf, n, "Slot %u, %s, mode %u: %s. Own hardware only.", (unsigned)slot,
-                   stark_lab_spi_clock_text(spiview_hz(c)), (unsigned)c->mode, data);
+                   akn_lab_spi_clock_text(spiview_hz(c)), (unsigned)c->mode, data);
 }

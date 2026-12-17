@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-gen_onewire_vectors.py — 1-Wire vectors (TASKS.md STARK-1103, ADR-0034 §5) written as
+gen_onewire_vectors.py — 1-Wire vectors (TASKS.md AKN-1103, ADR-0034 §5) written as
 test/fake/fake_onewire_vectors.h.
 
 SPEC-DERIVED, NOT READ FROM REAL DEVICES. ROM codes are a family byte, a 48-bit serial from a

@@ -1,4 +1,4 @@
-# STARK-0705 on the test image (ADR-0023 §7, §9): the UART app over the pad model's UART peer (the
+# AKN-0705 on the test image (ADR-0023 §7, §9): the UART app over the pad model's UART peer (the
 # fifth substitution), whose behaviour comes from GDB pokes (emu_lab_uart: 1 TX looped to RX, 2 an
 # echo peer, 3 a peer that talks; emu_lab_uart_baud; emu_lab_uart_fmt). The real service, session, app
 # and UI run unchanged. The loopback bridge first sends the 64-byte pattern and gets it back (64/64 ok)
@@ -23,7 +23,7 @@ presses = [
     { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
     { key = "UP", at_ms = 800, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
     { key = "UP", at_ms = 1100, hold_ms = 60 },  # UART
     { key = "OK", at_ms = 1550, hold_ms = 60 },  # open the app
     { key = "DOWN", at_ms = 2050, hold_ms = 60 },  # Send

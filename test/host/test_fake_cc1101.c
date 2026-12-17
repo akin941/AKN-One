@@ -1,5 +1,5 @@
 /*
- * test_fake_cc1101.c — the test-only CC1101 (TASKS.md STARK-0601, ADR-0022 §4)
+ * test_fake_cc1101.c — the test-only CC1101 (TASKS.md AKN-0601, ADR-0022 §4)
  * against the datasheet's SPI protocol, byte by byte and without the driver: a
  * fake that is wrong would make every test built on it meaningless.
  */
@@ -15,7 +15,7 @@ void tearDown(void)
 {}
 
 /* One transfer; rx gets len bytes. */
-static stark_err_t xfer(const uint8_t *tx, size_t len, uint8_t *rx)
+static akn_err_t xfer(const uint8_t *tx, size_t len, uint8_t *rx)
 {
     return fake_cc1101_xfer(tx, rx, len);
 }
@@ -23,7 +23,7 @@ static stark_err_t xfer(const uint8_t *tx, size_t len, uint8_t *rx)
 static uint8_t strobe(uint8_t s)
 {
     uint8_t rx[1];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(&s, 1, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(&s, 1, rx));
     return rx[0];
 }
 
@@ -31,7 +31,7 @@ static uint8_t status_reg(uint8_t addr)
 {
     uint8_t tx[2] = {(uint8_t)(0xC0u | addr), 0};
     uint8_t rx[2];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
     return rx[1];
 }
 
@@ -39,14 +39,14 @@ static void write_reg(uint8_t addr, uint8_t v)
 {
     uint8_t tx[2] = {addr, v};
     uint8_t rx[2];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
 }
 
 static uint8_t read_reg(uint8_t addr)
 {
     uint8_t tx[2] = {(uint8_t)(0x80u | addr), 0};
     uint8_t rx[2];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
     return rx[1];
 }
 
@@ -55,7 +55,7 @@ static void test_status_byte_on_every_transfer(void)
     TEST_ASSERT_EQUAL_HEX8(0x00, strobe(0x3D)); /* SNOP in IDLE: ready, state IDLE */
     uint8_t tx[2] = {0x02, 0x2E};
     uint8_t rx[2] = {9, 9};
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
     TEST_ASSERT_EQUAL_HEX8(0x00, rx[0]);
     TEST_ASSERT_EQUAL_HEX8(0x00, rx[1]);        /* a write clocks the status byte out again */
     strobe(0x34);                               /* SRX */
@@ -83,7 +83,7 @@ static void test_status_registers_need_the_burst_bit(void)
     write_reg(0x0F, 0x12);
     uint8_t tx[2] = {0x80u | 0x30u, 0};
     uint8_t rx[2];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
     TEST_ASSERT_EQUAL_HEX8(0xEC, read_reg(0x0F)); /* it reset the chip */
     TEST_ASSERT_EQUAL_HEX8(0x00, status_reg(0x30));
 }
@@ -94,20 +94,20 @@ static void test_single_and_burst_register_access(void)
     TEST_ASSERT_EQUAL_HEX8(0x87, read_reg(0x10));
     uint8_t w[4] = {0x40u | 0x0Du, 0x10, 0xB0, 0x71};
     uint8_t rx[4];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(w, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(w, 4, rx));
     uint8_t r[4] = {0xC0u | 0x0Du, 0, 0, 0};
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(r, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(r, 4, rx));
     TEST_ASSERT_EQUAL_HEX8(0x10, rx[1]);
     TEST_ASSERT_EQUAL_HEX8(0xB0, rx[2]);
     TEST_ASSERT_EQUAL_HEX8(0x71, rx[3]);
     TEST_ASSERT_EQUAL_HEX8(0xB0, read_reg(0x0E));
     /* a burst never runs off the end of the register file */
     uint8_t edge[4] = {0x40u | 0x2Eu, 1, 2, 3};
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(edge, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(edge, 4, rx));
     TEST_ASSERT_EQUAL_HEX8(1, read_reg(0x2E));
     TEST_ASSERT_EQUAL_HEX8(0x31, read_reg(0x2D)); /* 0x2D untouched */
     uint8_t rd[4] = {0xC0u | 0x2Eu, 0, 0, 0};
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(rd, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(rd, 4, rx));
     TEST_ASSERT_EQUAL_HEX8(1, rx[1]);
     TEST_ASSERT_EQUAL_HEX8(0, rx[2]);
 }
@@ -116,17 +116,17 @@ static void test_patable_records_every_write(void)
 {
     uint8_t w[9] = {0x40u | 0x3Eu, 0x00, 0x60, 0, 0, 0, 0, 0, 0};
     uint8_t rx[9];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(w, 9, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(w, 9, rx));
     const fake_cc1101_stats_t *st = fake_cc1101_stats();
     TEST_ASSERT_EQUAL(8, st->patable_writes);
     TEST_ASSERT_EQUAL_HEX8(0x60, st->patable_max);
     TEST_ASSERT_EQUAL(0, st->patable_other);
     TEST_ASSERT_EQUAL_HEX8(0x60, st->patable[1]);
     uint8_t r[9] = {0xC0u | 0x3Eu};
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(r, 9, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(r, 9, rx));
     TEST_ASSERT_EQUAL_HEX8(0x60, rx[2]);
     uint8_t single[2] = {0x3E, 0xC6}; /* a single write goes to index 0: recorded as "other" */
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(single, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(single, 2, rx));
     st = fake_cc1101_stats();
     TEST_ASSERT_EQUAL(1, st->patable_other);
     TEST_ASSERT_EQUAL_HEX8(0xC6, st->patable_max);
@@ -157,7 +157,7 @@ static void test_rssi_follows_the_air_at_the_tuned_frequency(void)
 {
     uint8_t w[4] = {0x40u | 0x0Du, 0x10, 0xB0, 0x71}; /* 433.92 MHz */
     uint8_t rx[4];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(w, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(w, 4, rx));
     fake_cc1101_air(433920000u, -60);
     TEST_ASSERT_EQUAL_HEX8(0x00, status_reg(0x34)); /* not in RX: nothing measured yet */
     strobe(0x34);
@@ -168,7 +168,7 @@ static void test_rssi_follows_the_air_at_the_tuned_frequency(void)
     TEST_ASSERT_EQUAL_HEX8(0xF4, status_reg(0x34)); /* (-6 * 2) + 256 */
     fake_cc1101_air(433920000u - 12000u, -80);
     TEST_ASSERT_EQUAL_HEX8(0xF4, status_reg(0x34));
-    fake_cc1101_air(433920000u + 13000u, -40);     /* outside it (STARK-0602: was 50 kHz) */
+    fake_cc1101_air(433920000u + 13000u, -40);     /* outside it (AKN-0602: was 50 kHz) */
     TEST_ASSERT_EQUAL_HEX8(184, status_reg(0x34)); /* the -110 dBm floor */
     fake_cc1101_air(0, 0);
     TEST_ASSERT_EQUAL_HEX8(184, status_reg(0x34));
@@ -186,15 +186,15 @@ static void test_faults(void)
     uint8_t rx[3];
     uint8_t tx[3] = {0xC0u | 0x30u, 0, 0};
     fake_cc1101_fault(FAKE_CC1101_NO_ANSWER, 1);
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 3, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 3, rx));
     TEST_ASSERT_EQUAL_HEX8(0xFF, rx[0]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, rx[1]);
     TEST_ASSERT_EQUAL_HEX8(0x00, status_reg(0x30)); /* the count ran out */
 
     fake_cc1101_fault(FAKE_CC1101_SPI_ERROR, 2);
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, xfer(tx, 3, rx));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, xfer(tx, 3, rx));
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 3, rx));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, xfer(tx, 3, rx));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, xfer(tx, 3, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 3, rx));
 
     fake_cc1101_fault(FAKE_CC1101_BIT_FLIP, 1);
     TEST_ASSERT_EQUAL_HEX8(0x01, status_reg(0x30)); /* PARTNUM with bit 0 flipped */
@@ -219,10 +219,10 @@ static void test_faults(void)
 
     fake_cc1101_fault(FAKE_CC1101_SPI_ERROR, -1); /* until cleared */
     for (int i = 0; i < 5; i++) {
-        TEST_ASSERT_EQUAL(STARK_ERR_IO, xfer(tx, 3, rx));
+        TEST_ASSERT_EQUAL(AKN_ERR_IO, xfer(tx, 3, rx));
     }
     fake_cc1101_fault(FAKE_CC1101_SPI_ERROR, 0);
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 3, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 3, rx));
 }
 
 static void test_absent_chip_and_bad_arguments(void)
@@ -230,14 +230,14 @@ static void test_absent_chip_and_bad_arguments(void)
     uint8_t rx[2];
     uint8_t tx[2] = {0xC0u | 0x31u, 0};
     fake_cc1101_present(false);
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(tx, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(tx, 2, rx));
     TEST_ASSERT_EQUAL_HEX8(0xFF, rx[1]);
     fake_cc1101_present(true);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fake_cc1101_xfer(NULL, rx, 2));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fake_cc1101_xfer(tx, NULL, 2));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fake_cc1101_xfer(tx, rx, 0));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fake_cc1101_xfer(NULL, rx, 2));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fake_cc1101_xfer(tx, NULL, 2));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fake_cc1101_xfer(tx, rx, 0));
     uint8_t fifo[2] = {0x3F, 0}; /* the FIFO is not modelled: answered with the status byte */
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(fifo, 2, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(fifo, 2, rx));
 }
 
 static void test_frequency_observation(void)
@@ -246,17 +246,17 @@ static void test_frequency_observation(void)
     uint8_t low[4] = {0x40u | 0x0Du, 0x10, 0xA7, 0xDF};
     uint8_t high[4] = {0x40u | 0x0Du, 0x10, 0xB9, 0x03};
     uint8_t rx[4];
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(ok, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(ok, 4, rx));
     TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->out_of_band);
     TEST_ASSERT_EQUAL(1, fake_cc1101_stats()->freq_writes);
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(low, 4, rx));
-    TEST_ASSERT_EQUAL(STARK_OK, xfer(high, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(low, 4, rx));
+    TEST_ASSERT_EQUAL(AKN_OK, xfer(high, 4, rx));
     TEST_ASSERT_EQUAL(2, fake_cc1101_stats()->out_of_band);
     const uint32_t *log;
     TEST_ASSERT_EQUAL(3, fake_cc1101_freq_log(&log));
     TEST_ASSERT_TRUE(log[0] > 433919000u && log[0] < 433921000u);
     for (int i = 0; i < FAKE_CC1101_FREQ_LOG + 5; i++) {
-        TEST_ASSERT_EQUAL(STARK_OK, xfer(ok, 4, rx));
+        TEST_ASSERT_EQUAL(AKN_OK, xfer(ok, 4, rx));
     }
     TEST_ASSERT_EQUAL(FAKE_CC1101_FREQ_LOG, fake_cc1101_freq_log(&log)); /* the last ones */
 }

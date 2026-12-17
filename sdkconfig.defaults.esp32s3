@@ -1,4 +1,4 @@
-# STARK ONE — ESP32-S3 target-specific sdkconfig overrides.
+# AKN ONE — ESP32-S3 target-specific sdkconfig overrides.
 # Loaded automatically when idf.py targets esp32s3.
 # This file is committed.
 

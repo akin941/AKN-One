@@ -1,5 +1,5 @@
 /*
- * test_ui_format.c — host tests for stark_ui text helpers (STARK-0020).
+ * test_ui_format.c — host tests for akn_ui text helpers (AKN-0020).
  */
 #include <string.h>
 #include "ui_format.h"

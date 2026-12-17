@@ -1,4 +1,4 @@
-# STARK-0201 on the emulator storage test image (ADR-0018 §3): the storage
+# AKN-0201 on the emulator storage test image (ADR-0018 §3): the storage
 # task mounts the test medium (a FAT volume on internal flash, standing in
 # for the microSD card) in the background, after the UI is up, and the
 # device stays navigable. Software logic only: a real card is a V1 check.

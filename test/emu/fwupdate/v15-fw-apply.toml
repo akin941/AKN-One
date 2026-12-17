@@ -1,9 +1,9 @@
-# STARK-1506 on the fwupdate test image (ADR-0040 §5, ADR-0041 §3, ADR-0044): the owner's whole
+# AKN-1506 on the fwupdate test image (ADR-0040 §5, ADR-0041 §3, ADR-0044): the owner's whole
 # path with a good image. Open Update firmware, arm (the fake host stages good.bin: this image's
 # own binary), check it (verified: project, version, size, SHA-256), confirm the apply in the
 # dialog that names it, and restart. The bootloader loads ota_1, the new slot boots PENDING_VERIFY
 # and confirms itself once the UI runs; the app then opens on a CONFIRMED update. This is also
-# STARK-1503's emulator acceptance. Internal RAM: `int` and `int_min` >= 200000 at every point
+# AKN-1503's emulator acceptance. Internal RAM: `int` and `int_min` >= 200000 at every point
 # (the check and the apply hold one 4 KB read-back buffer); this image's figures only.
 name = "emu-v15-fw-apply"
 image = "fwupdate"
@@ -56,8 +56,8 @@ expect = [
     "fwupdate: armed: stage volume exported",
     "fwapp: check start",
     "emu-msc: device mount",
-    "fwupdate: verified stark-one-emu-fwupdate ",
-    "fwapp: verified stark-one-emu-fwupdate ",
+    "fwupdate: verified akn-one-emu-fwupdate ",
+    "fwapp: verified akn-one-emu-fwupdate ",
     'dialog: open "Verified"',
     'dialog: open "Apply firmware"',
     "fwapp: apply start",

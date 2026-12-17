@@ -1,7 +1,7 @@
 /*
- * uartapp.h — private to the UART app (TASKS.md STARK-0705, ADR-0023 §7): the rows and texts of
+ * uartapp.h — private to the UART app (TASKS.md AKN-0705, ADR-0023 §7): the rows and texts of
  * the home list, the monitor and the Send view, and the card log. uart_views.c holds no service
- * call and no UI call (pure, host-tested to every line); uart_log.c talks to stark_storage only;
+ * call and no UI call (pure, host-tested to every line); uart_log.c talks to akn_storage only;
  * app_uart.c drives the service and the screens.
  *
  * The Send view's byte editor is rows, like the I2C app's (a menu cannot take UP and DOWN for a
@@ -13,8 +13,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_err.h"
-#include "stark_lab.h"
+#include "akn_err.h"
+#include "akn_lab.h"
 
 #define UARTAPP_SEND_MAX  32u /* bytes of one send: the service's limit */
 #define UARTAPP_CANNED    5u
@@ -51,11 +51,11 @@ bool uartview_step(size_t *index, size_t count, int dir);
 /* "115200 8N1": the settings; "rx 1234  err 0  lost 0": the counters (errors are framing, parity
  * and overrun together). Counts over 9 999 are written 12.3k or 1.2M. */
 void uartview_settings_text(size_t baud, size_t fmt, char *buf, size_t n);
-void uartview_stats_text(const stark_lab_uart_stats_t *st, char *buf, size_t n);
+void uartview_stats_text(const akn_lab_uart_stats_t *st, char *buf, size_t n);
 void uartview_count_text(uint32_t v, char *buf, size_t n);
 
 /* Bytes per monitor row: 16 as hex, 48 as ASCII, on a row of 48 or more mono10 cells (320 px, the
- * default). uartview_set_row_cells() gives the cells a row of the panel holds (STARK-1602: 37 on a
+ * default). uartview_set_row_cells() gives the cells a row of the panel holds (AKN-1602: 37 on a
  * 240-px one); fewer than that take fewer bytes, (cells + 1) / 3 as hex and `cells` as ASCII, so a
  * row is never cut. Every function below counts rows with it. */
 size_t uartview_per_row(bool hex);
@@ -85,7 +85,7 @@ void uartview_status_text(uartlog_state_t log, const char *name, uint32_t bytes,
 
 /* A short text for why a session would not open or a call failed: "pins in use", "no memory",
  * "failed". */
-const char *uartview_error_text(stark_err_t err);
+const char *uartview_error_text(akn_err_t err);
 
 /* ---- the Send view -----------------------------------------------------------------------------
  */
@@ -140,7 +140,7 @@ void uartview_tx_message(const char *pin_name, char *buf, size_t n);
  * so (the monitor goes on). All of it runs on the app worker: the card calls block. The file is
  * closed (and so synced) on stop, so the card can be ejected after it.
  */
-stark_err_t uartlog_start(void); /* STARK_ERR_STATE without a card, else what the card says */
+akn_err_t uartlog_start(void); /* AKN_ERR_STATE without a card, else what the card says */
 void uartlog_write(const uint8_t *data, size_t n, uint32_t now_ms);
 void uartlog_tick(uint32_t now_ms);
 void uartlog_stop(

@@ -1,7 +1,7 @@
 /*
- * i2capp.h — private to the I2C app (TASKS.md STARK-0704, ADR-0023 §5): the rows of the register
+ * i2capp.h — private to the I2C app (TASKS.md AKN-0704, ADR-0023 §5): the rows of the register
  * editors and the dump, and the text they show, built from the editor's configuration and what
- * stark_lab returned. i2c_views.c holds no service call and no UI call (pure, host-tested to every
+ * akn_lab returned. i2c_views.c holds no service call and no UI call (pure, host-tested to every
  * line); app_i2c.c drives the service and the screen.
  *
  * The editor is a list of rows (a menu cannot take UP and DOWN for a value): each byte is two
@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_lab.h"
+#include "akn_lab.h"
 
 #define I2CAPP_LEN_MAX    16u /* bytes of a register read */
 #define I2CAPP_WRITE_MAX  8u  /* bytes of a register write */
@@ -63,7 +63,7 @@ size_t i2cview_rows(i2capp_edit_t edit, const i2capp_cfg_t *c, size_t result_len
 const char *i2cview_note(i2capp_edit_t edit);
 
 /* A short text for what a service call returned: "no answer", "timeout", "refused", ... */
-const char *i2cview_error_text(stark_err_t err);
+const char *i2cview_error_text(akn_err_t err);
 
 /* The label of a row: a constant, never NULL. */
 const char *i2cview_label(const i2cview_row_t *row);
@@ -91,7 +91,7 @@ void i2cview_addr_text(uint8_t addr, char *buf, size_t n);
 void i2cview_dump_label(size_t row, char *buf, size_t n);
 void i2cview_dump_value(const uint8_t *dump, size_t row, char *buf, size_t n);
 
-/* ---- a narrow panel (STARK-1602: 27 cells in a 240-px row) ---------------------------------- */
+/* ---- a narrow panel (AKN-1602: 27 cells in a 240-px row) ---------------------------------- */
 
 /* Bytes per dump row with `cols` cells in a row: 16 when "00", a gap and 32 hex digits fit, else
  * 8 (32 rows); and the row's offset label and packed hex for that many bytes. */

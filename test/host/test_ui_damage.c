@@ -1,5 +1,5 @@
 /*
- * test_ui_damage.c — the UI damage set (TASKS.md STARK-0101).
+ * test_ui_damage.c — the UI damage set (TASKS.md AKN-0101).
  */
 #include <stdio.h>
 #include <string.h>

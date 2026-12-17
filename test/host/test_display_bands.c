@@ -1,6 +1,6 @@
 /*
- * test_display_bands.c — host tests for stark_display's band walk
- * (STARK-0016): which bands an area intersects and the origin/extent each
+ * test_display_bands.c — host tests for akn_display's band walk
+ * (AKN-0016): which bands an area intersects and the origin/extent each
  * band renders.
  */
 #include "display_bands.h"

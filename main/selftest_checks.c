@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "selftest_sha256.h"
-#include "stark_err.h"
+#include "akn_err.h"
 
 #define MIB                  (1024u * 1024u)
 #define IMAGE_MAGIC          0xE9u
@@ -17,7 +17,7 @@
 #define IMAGE_DIGEST_BYTES   32u
 #define RAM_BLOCK_MIN        1024u
 #define STORAGE_CHUNK        256u
-#define STORAGE_DIR          STARK_DIR_LOGS
+#define STORAGE_DIR          AKN_DIR_LOGS
 #define STORAGE_NAME         "selftest.chk"
 #define MODULE_ATTEMPTS      2u
 
@@ -104,7 +104,7 @@ static bool ram_pass(const selftest_env_t *e, void *buf, size_t n, bool addr, ui
     return true;
 }
 
-stark_selftest_result_t selftest_check_ram(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_ram(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
@@ -120,7 +120,7 @@ stark_selftest_result_t selftest_check_ram(char *evidence, size_t cap)
         EVIDENCE("no block of %lu B", (unsigned long)block);
         return ST_FAIL;
     }
-    stark_selftest_result_t r = ST_PASS;
+    akn_selftest_result_t r = ST_PASS;
     if (e->heap_free() < SELFTEST_HEAP_FLOOR) { /* another task took memory meanwhile */
         EVIDENCE("heap fell below 128 kB");
         r = ST_FAIL;
@@ -156,29 +156,29 @@ static uint32_t le32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-stark_err_t selftest_image_length(const selftest_env_t *env, uint32_t offset, uint32_t limit,
+akn_err_t selftest_image_length(const selftest_env_t *env, uint32_t offset, uint32_t limit,
                                   uint32_t *length)
 {
     uint8_t hdr[IMAGE_HEADER_BYTES];
-    if (env->flash_read(offset, hdr, sizeof hdr) != STARK_OK) {
-        return STARK_ERR_IO;
+    if (env->flash_read(offset, hdr, sizeof hdr) != AKN_OK) {
+        return AKN_ERR_IO;
     }
     if (hdr[0] != IMAGE_MAGIC || hdr[1] == 0u || hdr[1] > IMAGE_SEGMENTS_MAX) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     uint32_t pos = IMAGE_HEADER_BYTES;
     for (uint32_t s = 0; s < hdr[1]; s++) {
         uint8_t seg[IMAGE_SEGMENT_HEADER];
         if (pos > limit || limit - pos < sizeof seg) {
-            return STARK_ERR_INVALID_ARG;
+            return AKN_ERR_INVALID_ARG;
         }
-        if (env->flash_read(offset + pos, seg, sizeof seg) != STARK_OK) {
-            return STARK_ERR_IO;
+        if (env->flash_read(offset + pos, seg, sizeof seg) != AKN_OK) {
+            return AKN_ERR_IO;
         }
         uint32_t data = le32(seg + 4);
         pos += IMAGE_SEGMENT_HEADER;
         if (data > limit - pos) {
-            return STARK_ERR_INVALID_ARG;
+            return AKN_ERR_INVALID_ARG;
         }
         pos += data;
     }
@@ -188,10 +188,10 @@ stark_err_t selftest_image_length(const selftest_env_t *env, uint32_t offset, ui
         total += IMAGE_DIGEST_BYTES;
     }
     if (total > limit) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     *length = total;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 /* The chip size a header's size nibble names, in bytes; 0 for a code this firmware does not know.
@@ -202,7 +202,7 @@ static uint32_t size_from_code(uint8_t code)
 }
 
 /* One read-only SHA-256 pass over [offset, offset + length). */
-static stark_err_t hash_image(const selftest_env_t *e, uint32_t offset, uint32_t length,
+static akn_err_t hash_image(const selftest_env_t *e, uint32_t offset, uint32_t length,
                               uint8_t digest[32])
 {
     selftest_sha256_t ctx;
@@ -210,32 +210,32 @@ static stark_err_t hash_image(const selftest_env_t *e, uint32_t offset, uint32_t
     uint8_t chunk[SELFTEST_FLASH_CHUNK];
     for (uint32_t done = 0; done < length;) {
         size_t n = length - done < sizeof chunk ? (size_t)(length - done) : sizeof chunk;
-        stark_err_t err = e->flash_read(offset + done, chunk, n);
-        if (err != STARK_OK) {
+        akn_err_t err = e->flash_read(offset + done, chunk, n);
+        if (err != AKN_OK) {
             return err;
         }
         selftest_sha256_update(&ctx, chunk, n);
         done += (uint32_t)n;
     }
     selftest_sha256_final(&ctx, digest);
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_selftest_result_t selftest_check_flash(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_flash(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
     }
     const selftest_env_t *e = s_env;
     uint32_t chip = 0;
-    if (e->flash_chip_size(&chip) != STARK_OK) {
+    if (e->flash_chip_size(&chip) != AKN_OK) {
         EVIDENCE("chip size unreadable");
         return ST_FAIL;
     }
     /* NOTE: the bootloader's header at offset 0 carries the flash size the image was built for
      * (byte 3, upper nibble); the chip the driver detected must be that size. */
     uint8_t hdr[4];
-    if (e->flash_read(0, hdr, sizeof hdr) != STARK_OK) {
+    if (e->flash_read(0, hdr, sizeof hdr) != AKN_OK) {
         EVIDENCE("header unreadable");
         return ST_FAIL;
     }
@@ -256,18 +256,18 @@ stark_selftest_result_t selftest_check_flash(char *evidence, size_t cap)
     uint32_t app_off = 0;
     uint32_t app_size = 0;
     uint32_t length = 0;
-    if (e->flash_app(&app_off, &app_size) != STARK_OK) {
+    if (e->flash_app(&app_off, &app_size) != AKN_OK) {
         EVIDENCE("no running partition");
         return ST_FAIL;
     }
-    if (selftest_image_length(e, app_off, app_size, &length) != STARK_OK) {
+    if (selftest_image_length(e, app_off, app_size, &length) != AKN_OK) {
         EVIDENCE("image header invalid");
         return ST_FAIL;
     }
     uint8_t first[32];
     uint8_t second[32];
-    if (hash_image(e, app_off, length, first) != STARK_OK ||
-        hash_image(e, app_off, length, second) != STARK_OK) {
+    if (hash_image(e, app_off, length, first) != AKN_OK ||
+        hash_image(e, app_off, length, second) != AKN_OK) {
         EVIDENCE("flash read failed");
         return ST_FAIL;
     }
@@ -282,25 +282,25 @@ stark_selftest_result_t selftest_check_flash(char *evidence, size_t cap)
 
 /* ---- 3. Settings -------------------------------------------------------------------------- */
 
-stark_selftest_result_t selftest_check_settings(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_settings(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
     }
     const selftest_env_t *e = s_env;
-    stark_settings_source_t source = e->settings_source();
-    if (source == STARK_SETTINGS_FROM_RAM) {
+    akn_settings_source_t source = e->settings_source();
+    if (source == AKN_SETTINGS_FROM_RAM) {
         EVIDENCE("store unavailable, RAM only");
         return ST_FAIL;
     }
-    for (int k = 0; k < (int)STARK_SET_COUNT; k++) {
-        const stark_setting_desc_t *d = e->setting_desc((stark_setting_t)k);
+    for (int k = 0; k < (int)AKN_SET_COUNT; k++) {
+        const akn_setting_desc_t *d = e->setting_desc((akn_setting_t)k);
         if (d == NULL) {
             EVIDENCE("setting %d has no descriptor", k);
             return ST_FAIL;
         }
-        uint8_t v = e->setting_get((stark_setting_t)k);
-        if (e->setting_get((stark_setting_t)k) != v) {
+        uint8_t v = e->setting_get((akn_setting_t)k);
+        if (e->setting_get((akn_setting_t)k) != v) {
             EVIDENCE("%s reads back differently", d->name);
             return ST_FAIL;
         }
@@ -309,8 +309,8 @@ stark_selftest_result_t selftest_check_settings(char *evidence, size_t cap)
             return ST_FAIL;
         }
     }
-    EVIDENCE("%d settings valid, from %s", (int)STARK_SET_COUNT,
-             source == STARK_SETTINGS_FROM_NVS ? "nvs" : "defaults");
+    EVIDENCE("%d settings valid, from %s", (int)AKN_SET_COUNT,
+             source == AKN_SETTINGS_FROM_NVS ? "nvs" : "defaults");
     return ST_PASS;
 }
 
@@ -326,26 +326,26 @@ static void storage_pattern(uint8_t *chunk, size_t index)
 /* Writes the temp file whole (atomic: dropped unless it closes), or says which step failed. */
 static bool storage_write_file(const selftest_env_t *e, char *evidence, size_t cap)
 {
-    stark_file_t *f = NULL;
-    stark_err_t err = e->storage_open(STORAGE_DIR, STORAGE_NAME, STARK_FILE_WRITE_ATOMIC, &f);
-    if (err != STARK_OK) {
-        EVIDENCE("open failed: %s", stark_err_str(err));
+    akn_file_t *f = NULL;
+    akn_err_t err = e->storage_open(STORAGE_DIR, STORAGE_NAME, AKN_FILE_WRITE_ATOMIC, &f);
+    if (err != AKN_OK) {
+        EVIDENCE("open failed: %s", akn_err_str(err));
         return false;
     }
     uint8_t chunk[STORAGE_CHUNK];
     for (size_t i = 0; i < SELFTEST_STORAGE_BYTES / STORAGE_CHUNK; i++) {
         storage_pattern(chunk, i);
         err = e->storage_write(f, chunk, sizeof chunk);
-        if (err != STARK_OK) {
+        if (err != AKN_OK) {
             e->storage_discard(f);
-            EVIDENCE("write failed: %s", stark_err_str(err));
+            EVIDENCE("write failed: %s", akn_err_str(err));
             return false;
         }
     }
     err = e->storage_close(f);
-    if (err != STARK_OK) {
+    if (err != AKN_OK) {
         (void)e->storage_remove(STORAGE_DIR, STORAGE_NAME);
-        EVIDENCE("close failed: %s", stark_err_str(err));
+        EVIDENCE("close failed: %s", akn_err_str(err));
         return false;
     }
     return true;
@@ -354,10 +354,10 @@ static bool storage_write_file(const selftest_env_t *e, char *evidence, size_t c
 /* Reads it back and compares; true when every byte is the pattern and nothing is left over. */
 static bool storage_verify_file(const selftest_env_t *e, char *evidence, size_t cap)
 {
-    stark_file_t *f = NULL;
-    stark_err_t err = e->storage_open(STORAGE_DIR, STORAGE_NAME, STARK_FILE_READ, &f);
-    if (err != STARK_OK) {
-        EVIDENCE("reopen failed: %s", stark_err_str(err));
+    akn_file_t *f = NULL;
+    akn_err_t err = e->storage_open(STORAGE_DIR, STORAGE_NAME, AKN_FILE_READ, &f);
+    if (err != AKN_OK) {
+        EVIDENCE("reopen failed: %s", akn_err_str(err));
         return false;
     }
     uint8_t want[STORAGE_CHUNK];
@@ -369,8 +369,8 @@ static bool storage_verify_file(const selftest_env_t *e, char *evidence, size_t 
         while (ok && have < sizeof got) {
             size_t n = 0;
             err = e->storage_read(f, got + have, sizeof got - have, &n);
-            if (err != STARK_OK) {
-                EVIDENCE("read failed: %s", stark_err_str(err));
+            if (err != AKN_OK) {
+                EVIDENCE("read failed: %s", akn_err_str(err));
                 ok = false;
             } else if (n == 0u) {
                 EVIDENCE("short read at %lu", (unsigned long)(i * STORAGE_CHUNK + have));
@@ -388,30 +388,30 @@ static bool storage_verify_file(const selftest_env_t *e, char *evidence, size_t 
     return ok;
 }
 
-stark_selftest_result_t selftest_check_storage(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_storage(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
     }
     const selftest_env_t *e = s_env;
-    stark_storage_state_t state = e->storage_state();
-    if (state != STARK_STORAGE_MOUNTED) {
+    akn_storage_state_t state = e->storage_state();
+    if (state != AKN_STORAGE_MOUNTED) {
         /* NOTE: no card, a board without a slot and a card the user ejected are not faults: skip,
          * with the state. A card that was mounted and went away (REMOVED), or one that answers and
          * holds no usable volume (UNUSABLE), is what the status bar shows as an error, so it fails.
          */
         EVIDENCE("%s", e->storage_state_text(state));
-        return state == STARK_STORAGE_REMOVED || state == STARK_STORAGE_UNUSABLE ? ST_FAIL
+        return state == AKN_STORAGE_REMOVED || state == AKN_STORAGE_UNUSABLE ? ST_FAIL
                                                                                  : ST_SKIP;
     }
     if (!storage_write_file(e, evidence, cap)) {
         return ST_FAIL;
     }
     bool ok = storage_verify_file(e, evidence, cap);
-    stark_err_t err = e->storage_remove(STORAGE_DIR, STORAGE_NAME);
-    if (err != STARK_OK) {
+    akn_err_t err = e->storage_remove(STORAGE_DIR, STORAGE_NAME);
+    if (err != AKN_OK) {
         if (ok) {
-            EVIDENCE("delete failed: %s", stark_err_str(err));
+            EVIDENCE("delete failed: %s", akn_err_str(err));
         }
         return ST_FAIL;
     }
@@ -424,33 +424,33 @@ stark_selftest_result_t selftest_check_storage(char *evidence, size_t cap)
 /* ---- 5. Module bus ------------------------------------------------------------------------ */
 
 /* One look: every slot that has an ID EEPROM address, the table against an address probe. */
-static stark_selftest_result_t modules_once(const selftest_env_t *e, char *evidence, size_t cap,
+static akn_selftest_result_t modules_once(const selftest_env_t *e, char *evidence, size_t cap,
                                             bool *bus_fault)
 {
-    stark_module_entry_t entries[STARK_MODULE_ENTRIES];
-    size_t n = e->module_list(entries, STARK_MODULE_ENTRIES);
-    if (n > STARK_MODULE_ENTRIES) {
-        n = STARK_MODULE_ENTRIES;
+    akn_module_entry_t entries[AKN_MODULE_ENTRIES];
+    size_t n = e->module_list(entries, AKN_MODULE_ENTRIES);
+    if (n > AKN_MODULE_ENTRIES) {
+        n = AKN_MODULE_ENTRIES;
     }
     unsigned slots = 0;
     for (size_t i = 0; i < n; i++) {
         uint8_t addr = 0;
-        if (entries[i].kind != STARK_MODULE_SLOT ||
-            e->eeprom_addr(entries[i].slot, &addr) != STARK_OK) {
+        if (entries[i].kind != AKN_MODULE_SLOT ||
+            e->eeprom_addr(entries[i].slot, &addr) != AKN_OK) {
             continue;
         }
-        stark_err_t err = e->i2c_probe(addr);
-        if (err == STARK_ERR_STATE || err == STARK_ERR_NOT_SUPPORTED) {
+        akn_err_t err = e->i2c_probe(addr);
+        if (err == AKN_ERR_STATE || err == AKN_ERR_NOT_SUPPORTED) {
             EVIDENCE("no I2C bus");
             return ST_SKIP;
         }
-        if (err != STARK_OK && err != STARK_ERR_NOT_FOUND) {
+        if (err != AKN_OK && err != AKN_ERR_NOT_FOUND) {
             *bus_fault = true;
-            EVIDENCE("probe 0x%02x failed: %s", (unsigned)addr, stark_err_str(err));
+            EVIDENCE("probe 0x%02x failed: %s", (unsigned)addr, akn_err_str(err));
             return ST_FAIL;
         }
-        bool ack = err == STARK_OK;
-        bool present = entries[i].state != STARK_MODULE_ABSENT;
+        bool ack = err == AKN_OK;
+        bool present = entries[i].state != AKN_MODULE_ABSENT;
         if (present != ack) {
             if (present) {
                 EVIDENCE("slot %u present, 0x%02x no ACK", (unsigned)entries[i].slot,
@@ -473,12 +473,12 @@ static stark_selftest_result_t modules_once(const selftest_env_t *e, char *evide
 /* NOTE: a second look is taken when the first disagrees, because the table is a snapshot the
  * module task refreshes once a second and a module may have been fitted a moment ago. A bus
  * fault is not retried: it is the finding. */
-stark_selftest_result_t selftest_check_modules(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_modules(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
     }
-    stark_selftest_result_t r = ST_FAIL;
+    akn_selftest_result_t r = ST_FAIL;
     bool bus_fault = false;
     for (unsigned attempt = 0; attempt < MODULE_ATTEMPTS && r == ST_FAIL && !bus_fault; attempt++) {
         r = modules_once(s_env, evidence, cap, &bus_fault);
@@ -490,14 +490,14 @@ stark_selftest_result_t selftest_check_modules(char *evidence, size_t cap)
 
 #define EVENTS_TASKS_MAX 16u
 
-stark_selftest_result_t selftest_check_events(char *evidence, size_t cap)
+akn_selftest_result_t selftest_check_events(char *evidence, size_t cap)
 {
     if (!bound(evidence, cap)) {
         return ST_FAIL;
     }
     const selftest_env_t *e = s_env;
-    stark_diag_snapshot_t snap;
-    if (e->diag_snapshot(&snap) != STARK_OK) {
+    akn_diag_snapshot_t snap;
+    if (e->diag_snapshot(&snap) != AKN_OK) {
         EVIDENCE("no diagnostics snapshot");
         return ST_FAIL;
     }
@@ -505,7 +505,7 @@ stark_selftest_result_t selftest_check_events(char *evidence, size_t cap)
         EVIDENCE("%lu events dropped", (unsigned long)snap.ev_dropped);
         return ST_FAIL;
     }
-    stark_diag_task_t tasks[EVENTS_TASKS_MAX];
+    akn_diag_task_t tasks[EVENTS_TASKS_MAX];
     size_t n = e->diag_tasks(tasks, EVENTS_TASKS_MAX);
     if (n == 0u) {
         EVIDENCE("no task table");
@@ -527,7 +527,7 @@ stark_selftest_result_t selftest_check_events(char *evidence, size_t cap)
 
 /* ---- the table ---------------------------------------------------------------------------- */
 
-static const stark_selftest_check_t k_checks[SELFTEST_COUNT] = {
+static const akn_selftest_check_t k_checks[SELFTEST_COUNT] = {
     [SELFTEST_RAM] = {"RAM", false, selftest_check_ram},
     [SELFTEST_FLASH] = {"Flash", false, selftest_check_flash},
     [SELFTEST_SETTINGS] = {"Settings", false, selftest_check_settings},
@@ -540,9 +540,9 @@ static const stark_selftest_check_t k_checks[SELFTEST_COUNT] = {
     [SELFTEST_LED] = {"Status LED", true, NULL},
 };
 
-_Static_assert(SELFTEST_COUNT <= STARK_SELFTEST_MAX, "the table fits the runner");
+_Static_assert(SELFTEST_COUNT <= AKN_SELFTEST_MAX, "the table fits the runner");
 
-const stark_selftest_check_t *selftest_checks_table(size_t *n)
+const akn_selftest_check_t *selftest_checks_table(size_t *n)
 {
     if (n != NULL) {
         *n = SELFTEST_COUNT;

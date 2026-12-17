@@ -1,4 +1,4 @@
-"""Unit tests for scripts/check_radio_rx.py (STARK-1009). Run: python3 -m unittest -s scripts."""
+"""Unit tests for scripts/check_radio_rx.py (AKN-1009). Run: python3 -m unittest -s scripts."""
 import sys
 import tempfile
 import unittest
@@ -29,8 +29,8 @@ class Tree:
     def __init__(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.put("components/stark_wifi_transport/wifi_transport.c", WIFI_OK)
-        self.put("components/stark_ble_transport/ble_transport.c", BLE_OK)
+        self.put("components/akn_wifi_transport/wifi_transport.c", WIFI_OK)
+        self.put("components/akn_ble_transport/ble_transport.c", BLE_OK)
 
     def put(self, rel, text):
         p = self.root / rel
@@ -56,34 +56,34 @@ class CheckRadioRx(unittest.TestCase):
         self.assertEqual(crx.check(root), [])
 
     def test_raw_80211_tx_refused(self):
-        self.t.put("components/stark_wifi_transport/extra.c",
+        self.t.put("components/akn_wifi_transport/extra.c",
                    "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, false); }\n")
         self.assertTrue(any("esp_wifi_80211_tx" in f for f in self.t.findings()))
 
     def test_ble_advertising_refused(self):
-        self.t.put("components/stark_ble_transport/adv.c",
+        self.t.put("components/akn_ble_transport/adv.c",
                    "void f(void) { ble_gap_adv_start(0, NULL, 0, &p, cb, NULL); }\n")
         self.assertTrue(any("ble_gap_adv_start" in f for f in self.t.findings()))
 
     def test_unlisted_radio_call_refused(self):
-        self.t.put("components/stark_wifi_transport/x.c",
+        self.t.put("components/akn_wifi_transport/x.c",
                    "void f(void) { esp_wifi_set_max_tx_power(80); }\n")
         self.assertTrue(any("not on the receive-only list" in f for f in self.t.findings()))
 
     def test_allowed_call_outside_its_transport_refused(self):
         self.t.put("apps/app_wifi/app.c", "void f(void) { esp_wifi_set_channel(6, 0); }\n")
-        self.assertTrue(any("outside components/stark_wifi_transport" in f
+        self.assertTrue(any("outside components/akn_wifi_transport" in f
                             for f in self.t.findings()))
 
     def test_station_mode_refused(self):
-        self.t.put("components/stark_wifi_transport/wifi_transport.c",
+        self.t.put("components/akn_wifi_transport/wifi_transport.c",
                    WIFI_OK.replace("WIFI_MODE_NULL", "WIFI_MODE_STA"))
         found = self.t.findings()
         self.assertTrue(any("WIFI_MODE_STA" in f for f in found))
         self.assertTrue(any("WIFI_MODE_NULL only" in f for f in found))
 
     def test_active_ble_scan_refused(self):
-        self.t.put("components/stark_ble_transport/ble_transport.c",
+        self.t.put("components/akn_ble_transport/ble_transport.c",
                    BLE_OK.replace("passive = 1", "passive = 0"))
         found = self.t.findings()
         self.assertTrue(any("not passive" in f for f in found))
@@ -99,19 +99,19 @@ class CheckRadioRx(unittest.TestCase):
                 t.tmp.cleanup()
 
     def test_dissector_constants_and_comments_are_not_findings(self):
-        self.t.put("components/stark_wifi/include/dot11_frame.h",
+        self.t.put("components/akn_wifi/include/dot11_frame.h",
                    "#define DOT11_MGMT_DEAUTH 12u\n#define DOT11_MGMT_DISASSOC 10u\n"
                    "/* no deauth, no esp_wifi_80211_tx(), no ble_gap_adv_start() */\n"
                    "static const char *k = \"send_deauth esp_now_send(\";\n")
         self.assertEqual(self.t.findings(), [])
 
     def test_transport_header_send_path_refused(self):
-        self.t.put("components/stark_wifi_transport/include/stark_wifi_transport.h",
-                   "stark_err_t stark_wifi_transport_tx(const uint8_t *f, size_t n);\n")
+        self.t.put("components/akn_wifi_transport/include/akn_wifi_transport.h",
+                   "akn_err_t akn_wifi_transport_tx(const uint8_t *f, size_t n);\n")
         self.assertTrue(any("names a send path" in f for f in self.t.findings()))
 
     def test_missing_transport_reported(self):
-        (self.t.root / "components/stark_ble_transport/ble_transport.c").unlink()
+        (self.t.root / "components/akn_ble_transport/ble_transport.c").unlink()
         self.assertTrue(any("ble_transport.c: missing" in f for f in self.t.findings()))
 
     def test_main_exit_codes(self):

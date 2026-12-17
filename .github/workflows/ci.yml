@@ -1,24 +1,24 @@
-# STARK-0004/0005/0006: CI pipeline.
+# AKN-0004/0005/0006: CI pipeline.
 #
-#   lint      — clang-format --check + check.sh + check_layers.py (STARK-0100) + check_pins.py + check_caps.py (STARK-0902)
-#               + gitleaks (STARK-0004/0006)
-#   firmware  — idf.py build (pinned espressif/idf image) + idf.py size (STARK-0004)
+#   lint      — clang-format --check + check.sh + check_layers.py (AKN-0100) + check_pins.py + check_caps.py (AKN-0902)
+#               + gitleaks (AKN-0004/0006)
+#   firmware  — idf.py build (pinned espressif/idf image) + idf.py size (AKN-0004)
 #   firmware-kit — the same firmware for the breadboard kit (ADR-0045: scripts/build.sh --kit,
 #               boards/devkitc1-kit/sdkconfig.defaults, ST7789 panel) into build/kit, zero
 #               warnings; uploads its flash files (flash_args + bootloader, partition table, OTA
-#               data, app) as stark-one-kit-firmware. Build-verified only: esp-emu models an
+#               data, app) as akn-one-kit-firmware. Build-verified only: esp-emu models an
 #               ILI9341, so no emulator job runs it.
-#   host      — scripts/test_host.sh on ubuntu-latest + macos-latest (STARK-0005)
+#   host      — scripts/test_host.sh on ubuntu-latest + macos-latest (AKN-0005)
 #   esp-emulator — Tier 3: the built firmware runs in Espressif's pinned,
 #               SHA-256-verified esp-emulator (scripts/test_emu.sh,
 #               test/emu/*.toml): free, local, no account, no quota. Mandatory.
 #   emu-storage-image — builds the emulator storage test image once (ADR-0018):
-#               the same firmware with only stark_storage_medium (internal-flash
+#               the same firmware with only akn_storage_medium (internal-flash
 #               FAT) and four hardware transports (NFC, module bus, Sub-GHz,
 #               lab) replaced by test-only fakes; check_emu_image.py proves that against the
 #               production build; the image is uploaded for the jobs below.
 #   esp-emulator-storage-shard — test/emu/storage/*.toml on that image, as a matrix of
-#               four shards (STARK-0708). scripts/emu_shards.py partitions the list
+#               four shards (AKN-0708). scripts/emu_shards.py partitions the list
 #               deterministically (longest first by emulated duration) and proves every
 #               scenario is in exactly one shard; scripts/test_emu_shards.py checks the same
 #               in the lint job. No scenario is dropped or weakened: the shards together are
@@ -38,29 +38,29 @@
 #               replaced by a fake that replays spec-derived tag captures and drives a modelled
 #               1-Wire bus, and the module EEPROM transport and the storage medium by the storage
 #               image's own fakes; check_emu_image.py --image lf proves its three-name contract.
-#   esp-emulator-lf — test/emu/lf/*.toml on that image (STARK-1104…): the LF module claimed,
+#   esp-emulator-lf — test/emu/lf/*.toml on that image (AKN-1104…): the LF module claimed,
 #               its bits confirmed and withdrawn, and the internal-RAM floor of that image.
-#   esp-emulator-power — test/emu/power/*.toml on the production image (STARK-1302…): the
+#   esp-emulator-power — test/emu/power/*.toml on the production image (AKN-1302…): the
 #               screen dims, turns off and wakes, and the waking key on a dark screen is consumed.
 #   emu-usb-image — builds the emulator USB test image (ADR-0037): the USB transport replaced
 #               by a fake host and the storage medium by the storage image's;
 #               check_emu_image.py --image usb proves its two-name contract.
-#   esp-emulator-usb — test/emu/usb/*.toml on that image (STARK-1204…): it boots and
-#               nothing installs the USB stack; the HID scenes come with STARK-1206.
+#   esp-emulator-usb — test/emu/usb/*.toml on that image (AKN-1204…): it boots and
+#               nothing installs the USB stack; the HID scenes come with AKN-1206.
 #   emu-fwupdate-image — builds the emulator firmware-update test image (ADR-0044): the staging
 #               volume's MSC component replaced by a fake host, the volume seeded from the
 #               image's own binary; check_emu_image.py --image fwupdate proves its one-name
 #               contract and production's partition table.
-#   esp-emulator-fwupdate — test/emu/fwupdate/*.toml on that image (STARK-1506): a good image
+#   esp-emulator-fwupdate — test/emu/fwupdate/*.toml on that image (AKN-1506): a good image
 #               verified, applied, reset into and self-confirmed; bad ones refused, slot kept.
 #   esp-emulator-soak-run — the soaks (test/emu/soak/), one matrix entry each: V0.1 on the
-#               production image, V0.2 to V0.7 (STARK-0207, 0307, 0405, 0505, 0606, 0708;
+#               production image, V0.2 to V0.7 (AKN-0207, 0307, 0405, 0505, 0606, 0708;
 #               V0.3/V0.4 with the RMT loopback, V0.4 with the fake PN532 transport, V0.5
 #               with the fake 24C02, V0.6 with the fake CC1101, V0.7 with the fake lab
-#               transport) on the storage test image, V2 Wi-Fi/BLE (STARK-1007, and the exit soak
-#               of STARK-1009) on the radio test image, V2 RFID/1-Wire (STARK-1108) on the LF test
-#               image, V2 USB-HID (STARK-1208) on the USB test image, V2 power part 1
-#               (STARK-1305) on production; pull requests and manual dispatch.
+#               transport) on the storage test image, V2 Wi-Fi/BLE (AKN-1007, and the exit soak
+#               of AKN-1009) on the radio test image, V2 RFID/1-Wire (AKN-1108) on the LF test
+#               image, V2 USB-HID (AKN-1208) on the USB test image, V2 power part 1
+#               (AKN-1305) on production; pull requests and manual dispatch.
 #   esp-emulator-soak — the required check for the soaks (pull requests): succeeds only
 #               when every soak entry did.
 #
@@ -81,7 +81,7 @@ jobs:
   lint:
     name: lint
     # NOTE: pinned, not ubuntu-latest. clang-format's output changes between major
-    # versions; 24.04 ships 18.x, the same as the stark-fmt image used locally. On
+    # versions; 24.04 ships 18.x, the same as the akn-fmt image used locally. On
     # ubuntu-latest (26.04, clang-format 21) an untouched file failed the check.
     runs-on: ubuntu-24.04
     steps:
@@ -114,19 +114,19 @@ jobs:
       - name: IR test vectors up to date (scripts/gen_ir_vectors.py --check)
         run: python3 scripts/gen_ir_vectors.py --check
 
-      - name: NFC test vectors are current (STARK-0401)
+      - name: NFC test vectors are current (AKN-0401)
         run: python3 scripts/gen_nfc_vectors.py --check
       - name: Module vectors are current
         run: python3 scripts/gen_module_vectors.py --check
-      - name: Sub-GHz scenes and decoder vectors are current (STARK-0603, STARK-0604)
+      - name: Sub-GHz scenes and decoder vectors are current (AKN-0603, AKN-0604)
         run: python3 scripts/gen_subghz_vectors.py --check
-      - name: Lab measurement vectors are current (STARK-0703)
+      - name: Lab measurement vectors are current (AKN-0703)
         run: python3 scripts/gen_lab_vectors.py --check
-      - name: 125 kHz tag vectors are current (STARK-1101)
+      - name: 125 kHz tag vectors are current (AKN-1101)
         run: python3 scripts/gen_lf_vectors.py --check
-      - name: 1-Wire vectors are current (STARK-1103)
+      - name: 1-Wire vectors are current (AKN-1103)
         run: python3 scripts/gen_onewire_vectors.py --check
-      - name: USB-HID key map vectors are current (STARK-1201)
+      - name: USB-HID key map vectors are current (AKN-1201)
         run: python3 scripts/gen_hid_vectors.py --check
 
       - name: Script unit tests (emulator harness, Wokwi gate)
@@ -167,14 +167,14 @@ jobs:
       - name: Upload firmware for the emulator job
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: |
             build/flasher_args.json
             build/project_description.json
             build/config/sdkconfig.json
             build/merged-binary.bin
-            build/stark-one.bin
-            build/stark-one.elf
+            build/akn-one.bin
+            build/akn-one.elf
             build/bootloader/bootloader.bin
             build/partition_table/partition-table.bin
           if-no-files-found: error
@@ -182,7 +182,7 @@ jobs:
       - name: Upload size report
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-size-report
+          name: akn-one-size-report
           path: size-report.txt
           if-no-files-found: error
 
@@ -193,7 +193,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Warnings are errors in our components (cmake/stark_flags.cmake), so a warning fails
+      # Warnings are errors in our components (cmake/akn_flags.cmake), so a warning fails
       # this step exactly as it fails the firmware job.
       - name: idf.py build + merge-bin, breadboard kit (pinned espressif/idf Docker image)
         run: scripts/build.sh --docker --kit
@@ -209,13 +209,13 @@ jobs:
       - name: Upload the kit firmware
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-kit-firmware
+          name: akn-one-kit-firmware
           path: |
             build/kit/flash_args
             build/kit/bootloader/bootloader.bin
             build/kit/partition_table/partition-table.bin
             build/kit/ota_data_initial.bin
-            build/kit/stark-one.bin
+            build/kit/akn-one.bin
           if-no-files-found: error
 
   host:
@@ -241,12 +241,12 @@ jobs:
           export PATH="/tmp/gcovr-venv/bin:$PATH"
           scripts/test_host.sh --coverage
 
-      # STARK-0013: a failing graphics test dumps its surface to <test>.ppm.
+      # AKN-0013: a failing graphics test dumps its surface to <test>.ppm.
       - name: Upload graphics failure dumps
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-gfx-dumps-${{ matrix.os }}
+          name: akn-one-gfx-dumps-${{ matrix.os }}
           path: build-host/*.ppm
           if-no-files-found: ignore
 
@@ -254,7 +254,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-host-coverage
+          name: akn-one-host-coverage
           path: build-host/coverage.xml
           if-no-files-found: error
 
@@ -269,7 +269,7 @@ jobs:
       - name: Download firmware
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       # scripts/test_emu.sh installs the esp-emu build pinned in
@@ -283,7 +283,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-logs
+          name: akn-one-emu-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -298,7 +298,7 @@ jobs:
       - name: Download firmware
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       # The power scenes idle for minutes of emulated time (ADR-0038), about 1/7 of real speed:
@@ -310,7 +310,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-power-logs
+          name: akn-one-emu-power-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -325,7 +325,7 @@ jobs:
       - name: Download the production build (for the comparison)
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Build the emulator storage test image (pinned espressif/idf Docker image)
@@ -348,10 +348,10 @@ jobs:
       - name: Upload the test image for the emulator jobs
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-storage-image
+          name: akn-one-emu-storage-image
           path: |
             build/emu-storage/merged-binary.bin
-            build/emu-storage/stark-one-emu-storage.elf
+            build/emu-storage/akn-one-emu-storage.elf
           retention-days: 3
           if-no-files-found: error
 
@@ -370,7 +370,7 @@ jobs:
       - name: Download the storage test image
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-storage-image
+          name: akn-one-emu-storage-image
           path: build/emu-storage
 
       - name: scripts/test_emu.sh --image storage (this shard's scenarios)
@@ -383,7 +383,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-storage-logs-${{ matrix.shard }}
+          name: akn-one-emu-storage-logs-${{ matrix.shard }}
           path: build/emu/
           if-no-files-found: ignore
 
@@ -410,7 +410,7 @@ jobs:
       - name: Download the production build (for the comparison)
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Build the emulator radio test image (pinned espressif/idf Docker image)
@@ -430,10 +430,10 @@ jobs:
       - name: Upload the radio test image for the emulator job
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-radio-image
+          name: akn-one-emu-radio-image
           path: |
             build/emu-radio/merged-binary.bin
-            build/emu-radio/stark-one-emu-radio.elf
+            build/emu-radio/akn-one-emu-radio.elf
           retention-days: 3
           if-no-files-found: error
 
@@ -448,7 +448,7 @@ jobs:
       - name: Download the radio test image
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-radio-image
+          name: akn-one-emu-radio-image
           path: build/emu-radio
 
       - name: scripts/test_emu.sh --image radio
@@ -458,7 +458,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-radio-logs
+          name: akn-one-emu-radio-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -473,7 +473,7 @@ jobs:
       - name: Download the production build (for the comparison)
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Build the emulator LF test image (pinned espressif/idf Docker image)
@@ -493,10 +493,10 @@ jobs:
       - name: Upload the LF test image for the emulator job
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-lf-image
+          name: akn-one-emu-lf-image
           path: |
             build/emu-lf/merged-binary.bin
-            build/emu-lf/stark-one-emu-lf.elf
+            build/emu-lf/akn-one-emu-lf.elf
           retention-days: 3
           if-no-files-found: error
 
@@ -511,7 +511,7 @@ jobs:
       - name: Download the LF test image
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-lf-image
+          name: akn-one-emu-lf-image
           path: build/emu-lf
 
       - name: scripts/test_emu.sh --image lf
@@ -521,7 +521,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-lf-logs
+          name: akn-one-emu-lf-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -536,7 +536,7 @@ jobs:
       - name: Download the production build (for the comparison)
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Build the emulator USB test image (pinned espressif/idf Docker image)
@@ -556,10 +556,10 @@ jobs:
       - name: Upload the USB test image for the emulator job
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-usb-image
+          name: akn-one-emu-usb-image
           path: |
             build/emu-usb/merged-binary.bin
-            build/emu-usb/stark-one-emu-usb.elf
+            build/emu-usb/akn-one-emu-usb.elf
           retention-days: 3
           if-no-files-found: error
 
@@ -574,7 +574,7 @@ jobs:
       - name: Download the USB test image
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-usb-image
+          name: akn-one-emu-usb-image
           path: build/emu-usb
 
       - name: scripts/test_emu.sh --image usb
@@ -584,7 +584,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-usb-logs
+          name: akn-one-emu-usb-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -599,7 +599,7 @@ jobs:
       - name: Download the production build (for the comparison)
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Build the emulator firmware-update test image (pinned espressif/idf Docker image)
@@ -619,10 +619,10 @@ jobs:
       - name: Upload the firmware-update test image for the emulator job
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-fwupdate-image
+          name: akn-one-emu-fwupdate-image
           path: |
             build/emu-fwupdate/merged-binary.bin
-            build/emu-fwupdate/stark-one-emu-fwupdate.elf
+            build/emu-fwupdate/akn-one-emu-fwupdate.elf
           retention-days: 3
           if-no-files-found: error
 
@@ -637,7 +637,7 @@ jobs:
       - name: Download the firmware-update test image
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-fwupdate-image
+          name: akn-one-emu-fwupdate-image
           path: build/emu-fwupdate
 
       - name: scripts/test_emu.sh --image fwupdate
@@ -647,7 +647,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-fwupdate-logs
+          name: akn-one-emu-fwupdate-logs
           path: build/emu/
           if-no-files-found: ignore
 
@@ -695,45 +695,45 @@ jobs:
         if: matrix.image == 'production'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-firmware
+          name: akn-one-firmware
           path: build
 
       - name: Download the storage test image
         if: matrix.image == 'storage'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-storage-image
+          name: akn-one-emu-storage-image
           path: build/emu-storage
 
       - name: Download the radio test image
         if: matrix.image == 'radio'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-radio-image
+          name: akn-one-emu-radio-image
           path: build/emu-radio
 
       - name: Download the LF test image
         if: matrix.image == 'lf'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-lf-image
+          name: akn-one-emu-lf-image
           path: build/emu-lf
 
       - name: Download the USB test image
         if: matrix.image == 'usb'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-usb-image
+          name: akn-one-emu-usb-image
           path: build/emu-usb
 
       - name: Download the firmware-update test image
         if: matrix.image == 'fwupdate'
         uses: actions/download-artifact@v8
         with:
-          name: stark-one-emu-fwupdate-image
+          name: akn-one-emu-fwupdate-image
           path: build/emu-fwupdate
 
-      # ROADMAP V0.1 exit 3 (v01), STARK-0207, 0307, 0405, 0505, 0606, 0708, 1007 (v10),
+      # ROADMAP V0.1 exit 3 (v01), AKN-0207, 0307, 0405, 0505, 0606, 0708, 1007 (v10),
       # 1009 (v10-exit), 1108 (v11), 1208 (v12), 1305 (v13), 1507 (v15).
       - name: scripts/test_emu.sh (soak ${{ matrix.soak }})
         run: |
@@ -747,7 +747,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-emu-soak-logs-${{ matrix.soak }}
+          name: akn-one-emu-soak-logs-${{ matrix.soak }}
           path: build/emu/
           if-no-files-found: ignore
 

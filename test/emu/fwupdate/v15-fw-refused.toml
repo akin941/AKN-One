@@ -1,4 +1,4 @@
-# STARK-1506 on the fwupdate test image (ADR-0040 §5, ADR-0044): images the device must refuse,
+# AKN-1506 on the fwupdate test image (ADR-0040 §5, ADR-0044): images the device must refuse,
 # each before a single OTA byte. First the host stages badhash.bin (this image with the last byte of
 # its appended SHA-256 changed): every check passes until the hash, then "sha-256 mismatch". The
 # owner arms again and the host stages other.bin (another project's descriptor): "wrong project".

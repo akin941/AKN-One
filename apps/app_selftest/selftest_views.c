@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "selftestapp.h"
-#include "stark_input.h"
+#include "akn_input.h"
 
 #define ALL_KEYS 0x3Fu
 
@@ -25,7 +25,7 @@ size_t stview_rows(size_t checks, strow_t *out)
     return n;
 }
 
-const char *stview_label(const strow_t *row, const stark_selftest_row_t *results, size_t n,
+const char *stview_label(const strow_t *row, const akn_selftest_row_t *results, size_t n,
                          const char *summary)
 {
     switch (row->kind) {
@@ -41,7 +41,7 @@ const char *stview_label(const strow_t *row, const stark_selftest_row_t *results
     }
 }
 
-const char *stview_value(const strow_t *row, const stark_selftest_row_t *results, size_t n)
+const char *stview_value(const strow_t *row, const akn_selftest_row_t *results, size_t n)
 {
     if (row->kind != STROW_CHECK || row->idx >= n) {
         return NULL;
@@ -61,7 +61,7 @@ const char *stview_value(const strow_t *row, const stark_selftest_row_t *results
     }
 }
 
-static void count_results(const stark_selftest_row_t *results, size_t n, unsigned count[5])
+static void count_results(const akn_selftest_row_t *results, size_t n, unsigned count[5])
 {
     for (size_t i = 0; i < n; i++) {
         if ((unsigned)results[i].result < 5u) {
@@ -70,7 +70,7 @@ static void count_results(const stark_selftest_row_t *results, size_t n, unsigne
     }
 }
 
-void stview_summary_short(const stark_selftest_row_t *results, size_t n, char *buf, size_t cap)
+void stview_summary_short(const akn_selftest_row_t *results, size_t n, char *buf, size_t cap)
 {
     unsigned count[5] = {0};
     count_results(results, n, count);
@@ -83,7 +83,7 @@ void stview_summary_short(const stark_selftest_row_t *results, size_t n, char *b
     }
 }
 
-void stview_summary(const stark_selftest_row_t *results, size_t n, char *buf, size_t cap)
+void stview_summary(const akn_selftest_row_t *results, size_t n, char *buf, size_t cap)
 {
     unsigned count[5] = {0};
     count_results(results, n, count);
@@ -96,7 +96,7 @@ void stview_summary(const stark_selftest_row_t *results, size_t n, char *buf, si
     }
 }
 
-const char *stview_result_word(stark_selftest_result_t r)
+const char *stview_result_word(akn_selftest_result_t r)
 {
     switch (r) {
         case ST_PASS:
@@ -115,7 +115,7 @@ const char *stview_result_word(stark_selftest_result_t r)
 
 /* ---- the operator walk -------------------------------------------------------------------- */
 
-static void record(stwalk_out_t *out, size_t index, stark_selftest_result_t r, const char *text)
+static void record(stwalk_out_t *out, size_t index, akn_selftest_result_t r, const char *text)
 {
     out->have = true;
     out->index = index;
@@ -184,7 +184,7 @@ void stwalk_key(stwalk_t *w, uint8_t key, uint8_t action, stwalk_out_t *out)
         return;
     }
     uint8_t bit = (uint8_t)(1u << key);
-    if (action == STARK_KEY_PRESS) {
+    if (action == AKN_KEY_PRESS) {
         w->pressed |= bit;
         if (w->step == STWALK_BUTTONS) {
             w->seen |= bit;
@@ -192,19 +192,19 @@ void stwalk_key(stwalk_t *w, uint8_t key, uint8_t action, stwalk_out_t *out)
                 record(out, STAPP_BUTTONS, ST_PASS, "all 6 keys seen");
                 advance(w, out);
             }
-        } else if (w->step == STWALK_BUZZER && key == STARK_KEY_UP) {
+        } else if (w->step == STWALK_BUZZER && key == AKN_KEY_UP) {
             out->replay = true;
         }
         return;
     }
     /* NOTE: an answer needs the press to have arrived in this step, so the release and short press
      * of the key that finished the previous one (OK or BACK) cannot answer the next. */
-    if (action != STARK_KEY_SHORT || w->step == STWALK_BUTTONS || (w->pressed & bit) == 0u) {
+    if (action != AKN_KEY_SHORT || w->step == STWALK_BUTTONS || (w->pressed & bit) == 0u) {
         return;
     }
-    if (key == STARK_KEY_OK) {
+    if (key == AKN_KEY_OK) {
         answer(w, true, out);
-    } else if (key == STARK_KEY_BACK) {
+    } else if (key == AKN_KEY_BACK) {
         answer(w, false, out);
     }
 }
@@ -216,7 +216,7 @@ void stwalk_tick(stwalk_t *w, uint32_t now_ms, stwalk_out_t *out)
         return;
     }
     out->consumed = true;
-    char text[STARK_SELFTEST_EVIDENCE + 1u] = "missing";
+    char text[AKN_SELFTEST_EVIDENCE + 1u] = "missing";
     size_t len = strlen(text);
     const char *sep = " ";
     for (uint8_t k = 0; k < STAPP_KEYS; k++) {

@@ -1,5 +1,5 @@
 /*
- * test_hid_prox.c — HID Prox FSK2a decode against the generated vectors (TASKS.md STARK-1102,
+ * test_hid_prox.c — HID Prox FSK2a decode against the generated vectors (TASKS.md AKN-1102,
  * scripts/gen_lf_vectors.py): 30 H10301 credentials with jitter and either start phase, a
  * parity error, no preamble, a truncated frame, a broken Manchester pair, a 30-bit format; and
  * the two LF decoders never claiming each other's tags.
@@ -22,9 +22,9 @@ static void test_vectors(void)
     for (size_t i = 0u; i < FAKE_LF_HID_VECS; i++) {
         const fake_lf_hid_vec_t *v = &k_lf_hid_vecs[i];
         hid_tag_t t;
-        stark_err_t err = hid_decode(v->sym, v->n, &t);
+        akn_err_t err = hid_decode(v->sym, v->n, &t);
         if (v->fail == HID_OK) {
-            TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, err, v->name);
+            TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, err, v->name);
             TEST_ASSERT_TRUE_MESSAGE(v->data == t.data, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(v->frames, t.frames, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(0, t.others, v->name);
@@ -35,7 +35,7 @@ static void test_vectors(void)
             }
             ok++;
         } else {
-            TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_NOT_FOUND, err, v->name);
+            TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_NOT_FOUND, err, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(v->fail, t.fail, v->name);
         }
     }
@@ -80,14 +80,14 @@ static void test_decoders_do_not_cross(void)
 {
     for (size_t i = 0u; i < FAKE_LF_EM_VECS; i++) {
         hid_tag_t h;
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_NOT_FOUND,
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_NOT_FOUND,
                                   hid_decode(k_lf_em_vecs[i].sym, k_lf_em_vecs[i].n, &h),
                                   k_lf_em_vecs[i].name);
         TEST_ASSERT_EQUAL_MESSAGE(HID_NOT_FSK, h.fail, k_lf_em_vecs[i].name);
     }
     for (size_t i = 0u; i < FAKE_LF_HID_VECS; i++) {
         em4100_tag_t e;
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_NOT_FOUND,
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_NOT_FOUND,
                                   em4100_decode(k_lf_hid_vecs[i].sym, k_lf_hid_vecs[i].n, &e),
                                   k_lf_hid_vecs[i].name);
         TEST_ASSERT_EQUAL_MESSAGE(EM4100_NO_HEADER, e.fail, k_lf_hid_vecs[i].name);
@@ -99,7 +99,7 @@ static void test_every_prefix_is_safe(void)
     const fake_lf_hid_vec_t *v = &k_lf_hid_vecs[0];
     for (uint16_t n = 0u; n <= v->n; n++) {
         hid_tag_t t;
-        if (hid_decode(v->sym, n, &t) == STARK_OK) {
+        if (hid_decode(v->sym, n, &t) == AKN_OK) {
             TEST_ASSERT_TRUE(t.data == v->data);
         }
     }
@@ -144,9 +144,9 @@ static void test_bad_args(void)
 {
     hid_tag_t t;
     lf_sym_t s = 40;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_decode(NULL, 1u, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, hid_decode(&s, 1u, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, hid_decode(&s, 1u, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_decode(NULL, 1u, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, hid_decode(&s, 1u, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, hid_decode(&s, 1u, &t));
     TEST_ASSERT_EQUAL(HID_NOT_FSK, t.fail);
 }
 

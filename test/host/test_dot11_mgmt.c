@@ -1,131 +1,152 @@
 /*
- * test_dot11_mgmt.c — 802.11 management-frame builder (stark_wifi_attack.h)
- * against spec-derived vectors and edge cases. Pure core, host-only; no ESP-IDF.
+ * test_dot11_mgmt.c — 802.11 management-frame builder (akn_wifi_attack.h)
+ * against spec-derived vectors. Pure core, host-only; no ESP-IDF.
  *
- * A deauth frame is dst[0..5] src[6..11] bssid[12..17] duration[18..19] FC[20..21]
- * reason[22..23]; a probe request appends an SSID element then supported-rates
- * and DS-parameter IEs. The A/M/P/B bit (FC octet 1) is set for every mgmt
- * frame; the subtype sits in FC octet 0. These are asserted below, not guessed.
+ * Non-HT management header, 24 octets (IEEE 802.11 clause 9.2.4):
+ *   FC[0..1] duration[2..3] addr1[4..9] addr2[10..15] addr3[16..21] seq[22..23]
+ * followed by the body. FC octet 0: subtype in bits 4-7, type management (0)
+ * in bits 2-3; FC octet 1: To DS / From DS / retry / protected flags = 0.
  */
 #include <stddef.h>
 #include <string.h>
 
-#include "stark_wifi_attack.h"
-#include "stark_err.h"
+#include "akn_wifi_attack.h"
+#include "akn_err.h"
 #include "unity.h"
 
 static const dot11_mac_t k_dst = {{0x00, 0x11, 0x22, 0x33, 0x44, 0x55}};
 static const dot11_mac_t k_src = {{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF}};
+static const dot11_mac_t k_bssid = {{0x10, 0x20, 0x30, 0x40, 0x50, 0x60}};
 
 void setUp(void) {}
 void tearDown(void) {}
 
-/* dst is addr1; pass NULL for a broadcast DA. src is addr2 (the real TA). */
 static size_t build_deauth(uint8_t reason, uint8_t *out, size_t cap)
 {
     return dot11_mgmt_build(DOT11_MGMT_DEAUTH, NULL, &k_src, NULL, reason, "", out, cap);
 }
 
-void test_deauth_length_and_header(void)
+/* Header + reason code = 26 octets; NULL dst and bssid both mean broadcast. */
+void test_deauth_broadcast_header(void)
 {
-    uint8_t out[DOT11_FIXED + 2u];
+    uint8_t out[DOT11_HDR_LEN + DOT11_BODY_CODE_LEN];
     size_t n = build_deauth(0x09u, out, sizeof out);
-    TEST_ASSERT_EQUAL_UINT8(DOT11_FIXED + 2u, (uint8_t)n);
-    TEST_ASSERT_MEM_EQUAL(k_dst.a, out, DOT11_ADDR_LEN);
-    TEST_ASSERT_MEM_EQUAL(k_src.a, out + DOT11_ADDR_LEN, DOT11_ADDR_LEN);
-    /* addr3 is the broadcast address when bssid is NULL. */
+    TEST_ASSERT_EQUAL_UINT32(DOT11_HDR_LEN + DOT11_BODY_CODE_LEN, (uint32_t)n);
+
+    TEST_ASSERT_EQUAL_UINT8(0xC0u, out[DOT11_OFF_FC]);      /* deauth, mgmt */
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_FC + 1u]); /* flags 0 */
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_DURATION]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_DURATION + 1u]);
+
     for (size_t i = 0; i < DOT11_ADDR_LEN; i++) {
-        TEST_ASSERT_EQUAL_UINT8(DOT11_BROADCAST, out[2 * DOT11_ADDR_LEN + i]);
+        TEST_ASSERT_EQUAL_UINT8(DOT11_BROADCAST, out[DOT11_OFF_ADDR1 + i]);
     }
-    TEST_ASSERT_EQUAL_UINT8(0x00, out[DOT11_FIXED - 4u]);
-    TEST_ASSERT_EQUAL_UINT8(0x00, out[DOT11_FIXED - 3u]);
-    /* FC octet 0 encodes mgmt + subtype; deauth is subtype 0xC. */
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)((DOT11_MGMT_DEAUTH & 0xFu) << 4), out[DOT11_FIXED - 2u]);
-    TEST_ASSERT_EQUAL_UINT8(0x00, out[DOT11_FIXED - 1u]);
-    /* Reason code is the first octet after the header. */
-    TEST_ASSERT_EQUAL_UINT8(0x09u, out[DOT11_FIXED]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_src.a, &out[DOT11_OFF_ADDR2], DOT11_ADDR_LEN);
+    for (size_t i = 0; i < DOT11_ADDR_LEN; i++) {
+        TEST_ASSERT_EQUAL_UINT8(DOT11_BROADCAST, out[DOT11_OFF_ADDR3 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_SEQ]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_SEQ + 1u]);
+
+    TEST_ASSERT_EQUAL_UINT8(0x09u, out[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY + 1u]);
 }
 
-void test_deauth_fc_decodes_as_deauth(void)
+/* Explicit dst and bssid land in address 1 and address 3. */
+void test_deauth_addressed(void)
 {
-    uint8_t out[DOT11_FIXED + 2u];
-    build_deauth(0x00u, out, sizeof out);
-    /* u16le of the two FC octets; subtype must be DEAUTH (0xC), type mgmt. */
-    uint32_t fc = ((uint32_t)out[DOT11_FIXED - 2u]) | (((uint32_t)out[DOT11_FIXED - 1u]) << 8);
-    TEST_ASSERT_EQUAL_UINT8((DOT11_MGMT_DEAUTH & 0xFu), (uint8_t)((fc >> 4) & 0xFu));
-    TEST_ASSERT_EQUAL_UINT8(0x0u, (uint8_t)((fc >> 2) & 0x3u));
+    uint8_t out[DOT11_HDR_LEN + DOT11_BODY_CODE_LEN];
+    size_t n = dot11_mgmt_build(DOT11_MGMT_DEAUTH, &k_dst, &k_src, &k_bssid, 0x07u, "", out, sizeof out);
+    TEST_ASSERT_EQUAL_UINT32(DOT11_HDR_LEN + DOT11_BODY_CODE_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_dst.a, &out[DOT11_OFF_ADDR1], DOT11_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_src.a, &out[DOT11_OFF_ADDR2], DOT11_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_bssid.a, &out[DOT11_OFF_ADDR3], DOT11_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(0x07u, out[DOT11_OFF_BODY]);
 }
 
 void test_disassoc_reason_slot(void)
 {
-    uint8_t out[DOT11_FIXED + 2u];
-    size_t n = dot11_mgmt_build(DOT11_MGMT_DISASSOC, NULL, &k_src, NULL, 0x02u, "", out, sizeof out);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)n, (uint8_t)(DOT11_FIXED + 2u));
-    TEST_ASSERT_EQUAL_UINT8((DOT11_MGMT_DISASSOC & 0xFu) << 4, (uint8_t)out[DOT11_FIXED - 2u]);
-    TEST_ASSERT_EQUAL_UINT8(0x02u, out[DOT11_FIXED]);
+    uint8_t out[DOT11_HDR_LEN + DOT11_BODY_CODE_LEN];
+    size_t n = dot11_mgmt_build(DOT11_MGMT_DISASSOC, &k_dst, &k_src, &k_bssid, 0x02u, "", out, sizeof out);
+    TEST_ASSERT_EQUAL_UINT32(DOT11_HDR_LEN + DOT11_BODY_CODE_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_UINT8(0xA0u, out[DOT11_OFF_FC]); /* disassoc, mgmt */
+    TEST_ASSERT_EQUAL_UINT8(0x02u, out[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY + 1u]);
 }
 
-void test_probe_request_ssid_placement(void)
+/* Probe request: header + SSID IE + supported-rates IE + DS-parameter IE. */
+void test_probe_request_elements(void)
 {
-    const char ssid[] = "Stark";
+    const char ssid[] = "Akn";
     uint8_t out[DOT11_FRAME_MAX];
-    size_t n = dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, NULL, &k_src, &k_dst, 0, ssid, out, sizeof out);
-    TEST_ASSERT(n > 0u);
-    /* DA broadcast when dst is NULL. */
-    for (size_t i = 0; i < DOT11_ADDR_LEN; i++) {
-        TEST_ASSERT_EQUAL_UINT8(0x00, out[i]);
-    }
-    TEST_ASSERT_EQUAL_UINT8((DOT11_MGMT_PROBE_REQ & 0xFu) << 4, (uint8_t)out[DOT11_FIXED - 2u]);
-    /* SSID element: length byte then the bytes themselves. */
-    size_t p = DOT11_FIXED;
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(1 + strlen(ssid)), out[p++]);
-    for (size_t i = 0; i < strlen(ssid); i++) {
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)ssid[i], out[p++]);
-    }
-    /* Supported-rates element tag, then DS-parameter element tag + channel. */
-    TEST_ASSERT_EQUAL_UINT8(0x01u, out[p++]);
-    (void)n;
+    size_t n = dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, &k_dst, &k_src, &k_bssid, 0, ssid, out, sizeof out);
+    size_t expect = DOT11_HDR_LEN + 2u + strlen(ssid) + 2u + DOT11_RATES_LEN + 2u + DOT11_DS_LEN;
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)expect, (uint32_t)n);
+
+    TEST_ASSERT_EQUAL_UINT8(0x40u, out[DOT11_OFF_FC]); /* probe req, mgmt */
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_dst.a, &out[DOT11_OFF_ADDR1], DOT11_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_src.a, &out[DOT11_OFF_ADDR2], DOT11_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_bssid.a, &out[DOT11_OFF_ADDR3], DOT11_ADDR_LEN);
+
+    size_t p = DOT11_OFF_BODY;
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, out[p]);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)strlen(ssid), out[p + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(ssid, &out[p + 2u], strlen(ssid));
+    p += 2u + strlen(ssid);
+
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RATES, out[p]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_RATES_LEN, out[p + 1u]);
+    p += 2u + DOT11_RATES_LEN;
+
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_DS, out[p]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_DS_LEN, out[p + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0x06u, out[p + 2u]);
 }
 
 void test_probe_request_wildcard_ssid(void)
 {
     uint8_t out[DOT11_FRAME_MAX];
-    size_t n = dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, NULL, &k_src, &k_dst, 0, "", out, sizeof out);
-    TEST_ASSERT(n > 0u);
-    /* Empty SSID element is a single zero octet. */
-    TEST_ASSERT_EQUAL_UINT8(0x00, out[DOT11_FIXED]);
+    size_t n = dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, NULL, &k_src, NULL, 0, "", out, sizeof out);
+    size_t expect = DOT11_HDR_LEN + 2u + 0u + 2u + DOT11_RATES_LEN + 2u + DOT11_DS_LEN;
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)expect, (uint32_t)n);
+    for (size_t i = 0; i < DOT11_ADDR_LEN; i++) {
+        TEST_ASSERT_EQUAL_UINT8(DOT11_BROADCAST, out[DOT11_OFF_ADDR1 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, out[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY + 1u]);
 }
 
 void test_probe_request_rejects_oversized_ssid(void)
 {
-    const char big[] = "this_is_longer_than_thirty_two";
+    const char big[] = "0123456789012345678901234567890123"; /* 34 octets */
     uint8_t out[DOT11_FRAME_MAX];
-    size_t n = dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, NULL, &k_src, &k_dst, 0, big, out, sizeof out);
-    TEST_ASSERT_EQUAL_UINT8(0u, (uint8_t)n);
+    TEST_ASSERT_EQUAL_UINT32(0u,
+        (uint32_t)dot11_mgmt_build(DOT11_MGMT_PROBE_REQ, NULL, &k_src, NULL, 0, big, out, sizeof out));
 }
 
 void test_bad_out_buffer_returns_zero(void)
 {
     uint8_t tiny[3];
     size_t n = dot11_mgmt_build(DOT11_MGMT_DEAUTH, NULL, &k_src, NULL, 0x09u, "", tiny, sizeof tiny);
-    TEST_ASSERT_EQUAL_UINT8(0u, (uint8_t)n);
+    TEST_ASSERT_EQUAL_UINT32(0u, (uint32_t)n);
+    TEST_ASSERT_EQUAL_UINT32(0u,
+        (uint32_t)dot11_mgmt_build(DOT11_MGMT_DEAUTH, &k_dst, &k_src, &k_bssid, 0x09u, "", NULL, 64u));
 }
 
 void test_unknown_kind_is_not_supported(void)
 {
-    uint8_t out[DOT11_FIXED + 2u];
+    uint8_t out[DOT11_HDR_LEN + DOT11_BODY_CODE_LEN];
     size_t n = dot11_mgmt_build((dot11_mgmt_kind_t)99u, NULL, &k_src, NULL, 0x09u, "", out, sizeof out);
-    TEST_ASSERT(n != 0u);
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_SUPPORTED, (stark_err_t)n);
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, (akn_err_t)n);
 }
 
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_deauth_length_and_header);
-    RUN_TEST(test_deauth_fc_decodes_as_deauth);
+    RUN_TEST(test_deauth_broadcast_header);
+    RUN_TEST(test_deauth_addressed);
     RUN_TEST(test_disassoc_reason_slot);
-    RUN_TEST(test_probe_request_ssid_placement);
+    RUN_TEST(test_probe_request_elements);
     RUN_TEST(test_probe_request_wildcard_ssid);
     RUN_TEST(test_probe_request_rejects_oversized_ssid);
     RUN_TEST(test_bad_out_buffer_returns_zero);

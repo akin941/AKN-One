@@ -1,5 +1,5 @@
 /*
- * test_subghz_decode.c — the generic PWM / PPM / Manchester decoders (TASKS.md STARK-0604,
+ * test_subghz_decode.c — the generic PWM / PPM / Manchester decoders (TASKS.md AKN-0604,
  * ADR-0022 §7): every vector of scripts/gen_subghz_vectors.py (bits built into captures with
  * ±10 % jitter, tolerance edges, limits, noise, mutations) against what the generator's
  * independent reference decoder reads from it, to the microsecond; the three spec scenes; the
@@ -139,7 +139,7 @@ static void test_every_vector_decodes_as_the_reference_says(void)
 {
     for (size_t i = 0; i < FAKE_DEC_VECTOR_COUNT; i++) {
         const fake_dec_vector_t *v = &k_fake_dec_vectors[i];
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, subghz_decode(v->sym, v->n, &s_res), v->name);
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, subghz_decode(v->sym, v->n, &s_res), v->name);
         check_result(v->name, v, &s_res);
         check_invariants(&s_res, v->n);
     }
@@ -153,7 +153,7 @@ static void test_twenty_jittered_vectors_per_kind_decode_to_their_bits(void)
         if (v->jitter_pct != 10) {
             continue;
         }
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, subghz_decode(v->sym, v->n, &s_res), v->name);
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, subghz_decode(v->sym, v->n, &s_res), v->name);
         TEST_ASSERT_EQUAL_MESSAGE(0, s_res.unknown, v->name); /* every burst, repeats included */
         TEST_ASSERT_EQUAL_MESSAGE(1, s_res.n, v->name);       /* all of them the same bits */
         TEST_ASSERT_EQUAL_STRING_MESSAGE(v->burst[0].kind, kind_of(&s_res.burst[0]), v->name);
@@ -213,7 +213,7 @@ static void test_the_spec_scenes_decode_to_their_bits(void)
 {
     /* the constants are the scenes' definitions in gen_subghz_vectors.py */
     size_t n = capture_scene(FAKE_SUBGHZ_SCENE_PWM24, s_scene);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(s_scene, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(s_scene, n, &s_res));
     TEST_ASSERT_EQUAL(1, s_res.n);
     TEST_ASSERT_EQUAL(4, s_res.decoded);
     TEST_ASSERT_EQUAL(0, s_res.unknown);
@@ -227,7 +227,7 @@ static void test_the_spec_scenes_decode_to_their_bits(void)
     TEST_ASSERT_EQUAL_STRING("a5c3e1", hex);
 
     n = capture_scene(FAKE_SUBGHZ_SCENE_PPM24, s_scene);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(s_scene, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(s_scene, n, &s_res));
     TEST_ASSERT_EQUAL(1, s_res.n);
     TEST_ASSERT_EQUAL_STRING("ppm", kind_of(&s_res.burst[0]));
     TEST_ASSERT_EQUAL(24, s_res.burst[0].bits);
@@ -238,7 +238,7 @@ static void test_the_spec_scenes_decode_to_their_bits(void)
     TEST_ASSERT_EQUAL_STRING("5a3cc3", hex);
 
     n = capture_scene(FAKE_SUBGHZ_SCENE_MANCHESTER32, s_scene);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(s_scene, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(s_scene, n, &s_res));
     TEST_ASSERT_EQUAL(1, s_res.n);
     TEST_ASSERT_EQUAL(3, s_res.decoded);
     TEST_ASSERT_EQUAL_STRING("manchester", kind_of(&s_res.burst[0]));
@@ -252,7 +252,7 @@ static void test_the_spec_scenes_decode_to_their_bits(void)
     /* the two limit scenes are no frame at all */
     for (int scene = FAKE_SUBGHZ_SCENE_DENSE; scene <= FAKE_SUBGHZ_SCENE_SLOW; scene++) {
         n = capture_scene(scene, s_scene);
-        TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(s_scene, n, &s_res));
+        TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(s_scene, n, &s_res));
         TEST_ASSERT_EQUAL(0, s_res.decoded);
         TEST_ASSERT_EQUAL(1, s_res.unknown);
     }
@@ -262,7 +262,7 @@ static void test_every_scene_decodes_as_the_generator_says(void)
 {
     for (int scene = 1; scene <= FAKE_SUBGHZ_SCENE_COUNT; scene++) {
         size_t n = capture_scene(scene, s_scene);
-        TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(s_scene, n, &s_res));
+        TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(s_scene, n, &s_res));
         check_result(k_fake_dec_scenes[scene - 1].name, &k_fake_dec_scenes[scene - 1], &s_res);
     }
 }
@@ -290,14 +290,14 @@ static void test_a_low_of_exactly_four_shortest_is_not_a_gap(void)
     subghz_sym_t sym[64];
     size_t n = ppm_frame(sym, 0xA5, 8, 1600, 12000);
     n += ppm_frame(sym + n, 0xA5, 8, 1600, 12000);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(2, s_res.decoded); /* 4 x 400 us: a bit, not a gap */
     TEST_ASSERT_EQUAL(0, s_res.unknown);
     TEST_ASSERT_EQUAL_UINT32(1600, s_res.burst[0].long_us);
 
     n = ppm_frame(sym, 0xA5, 8, 1601, 12000);
     n += ppm_frame(sym + n, 0xA5, 8, 1601, 12000);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(0, s_res.decoded); /* one µs more cuts every frame into pieces */
     TEST_ASSERT_TRUE(s_res.unknown > 2);
 }
@@ -308,15 +308,15 @@ static void test_the_low_after_the_last_high_is_not_examined(void)
     subghz_sym_t sym[64];
     size_t n = ppm_frame(sym, 0x1A5, 9, 1200, 400);
     n -= 2; /* the closing pulse and the gap */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(1, s_res.decoded);
     TEST_ASSERT_EQUAL(8, s_res.burst[0].bits);
 
     /* with it, all nine, and a capture that ends on the closing pulse is the same */
     n = ppm_frame(sym, 0x1A5, 9, 1200, 400);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n - 1, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n - 1, &s_res));
     TEST_ASSERT_EQUAL(9, s_res.burst[0].bits);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(9, s_res.burst[0].bits);
 }
 
@@ -327,7 +327,7 @@ static void test_the_same_bits_are_one_entry_with_a_count(void)
     for (int i = 0; i < 5; i++) {
         n += ppm_frame(sym + n, i == 3 ? 0xA6u : 0xA5u, 8, 1200, 12000);
     }
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(5, s_res.decoded);
     TEST_ASSERT_EQUAL(2, s_res.n);
     TEST_ASSERT_EQUAL(4, s_res.burst[0].repeats); /* first seen first, the odd one after it */
@@ -345,7 +345,7 @@ static void test_short_lows_that_cannot_be_a_period_remainder(void)
         sym[n++] = i % 3 == 0 ? 1000 : 100;
         sym[n++] = -1;
     }
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(0, s_res.decoded);
     TEST_ASSERT_EQUAL(1, s_res.unknown);
 }
@@ -360,7 +360,7 @@ static void test_a_single_cluster_is_not_two(void)
         sym[n++] = -(1200 - (i % 4) * 20);
     }
     sym[n - 1] = -12000;
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(0, s_res.decoded);
 }
 
@@ -370,7 +370,7 @@ static void test_the_decode_does_not_touch_the_capture(void)
     subghz_sym_t copy[64];
     size_t n = ppm_frame(sym, 0xA5, 8, 1200, 12000);
     memcpy(copy, sym, n * sizeof sym[0]);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL_INT32_ARRAY(copy, sym, n);
 }
 
@@ -379,17 +379,17 @@ static void test_the_decode_does_not_touch_the_capture(void)
 static void test_arguments_and_an_empty_capture(void)
 {
     const subghz_sym_t one[] = {500};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_decode(one, 1, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_decode(one, 1, NULL));
     memset(&s_res, 0xAA, sizeof s_res);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_decode(NULL, 1, &s_res));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_decode(NULL, 1, &s_res));
     TEST_ASSERT_EQUAL_UINT16(0, s_res.decoded);
     memset(&s_res, 0xAA, sizeof s_res);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(NULL, 0, &s_res)); /* an empty capture: no bursts */
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(NULL, 0, &s_res)); /* an empty capture: no bursts */
     TEST_ASSERT_EQUAL_UINT16(0, s_res.decoded);
     TEST_ASSERT_EQUAL_UINT16(0, s_res.unknown);
     TEST_ASSERT_EQUAL_UINT8(0, s_res.n);
     memset(&s_res, 0xAA, sizeof s_res);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(one, 0, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(one, 0, &s_res));
     TEST_ASSERT_EQUAL_UINT8(0, s_res.n);
 }
 
@@ -400,8 +400,8 @@ static void test_a_capture_that_is_not_one_is_refused_and_leaves_nothing(void)
         big[i] = i % 2 == 0 ? 100 : -100;
     }
     memset(&s_res, 0xAA, sizeof s_res);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(big, SUBGHZ_DEC_MAX_SYMS, &s_res)); /* the limit */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_decode(big, SUBGHZ_DEC_MAX_SYMS + 1, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(big, SUBGHZ_DEC_MAX_SYMS, &s_res)); /* the limit */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_decode(big, SUBGHZ_DEC_MAX_SYMS + 1, &s_res));
     TEST_ASSERT_EQUAL_UINT8(0, s_res.n);
     TEST_ASSERT_EQUAL_UINT16(0, s_res.unknown);
 
@@ -423,7 +423,7 @@ static void test_a_capture_that_is_not_one_is_refused_and_leaves_nothing(void)
     };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         memset(&s_res, 0xAA, sizeof s_res);
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_INVALID_ARG,
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_INVALID_ARG,
                                   subghz_decode(bad[i].sym, bad[i].n, &s_res), "bad capture");
         TEST_ASSERT_EQUAL_UINT8(0, s_res.n);
         TEST_ASSERT_EQUAL_UINT16(0, s_res.decoded);
@@ -432,13 +432,13 @@ static void test_a_capture_that_is_not_one_is_refused_and_leaves_nothing(void)
 
     /* the largest legal values are fine */
     const subghz_sym_t edge[] = {1000000, -1000000, 1000000, -1000000, 1, -1};
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(edge, 6, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(edge, 6, &s_res));
 }
 
 static void test_no_two_alike_means_nothing_to_split_on(void)
 {
     const subghz_sym_t sym[] = {100, -300, 900, -2700};
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, 4, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, 4, &s_res));
     TEST_ASSERT_EQUAL(0, s_res.decoded);
     TEST_ASSERT_EQUAL(0, s_res.unknown); /* no burst was ever delimited */
 }
@@ -492,9 +492,9 @@ static void fuzz_one(subghz_sym_t *sym, size_t n)
     subghz_sym_t *tight = malloc(n * sizeof *tight);
     TEST_ASSERT_NOT_NULL(tight);
     memcpy(tight, sym, n * sizeof *tight);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(tight, n, &first));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(tight, n, &first));
     check_invariants(&first, n);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(tight, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(tight, n, &s_res));
     TEST_ASSERT_EQUAL_MEMORY(&first, &s_res, sizeof first); /* the same input, the same result */
     TEST_ASSERT_EQUAL_INT32_ARRAY(sym, tight, n);           /* and the input untouched */
     free(tight);
@@ -558,7 +558,7 @@ static void test_hostile_streams_stay_bounded(void)
         }
     }
     fuzz_one(sym, n);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_decode(sym, n, &s_res));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_decode(sym, n, &s_res));
     TEST_ASSERT_EQUAL(0, s_res.decoded);
     TEST_ASSERT_TRUE(s_res.unknown > SUBGHZ_DEC_MAX_BURSTS);
 }

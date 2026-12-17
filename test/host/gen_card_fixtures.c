@@ -1,6 +1,6 @@
 /*
  * gen_card_fixtures.c — writes one file of each card format using the firmware's own pure
- * writers (STARK-1403, ADR-0039), so tools/starkcard is held to the firmware: a writer that
+ * writers (AKN-1403, ADR-0039), so tools/akncard is held to the firmware: a writer that
  * changes a format without the tool following makes the fixture check (run_card_fixtures.cmake)
  * fail. Host build only. Usage: gen_card_fixtures <out-dir>.
  */
@@ -40,7 +40,7 @@ static FILE *open_out(const char *dir, const char *name)
         uint32_t cursor = 0;                                                                       \
         for (;;) {                                                                                 \
             size_t len = 0;                                                                        \
-            if (call((src), &cursor, (linebuf), sizeof(linebuf), &len) != STARK_OK) {              \
+            if (call((src), &cursor, (linebuf), sizeof(linebuf), &len) != AKN_OK) {              \
                 die("writer");                                                                     \
             }                                                                                      \
             if (len == 0u) {                                                                       \
@@ -109,7 +109,7 @@ static void gen_wifi(const char *dir)
     fr.has_channel = true;
     fr.channel = 6;
     fr.addr3 = bssid;
-    if (survey_add(&s, &fr, -42) != STARK_OK) {
+    if (survey_add(&s, &fr, -42) != AKN_OK) {
         die("survey_add");
     }
     wifi_capture_rec_t r;
@@ -126,8 +126,8 @@ static void gen_wifi(const char *dir)
     memcpy(ble.dev[0].addr, addr, 6);
     ble.dev[0].addr_type = 1;
     ble.dev[0].rssi_last = -80;
-    memcpy(ble.dev[0].name, "Stark", 5);
-    ble.dev[0].name_len = 5;
+    memcpy(ble.dev[0].name, "Akn", 3);
+    ble.dev[0].name_len = 3;
     ble.count = 1;
     ble.reports = 1;
     const wifi_log_src_t src = {&s, &c};
@@ -136,7 +136,7 @@ static void gen_wifi(const char *dir)
     uint32_t cursor = 0;
     for (;;) {
         size_t len = 0;
-        if (ble_svc_line(&ble, &cursor, line, sizeof line, &len) != STARK_OK) {
+        if (ble_svc_line(&ble, &cursor, line, sizeof line, &len) != AKN_OK) {
             die("ble_svc_line");
         }
         if (len == 0u) {
@@ -174,7 +174,7 @@ static void gen_rf(const char *dir)
     size_t cursor = 0;
     for (;;) {
         size_t len = 0;
-        if (subghz_raw_format(&raw, &cursor, buf, sizeof buf, &len) != STARK_OK) {
+        if (subghz_raw_format(&raw, &cursor, buf, sizeof buf, &len) != AKN_OK) {
             die("subghz_raw_format");
         }
         if (len == 0u) {

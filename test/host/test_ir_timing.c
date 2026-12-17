@@ -1,5 +1,5 @@
 /*
- * test_ir_timing.c — duration matching and building (TASKS.md STARK-0301):
+ * test_ir_timing.c — duration matching and building (TASKS.md AKN-0301):
  * tolerance boundaries on every duration class, the absolute floor, limits.
  */
 #include "ir_codec.h"

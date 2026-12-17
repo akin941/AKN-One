@@ -1,4 +1,4 @@
-# STARK-1007 on the radio test image (ADR-0032): the production firmware with only the
+# AKN-1007 on the radio test image (ADR-0032): the production firmware with only the
 # Wi-Fi and BLE transports replaced by fakes (esp-emu models neither radio, ADR-0031 §6).
 # Both fakes stream: four access points on channels 1/6/11 and three BLE advertisers.
 # The app opens from the launcher (About, UP x4: Storage, Settings, Modules, WiFi/BLE),

@@ -1,5 +1,5 @@
 /*
- * nfc_save.c — the NFC app's dump to the card (TASKS.md STARK-0405,
+ * nfc_save.c — the NFC app's dump to the card (TASKS.md AKN-0405,
  * docs/nfc-format.md §2): the NFC task reads the tag into s_dump, then the
  * app worker writes it as the next free captures/nfc_NNNN.nfc, atomically,
  * streaming the text through a small buffer. Inspection only: nothing reads
@@ -7,9 +7,9 @@
  */
 #include <stdatomic.h>
 #include "nfcapp.h"
-#include "stark_app.h"
-#include "stark_log.h"
-#include "stark_storage.h"
+#include "akn_app.h"
+#include "akn_log.h"
+#include "akn_storage.h"
 
 static nfc_dump_t s_dump;  /* the NFC task fills it, then the worker reads it */
 static atomic_bool s_busy; /* a dump or its save holds s_dump (UI task and worker) */
@@ -21,35 +21,35 @@ static bool scan(const char *name, uint32_t size, void *ctx)
     return true;
 }
 
-static stark_err_t write_dump(char *name, size_t len)
+static akn_err_t write_dump(char *name, size_t len)
 {
     uint32_t highest = 0;
-    STARK_CHECK_RET(stark_storage_list(STARK_DIR_CAPTURES, scan, &highest));
-    STARK_CHECK_RET(nfc_dump_name_next(highest, name, len));
-    stark_file_t *f = NULL;
-    STARK_CHECK_RET(stark_storage_open(STARK_DIR_CAPTURES, name, STARK_FILE_WRITE_ATOMIC, &f));
+    AKN_CHECK_RET(akn_storage_list(AKN_DIR_CAPTURES, scan, &highest));
+    AKN_CHECK_RET(nfc_dump_name_next(highest, name, len));
+    akn_file_t *f = NULL;
+    AKN_CHECK_RET(akn_storage_open(AKN_DIR_CAPTURES, name, AKN_FILE_WRITE_ATOMIC, &f));
     char chunk[256];
     size_t cursor = 0;
     size_t n;
     while ((n = nfc_dump_format(&s_dump, &cursor, chunk, sizeof chunk)) > 0) {
-        stark_err_t err = stark_storage_write(f, chunk, n);
-        if (err != STARK_OK) {
-            stark_storage_discard(f);
+        akn_err_t err = akn_storage_write(f, chunk, n);
+        if (err != AKN_OK) {
+            akn_storage_discard(f);
             return err;
         }
     }
-    return stark_storage_close(f);
+    return akn_storage_close(f);
 }
 
 static void save_worker(void *ctx)
 {
     (void)ctx;
     char name[16];
-    stark_err_t err = write_dump(name, sizeof name);
-    if (err == STARK_OK) {
-        STARK_LOGI("nfcapp", "saved %s", name);
+    akn_err_t err = write_dump(name, sizeof name);
+    if (err == AKN_OK) {
+        AKN_LOGI("nfcapp", "saved %s", name);
     } else {
-        STARK_LOGW("nfcapp", "save failed: %s", stark_err_str(err));
+        AKN_LOGW("nfcapp", "save failed: %s", akn_err_str(err));
     }
     atomic_store(&s_busy, false);
 }
@@ -61,35 +61,35 @@ void nfcsave_stop(void)
 
 void nfcsave_request(void)
 {
-    stark_storage_state_t state = stark_storage_state();
-    if (state != STARK_STORAGE_MOUNTED) {
-        STARK_LOGI("nfcapp", "save refused: %s", stark_storage_state_str(state));
+    akn_storage_state_t state = akn_storage_state();
+    if (state != AKN_STORAGE_MOUNTED) {
+        AKN_LOGI("nfcapp", "save refused: %s", akn_storage_state_str(state));
         return;
     }
     if (atomic_load(&s_busy)) {
-        STARK_LOGI("nfcapp", "save refused: busy");
+        AKN_LOGI("nfcapp", "save refused: busy");
         return;
     }
-    stark_err_t err = stark_nfc_request_dump(&s_dump);
-    if (err != STARK_OK) {
-        STARK_LOGW("nfcapp", "save refused: %s", stark_err_str(err));
+    akn_err_t err = akn_nfc_request_dump(&s_dump);
+    if (err != AKN_OK) {
+        AKN_LOGW("nfcapp", "save refused: %s", akn_err_str(err));
         return;
     }
     atomic_store(&s_busy, true);
 }
 
-void nfcsave_event(const stark_event_t *e)
+void nfcsave_event(const akn_event_t *e)
 {
-    if (e->type != STARK_EVT_SYSTEM || e->system.id != STARK_SYS_NFC || !atomic_load(&s_busy)) {
+    if (e->type != AKN_EVT_SYSTEM || e->system.id != AKN_SYS_NFC || !atomic_load(&s_busy)) {
         return;
     }
-    if (e->system.arg == STARK_NFC_EVT_DUMP_FAILED) {
-        STARK_LOGW("nfcapp", "save failed: %s", stark_err_str(stark_nfc_dump_result()));
+    if (e->system.arg == AKN_NFC_EVT_DUMP_FAILED) {
+        AKN_LOGW("nfcapp", "save failed: %s", akn_err_str(akn_nfc_dump_result()));
         atomic_store(&s_busy, false);
-    } else if (e->system.arg == STARK_NFC_EVT_DUMP_DONE) {
-        stark_err_t err = stark_app_worker_start(save_worker, NULL);
-        if (err != STARK_OK) {
-            STARK_LOGW("nfcapp", "save failed: %s", stark_err_str(err));
+    } else if (e->system.arg == AKN_NFC_EVT_DUMP_DONE) {
+        akn_err_t err = akn_app_worker_start(save_worker, NULL);
+        if (err != AKN_OK) {
+            AKN_LOGW("nfcapp", "save failed: %s", akn_err_str(err));
             atomic_store(&s_busy, false);
         }
     }

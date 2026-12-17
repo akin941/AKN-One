@@ -1,5 +1,5 @@
 /*
- * test_fw_apply.c — verify-then-write (TASKS.md STARK-1503 AC 2, ADR-0041). A fake port holds the
+ * test_fw_apply.c — verify-then-write (TASKS.md AKN-1503 AC 2, ADR-0041). A fake port holds the
  * staged file and records every slot call. A good image is checked without touching the slot,
  * then written byte for byte and selected. A refused image (SHA-256 mismatch, older version,
  * oversize) is refused by the check with no slot call at all. The write pass verifies again: a
@@ -11,7 +11,7 @@
 #include "fw_apply.h"
 #include "unity.h"
 
-#define PROJECT "stark-one"
+#define PROJECT "akn-one"
 #define SLOT    (64u * 1024u)
 #define CAP     4096u
 
@@ -75,7 +75,7 @@ typedef struct {
     uint32_t declared; /* the size file_open reports (normally file_len) */
     size_t pos;
     int opens, closes;
-    stark_err_t open_err, read_err, begin_err, write_err, finish_err;
+    akn_err_t open_err, read_err, begin_err, write_err, finish_err;
     size_t read_err_at; /* fail the read that starts at or after this offset */
     uint8_t slot[CAP];
     size_t slot_len;
@@ -87,11 +87,11 @@ typedef struct {
 
 static fake_t f;
 
-static stark_err_t f_open(void *ctx, uint32_t *size)
+static akn_err_t f_open(void *ctx, uint32_t *size)
 {
     (void)ctx;
     f.opens++;
-    if (f.open_err != STARK_OK) {
+    if (f.open_err != AKN_OK) {
         return f.open_err;
     }
     if (f.corrupt_on_second_open && f.opens == 2) {
@@ -99,20 +99,20 @@ static stark_err_t f_open(void *ctx, uint32_t *size)
     }
     f.pos = 0;
     *size = f.declared;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_read(void *ctx, uint8_t *buf, size_t cap, size_t *got)
+static akn_err_t f_read(void *ctx, uint8_t *buf, size_t cap, size_t *got)
 {
     (void)ctx;
-    if (f.read_err != STARK_OK && f.pos >= f.read_err_at) {
+    if (f.read_err != AKN_OK && f.pos >= f.read_err_at) {
         return f.read_err;
     }
     size_t n = f.file_len - f.pos < cap ? f.file_len - f.pos : cap;
     memcpy(buf, &f.file[f.pos], n);
     f.pos += n;
     *got = n;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void f_close(void *ctx)
@@ -121,7 +121,7 @@ static void f_close(void *ctx)
     f.closes++;
 }
 
-static stark_err_t f_begin(void *ctx, uint32_t size)
+static akn_err_t f_begin(void *ctx, uint32_t size)
 {
     (void)ctx;
     f.begins++;
@@ -130,20 +130,20 @@ static stark_err_t f_begin(void *ctx, uint32_t size)
     return f.begin_err;
 }
 
-static stark_err_t f_write(void *ctx, const uint8_t *buf, size_t len)
+static akn_err_t f_write(void *ctx, const uint8_t *buf, size_t len)
 {
     (void)ctx;
     f.writes++;
-    if (f.write_err != STARK_OK) {
+    if (f.write_err != AKN_OK) {
         return f.write_err;
     }
     TEST_ASSERT_TRUE(f.slot_len + len <= CAP);
     memcpy(&f.slot[f.slot_len], buf, len);
     f.slot_len += len;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t f_finish(void *ctx)
+static akn_err_t f_finish(void *ctx)
 {
     (void)ctx;
     f.finishes++;
@@ -197,7 +197,7 @@ static fw_image_info_t checked(void)
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
     fw_image_info_t info;
-    TEST_ASSERT_EQUAL(STARK_OK, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
     TEST_ASSERT_EQUAL(FW_OK, v);
     return info;
 }
@@ -222,7 +222,7 @@ static void check_refused(fw_verdict_t want)
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
     fw_image_info_t info;
-    TEST_ASSERT_EQUAL(STARK_OK, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
     TEST_ASSERT_EQUAL_STRING(fw_verdict_str(want), fw_verdict_str(v));
     TEST_ASSERT_EQUAL_INT(1, f.closes);
     assert_slot_untouched(); /* AC 2: not a byte is written */
@@ -252,16 +252,16 @@ static void test_check_io_errors(void)
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_OK;
     fw_image_info_t info;
-    f.open_err = STARK_ERR_NOT_FOUND;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND,
+    f.open_err = AKN_ERR_NOT_FOUND;
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
                       fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
     TEST_ASSERT_EQUAL(FW_PENDING, v);
     TEST_ASSERT_EQUAL_INT(0, f.closes); /* never opened */
 
-    f.open_err = STARK_OK;
-    f.read_err = STARK_ERR_IO;
+    f.open_err = AKN_OK;
+    f.read_err = AKN_ERR_IO;
     f.read_err_at = 500u;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, fw_apply_check(&PORT, &p, s_buf, sizeof s_buf, &v, &info));
     TEST_ASSERT_EQUAL(FW_PENDING, v);
     TEST_ASSERT_EQUAL_INT(1, f.closes);
     assert_slot_untouched();
@@ -274,13 +274,13 @@ static void test_bad_args(void)
     fw_image_info_t info;
     fw_apply_port_t partial = PORT;
     partial.slot_abort = NULL;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       fw_apply_check(&partial, &p, s_buf, sizeof s_buf, &v, &info));
     TEST_ASSERT_EQUAL(FW_PENDING, v);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fw_apply_check(&PORT, &p, s_buf, 0u, &v, &info));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fw_apply_check(&PORT, &p, s_buf, 0u, &v, &info));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       fw_apply_check(&PORT, NULL, s_buf, sizeof s_buf, &v, &info));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       fw_apply_write(&PORT, &p, NULL, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_EQUAL_INT(0, f.opens);
 }
@@ -292,7 +292,7 @@ static void test_write_good_copies_every_byte_and_selects(void)
     fw_image_info_t info = checked();
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
-    TEST_ASSERT_EQUAL(STARK_OK, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_EQUAL(FW_OK, v);
     TEST_ASSERT_EQUAL_INT(1, f.begins);
     TEST_ASSERT_EQUAL_UINT32(f.file_len, f.begin_size);
@@ -311,7 +311,7 @@ static void test_write_every_chunk_size(void)
     for (size_t chunk = 1u; chunk <= f.file_len + 1u; chunk += (chunk < 64u ? 1u : 61u)) {
         fw_verdict_t v = FW_PENDING;
         f.finishes = 0;
-        TEST_ASSERT_EQUAL(STARK_OK, fw_apply_write(&PORT, &p, &info, big, chunk, &v));
+        TEST_ASSERT_EQUAL(AKN_OK, fw_apply_write(&PORT, &p, &info, big, chunk, &v));
         TEST_ASSERT_EQUAL_INT(1, f.finishes);
         TEST_ASSERT_EQUAL_MEMORY(f.file, f.slot, f.file_len);
     }
@@ -324,7 +324,7 @@ static void test_write_file_corrupted_after_check_is_aborted(void)
     f.corrupt_on_second_open = true;
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_TRUE(v == FW_REJ_CHECKSUM || v == FW_REJ_SHA_MISMATCH);
     assert_aborted_not_selected();
@@ -338,7 +338,7 @@ static void test_write_file_replaced_after_check_is_aborted(void)
     TEST_ASSERT_EQUAL_UINT32(info.size, f.file_len);
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_EQUAL(FW_OK, v); /* it verifies; it is just not the one confirmed */
     assert_aborted_not_selected();
 }
@@ -349,7 +349,7 @@ static void test_write_file_resized_after_check_begins_nothing(void)
     f.declared = (uint32_t)f.file_len + 16u;
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     assert_slot_untouched();
     TEST_ASSERT_EQUAL_INT(f.opens, f.closes);
 }
@@ -360,28 +360,28 @@ static void test_write_failures_abort(void)
     fw_image_policy_t p = policy();
     fw_verdict_t v = FW_PENDING;
 
-    f.begin_err = STARK_ERR_NO_SPACE;
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE,
+    f.begin_err = AKN_ERR_NO_SPACE;
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE,
                       fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_EQUAL_INT(0, f.writes);
     TEST_ASSERT_EQUAL_INT(0, f.finishes);
-    f.begin_err = STARK_OK;
+    f.begin_err = AKN_OK;
 
-    f.write_err = STARK_ERR_IO;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    f.write_err = AKN_ERR_IO;
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     assert_aborted_not_selected();
-    f.write_err = STARK_OK;
+    f.write_err = AKN_OK;
     f.aborts = 0;
 
-    f.read_err = STARK_ERR_IO;
+    f.read_err = AKN_ERR_IO;
     f.read_err_at = 1000u;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     assert_aborted_not_selected();
-    f.read_err = STARK_OK;
+    f.read_err = AKN_OK;
     f.aborts = 0;
 
-    f.finish_err = STARK_ERR_IO;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
+    f.finish_err = AKN_ERR_IO;
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, fw_apply_write(&PORT, &p, &info, s_buf, sizeof s_buf, &v));
     TEST_ASSERT_EQUAL_INT(1, f.aborts);
     TEST_ASSERT_EQUAL(FW_PENDING, v);
     TEST_ASSERT_EQUAL_INT(f.opens, f.closes);

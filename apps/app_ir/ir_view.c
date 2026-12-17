@@ -1,14 +1,14 @@
 /*
- * ir_view.c — the IR app's receive view (TASKS.md STARK-0305): the last
+ * ir_view.c — the IR app's receive view (TASKS.md AKN-0305): the last
  * IRAPP_RECENT captures, newest first, each with its protocol, address and
  * command (or RAW and its length), carrier and duration count. `Save last`
- * or OK on a capture saves it; `Browse saved` opens Browse (STARK-0306).
+ * or OK on a capture saves it; `Browse saved` opens Browse (AKN-0306).
  */
 #include <stdio.h>
 #include "ir_codec.h"
 #include "irapp.h"
-#include "stark_ir.h"
-#include "stark_log.h"
+#include "akn_ir.h"
+#include "akn_log.h"
 
 enum { ROW_SAVE, ROW_BROWSE, ROW_FIRST_CAPTURE };
 
@@ -77,7 +77,7 @@ void irview_activate(size_t index)
 void irview_drain(void)
 {
     ir_signal_t s;
-    while (stark_ir_take(&s) == STARK_OK) {
+    while (akn_ir_take(&s) == AKN_OK) {
         size_t keep = s_count < IRAPP_RECENT ? s_count : IRAPP_RECENT - 1;
         for (size_t i = keep; i > 0; i--) {
             s_caps[i] = s_caps[i - 1];
@@ -86,6 +86,6 @@ void irview_drain(void)
         s_count = keep + 1;
         char label[24];
         irapp_describe(&s, label, sizeof label);
-        STARK_LOGI("irapp", "view %s", label);
+        AKN_LOGI("irapp", "view %s", label);
     }
 }

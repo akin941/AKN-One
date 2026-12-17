@@ -1,5 +1,5 @@
 /*
- * test_hid_script.c — the `stark-hid v1` parser and the output policy (TASKS.md STARK-1202,
+ * test_hid_script.c — the `akn-hid v1` parser and the output policy (TASKS.md AKN-1202,
  * scripts/gen_hid_vectors.py): every vector's error, line, counts, steps, estimate and verdict
  * against the independent reference, and each ADR-0036 §4 limit accepted at its value and
  * refused one past it.
@@ -84,7 +84,7 @@ static void put_n(char c, size_t n)
 static void start(void)
 {
     s_len = 0u;
-    put("# stark-hid v1\n");
+    put("# akn-hid v1\n");
 }
 
 static hid_policy_verdict_t verdict(hid_script_t *s)
@@ -103,7 +103,7 @@ static void test_size_limit(void)
         put("\n");
     }
     put("#");
-    put_n('c', 59u);
+    put_n('c', 61u);
     put("\n");
     TEST_ASSERT_EQUAL_size_t(4096u, s_len);
     TEST_ASSERT_EQUAL(HID_POLICY_OK, hid_policy_check_size(s_len));

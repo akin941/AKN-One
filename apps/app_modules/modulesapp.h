@@ -1,6 +1,6 @@
 /*
  * modulesapp.h — private to app_modules: its text, built fresh from
- * stark_module's table so nothing stale is ever shown.
+ * akn_module's table so nothing stale is ever shown.
  */
 #pragma once
 

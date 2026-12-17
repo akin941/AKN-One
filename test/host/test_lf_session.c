@@ -1,5 +1,5 @@
 /*
- * test_lf_session.c — one 125 kHz read and one 1-Wire scan (TASKS.md STARK-1105): a read over a
+ * test_lf_session.c — one 125 kHz read and one 1-Wire scan (TASKS.md AKN-1105): a read over a
  * replayed EM4100 or HID capture stops as soon as two frames agree and turns the carrier off; an
  * empty field times out; a reader that does not start is reported; a full buffer keeps the newer
  * half. A scan finds a DS18B20 and a DS1990A, reads the thermometer's temperature, and sends
@@ -21,22 +21,22 @@ typedef struct {
     bool started;
     bool on;
     unsigned starts, stops;
-    stark_err_t start_err;
+    akn_err_t start_err;
     size_t delay_edges; /* quiet edges before the tag appears */
 } reader_t;
 
 static reader_t r;
 static lf_sym_t s_buf[LF_SESSION_BUF_EDGES];
 
-static stark_err_t r_start(void *ctx)
+static akn_err_t r_start(void *ctx)
 {
     (void)ctx;
     r.starts++;
-    if (r.start_err != STARK_OK) {
+    if (r.start_err != AKN_OK) {
         return r.start_err;
     }
     r.on = true;
-    return STARK_OK;
+    return AKN_OK;
 }
 static size_t r_take(void *ctx, lf_sym_t *out, size_t max, uint32_t timeout_ms)
 {
@@ -87,7 +87,7 @@ static void test_reads_an_em4100_tag(void)
     r.sym = k_lf_em_vecs[0].sym;
     r.n = k_lf_em_vecs[0].n;
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 2000u, &t));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 2000u, &t));
     TEST_ASSERT_EQUAL(LF_TAG_EM4100, t.kind);
     TEST_ASSERT_EQUAL_HEX32(k_lf_em_vecs[0].id, t.em.id);
     TEST_ASSERT_GREATER_OR_EQUAL(LF_SESSION_FRAMES, t.em.frames);
@@ -102,7 +102,7 @@ static void test_reads_a_hid_card(void)
     r.sym = k_lf_hid_vecs[0].sym;
     r.n = k_lf_hid_vecs[0].n;
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 3000u, &t));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 3000u, &t));
     TEST_ASSERT_EQUAL(LF_TAG_HID, t.kind);
     TEST_ASSERT_TRUE(k_lf_hid_vecs[0].data == t.hid.data);
     TEST_ASSERT_EQUAL(k_lf_hid_vecs[0].card, t.hid.card);
@@ -119,7 +119,7 @@ static void test_every_em_vector_reads(void)
         r.sym = k_lf_em_vecs[i].sym;
         r.n = k_lf_em_vecs[i].n;
         lf_tag_t t;
-        TEST_ASSERT_EQUAL_MESSAGE(STARK_OK,
+        TEST_ASSERT_EQUAL_MESSAGE(AKN_OK,
                                   lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 3000u, &t),
                                   k_lf_em_vecs[i].name);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(k_lf_em_vecs[i].id, t.em.id, k_lf_em_vecs[i].name);
@@ -129,7 +129,7 @@ static void test_every_em_vector_reads(void)
 static void test_quiet_field_times_out(void)
 {
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND,
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
                       lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 1000u, &t));
     TEST_ASSERT_EQUAL(LF_TAG_NONE, t.kind);
     TEST_ASSERT_EQUAL(0u, t.edges);
@@ -143,30 +143,30 @@ static void test_late_tag_after_noise_still_reads(void)
     r.n = k_lf_em_vecs[1].n;
     r.delay_edges = 12000u; /* more than the buffer: the newer half is kept */
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 5000u, &t));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 5000u, &t));
     TEST_ASSERT_EQUAL_HEX32(k_lf_em_vecs[1].id, t.em.id);
 }
 
 static void test_reader_that_does_not_start(void)
 {
-    r.start_err = STARK_ERR_STATE;
+    r.start_err = AKN_ERR_STATE;
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE,
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE,
                       lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 1000u, &t));
     TEST_ASSERT_EQUAL(0u, r.stops);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       lf_session_read(NULL, s_buf, LF_SESSION_BUF_EDGES, 1000u, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_session_read(&k_io, s_buf, 100u, 1000u, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_session_read(&k_io, s_buf, 100u, 1000u, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       lf_session_read(&k_io, NULL, LF_SESSION_BUF_EDGES, 1000u, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 1000u, NULL));
 }
 
 static void test_timeout_is_clamped(void)
 {
     lf_tag_t t;
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND,
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
                       lf_session_read(&k_io, s_buf, LF_SESSION_BUF_EDGES, 60000u, &t));
     TEST_ASSERT_LESS_OR_EQUAL(LF_SESSION_MAX_MS + 100u, t.elapsed_ms);
 }
@@ -198,7 +198,7 @@ static void test_scan_finds_both_and_reads_the_temperature(void)
     wire_thermometer_and_ibutton();
     lf_ow_dev_t d[4];
     size_t n = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
     TEST_ASSERT_EQUAL(2u, n);
     unsigned thermos = 0;
     for (size_t i = 0; i < n; i++) {
@@ -225,7 +225,7 @@ static void test_scan_respects_max(void)
     wire_thermometer_and_ibutton();
     lf_ow_dev_t d[1];
     size_t n = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 1u, &n));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 1u, &n));
     TEST_ASSERT_EQUAL(1u, n);
 }
 
@@ -234,14 +234,14 @@ static void test_scan_empty_bus_and_held_line(void)
     fake_ow_init(&s_bus);
     lf_ow_dev_t d[4];
     size_t n = 9;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
     TEST_ASSERT_EQUAL(0u, n);
     fake_ow_init(&s_bus);
     s_bus.stuck_low = true;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
     TEST_ASSERT_EQUAL(0u, n);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_ow_scan(NULL, sleep_ms, NULL, d, 4u, &n));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, lf_ow_scan(&s_ow, NULL, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_ow_scan(NULL, sleep_ms, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, lf_ow_scan(&s_ow, NULL, NULL, d, 4u, &n));
 }
 
 static void test_thermometer_whose_read_fails(void)
@@ -250,7 +250,7 @@ static void test_thermometer_whose_read_fails(void)
     memset(s_bus.dev[0].scratch, 0xFF, 9u); /* the CRC fails */
     lf_ow_dev_t d[4];
     size_t n = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
+    TEST_ASSERT_EQUAL(AKN_OK, lf_ow_scan(&s_ow, sleep_ms, NULL, d, 4u, &n));
     for (size_t i = 0; i < n; i++) {
         if (d[i].rom[0] == OW_FAMILY_DS18B20) {
             TEST_ASSERT_FALSE(d[i].has_temp);

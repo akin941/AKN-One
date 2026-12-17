@@ -1,15 +1,15 @@
-# STARK ONE — breadboard kit profile (ADR-0045, HARDWARE.md §2.5).
+# AKN ONE — breadboard kit profile (ADR-0045, HARDWARE.md §2.5).
 # Applied on top of the project's sdkconfig.defaults by `scripts/build.sh --kit`
 # (build/kit, with its own sdkconfig). The production and emulator images never
 # read this file.
 
 # The kit's pin map: ST7789 panel on SPI3 without CS, RC522 + SD on SPI2.
-CONFIG_STARK_BOARD_DEVKITC1_KIT=y
+CONFIG_AKN_BOARD_DEVKITC1_KIT=y
 
 # GMT130 1.3" IPS, 240x240 ST7789 (ESP-IDF's built-in esp_lcd driver). Its colour
-# order, inversion and gap follow from the panel choice (components/stark_display/
-# Kconfig.stark); the bring-up checklist confirms them on the real module.
-CONFIG_STARK_DISPLAY_PANEL_ST7789_240=y
+# order, inversion and gap follow from the panel choice (components/akn_display/
+# Kconfig.akn); the bring-up checklist confirms them on the real module.
+CONFIG_AKN_DISPLAY_PANEL_ST7789_240=y
 
 # Breadboard jumper wires: 20 MHz for the panel, not the PCB's 40 MHz.
-CONFIG_STARK_DISPLAY_SPI_HZ=20000000
+CONFIG_AKN_DISPLAY_SPI_HZ=20000000

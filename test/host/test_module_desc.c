@@ -1,5 +1,5 @@
 /*
- * test_module_desc.c — the ID EEPROM descriptor (TASKS.md STARK-0501): every
+ * test_module_desc.c — the ID EEPROM descriptor (TASKS.md AKN-0501): every
  * catalogue vector with its exact result, *out untouched on failure, a flip of
  * every bit, truncation at every length, and seeded mutations under sanitizers.
  */
@@ -7,7 +7,7 @@
 #include <string.h>
 #include "fake_module_catalog.h"
 #include "module_desc.h"
-#include "stark_caps.h"
+#include "akn_caps.h"
 #include "unity.h"
 
 void setUp(void)
@@ -92,23 +92,23 @@ static void test_mutations(void)
 static void test_caps_rules_and_strings(void)
 {
     TEST_ASSERT_TRUE(module_desc_caps_supported(0));
-    TEST_ASSERT_TRUE(module_desc_caps_supported(STARK_CAP_NFC));
-    TEST_ASSERT_TRUE(module_desc_caps_supported(STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ));
+    TEST_ASSERT_TRUE(module_desc_caps_supported(AKN_CAP_NFC));
+    TEST_ASSERT_TRUE(module_desc_caps_supported(AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ));
     TEST_ASSERT_TRUE(module_desc_caps_supported(0xFFFFFFD8u)); /* unknown bits are not refused */
     TEST_ASSERT_TRUE(
-        module_desc_caps_supported(STARK_CAP_SUBGHZ | STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_SUBGHZ));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_SUBGHZ | STARK_CAP_MOD_SPI));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_SUBGHZ | STARK_CAP_MOD_IRQ));
+        module_desc_caps_supported(AKN_CAP_SUBGHZ | AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_SUBGHZ));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_SUBGHZ | AKN_CAP_MOD_SPI));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_SUBGHZ | AKN_CAP_MOD_IRQ));
     /* ADR-0035 §1: the LF lab module needs MOD_CS (1-Wire) and both IRQ lines too. */
-    const uint32_t lf = STARK_CAP_LF125 | STARK_CAP_ONEWIRE;
-    TEST_ASSERT_TRUE(module_desc_caps_supported(lf | STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(lf | STARK_CAP_MOD_IRQ)); /* ADR-0034's 0x310 */
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_LF125 | STARK_CAP_MOD_SPI));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_ONEWIRE));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_IR_TX));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_IR_RX));
-    TEST_ASSERT_FALSE(module_desc_caps_supported(STARK_CAP_NFC | STARK_CAP_MOD_SPI));
+    const uint32_t lf = AKN_CAP_LF125 | AKN_CAP_ONEWIRE;
+    TEST_ASSERT_TRUE(module_desc_caps_supported(lf | AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(lf | AKN_CAP_MOD_IRQ)); /* ADR-0034's 0x310 */
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_LF125 | AKN_CAP_MOD_SPI));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_ONEWIRE));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_IR_TX));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_IR_RX));
+    TEST_ASSERT_FALSE(module_desc_caps_supported(AKN_CAP_NFC | AKN_CAP_MOD_SPI));
     TEST_ASSERT_EQUAL_STRING("ok", module_desc_result_str(MODULE_DESC_OK));
     TEST_ASSERT_EQUAL_STRING("blank", module_desc_result_str(MODULE_DESC_BLANK));
     TEST_ASSERT_EQUAL_STRING("bad magic", module_desc_result_str(MODULE_DESC_BAD_MAGIC));
@@ -118,7 +118,7 @@ static void test_caps_rules_and_strings(void)
     TEST_ASSERT_EQUAL_STRING("truncated", module_desc_result_str(MODULE_DESC_TRUNCATED));
 }
 
-/* The LF lab module (STARK-1104, ADR-0034/0035): 0x0C01, LF125 | ONEWIRE and both wiring bits. */
+/* The LF lab module (AKN-1104, ADR-0034/0035): 0x0C01, LF125 | ONEWIRE and both wiring bits. */
 static void test_the_lf_module_declares_its_wiring(void)
 {
     TEST_ASSERT_EQUAL_INT(35, FAKE_MODULE_LF_MODULE);
@@ -127,22 +127,22 @@ static void test_the_lf_module_declares_its_wiring(void)
     TEST_ASSERT_EQUAL(MODULE_DESC_OK, module_desc_parse(e->image, MODULE_DESC_SIZE, &d));
     TEST_ASSERT_EQUAL_HEX16(0x0C01, d.id);
     TEST_ASSERT_EQUAL_HEX32(
-        STARK_CAP_LF125 | STARK_CAP_ONEWIRE | STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ, d.caps);
+        AKN_CAP_LF125 | AKN_CAP_ONEWIRE | AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ, d.caps);
     TEST_ASSERT_EQUAL_STRING("LF 125k 1-Wire", d.name);
     TEST_ASSERT_TRUE(module_desc_caps_supported(d.caps));
 }
 
-/* The SPI breakout (STARK-0706, ADR-0023 §6): MOD_SPI and no function bit, 0x00000008. */
+/* The SPI breakout (AKN-0706, ADR-0023 §6): MOD_SPI and no function bit, 0x00000008. */
 static void test_the_spi_breakout_declares_mod_spi_and_nothing_else(void)
 {
-    TEST_ASSERT_EQUAL_INT(35, FAKE_MODULE_COUNT); /* STARK-1104 appended the LF module */
+    TEST_ASSERT_EQUAL_INT(35, FAKE_MODULE_COUNT); /* AKN-1104 appended the LF module */
     TEST_ASSERT_EQUAL_INT(34, FAKE_MODULE_SPI_BREAKOUT);
     const fake_module_entry_t *e = &k_fake_modules[FAKE_MODULE_SPI_BREAKOUT - 1];
     module_desc_t d;
     TEST_ASSERT_EQUAL(MODULE_DESC_OK, module_desc_parse(e->image, MODULE_DESC_SIZE, &d));
     TEST_ASSERT_EQUAL_HEX16(0x0B01, d.id);
     TEST_ASSERT_EQUAL_UINT8(1, d.rev);
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_MOD_SPI, d.caps);
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_MOD_SPI, d.caps);
     TEST_ASSERT_EQUAL_HEX32(0x00000008u, d.caps);
     TEST_ASSERT_EQUAL_STRING("SPI breakout", d.name);
     TEST_ASSERT_TRUE(module_desc_caps_supported(d.caps));

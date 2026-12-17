@@ -1,0 +1,30 @@
+# akn_board options, shown in the single AKN menu: main/Kconfig.projbuild
+# sources this file (ARCHITECTURE.md §9). ESP-IDF does not pick up a
+# `Kconfig.akn` on its own, so the menu is assembled in one place.
+
+choice AKN_BOARD
+    prompt "Board variant"
+    default AKN_BOARD_DEVKITC1
+    help
+        Selects the pin map and akn_board_init() implementation from
+        components/akn_board. Pin values are normative in
+        HARDWARE.md §2 and must not be duplicated elsewhere in the
+        firmware (AGENTS.md).
+
+    config AKN_BOARD_DEVKITC1
+        bool "ESP32-S3-DevKitC-1 (development target, also the simulated board)"
+
+    config AKN_BOARD_DEVKITC1_KIT
+        bool "ESP32-S3-DevKitC-1 breadboard kit (ADR-0045)"
+        help
+            The owner's breadboard kit (HARDWARE.md §2.5): a GMT130 240x240
+            ST7789 panel without CS on SPI3_HOST, an RC522 and the SD module
+            on SPI2, no module connector. Selecting it defaults the panel to
+            AKN_DISPLAY_PANEL_ST7789_240. Built by `scripts/build.sh --kit`
+            (boards/devkitc1-kit/sdkconfig.defaults); never run in the
+            emulator, which models an ILI9341 only.
+endchoice
+
+# AKN_DISPLAY_BAND_H / AKN_DISPLAY_SPI_HZ, which akn_board_init()
+# uses to size and clock SPI2, now live in components/akn_display/Kconfig.akn
+# (moved there by AKN-0015, as planned when they were introduced).

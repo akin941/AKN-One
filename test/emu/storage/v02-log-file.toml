@@ -1,6 +1,6 @@
-# STARK-0206 on the storage test image (ADR-0018): console lines captured
-# since boot reach logs/stark.log once the medium mounts (`storage: logging
-# to logs/stark.log`, logged once); navigating keeps appending; Eject flushes
+# AKN-0206 on the storage test image (ADR-0018): console lines captured
+# since boot reach logs/akn.log once the medium mounts (`storage: logging
+# to logs/akn.log`, logged once); navigating keeps appending; Eject flushes
 # first and reports how much was written this mount — a non-zero count (a
 # count, never a duration). A pull during a later flush loses at most that
 # flush and never panics.
@@ -23,14 +23,14 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    "storage: logging to logs/stark.log",
+    "storage: logging to logs/akn.log",
     'menu: sel=27 "Storage"',
     'dialog: open "Eject card?"',
     "storageapp: eject requested",
     "storage: ejected log=",
     "storageapp: mount requested",
     "storage: mounted emu-flashfat",
-    "storage: logging to logs/stark.log",
+    "storage: logging to logs/akn.log",
     "storage: card removed",
 ]
 forbid = ["storage: ejected log=0", "panic:"]

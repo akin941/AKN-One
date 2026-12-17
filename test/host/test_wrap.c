@@ -1,5 +1,5 @@
 /*
- * test_wrap.c — text wrapping (TASKS.md STARK-0102): gfx_text_line(),
+ * test_wrap.c — text wrapping (TASKS.md AKN-0102): gfx_text_line(),
  * gfx_text_lines(), gfx_text_box().
  */
 #include <stdio.h>

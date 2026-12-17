@@ -1,4 +1,4 @@
-# STARK-0601 on the test image, whose stark_subghz_transport is the test-only fake
+# AKN-0601 on the test image, whose akn_subghz_transport is the test-only fake
 # CC1101 (ADR-0022 §3). The fake NFC reader is present on this image, so the
 # effective capabilities read 0x07 without a radio and 0x27 with one. Production
 # discovery, claim, identification and confirmation run unchanged: the module core reads the descriptor from the fake

@@ -1,5 +1,5 @@
 /*
- * test_selftest_views.c — the Self-Test app's rows and operator walk (TASKS.md STARK-0707): the
+ * test_selftest_views.c — the Self-Test app's rows and operator walk (TASKS.md AKN-0707): the
  * home rows and their text, the Buttons step (every key, any order, a repeat counts once, the 30 s
  * limit naming the missing keys), the attested steps (OK is a yes and never a pass, BACK is a no
  * and ends the walk, an answer needs the press to have arrived in the step), the replay, and the
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "selftestapp.h"
-#include "stark_input.h"
+#include "akn_input.h"
 #include "unity.h"
 
 static stwalk_t w;
@@ -24,15 +24,15 @@ void tearDown(void)
 
 static void press(uint8_t key)
 {
-    stwalk_key(&w, key, STARK_KEY_PRESS, &out);
+    stwalk_key(&w, key, AKN_KEY_PRESS, &out);
 }
 
 /* A whole short press: what the input service emits for a key that is pressed and released. */
 static void tap(uint8_t key)
 {
     press(key);
-    stwalk_key(&w, key, STARK_KEY_RELEASE, &out);
-    stwalk_key(&w, key, STARK_KEY_SHORT, &out);
+    stwalk_key(&w, key, AKN_KEY_RELEASE, &out);
+    stwalk_key(&w, key, AKN_KEY_SHORT, &out);
 }
 
 static void all_keys(void)
@@ -64,7 +64,7 @@ static void test_rows_are_run_summary_the_checks_and_export(void)
 
 static void test_labels_and_values(void)
 {
-    stark_selftest_row_t res[5] = {{"RAM", false, ST_PASS, "", 0},
+    akn_selftest_row_t res[5] = {{"RAM", false, ST_PASS, "", 0},
                                    {"Flash", false, ST_FAIL, "", 0},
                                    {"Storage", false, ST_SKIP, "", 0},
                                    {"Display", true, ST_ATTESTED, "", 0},
@@ -86,14 +86,14 @@ static void test_labels_and_values(void)
     TEST_ASSERT_NULL(stview_value(&run, res, 5));
     TEST_ASSERT_NULL(stview_value(&sum, res, 5));
     TEST_ASSERT_NULL(stview_value(&exp, res, 5));
-    res[0].result = (stark_selftest_result_t)9; /* an unknown value reads as not run */
+    res[0].result = (akn_selftest_result_t)9; /* an unknown value reads as not run */
     strow_t c0 = {STROW_CHECK, 0};
     TEST_ASSERT_EQUAL_STRING("-", stview_value(&c0, res, 5));
 }
 
 static void test_the_screen_summary_is_compact_while_some_checks_are_not_run(void)
 {
-    stark_selftest_row_t res[10];
+    akn_selftest_row_t res[10];
     memset(res, 0, sizeof res);
     char sum[64];
     stview_summary(res, 10, sum, sizeof sum);
@@ -111,7 +111,7 @@ static void test_the_screen_summary_is_compact_while_some_checks_are_not_run(voi
     stview_summary(res, 10, sum, sizeof sum);
     TEST_ASSERT_EQUAL_STRING("5 pass  2 att  1 fail  1 skip  1 left", sum);
     TEST_ASSERT_TRUE(strlen(sum) <= 38u);
-    res[2].result = (stark_selftest_result_t)9; /* an unknown value is counted as nothing */
+    res[2].result = (akn_selftest_result_t)9; /* an unknown value is counted as nothing */
     stview_summary(res, 10, sum, sizeof sum);
     TEST_ASSERT_EQUAL_STRING("4 pass  2 att  1 fail  1 skip  1 left", sum);
     memset(res, 0, sizeof res);
@@ -126,7 +126,7 @@ static void test_results_in_words(void)
     TEST_ASSERT_EQUAL_STRING("fail", stview_result_word(ST_FAIL));
     TEST_ASSERT_EQUAL_STRING("skip", stview_result_word(ST_SKIP));
     TEST_ASSERT_EQUAL_STRING("attested", stview_result_word(ST_ATTESTED));
-    TEST_ASSERT_EQUAL_STRING("not run", stview_result_word((stark_selftest_result_t)9));
+    TEST_ASSERT_EQUAL_STRING("not run", stview_result_word((akn_selftest_result_t)9));
 }
 
 /* ---- the Buttons step ------------------------------------------------------------------- */
@@ -156,18 +156,18 @@ static void test_a_key_pressed_twice_counts_once_and_other_actions_count_for_not
     for (int i = 0; i < 5; i++) {
         press(0);
     }
-    stwalk_key(&w, 1, STARK_KEY_RELEASE, &out);
-    stwalk_key(&w, 1, STARK_KEY_REPEAT, &out);
-    stwalk_key(&w, 1, STARK_KEY_SHORT, &out);
-    stwalk_key(&w, 1, STARK_KEY_LONG, &out);
-    stwalk_key(&w, 1, STARK_KEY_CHORD, &out);
+    stwalk_key(&w, 1, AKN_KEY_RELEASE, &out);
+    stwalk_key(&w, 1, AKN_KEY_REPEAT, &out);
+    stwalk_key(&w, 1, AKN_KEY_SHORT, &out);
+    stwalk_key(&w, 1, AKN_KEY_LONG, &out);
+    stwalk_key(&w, 1, AKN_KEY_CHORD, &out);
     TEST_ASSERT_TRUE(out.consumed);
     TEST_ASSERT_FALSE(out.have);
     TEST_ASSERT_EQUAL_UINT8(1, w.seen);
-    stwalk_key(&w, 6, STARK_KEY_PRESS, &out); /* a key the board does not have */
+    stwalk_key(&w, 6, AKN_KEY_PRESS, &out); /* a key the board does not have */
     TEST_ASSERT_TRUE(out.consumed);
     TEST_ASSERT_EQUAL_UINT8(1, w.seen);
-    stwalk_key(&w, 255, STARK_KEY_PRESS, &out);
+    stwalk_key(&w, 255, AKN_KEY_PRESS, &out);
     TEST_ASSERT_EQUAL_UINT8(1, w.seen);
 }
 
@@ -176,12 +176,12 @@ static void test_ok_and_back_are_keys_to_press_in_this_step_not_answers(void)
     for (uint8_t k = 0; k < 4; k++) {
         press(k);
     }
-    tap(STARK_KEY_OK);
-    tap(STARK_KEY_BACK); /* BACK completes the six: it is observed, it does not end anything */
+    tap(AKN_KEY_OK);
+    tap(AKN_KEY_BACK); /* BACK completes the six: it is observed, it does not end anything */
     TEST_ASSERT_EQUAL(STWALK_DISPLAY, w.step);
     TEST_ASSERT_FALSE(out.finished);
-    stwalk_key(&w, STARK_KEY_BACK, STARK_KEY_RELEASE, &out);
-    stwalk_key(&w, STARK_KEY_BACK, STARK_KEY_SHORT, &out);
+    stwalk_key(&w, AKN_KEY_BACK, AKN_KEY_RELEASE, &out);
+    stwalk_key(&w, AKN_KEY_BACK, AKN_KEY_SHORT, &out);
     TEST_ASSERT_FALSE_MESSAGE(out.have, "the release of the last key answered the next question");
     TEST_ASSERT_EQUAL(STWALK_DISPLAY, w.step);
     TEST_ASSERT_TRUE(out.consumed);
@@ -207,7 +207,7 @@ static void test_a_timeout_names_every_key_or_just_one(void)
 {
     stwalk_tick(&w, 1000 + STAPP_BUTTONS_TIMEOUT_MS + 5u, &out);
     TEST_ASSERT_EQUAL_STRING("missing UP,DOWN,LEFT,RIGHT,OK,BACK", out.evidence);
-    TEST_ASSERT_TRUE(strlen(out.evidence) <= STARK_SELFTEST_EVIDENCE);
+    TEST_ASSERT_TRUE(strlen(out.evidence) <= AKN_SELFTEST_EVIDENCE);
     stwalk_start(&w, 5);
     for (uint8_t k = 0; k < 5; k++) {
         press(k);
@@ -240,19 +240,19 @@ static void test_a_tick_outside_the_buttons_step_does_nothing(void)
 static void test_a_yes_is_attested_never_pass_and_walks_on(void)
 {
     all_keys();
-    tap(STARK_KEY_OK);
+    tap(AKN_KEY_OK);
     TEST_ASSERT_TRUE(out.have);
     TEST_ASSERT_EQUAL_size_t(STAPP_DISPLAY, out.index);
     TEST_ASSERT_EQUAL(ST_ATTESTED, out.result);
     TEST_ASSERT_EQUAL_STRING("operator: bars and ramp look right", out.evidence);
     TEST_ASSERT_TRUE(out.entered);
     TEST_ASSERT_EQUAL(STWALK_BUZZER, w.step);
-    tap(STARK_KEY_OK);
+    tap(AKN_KEY_OK);
     TEST_ASSERT_EQUAL_size_t(STAPP_BUZZER, out.index);
     TEST_ASSERT_EQUAL(ST_ATTESTED, out.result);
     TEST_ASSERT_EQUAL_STRING("operator: heard three tones", out.evidence);
     TEST_ASSERT_EQUAL(STWALK_LED, w.step);
-    tap(STARK_KEY_OK);
+    tap(AKN_KEY_OK);
     TEST_ASSERT_EQUAL_size_t(STAPP_LED, out.index);
     TEST_ASSERT_EQUAL(ST_ATTESTED, out.result);
     TEST_ASSERT_EQUAL_STRING("operator: blinks once a second", out.evidence);
@@ -274,9 +274,9 @@ static void test_back_is_a_no_that_records_a_failure_and_ends_the_walk(void)
         stwalk_start(&w, 0);
         all_keys();
         for (int o = 0; o < k[i].oks; o++) {
-            tap(STARK_KEY_OK);
+            tap(AKN_KEY_OK);
         }
-        tap(STARK_KEY_BACK);
+        tap(AKN_KEY_BACK);
         TEST_ASSERT_TRUE(out.have);
         TEST_ASSERT_EQUAL_size_t(k[i].index, out.index);
         TEST_ASSERT_EQUAL(ST_FAIL, out.result);
@@ -284,7 +284,7 @@ static void test_back_is_a_no_that_records_a_failure_and_ends_the_walk(void)
         TEST_ASSERT_TRUE(out.finished);
         TEST_ASSERT_EQUAL(STWALK_NONE, w.step);
         /* nothing after the end belongs to the walk */
-        stwalk_key(&w, STARK_KEY_OK, STARK_KEY_SHORT, &out);
+        stwalk_key(&w, AKN_KEY_OK, AKN_KEY_SHORT, &out);
         TEST_ASSERT_FALSE(out.consumed);
         TEST_ASSERT_FALSE(out.have);
     }
@@ -293,47 +293,47 @@ static void test_back_is_a_no_that_records_a_failure_and_ends_the_walk(void)
 static void test_an_answer_needs_its_press_to_have_arrived_in_the_step(void)
 {
     all_keys();
-    stwalk_key(&w, STARK_KEY_OK, STARK_KEY_SHORT, &out); /* the tail of an earlier press */
+    stwalk_key(&w, AKN_KEY_OK, AKN_KEY_SHORT, &out); /* the tail of an earlier press */
     TEST_ASSERT_FALSE(out.have);
     TEST_ASSERT_TRUE(out.consumed);
-    stwalk_key(&w, STARK_KEY_BACK, STARK_KEY_SHORT, &out);
+    stwalk_key(&w, AKN_KEY_BACK, AKN_KEY_SHORT, &out);
     TEST_ASSERT_FALSE(out.have);
     TEST_ASSERT_EQUAL(STWALK_DISPLAY, w.step);
-    press(STARK_KEY_OK);
+    press(AKN_KEY_OK);
     TEST_ASSERT_FALSE(out.have); /* a press alone is not an answer */
-    stwalk_key(&w, STARK_KEY_OK, STARK_KEY_RELEASE, &out);
+    stwalk_key(&w, AKN_KEY_OK, AKN_KEY_RELEASE, &out);
     TEST_ASSERT_FALSE(out.have);
-    stwalk_key(&w, STARK_KEY_OK, STARK_KEY_SHORT, &out);
+    stwalk_key(&w, AKN_KEY_OK, AKN_KEY_SHORT, &out);
     TEST_ASSERT_TRUE(out.have);
 }
 
 static void test_the_other_keys_answer_nothing_and_up_replays_the_tones(void)
 {
     all_keys();
-    tap(STARK_KEY_OK); /* display */
+    tap(AKN_KEY_OK); /* display */
     TEST_ASSERT_EQUAL(STWALK_BUZZER, w.step);
-    tap(STARK_KEY_LEFT);
-    tap(STARK_KEY_RIGHT);
-    tap(STARK_KEY_DOWN);
+    tap(AKN_KEY_LEFT);
+    tap(AKN_KEY_RIGHT);
+    tap(AKN_KEY_DOWN);
     TEST_ASSERT_FALSE(out.have);
     TEST_ASSERT_FALSE(out.replay);
-    press(STARK_KEY_UP);
+    press(AKN_KEY_UP);
     TEST_ASSERT_TRUE(out.replay);
     TEST_ASSERT_FALSE(out.have);
-    stwalk_key(&w, STARK_KEY_UP, STARK_KEY_SHORT, &out);
+    stwalk_key(&w, AKN_KEY_UP, AKN_KEY_SHORT, &out);
     TEST_ASSERT_FALSE(out.replay);
     TEST_ASSERT_EQUAL(STWALK_BUZZER, w.step);
     /* UP is nothing in the other steps */
-    tap(STARK_KEY_OK);
+    tap(AKN_KEY_OK);
     TEST_ASSERT_EQUAL(STWALK_LED, w.step);
-    press(STARK_KEY_UP);
+    press(AKN_KEY_UP);
     TEST_ASSERT_FALSE(out.replay);
 }
 
 static void test_the_walk_is_not_consumed_before_it_starts(void)
 {
     stwalk_t idle = {0};
-    stwalk_key(&idle, STARK_KEY_OK, STARK_KEY_PRESS, &out);
+    stwalk_key(&idle, AKN_KEY_OK, AKN_KEY_PRESS, &out);
     TEST_ASSERT_FALSE(out.consumed);
     TEST_ASSERT_FALSE(out.have);
     stwalk_tick(&idle, 99999, &out);

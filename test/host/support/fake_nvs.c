@@ -17,7 +17,7 @@ static entry_t s_committed[SLOTS], s_pending[SLOTS];
 static int s_writes;
 static char s_get_key[16];
 static bool s_get_all;
-static stark_err_t s_get_err, s_set_err, s_commit_err;
+static akn_err_t s_get_err, s_set_err, s_commit_err;
 
 static entry_t *find(entry_t *t, const char *key, bool create)
 {
@@ -41,7 +41,7 @@ void fake_nvs_reset(void)
     memset(s_committed, 0, sizeof s_committed);
     memset(s_pending, 0, sizeof s_pending);
     s_writes = 0;
-    s_get_err = s_set_err = s_commit_err = STARK_OK;
+    s_get_err = s_set_err = s_commit_err = AKN_OK;
     s_get_all = false;
     s_get_key[0] = '\0';
 }
@@ -65,52 +65,52 @@ int fake_nvs_writes(void)
     return s_writes;
 }
 
-void fake_nvs_fail_get(const char *key, stark_err_t err)
+void fake_nvs_fail_get(const char *key, akn_err_t err)
 {
     s_get_err = err;
     s_get_all = key == NULL;
     strncpy(s_get_key, key != NULL ? key : "", sizeof s_get_key - 1);
 }
 
-void fake_nvs_fail_set(stark_err_t err)
+void fake_nvs_fail_set(akn_err_t err)
 {
     s_set_err = err;
 }
 
-void fake_nvs_fail_commit(stark_err_t err)
+void fake_nvs_fail_commit(akn_err_t err)
 {
     s_commit_err = err;
 }
 
-static stark_err_t get(void *ctx, const char *key, uint8_t *out)
+static akn_err_t get(void *ctx, const char *key, uint8_t *out)
 {
     (void)ctx;
-    if (s_get_err != STARK_OK && (s_get_all || strcmp(key, s_get_key) == 0)) {
+    if (s_get_err != AKN_OK && (s_get_all || strcmp(key, s_get_key) == 0)) {
         return s_get_err;
     }
     entry_t *e = find(s_committed, key, false);
     if (e == NULL) {
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     *out = e->value;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t set(void *ctx, const char *key, uint8_t value)
+static akn_err_t set(void *ctx, const char *key, uint8_t value)
 {
     (void)ctx;
     s_writes++;
-    if (s_set_err != STARK_OK) {
+    if (s_set_err != AKN_OK) {
         return s_set_err;
     }
     find(s_pending, key, true)->value = value;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-static stark_err_t commit(void *ctx)
+static akn_err_t commit(void *ctx)
 {
     (void)ctx;
-    if (s_commit_err != STARK_OK) {
+    if (s_commit_err != AKN_OK) {
         return s_commit_err;
     }
     for (int i = 0; i < SLOTS; i++) {
@@ -119,7 +119,7 @@ static stark_err_t commit(void *ctx)
         }
     }
     memset(s_pending, 0, sizeof s_pending);
-    return STARK_OK;
+    return AKN_OK;
 }
 
 const settings_store_t fake_nvs = {get, set, commit, NULL};

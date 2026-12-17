@@ -2,7 +2,7 @@
 # the six keys produces its press/release/short lines, exercised inside Input
 # Test so no key launches anything; BACK last, which also leaves the app.
 # The GPIO pad -> key bit step is host-tested (test/host/test_input_sample.c).
-# Six DOWN presses from About (row 1) reach Input Test, past Self-Test (row 3, STARK-0707) and
+# Six DOWN presses from About (row 1) reach Input Test, past Self-Test (row 3, AKN-0707) and
 # the Tests header.
 name = "emu-v0-input-matrix"
 end_ms = 3700

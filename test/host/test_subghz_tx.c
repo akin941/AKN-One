@@ -1,5 +1,5 @@
 /*
- * test_subghz_tx.c — the Sub-GHz service's gated replay (TASKS.md STARK-0605, ADR-0022 §6) over
+ * test_subghz_tx.c — the Sub-GHz service's gated replay (TASKS.md AKN-0605, ADR-0022 §6) over
  * the real module core, a fake 24C02 and the fake CC1101 recording what GDO0 carries. A request
  * sends nothing; one accepted request sends exactly the file, once, at PATABLE 0x60 inside the
  * band, and leaves the radio idle; every refusal sends nothing and says why; a transmission
@@ -26,7 +26,7 @@ static module_core_t s_mc;
 static subghz_svc_t s_svc;
 static uint32_t s_now;
 static bool s_open;
-static stark_module_lease_t s_open_lease;
+static akn_module_lease_t s_open_lease;
 static unsigned s_rx_starts, s_rx_stops;
 static bool s_rx_on;
 static unsigned s_xfer_n;      /* transfers since the test armed the counter */
@@ -38,7 +38,7 @@ static unsigned s_before_nth, s_before_seen;
 static uint8_t s_flip_hdr; /* the nth read that starts with this has a data bit flipped */
 static unsigned s_flip_nth, s_flip_seen;
 static unsigned s_tx_calls;
-static stark_err_t s_tx_err; /* what the transport answers (a hang: the whole timeout passes) */
+static akn_err_t s_tx_err; /* what the transport answers (a hang: the whole timeout passes) */
 static uint32_t s_tx_timeout;
 static size_t s_tx_n;
 static uint8_t s_tx_marc, s_tx_iocfg0;
@@ -48,7 +48,7 @@ static size_t s_nevts;
 
 typedef struct {
     subghz_tx_verdict_t verdict;
-    stark_err_t err;
+    akn_err_t err;
     char name[16];
     uint32_t hz, symbols, ms;
 } txlog_t;
@@ -67,13 +67,13 @@ static subghz_raw_t s_raw;
 static subghz_tx_info_t s_info;
 static subghz_sym_t s_buf[SUBGHZ_RAW_MAX_SYMBOLS + 4];
 
-static stark_err_t mc_probe(void *ctx, uint8_t addr)
+static akn_err_t mc_probe(void *ctx, uint8_t addr)
 {
     (void)ctx;
     return fake_24c02_probe(addr);
 }
 
-static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
+static akn_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_24c02_read_at(addr, off, buf, len);
@@ -82,36 +82,36 @@ static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, s
 static const module_io_t k_mio = {mc_probe, mc_read, NULL, NULL, NULL};
 static const module_wiring_t k_board[] = {{A0, 40, 41, 42}, {0x51, -1, -1, -1}};
 
-static size_t io_list(void *ctx, stark_module_entry_t *out, size_t max)
+static size_t io_list(void *ctx, akn_module_entry_t *out, size_t max)
 {
     (void)ctx;
     return module_core_list(&s_mc, out, max);
 }
 
-static stark_err_t io_claim(void *ctx, uint8_t slot, stark_module_lease_t *out)
+static akn_err_t io_claim(void *ctx, uint8_t slot, akn_module_lease_t *out)
 {
     (void)ctx;
-    return module_core_claim(&s_mc, slot, STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ, "subghz", out);
+    return module_core_claim(&s_mc, slot, AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ, "subghz", out);
 }
 
-static void io_release(void *ctx, const stark_module_lease_t *l)
+static void io_release(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     module_core_release(&s_mc, l);
 }
 
-static bool io_lease_valid(void *ctx, const stark_module_lease_t *l)
+static bool io_lease_valid(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     return module_core_lease_valid(&s_mc, l);
 }
 
-static stark_err_t io_open(void *ctx, const stark_module_lease_t *l)
+static akn_err_t io_open(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     s_open_lease = *l;
     s_open = true;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void io_close(void *ctx)
@@ -120,32 +120,32 @@ static void io_close(void *ctx)
     s_open = false;
 }
 
-static stark_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+static akn_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)ctx;
     if (!s_open || !module_core_lease_valid(&s_mc, &s_open_lease)) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     unsigned n = ++s_xfer_n;
     if ((s_fail_from != 0 && n >= s_fail_from) || (s_fail_at != 0 && n == s_fail_at)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (s_before != NULL && tx[0] == s_before_hdr && ++s_before_seen == s_before_nth) {
         s_before(); /* the chip is changed behind the driver's back, just before this transfer */
     }
-    stark_err_t err = fake_cc1101_xfer(tx, rx, len);
+    akn_err_t err = fake_cc1101_xfer(tx, rx, len);
     if (s_flip_hdr != 0 && tx[0] == s_flip_hdr && ++s_flip_seen == s_flip_nth && len > 1) {
         rx[1] ^= 1u;
     }
     return err;
 }
 
-static stark_err_t io_rx_start(void *ctx)
+static akn_err_t io_rx_start(void *ctx)
 {
     (void)ctx;
     s_rx_starts++;
     s_rx_on = true;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static size_t io_rx_take(void *ctx, subghz_sym_t *out, size_t max, uint32_t timeout_ms)
@@ -188,7 +188,7 @@ static void io_log(void *ctx, subghz_log_t what, unsigned a, unsigned b)
 static void io_changed(void *ctx, bool ready)
 {
     (void)ctx;
-    module_core_confirm(&s_mc, STARK_CAP_SUBGHZ, ready);
+    module_core_confirm(&s_mc, AKN_CAP_SUBGHZ, ready);
 }
 
 static void io_notify(void *ctx, int evt)
@@ -199,31 +199,31 @@ static void io_notify(void *ctx, int evt)
     }
 }
 
-static stark_err_t io_tx(void *ctx, const subghz_sym_t *s, size_t n, uint32_t timeout_ms)
+static akn_err_t io_tx(void *ctx, const subghz_sym_t *s, size_t n, uint32_t timeout_ms)
 {
     (void)ctx;
     s_tx_calls++;
     s_tx_timeout = timeout_ms;
     s_tx_n = n;
     s_tx_start_ms = s_now;
-    TEST_ASSERT_TRUE_MESSAGE(stark_subghz_tx_ok(s, n, timeout_ms),
+    TEST_ASSERT_TRUE_MESSAGE(akn_subghz_tx_ok(s, n, timeout_ms),
                              "the transport would refuse what the service sent");
     TEST_ASSERT_FALSE_MESSAGE(s_rx_on, "the receiver is off while transmitting");
     s_tx_marc = fake_cc1101_stats()->marcstate;
     s_tx_iocfg0 = fake_cc1101_stats()->reg[CC1101_IOCFG0];
-    if (s_tx_err != STARK_OK) {
+    if (s_tx_err != AKN_OK) {
         s_now += timeout_ms; /* a hang costs the whole timeout, not more */
         return s_tx_err;
     }
     if (!fake_cc1101_gdo0_put(s, n)) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     uint32_t us = 0;
     for (size_t i = 0; i < n; i++) {
         us += (uint32_t)(s[i] < 0 ? -s[i] : s[i]);
     }
     s_now += (us + 999u) / 1000u; /* the time on air */
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void io_log_tx(void *ctx, const subghz_tx_log_t *w)
@@ -261,7 +261,7 @@ static void start_at(uint32_t t0)
     s_flip_hdr = 0;
     s_flip_seen = 0;
     s_tx_calls = 0;
-    s_tx_err = STARK_OK;
+    s_tx_err = AKN_OK;
     s_tx_timeout = 0;
     s_nevts = 0;
     s_nlog = 0;
@@ -402,9 +402,9 @@ static void test_a_request_sends_the_file_once_exactly_and_idles_the_radio(void)
 
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     assert_nothing_sent(); /* a request alone sends nothing: the service task does, next round */
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     subghz_svc_status(&s_svc, &st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_TX, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_TX, st.mode);
     TEST_ASSERT_FALSE(st.tx_done);
 
     go();
@@ -415,7 +415,7 @@ static void test_a_request_sends_the_file_once_exactly_and_idles_the_radio(void)
     TEST_ASSERT_EQUAL(0, f->gdo0_refused);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(CC1101_MARC_TX, s_tx_marc, "in TX while the symbols went out");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x2D, s_tx_iocfg0, "GDO0 is the serial data input");
-    TEST_ASSERT_EQUAL_UINT32(202u + STARK_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
+    TEST_ASSERT_EQUAL_UINT32(202u + AKN_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
     const subghz_sym_t *rec;
     size_t n = fake_cc1101_gdo0_recorded(&rec);
     TEST_ASSERT_EQUAL(192, n);
@@ -427,21 +427,21 @@ static void test_a_request_sends_the_file_once_exactly_and_idles_the_radio(void)
     TEST_ASSERT_EQUAL_HEX8(0x60, f->patable[1]);
     TEST_ASSERT_EQUAL_HEX8(0x00, f->patable[0]);
 
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_DONE));
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_TX_FAILED));
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_TX_REFUSED));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_DONE));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_TX_FAILED));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_TX_REFUSED));
     TEST_ASSERT_EQUAL(1, s_ntx);
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, s_txlog[0].verdict);
-    TEST_ASSERT_EQUAL(STARK_OK, s_txlog[0].err);
+    TEST_ASSERT_EQUAL(AKN_OK, s_txlog[0].err);
     TEST_ASSERT_EQUAL_STRING("rf_0001.rf", s_txlog[0].name);
     TEST_ASSERT_EQUAL_UINT32(433920000u, s_txlog[0].hz);
     TEST_ASSERT_EQUAL_UINT32(192, s_txlog[0].symbols);
     TEST_ASSERT_EQUAL_UINT32(202, s_txlog[0].ms);
     subghz_svc_status(&s_svc, &st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_TX, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_TX, st.mode);
     TEST_ASSERT_TRUE(st.tx_done);
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, st.tx_verdict);
-    TEST_ASSERT_EQUAL(STARK_OK, st.tx_err);
+    TEST_ASSERT_EQUAL(AKN_OK, st.tx_err);
 
     /* nothing sends it again, however long the service runs */
     run_for(60000);
@@ -482,12 +482,12 @@ static void test_the_fake_own_receiver_hears_the_replay_back_exactly(void)
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     go();
     TEST_ASSERT_EQUAL(1, s_tx_calls);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
                                                    SUBGHZ_RAW_MAX_SYMBOLS));
     run_for(500);
     subghz_svc_capture_finish(&s_svc);
     run_for(100);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     subghz_svc_status(&s_svc, &st);
     TEST_ASSERT_TRUE(st.capture_done);
     TEST_ASSERT_EQUAL(192, st.symbols);
@@ -509,7 +509,7 @@ static void test_the_largest_transmissions_and_their_timeouts(void)
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     go();
     TEST_ASSERT_EQUAL(2048, s_tx_n);
-    TEST_ASSERT_EQUAL_UINT32(205u + STARK_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
+    TEST_ASSERT_EQUAL_UINT32(205u + AKN_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
     TEST_ASSERT_EQUAL(2048, fake_cc1101_stats()->gdo0_symbols);
     const subghz_sym_t *rec;
     TEST_ASSERT_EQUAL(2048, fake_cc1101_gdo0_recorded(&rec));
@@ -521,7 +521,7 @@ static void test_the_largest_transmissions_and_their_timeouts(void)
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     go();
     TEST_ASSERT_EQUAL(2, s_tx_n);
-    TEST_ASSERT_EQUAL_UINT32(2000u + STARK_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
+    TEST_ASSERT_EQUAL_UINT32(2000u + AKN_SUBGHZ_TX_MARGIN_MS, s_tx_timeout);
     TEST_ASSERT_EQUAL(2, s_tx_calls);
     TEST_ASSERT_EQUAL_UINT32(360000u - 205u - 2000u,
                              subghz_txpolicy_budget_left_ms(&s_svc.pol, s_now));
@@ -535,12 +535,12 @@ static void test_no_measurement_and_no_idling_ever_transmits(void)
 {
     ready();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(500);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(2000);
     fake_cc1101_scene(k_fake_scenes[0].sym, k_fake_scenes[0].n);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
                                                    SUBGHZ_RAW_MAX_SYMBOLS));
     run_for(500);
     subghz_svc_capture_finish(&s_svc);
@@ -550,7 +550,7 @@ static void test_no_measurement_and_no_idling_ever_transmits(void)
     assert_nothing_sent();
     assert_power_and_band_held();
     TEST_ASSERT_EQUAL(0, s_ntx);
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_TX_DONE));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_TX_DONE));
 }
 
 /* ---- every refusal sends nothing and says why ------------------------------------------------ */
@@ -568,9 +568,9 @@ static void expect_refused(subghz_tx_verdict_t want)
     assert_nothing_sent();
     run_for(500); /* and nothing is left pending that a later round could send */
     assert_nothing_sent();
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     subghz_svc_status(&s_svc, &st);
-    TEST_ASSERT_EQUAL(STARK_SUBGHZ_IDLE, st.mode);
+    TEST_ASSERT_EQUAL(AKN_SUBGHZ_IDLE, st.mode);
 }
 
 static void test_refusal_no_module_and_the_boot_lock(void)
@@ -732,10 +732,10 @@ static void test_the_transmit_path_checks_everything_again(void)
     s_sym[20] = 420;
     go();
     assert_nothing_sent();
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_REFUSED));
-    TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_TX_DONE));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_REFUSED));
+    TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_TX_DONE));
     TEST_ASSERT_EQUAL(SUBGHZ_TX_REFUSE_FILE, s_txlog[s_ntx - 1u].verdict);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     subghz_svc_status(&s_svc, &st);
     TEST_ASSERT_TRUE(st.tx_done);
     TEST_ASSERT_EQUAL(SUBGHZ_TX_REFUSE_FILE, st.tx_verdict);
@@ -757,7 +757,7 @@ static void test_the_transmit_path_checks_everything_again(void)
     go();
     assert_nothing_sent();
     TEST_ASSERT_EQUAL(SUBGHZ_TX_REFUSE_BUDGET, s_txlog[s_ntx - 1u].verdict);
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_REFUSED));
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_REFUSED));
 
     /* an off-time starts behind the request's back */
     start_at(10000);
@@ -794,15 +794,15 @@ static void test_stop_and_any_other_request_drop_a_pending_send(void)
     assert_nothing_sent();
     assert_idle();
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send()); /* not BUSY: the old request is gone */
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(500);
     assert_nothing_sent();
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(2000);
     assert_nothing_sent();
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf, 64));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf, 64));
     run_for(500);
     assert_nothing_sent();
     subghz_svc_stop(&s_svc);
@@ -818,7 +818,7 @@ static void test_a_send_during_a_capture_stops_the_receiver_first(void)
 {
     ready_to_send();
     fake_cc1101_scene(k_fake_scenes[0].sym, k_fake_scenes[0].n);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_capture(&s_svc, SUBGHZ_MOD_OOK, 433920000u, s_buf,
                                                    SUBGHZ_RAW_MAX_SYMBOLS));
     run_for(300);
     TEST_ASSERT_TRUE(s_rx_on);
@@ -834,8 +834,8 @@ static void test_a_send_during_a_capture_stops_the_receiver_first(void)
 
 static void test_a_failed_transmission_is_charged_never_repeated_and_leaves_idle(void)
 {
-    static const stark_err_t k_errs[] = {STARK_ERR_TIMEOUT, STARK_ERR_IO, STARK_ERR_STATE,
-                                         STARK_ERR_NO_MEM};
+    static const akn_err_t k_errs[] = {AKN_ERR_TIMEOUT, AKN_ERR_IO, AKN_ERR_STATE,
+                                         AKN_ERR_NO_MEM};
     for (size_t i = 0; i < sizeof k_errs / sizeof k_errs[0]; i++) {
         start_at(10000);
         ready_to_send();
@@ -848,11 +848,11 @@ static void test_a_failed_transmission_is_charged_never_repeated_and_leaves_idle
         TEST_ASSERT_EQUAL(1, fake_cc1101_stats()->tx_strobes);
         TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->gdo0_symbols);
         TEST_ASSERT_TRUE_MESSAGE(s_now - before < 202u + 100u + 100u, "bounded by the timeout");
-        TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_FAILED));
-        TEST_ASSERT_EQUAL(0, count_events(STARK_SUBGHZ_EVT_TX_DONE));
+        TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_FAILED));
+        TEST_ASSERT_EQUAL(0, count_events(AKN_SUBGHZ_EVT_TX_DONE));
         TEST_ASSERT_EQUAL(k_errs[i], s_txlog[s_ntx - 1u].err);
         TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, s_txlog[s_ntx - 1u].verdict);
-        stark_subghz_status_t st;
+        akn_subghz_status_t st;
         subghz_svc_status(&s_svc, &st);
         TEST_ASSERT_TRUE(st.tx_done);
         TEST_ASSERT_EQUAL(k_errs[i], st.tx_err);
@@ -868,7 +868,7 @@ static void test_a_failed_transmission_is_charged_never_repeated_and_leaves_idle
     start_at(10000);
     ready_to_send();
     load_scene(FAKE_SUBGHZ_SCENE_PWM24);
-    s_tx_err = STARK_ERR_IO;
+    s_tx_err = AKN_ERR_IO;
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     go();
     TEST_ASSERT_EQUAL(SUBGHZ_TX_REFUSE_OFFTIME, send());
@@ -902,7 +902,7 @@ static void test_a_failure_at_every_transfer_leaves_the_radio_idle(void)
         TEST_ASSERT_EQUAL_MESSAGE(1, count_tx_logs(SUBGHZ_TX_OK), "one attempt, logged");
         TEST_ASSERT_EQUAL(0, count_tx_logs(SUBGHZ_TX_REFUSE_BUDGET));
         TEST_ASSERT_TRUE(
-            count_events(STARK_SUBGHZ_EVT_TX_DONE) + count_events(STARK_SUBGHZ_EVT_TX_FAILED) <= 1);
+            count_events(AKN_SUBGHZ_EVT_TX_DONE) + count_events(AKN_SUBGHZ_EVT_TX_FAILED) <= 1);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(
             360000u - 202u, subghz_txpolicy_budget_left_ms(&s_svc.pol, s_now), "charged once");
         assert_power_and_band_held();
@@ -952,8 +952,8 @@ static void test_a_chip_that_never_enters_tx_never_gets_a_symbol(void)
     TEST_ASSERT_EQUAL(1, fake_cc1101_stats()->tx_strobes); /* STX was tried ... */
     TEST_ASSERT_EQUAL(0, s_tx_calls);                      /* ... and no symbol followed it */
     TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->gdo0_symbols);
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_FAILED));
-    TEST_ASSERT_EQUAL(STARK_ERR_TIMEOUT, s_txlog[s_ntx - 1u].err);
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_FAILED));
+    TEST_ASSERT_EQUAL(AKN_ERR_TIMEOUT, s_txlog[s_ntx - 1u].err);
     assert_idle();
     fake_cc1101_fault(FAKE_CC1101_NONE, 0);
     run_for(60000);
@@ -992,8 +992,8 @@ static void expect_failed_before_stx(void)
     TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->tx_strobes);
     TEST_ASSERT_EQUAL(0, fake_cc1101_stats()->gdo0_symbols);
     TEST_ASSERT_EQUAL(0, s_tx_calls);
-    TEST_ASSERT_EQUAL(1, count_events(STARK_SUBGHZ_EVT_TX_FAILED));
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, s_txlog[s_ntx - 1u].err);
+    TEST_ASSERT_EQUAL(1, count_events(AKN_SUBGHZ_EVT_TX_FAILED));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, s_txlog[s_ntx - 1u].err);
     assert_idle();
     TEST_ASSERT_EQUAL_UINT32(360000u - 202u, subghz_txpolicy_budget_left_ms(&s_svc.pol, s_now));
 }
@@ -1121,13 +1121,13 @@ static void test_the_meter_and_the_scan_work_after_a_send(void)
     TEST_ASSERT_EQUAL(SUBGHZ_TX_OK, send());
     go();
     fake_cc1101_air(433920000u, -40);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_meter(&s_svc, 433920000u));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_meter(&s_svc, 433920000u));
     run_for(400);
-    stark_subghz_status_t st;
+    akn_subghz_status_t st;
     subghz_svc_status(&s_svc, &st);
     TEST_ASSERT_TRUE(st.valid);
     TEST_ASSERT_EQUAL(-80, st.dbm_x2);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_svc_scan(&s_svc));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_svc_scan(&s_svc));
     run_for(2000);
     subghz_svc_status(&s_svc, &st);
     TEST_ASSERT_TRUE(st.scan_done);

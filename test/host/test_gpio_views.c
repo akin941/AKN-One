@@ -1,5 +1,5 @@
 /*
- * test_gpio_views.c — the GPIO app's pin view (apps/app_gpio/gpio_views.c, TASKS.md STARK-0702):
+ * test_gpio_views.c — the GPIO app's pin view (apps/app_gpio/gpio_views.c, TASKS.md AKN-0702):
  * the rows of each mode, the text of each row and what LEFT/RIGHT does to the configuration. Pure:
  * no service and no screen, so every line and every enum value is reachable from here.
  */
@@ -26,9 +26,9 @@ static size_t rows(gpioapp_mode_t mode)
     return gpioview_rows(&s_cfg, s_kinds);
 }
 
-static const stark_lab_info_t k_hiz = {.mode = STARK_LAB_MODE_HIZ};
+static const akn_lab_info_t k_hiz = {.mode = AKN_LAB_MODE_HIZ};
 
-static const char *value(gpioview_row_t k, const stark_lab_info_t *info, bool level_read,
+static const char *value(gpioview_row_t k, const akn_lab_info_t *info, bool level_read,
                          const char *probe, char *buf)
 {
     const gpioview_t v = {
@@ -39,7 +39,7 @@ static const char *value(gpioview_row_t k, const stark_lab_info_t *info, bool le
 static void test_defaults(void)
 {
     TEST_ASSERT_EQUAL(GPIOAPP_MODE_HIZ, s_cfg.mode);
-    TEST_ASSERT_EQUAL(STARK_LAB_PULL_NONE, s_cfg.pull);
+    TEST_ASSERT_EQUAL(AKN_LAB_PULL_NONE, s_cfg.pull);
     TEST_ASSERT_FALSE(s_cfg.level);
     TEST_ASSERT_EQUAL_UINT32(1000, s_cfg.hz);
     TEST_ASSERT_EQUAL_UINT32(50, s_cfg.duty_pct);
@@ -57,7 +57,7 @@ static void test_the_rows_of_every_mode(void)
     TEST_ASSERT_EQUAL_UINT(5, rows(GPIOAPP_MODE_IN));
     TEST_ASSERT_EQUAL(GPIOVIEW_ROW_PULL, s_kinds[1]);
     TEST_ASSERT_EQUAL(GPIOVIEW_ROW_READ, s_kinds[2]);
-    TEST_ASSERT_EQUAL(GPIOVIEW_ROW_MEASURE, s_kinds[3]); /* STARK-0703 */
+    TEST_ASSERT_EQUAL(GPIOVIEW_ROW_MEASURE, s_kinds[3]); /* AKN-0703 */
     TEST_ASSERT_EQUAL(GPIOVIEW_ROW_PAD, s_kinds[4]);
 
     TEST_ASSERT_EQUAL_UINT(5, rows(GPIOAPP_MODE_OUT));
@@ -105,10 +105,10 @@ static void test_value_text(void)
     TEST_ASSERT_EQUAL_STRING("Hi-Z", value(GPIOVIEW_ROW_MODE, &k_hiz, false, NULL, b));
     const char *pulls[] = {"None", "Up", "Down"};
     for (int p = 0; p < 3; p++) {
-        s_cfg.pull = (stark_lab_pull_t)p;
+        s_cfg.pull = (akn_lab_pull_t)p;
         TEST_ASSERT_EQUAL_STRING(pulls[p], value(GPIOVIEW_ROW_PULL, &k_hiz, false, NULL, b));
     }
-    s_cfg.pull = (stark_lab_pull_t)9;
+    s_cfg.pull = (akn_lab_pull_t)9;
     TEST_ASSERT_EQUAL_STRING("None", value(GPIOVIEW_ROW_PULL, &k_hiz, false, NULL, b));
     s_cfg.level = true;
     TEST_ASSERT_EQUAL_STRING("High", value(GPIOVIEW_ROW_LEVEL, &k_hiz, false, NULL, b));
@@ -153,24 +153,24 @@ static void test_value_text(void)
 static void test_state_text(void)
 {
     char b[12];
-    stark_lab_info_t i = {.mode = STARK_LAB_MODE_IN};
+    akn_lab_info_t i = {.mode = AKN_LAB_MODE_IN};
     gpioview_state_text(&i, true, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("IN H", b);
     gpioview_state_text(&i, false, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("IN L", b);
-    i = (stark_lab_info_t){.mode = STARK_LAB_MODE_OUT, .level = true};
+    i = (akn_lab_info_t){.mode = AKN_LAB_MODE_OUT, .level = true};
     gpioview_state_text(&i, false, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("OUT H", b);
     i.level = false;
     gpioview_state_text(&i, true, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("OUT L", b);
-    i = (stark_lab_info_t){.mode = STARK_LAB_MODE_PWM, .hz = 1000, .duty_pct = 50};
+    i = (akn_lab_info_t){.mode = AKN_LAB_MODE_PWM, .hz = 1000, .duty_pct = 50};
     gpioview_state_text(&i, false, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("PWM", b);
-    i = (stark_lab_info_t){.mode = STARK_LAB_MODE_HIZ};
+    i = (akn_lab_info_t){.mode = AKN_LAB_MODE_HIZ};
     gpioview_state_text(&i, true, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("Hi-Z", b);
-    i.mode = (stark_lab_mode_t)9; /* anything else is released */
+    i.mode = (akn_lab_mode_t)9; /* anything else is released */
     gpioview_state_text(&i, true, b, sizeof b);
     TEST_ASSERT_EQUAL_STRING("Hi-Z", b);
 }
@@ -202,12 +202,12 @@ static void test_pull_and_level_steps(void)
 {
     TEST_ASSERT_FALSE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_PULL, -1));
     TEST_ASSERT_TRUE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_PULL, +1));
-    TEST_ASSERT_EQUAL(STARK_LAB_PULL_UP, s_cfg.pull);
+    TEST_ASSERT_EQUAL(AKN_LAB_PULL_UP, s_cfg.pull);
     TEST_ASSERT_TRUE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_PULL, +1));
-    TEST_ASSERT_EQUAL(STARK_LAB_PULL_DOWN, s_cfg.pull);
+    TEST_ASSERT_EQUAL(AKN_LAB_PULL_DOWN, s_cfg.pull);
     TEST_ASSERT_FALSE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_PULL, +1));
     TEST_ASSERT_TRUE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_PULL, -1));
-    TEST_ASSERT_EQUAL(STARK_LAB_PULL_UP, s_cfg.pull);
+    TEST_ASSERT_EQUAL(AKN_LAB_PULL_UP, s_cfg.pull);
 
     TEST_ASSERT_FALSE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_LEVEL, -1)); /* low already */
     TEST_ASSERT_TRUE(gpioview_adjust(&s_cfg, GPIOVIEW_ROW_LEVEL, +1));

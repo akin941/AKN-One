@@ -1,4 +1,4 @@
-"""Unit tests for scripts/emu_shards.py (STARK-0708): the CI shard partition of the emulator
+"""Unit tests for scripts/emu_shards.py (AKN-0708): the CI shard partition of the emulator
 scenarios is deterministic and every scenario lands in exactly one shard."""
 import random
 import re

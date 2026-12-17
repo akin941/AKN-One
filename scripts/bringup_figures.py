@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 bringup_figures.py — the figures a console capture carries, for ROADMAP V1 exit 6
-(docs/bringup/v1-core.md check 34, docs/measurements.md "Hardware"). STARK-0807.
+(docs/bringup/v1-core.md check 34, docs/measurements.md "Hardware"). AKN-0807.
 
 Reads one or more serial captures (idf.py monitor output, CR and ANSI colours
 ignored; several boots per file allowed) and reports, per boot and over all of
@@ -10,7 +10,7 @@ them, what the firmware itself logs:
   boot: ui_ready in <n> ms           -> worst / median over the boots (target <= 600 ms)
   display: full refresh <n> ms       -> worst / median (target <= 60 ms)
   diag: heap=<n>  (boot line)        -> lowest root heap over the boots (gate >= 200 kB)
-  diag: heap= min= fps= drops= overruns=  (stark_diag's periodic line)
+  diag: heap= min= fps= drops= overruns=  (akn_diag's periodic line)
                                      -> fps range; drops (gate 0); overruns added
                                         during a boot (gate 0 over a 60 s session);
                                         heap first -> last periodic line in a boot
@@ -24,7 +24,7 @@ The root-menu FPS gate (>= 20) depends on what was on screen, so the fps range
 is reported without a verdict: v1-core check 18 says which capture to read.
 
 --compare LOG... adds a column with the same figures from esp-emulator logs
-(CI's `stark-one-emu-logs` artifact), for the "alongside the simulated figures"
+(CI's `akn-one-emu-logs` artifact), for the "alongside the simulated figures"
 rule of V1 exit 6.
 
 Usage:
@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-BOOT = re.compile(r"\bboot: stark-one ")
+BOOT = re.compile(r"\bboot: akn-one ")
 UI_READY = re.compile(r"\bboot: ui_ready in (\d+) ms")
 REFRESH = re.compile(r"\bdisplay: full refresh (\d+) ms")
 DIAG_BOOT = re.compile(r"\bdiag: heap=(\d+)\s*$")
@@ -206,7 +206,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     hw = summarise(Path(p).read_text(errors="replace") for p in args.logs)
     if hw is None:
-        print("ERROR: no `boot: stark-one` line in %s" % ", ".join(args.logs), file=sys.stderr)
+        print("ERROR: no `boot: akn-one` line in %s" % ", ".join(args.logs), file=sys.stderr)
         return 2
     sim = None
     if args.compare:

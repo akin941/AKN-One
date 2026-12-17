@@ -1,4 +1,4 @@
-# STARK-0502 on the test image, whose stark_module_transport is the test-only
+# AKN-0502 on the test image, whose akn_module_transport is the test-only
 # fake 24C02 (ADR-0021 §6): production discovery follows pokes for insertion,
 # corrupt content, replacement, a bus fault and recovery, and removal, while the
 # UI keeps responding. Integration evidence, not connector evidence.

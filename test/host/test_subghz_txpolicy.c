@@ -1,8 +1,8 @@
 /*
- * test_subghz_txpolicy.c — the Sub-GHz transmit policy (TASKS.md STARK-0605, ADR-0022 §6): every
+ * test_subghz_txpolicy.c — the Sub-GHz transmit policy (TASKS.md AKN-0605, ADR-0022 §6): every
  * limit at its exact boundary, the order the refusals are reported in, the rolling window's
  * edge, the off-time rule, failed attempts charged in full, the boot lock, a clock that wraps
- * or steps back, a ledger that fills, and the transport's own limits (stark_subghz_tx_ok) that
+ * or steps back, a ledger that fills, and the transport's own limits (akn_subghz_tx_ok) that
  * the hardware and the test transport both enforce. The limits are constants, so there is
  * nothing here that sets one.
  */
@@ -360,7 +360,7 @@ static void test_a_full_ledger_merges_and_never_forgets_a_millisecond(void)
                              subghz_txpolicy_budget_left_ms(&s_p, now + SUBGHZ_TX_WINDOW_MS));
 }
 
-/* ---- the transport's own limits (stark_subghz_tx_ok) ---------------------------------------- */
+/* ---- the transport's own limits (akn_subghz_tx_ok) ---------------------------------------- */
 
 static void test_the_transport_limits(void)
 {
@@ -368,56 +368,56 @@ static void test_the_transport_limits(void)
     for (size_t i = 0; i < 2049; i++) {
         s[i] = (i & 1u) ? -100 : 100;
     }
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(NULL, 4, 10));
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(s, 0, 10));
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(s, 1, 1 + STARK_SUBGHZ_TX_MARGIN_MS));
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(s, 2048, 100)); /* 204.8 ms of signal */
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(s, 2049, 100));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(NULL, 4, 10));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(s, 0, 10));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(s, 1, 1 + AKN_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(s, 2048, 100)); /* 204.8 ms of signal */
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(s, 2049, 100));
     /* a symbol of 0, of 1, of 1e6 and of 1e6 + 1, either sign */
     subghz_sym_t one[1] = {0};
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(one, 1, 10));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(one, 1, 10));
     one[0] = 1;
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(one, 1, 10));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(one, 1, 10));
     one[0] = -1;
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(one, 1, 10));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(one, 1, 10));
     one[0] = 1000000;
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(one, 1, 1000 + STARK_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(one, 1, 1000 + AKN_SUBGHZ_TX_MARGIN_MS));
     one[0] = -1000000;
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(one, 1, 1000 + STARK_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(one, 1, 1000 + AKN_SUBGHZ_TX_MARGIN_MS));
     one[0] = 1000001;
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(one, 1, 2000));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(one, 1, 2000));
     one[0] = -1000001;
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(one, 1, 2000));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(one, 1, 2000));
     one[0] = INT32_MIN;
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(one, 1, 2000));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(one, 1, 2000));
     one[0] = INT32_MAX;
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(one, 1, 2000));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(one, 1, 2000));
     /* the sum: exactly 2 s is allowed, one microsecond more is not */
     subghz_sym_t two[3] = {1000000, -1000000, 0};
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(two, 2, 2000 + STARK_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(two, 2, 2000 + AKN_SUBGHZ_TX_MARGIN_MS));
     two[2] = 1;
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(two, 3, 2000 + STARK_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(two, 3, 2000 + AKN_SUBGHZ_TX_MARGIN_MS));
     two[0] = 999999;
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(two, 3, 2000 + STARK_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(two, 3, 2000 + AKN_SUBGHZ_TX_MARGIN_MS));
     /* a transmission far over 2 s in a thousand symbols of 1e6 never overflows the sum */
     static subghz_sym_t big[2048];
     for (size_t i = 0; i < 2048; i++) {
         big[i] = 1000000;
     }
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(big, 2048, 2100));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(big, 2048, 2100));
 }
 
 static void test_the_transport_timeout_is_bounded_by_the_signal(void)
 {
     subghz_sym_t s[2] = {50000, -1500}; /* 51.5 ms: 52 ms rounded up */
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(s, 2, 0));
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(s, 2, 1));
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(s, 2, 52 + STARK_SUBGHZ_TX_MARGIN_MS));
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(s, 2, 52 + STARK_SUBGHZ_TX_MARGIN_MS + 1u));
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(s, 2, UINT32_MAX)); /* never an unbounded wait */
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(s, 2, 0));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(s, 2, 1));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(s, 2, 52 + AKN_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(s, 2, 52 + AKN_SUBGHZ_TX_MARGIN_MS + 1u));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(s, 2, UINT32_MAX)); /* never an unbounded wait */
     subghz_sym_t exact[1] = {50000};
-    TEST_ASSERT_TRUE(stark_subghz_tx_ok(exact, 1, 50 + STARK_SUBGHZ_TX_MARGIN_MS));
-    TEST_ASSERT_FALSE(stark_subghz_tx_ok(exact, 1, 50 + STARK_SUBGHZ_TX_MARGIN_MS + 1u));
+    TEST_ASSERT_TRUE(akn_subghz_tx_ok(exact, 1, 50 + AKN_SUBGHZ_TX_MARGIN_MS));
+    TEST_ASSERT_FALSE(akn_subghz_tx_ok(exact, 1, 50 + AKN_SUBGHZ_TX_MARGIN_MS + 1u));
 }
 
 int main(void)

@@ -1,4 +1,4 @@
-# STARK-0707 on the test image (ADR-0023 section 8, section 9): the Self-Test app with a card (the
+# AKN-0707 on the test image (ADR-0023 section 8, section 9): the Self-Test app with a card (the
 # test medium is a FAT volume on an internal flash partition). Run all: Storage now passes (a 4 kB
 # file is written, read back and deleted again), so the summary reads 7 pass, 3 attested, 0 fail,
 # 0 skip. Export report then writes logs/report_0001.txt through the root: streamed through the
@@ -20,7 +20,7 @@ presses = [
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Self-Test
     { key = "OK", at_ms = 1900, hold_ms = 60 },  # open the app (after the heap baseline at 1 s)
     { key = "OK", at_ms = 2500, hold_ms = 60 },  # Run all: the six automated checks, then the walk
-    { key = "UP", at_ms = 6700, hold_ms = 60 },  # Buttons: UP (the flash check hashes the 1.3 MB radio-linked image first, STARK-1007)
+    { key = "UP", at_ms = 6700, hold_ms = 60 },  # Buttons: UP (the flash check hashes the 1.3 MB radio-linked image first, AKN-1007)
     { key = "DOWN", at_ms = 6950, hold_ms = 60 },  # DOWN
     { key = "LEFT", at_ms = 7200, hold_ms = 60 },  # LEFT
     { key = "RIGHT", at_ms = 7450, hold_ms = 60 },  # RIGHT

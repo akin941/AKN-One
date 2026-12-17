@@ -1,4 +1,4 @@
-# STARK-0504 on the test image: no app is open, yet the capability follows the
+# AKN-0504 on the test image: no app is open, yet the capability follows the
 # reader both ways (the fake PN532 leaves and returns), with the RF field never on.
 # IR stays confirmed throughout. Integration evidence: unplugging a real module and
 # its power-up time are V1.

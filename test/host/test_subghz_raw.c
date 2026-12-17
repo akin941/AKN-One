@@ -1,5 +1,5 @@
 /*
- * test_subghz_raw.c — the raw capture core (TASKS.md STARK-0603, ADR-0022):
+ * test_subghz_raw.c — the raw capture core (TASKS.md AKN-0603, ADR-0022):
  * accumulation rules, the `rf` v1 file (round trip of every scene, every malformed
  * case, 10 000 seeded mutations under ASan/UBSan), the histogram against the
  * generator's independent figures, and the file names.
@@ -27,7 +27,7 @@ static size_t format_all(const subghz_raw_t *r, size_t chunk)
     size_t total = 0;
     for (;;) {
         size_t n = 0;
-        TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_format(r, &cursor, s_text + total, chunk, &n));
+        TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_format(r, &cursor, s_text + total, chunk, &n));
         if (n == 0) {
             return total;
         }
@@ -62,15 +62,15 @@ static void test_names(void)
     subghz_name_scan(&highest, "rf_0003.rf");
     TEST_ASSERT_EQUAL_UINT32(7, highest);
     char name[16];
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_name_next(highest, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_name_next(highest, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("rf_0008.rf", name);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_name_next(0, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_name_next(0, name, sizeof name));
     TEST_ASSERT_EQUAL_STRING("rf_0001.rf", name);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_name_next(9998, name, 11));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_name_next(9998, name, 11));
     TEST_ASSERT_EQUAL_STRING("rf_9999.rf", name);
-    TEST_ASSERT_EQUAL(STARK_ERR_NO_SPACE, subghz_name_next(9999, name, sizeof name));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_name_next(1, name, 10));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_name_next(1, NULL, 16));
+    TEST_ASSERT_EQUAL(AKN_ERR_NO_SPACE, subghz_name_next(9999, name, sizeof name));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_name_next(1, name, 10));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_name_next(1, NULL, 16));
 }
 
 static void test_modulation_names(void)
@@ -281,7 +281,7 @@ static void test_every_scene_round_trips_exactly(void)
             TEST_ASSERT_TRUE(len > 0 && len <= SUBGHZ_RAW_FILE_MAX);
             subghz_raw_t out;
             TEST_ASSERT_EQUAL_MESSAGE(
-                STARK_OK, subghz_raw_parse(s_text, len, back, SUBGHZ_RAW_MAX_SYMBOLS, &out),
+                AKN_OK, subghz_raw_parse(s_text, len, back, SUBGHZ_RAW_MAX_SYMBOLS, &out),
                 sc->name);
             TEST_ASSERT_EQUAL_UINT32(r.freq_hz, out.freq_hz);
             TEST_ASSERT_EQUAL(r.mod, out.mod);
@@ -301,7 +301,7 @@ static void test_the_file_text_is_what_the_format_says(void)
     size_t len = format_all(&r, 256);
     s_text[len] = '\0';
     TEST_ASSERT_EQUAL_STRING(
-        "stark-subghz 1\n"
+        "akn-subghz 1\n"
         "freq 433920000\n"
         "mod ook\n"
         "rate 4800\n"
@@ -322,7 +322,7 @@ static void test_the_longest_file_fits_the_limit(void)
     TEST_ASSERT_TRUE(len < 20000); /* "a file is < 19 kB" */
     static subghz_sym_t back[SUBGHZ_RAW_MAX_SYMBOLS];
     subghz_raw_t out;
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parse(s_text, len, back, SUBGHZ_RAW_MAX_SYMBOLS, &out));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parse(s_text, len, back, SUBGHZ_RAW_MAX_SYMBOLS, &out));
     TEST_ASSERT_EQUAL(SUBGHZ_RAW_MAX_SYMBOLS, out.n);
     TEST_ASSERT_EQUAL_INT32_ARRAY(s_syms, back, SUBGHZ_RAW_MAX_SYMBOLS);
 }
@@ -334,26 +334,26 @@ static void test_format_refuses_bad_arguments(void)
     size_t cursor = 0;
     size_t n = 99;
     char out[SUBGHZ_RAW_CHUNK_MIN];
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_format(&r, &cursor, out, sizeof out, &n));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_format(&r, &cursor, out, sizeof out, &n));
     TEST_ASSERT_TRUE(n > 0);
     cursor = 0;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       subghz_raw_format(&r, &cursor, out, SUBGHZ_RAW_CHUNK_MIN - 1, &n));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_format(&r, NULL, out, sizeof out, &n));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_format(&r, &cursor, NULL, sizeof out, &n));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_format(&r, &cursor, out, sizeof out, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_format(NULL, &cursor, out, sizeof out, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_format(&r, NULL, out, sizeof out, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_format(&r, &cursor, NULL, sizeof out, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_format(&r, &cursor, out, sizeof out, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_format(NULL, &cursor, out, sizeof out, &n));
     subghz_raw_t bad = r;
     bad.rate = 10; /* a file that would not read back is never written */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_format(&bad, &cursor, out, sizeof out, &n));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_format(&bad, &cursor, out, sizeof out, &n));
     TEST_ASSERT_EQUAL(0, cursor);
 }
 
 /* ---- the parser: strict ------------------------------------------------------------ */
 
-#define HDR "stark-subghz 1\nfreq 433920000\nmod ook\nrate 4800\n"
+#define HDR "akn-subghz 1\nfreq 433920000\nmod ook\nrate 4800\n"
 
-static stark_err_t parse(const char *text, subghz_raw_t *out)
+static akn_err_t parse(const char *text, subghz_raw_t *out)
 {
     static subghz_sym_t buf[SUBGHZ_RAW_MAX_SYMBOLS];
     return subghz_raw_parse(text, strlen(text), buf, SUBGHZ_RAW_MAX_SYMBOLS, out);
@@ -362,7 +362,7 @@ static stark_err_t parse(const char *text, subghz_raw_t *out)
 static void rejects(const char *text)
 {
     subghz_raw_t out = {1, SUBGHZ_MOD_2FSK, 1, NULL, 1};
-    TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_INVALID_ARG, parse(text, &out), text);
+    TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_INVALID_ARG, parse(text, &out), text);
     TEST_ASSERT_EQUAL(0, out.n); /* a file never loads partly */
     TEST_ASSERT_EQUAL_UINT32(0, out.freq_hz);
     TEST_ASSERT_NULL(out.sym);
@@ -371,7 +371,7 @@ static void rejects(const char *text)
 static void accepts(const char *text, unsigned n)
 {
     subghz_raw_t out;
-    TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, parse(text, &out), text);
+    TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, parse(text, &out), text);
     TEST_ASSERT_EQUAL(n, out.n);
 }
 
@@ -383,17 +383,17 @@ static void test_the_smallest_files_and_the_syntax_around_them(void)
     accepts(HDR "symbols 2\n5 -6", 2);    /* no newline at the end */
     accepts("# a comment first\n\n" HDR "symbols 1\n5\n", 1);
     accepts(HDR "# between\nsymbols 1 # trailing\n5 # more\n\n# after the last\n\n", 1);
-    accepts("stark-subghz\t1\r\nfreq  433920000\r\nmod\t2fsk\r\nrate 600\r\nsymbols 2\r\n "
+    accepts("akn-subghz\t1\r\nfreq  433920000\r\nmod\t2fsk\r\nrate 600\r\nsymbols 2\r\n "
             "1\t-1000000 \r\n",
             2);
-    accepts("stark-subghz 1\nfreq 433050000\nmod ook\nrate 50000\nsymbols 1\n1\n", 1);
-    accepts("stark-subghz 1\nfreq 434790000\nmod ook\nrate 4800\nsymbols 1\n1000000\n", 1);
+    accepts("akn-subghz 1\nfreq 433050000\nmod ook\nrate 50000\nsymbols 1\n1\n", 1);
+    accepts("akn-subghz 1\nfreq 434790000\nmod ook\nrate 4800\nsymbols 1\n1000000\n", 1);
     accepts(HDR "symbols 1\n5\n#\xff\xfe binary bytes are fine in a comment\n", 1);
 
     subghz_raw_t out;
     TEST_ASSERT_EQUAL(
-        STARK_OK,
-        parse("stark-subghz 1\nfreq 434790000\nmod 2fsk\nrate 600\nsymbols 3\n7 -8 9\n", &out));
+        AKN_OK,
+        parse("akn-subghz 1\nfreq 434790000\nmod 2fsk\nrate 600\nsymbols 3\n7 -8 9\n", &out));
     TEST_ASSERT_EQUAL_UINT32(434790000u, out.freq_hz);
     TEST_ASSERT_EQUAL(SUBGHZ_MOD_2FSK, out.mod);
     TEST_ASSERT_EQUAL_UINT32(600u, out.rate);
@@ -405,20 +405,20 @@ static void test_a_bad_header_is_rejected(void)
 {
     rejects("");
     rejects("\n\n# nothing\n");
-    rejects("stark-subghz 2\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz 1 x\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-ir 1\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("freq 433920000\nstark-subghz 1\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz 1\nmod ook\nfreq 433920000\nrate 4800\nsymbols 1\n5\n"); /* order */
-    rejects("stark-subghz 1\nfreq 433920000\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz 1\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\nkey 5\n5\n");
-    rejects("stark-subghz 1\nfreq 433920000 1\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz 1\nfreq\nmod ook\nrate 4800\nsymbols 1\n5\n");
-    rejects("stark-subghz 1\nfrequency 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 2\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 1 x\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-ir 1\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("freq 433920000\nakn-subghz 1\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 1\nmod ook\nfreq 433920000\nrate 4800\nsymbols 1\n5\n"); /* order */
+    rejects("akn-subghz 1\nfreq 433920000\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 1\nfreq 433920000\nmod ook\nrate 4800\nsymbols 1\nkey 5\n5\n");
+    rejects("akn-subghz 1\nfreq 433920000 1\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 1\nfreq\nmod ook\nrate 4800\nsymbols 1\n5\n");
+    rejects("akn-subghz 1\nfrequency 433920000\nmod ook\nrate 4800\nsymbols 1\n5\n");
     rejects(HDR "symbols 1\n"); /* no symbols */
     rejects(HDR);
-    rejects("stark-subghz 1\nfreq 433920000\nmod ook\nrate 4800\n5 -5\n"); /* no `symbols` */
+    rejects("akn-subghz 1\nfreq 433920000\nmod ook\nrate 4800\n5 -5\n"); /* no `symbols` */
 }
 
 static void test_header_values_are_checked(void)
@@ -428,7 +428,7 @@ static void test_header_values_are_checked(void)
                           "-1",         "433.92",     "0x19D2E5C0"};
     for (size_t i = 0; i < sizeof freq / sizeof freq[0]; i++) {
         char text[128];
-        snprintf(text, sizeof text, "stark-subghz 1\nfreq %s\nmod ook\nrate 4800\nsymbols 1\n5\n",
+        snprintf(text, sizeof text, "akn-subghz 1\nfreq %s\nmod ook\nrate 4800\nsymbols 1\n5\n",
                  freq[i]);
         rejects(text);
     }
@@ -436,14 +436,14 @@ static void test_header_values_are_checked(void)
     for (size_t i = 0; i < sizeof mod / sizeof mod[0]; i++) {
         char text[128];
         snprintf(text, sizeof text,
-                 "stark-subghz 1\nfreq 433920000\nmod %s\nrate 4800\nsymbols 1\n5\n", mod[i]);
+                 "akn-subghz 1\nfreq 433920000\nmod %s\nrate 4800\nsymbols 1\n5\n", mod[i]);
         rejects(text);
     }
     const char *rate[] = {"599", "50001", "0", "04800", "4800.0", "-4800", "abc"};
     for (size_t i = 0; i < sizeof rate / sizeof rate[0]; i++) {
         char text[128];
         snprintf(text, sizeof text,
-                 "stark-subghz 1\nfreq 433920000\nmod ook\nrate %s\nsymbols 1\n5\n", rate[i]);
+                 "akn-subghz 1\nfreq 433920000\nmod ook\nrate %s\nsymbols 1\n5\n", rate[i]);
         rejects(text);
     }
     const char *n[] = {"0", "2049", "01", "-1", "x", "1e3", "4294967297"};
@@ -489,15 +489,15 @@ static void test_bytes_that_are_not_text_are_rejected(void)
     subghz_raw_t out;
     static subghz_sym_t buf[16];
     const char nul[] = HDR "symbols 1\n5\0\n";
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parse(nul, sizeof nul - 1, buf, 16, &out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parse(nul, sizeof nul - 1, buf, 16, &out));
     const char nul_comment[] = HDR "symbols 1\n5\n# a\0b\n";
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       subghz_raw_parse(nul_comment, sizeof nul_comment - 1, buf, 16, &out));
     rejects(HDR "symbols 1\n5\x01\n");
     rejects(HDR "symbols 1\n5\x7f\n");
     rejects(HDR "symbols 1\n5\x80\n");
     rejects(HDR "symbols 1\n\xff\n");
-    rejects("stark-subghz\v1\n");
+    rejects("akn-subghz\v1\n");
 }
 
 static void test_a_long_line_is_rejected_but_a_long_comment_is_not(void)
@@ -524,15 +524,15 @@ static void test_the_size_of_a_file_is_bounded(void)
     memset(big + n, '\n', SUBGHZ_RAW_FILE_MAX - (size_t)n);
     subghz_raw_t out;
     static subghz_sym_t buf[16];
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parse(big, SUBGHZ_RAW_FILE_MAX, buf, 16,
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parse(big, SUBGHZ_RAW_FILE_MAX, buf, 16,
                                                  &out)); /* exactly the limit */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       subghz_raw_parse(big, SUBGHZ_RAW_FILE_MAX + 1, buf, 16, &out));
     /* the same across feeds */
     subghz_raw_parser_t p;
     subghz_raw_parser_init(&p, buf, 16);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_feed(&p, big, SUBGHZ_RAW_FILE_MAX));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, big, 1));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_feed(&p, big, SUBGHZ_RAW_FILE_MAX));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, big, 1));
 }
 
 static void test_the_buffer_limits_what_a_file_may_declare(void)
@@ -540,10 +540,10 @@ static void test_the_buffer_limits_what_a_file_may_declare(void)
     subghz_raw_t out;
     static subghz_sym_t buf[5];
     const char *text = HDR "symbols 5\n1 -1 1 -1 1\n";
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), buf, 4, &out));
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parse(text, strlen(text), buf, 5, &out));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), NULL, 5, &out));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), buf, 0, &out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), buf, 4, &out));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parse(text, strlen(text), buf, 5, &out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), NULL, 5, &out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parse(text, strlen(text), buf, 0, &out));
 }
 
 static void test_a_parser_stays_failed(void)
@@ -552,27 +552,27 @@ static void test_a_parser_stays_failed(void)
     subghz_raw_parser_t p;
     subghz_raw_t out;
     subghz_raw_parser_init(&p, buf, 8);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, "bogus\n", 6));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, "bogus\n", 6));
     const char *good = HDR "symbols 1\n5\n";
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, good, strlen(good)));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_finish(&p, &out));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, good, strlen(good)));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_finish(&p, &out));
     TEST_ASSERT_EQUAL(0, out.n);
 
     subghz_raw_parser_init(&p, buf, 8);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, NULL, 3));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_feed(&p, NULL, 3));
     subghz_raw_parser_init(&p, buf, 8);
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_feed(&p, NULL, 0));
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_feed(&p, good, strlen(good)));
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_finish(&p, &out));
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_feed(&p, NULL, 0));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_feed(&p, good, strlen(good)));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_finish(&p, &out));
+    TEST_ASSERT_EQUAL(AKN_OK,
                       subghz_raw_parser_finish(&p, &out)); /* finishing again changes nothing */
     TEST_ASSERT_EQUAL(1, out.n);
 
     /* a last line without its newline that is wrong fails at the end */
     subghz_raw_parser_init(&p, buf, 8);
     const char *bad = HDR "symbols 1\n-5";
-    TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_feed(&p, bad, strlen(bad)));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, subghz_raw_parser_finish(&p, &out));
+    TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_feed(&p, bad, strlen(bad)));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, subghz_raw_parser_finish(&p, &out));
     TEST_ASSERT_EQUAL(0, out.n);
 }
 
@@ -586,11 +586,11 @@ static void test_a_file_read_in_any_pieces_reads_the_same(void)
         subghz_raw_parser_t p;
         subghz_raw_parser_init(&p, back, SUBGHZ_RAW_MAX_SYMBOLS);
         for (size_t at = 0; at < len; at += piece) {
-            TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_feed(
+            TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_feed(
                                             &p, s_text + at, len - at < piece ? len - at : piece));
         }
         subghz_raw_t out;
-        TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parser_finish(&p, &out));
+        TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parser_finish(&p, &out));
         TEST_ASSERT_EQUAL(sc->n, out.n);
         TEST_ASSERT_EQUAL_INT32_ARRAY(sc->sym, back, sc->n);
     }
@@ -608,14 +608,14 @@ static void test_a_truncated_file_never_loads(void)
     }
     for (size_t cut = 0; cut < last_line; cut++) { /* anywhere before the last line */
         subghz_raw_t out;
-        TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+        TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                           subghz_raw_parse(s_text, cut, back, SUBGHZ_RAW_MAX_SYMBOLS, &out));
         TEST_ASSERT_EQUAL(0, out.n);
     }
     for (size_t cut = last_line; cut <= len; cut++) { /* in the last line: whole or refused */
         subghz_raw_t out;
-        stark_err_t err = subghz_raw_parse(s_text, cut, back, SUBGHZ_RAW_MAX_SYMBOLS, &out);
-        TEST_ASSERT_TRUE(err == STARK_ERR_INVALID_ARG ? out.n == 0 : out.n == sc->n);
+        akn_err_t err = subghz_raw_parse(s_text, cut, back, SUBGHZ_RAW_MAX_SYMBOLS, &out);
+        TEST_ASSERT_TRUE(err == AKN_ERR_INVALID_ARG ? out.n == 0 : out.n == sc->n);
     }
 }
 
@@ -653,7 +653,7 @@ static void test_ten_thousand_seeded_mutations(void)
     r.rate = 600;
     seed_len[1] = format_all(&r, 256);
     memcpy(seed[1], s_text, seed_len[1]);
-    const char *tiny = "# c\nstark-subghz 1\nfreq 433050000\nmod ook\nrate 50000\nsymbols 1\n1\n";
+    const char *tiny = "# c\nakn-subghz 1\nfreq 433050000\nmod ook\nrate 50000\nsymbols 1\n1\n";
     seed_len[2] = strlen(tiny);
     memcpy(seed[2], tiny, seed_len[2]);
 
@@ -700,13 +700,13 @@ static void test_ten_thousand_seeded_mutations(void)
             guarded[GUARD + CAP + g] = 0x5A5A5A5A;
         }
         subghz_raw_t out;
-        stark_err_t err = subghz_raw_parse(mut, len, guarded + GUARD, CAP, &out);
+        akn_err_t err = subghz_raw_parse(mut, len, guarded + GUARD, CAP, &out);
         for (int g = 0; g < GUARD; g++) { /* nothing was written past the buffer */
             TEST_ASSERT_EQUAL_HEX32(0x5A5A5A5A, (uint32_t)guarded[g]);
             TEST_ASSERT_EQUAL_HEX32(0x5A5A5A5A, (uint32_t)guarded[GUARD + CAP + g]);
         }
-        if (err != STARK_OK) {
-            TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, err);
+        if (err != AKN_OK) {
+            TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, err);
             TEST_ASSERT_EQUAL(0, out.n);
             TEST_ASSERT_NULL(out.sym);
             continue;
@@ -717,7 +717,7 @@ static void test_ten_thousand_seeded_mutations(void)
         size_t n2 = format_all(&out, 256);        /* and saving it reads back identically */
         memcpy(text2, s_text, n2);
         subghz_raw_t out2;
-        TEST_ASSERT_EQUAL(STARK_OK, subghz_raw_parse(text2, n2, again, CAP, &out2));
+        TEST_ASSERT_EQUAL(AKN_OK, subghz_raw_parse(text2, n2, again, CAP, &out2));
         TEST_ASSERT_EQUAL(out.n, out2.n);
         TEST_ASSERT_EQUAL_INT32_ARRAY(out.sym, out2.sym, out.n);
     }

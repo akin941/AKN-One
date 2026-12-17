@@ -1,6 +1,6 @@
 /*
  * test_nfc_type2.c — the capability container and the TLV walk (TASKS.md
- * STARK-0403; NFC Forum Type 2 Tag §2-§4), on fixed data-area layouts.
+ * AKN-0403; NFC Forum Type 2 Tag §2-§4), on fixed data-area layouts.
  */
 #include "nfc_type2.h"
 #include "unity.h"

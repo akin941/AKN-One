@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 #include "pn532_frame.h"
-#include "stark_err.h"
+#include "akn_err.h"
 
 typedef struct {
     const char *label;
@@ -20,7 +20,7 @@ typedef struct {
     const char *label;
     const uint8_t *frame; /* what the chip sent */
     uint16_t len;
-    stark_err_t expect;
+    akn_err_t expect;
     pn532_rx_t kind;
     const uint8_t *data; /* TFI + PD for a data frame */
     uint16_t dlen;

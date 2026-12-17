@@ -1,9 +1,9 @@
 /*
- * fake_onewire.h — a modelled 1-Wire bus of up to eight devices (TASKS.md STARK-1103, test-only).
+ * fake_onewire.h — a modelled 1-Wire bus of up to eight devices (TASKS.md AKN-1103, test-only).
  * The model answers resets, Read ROM, Search ROM (the wired-AND of every still-selected
  * device's bit and its complement), Match ROM, Skip ROM, Convert T and Read Scratchpad, and
  * records every command byte that reached it, so a test can show nothing else was written.
- * STARK-1104's fake LF transport drives the same model behind the transport seam.
+ * AKN-1104's fake LF transport drives the same model behind the transport seam.
  */
 #pragma once
 

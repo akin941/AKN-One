@@ -1,5 +1,5 @@
 /*
- * test_hid_keymap.c — the USB-HID key map and reports (TASKS.md STARK-1201,
+ * test_hid_keymap.c — the USB-HID key map and reports (TASKS.md AKN-1201,
  * scripts/gen_hid_vectors.py): all 95 printable characters against the reference built from the
  * usage rows, every control byte and byte >= 0x7F refused, every key name and modifier in three
  * spellings, unknown names refused, and boot-keyboard reports byte-exact.

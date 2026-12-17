@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generates docs/bringup/kit/assembly.html, the stage-by-stage breadboard assembly guide
-(STARK-1606, ADR-0045).
+(AKN-1606, ADR-0045).
 
 Every figure and every numbered step comes from the one element list below, so a picture and
 its step text cannot disagree. The GPIO numbers are checked against
-components/stark_board/board_devkitc1_kit.c before anything is written; a mismatch fails.
+components/akn_board/board_devkitc1_kit.c before anything is written; a mismatch fails.
 
 Usage:  scripts/gen_kit_assembly.py            (writes the HTML)
         scripts/gen_kit_assembly.py --out FILE (writes it elsewhere; scripts/check.sh compares)
@@ -17,7 +17,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "docs" / "bringup" / "kit" / "assembly.html"
-BOARD_SRC = REPO / "components" / "stark_board" / "board_devkitc1_kit.c"
+BOARD_SRC = REPO / "components" / "akn_board" / "board_devkitc1_kit.c"
 
 # ---------------------------------------------------------------------------------------------
 # Pin contract (checked against the board source)
@@ -818,7 +818,7 @@ STAGES = [
          cmds=True,
          post=["Yükleme ve test bitince <b>USB kablosunu çıkar</b>. Bundan sonra her aşamada sıra "
                "hep aynı: <b>USB çıkar → parçaları tak → kontrol et → USB tak → test et</b>."],
-         check="Konsolda <code>boot: stark-one …</code> satırları, kart adı <code>devkitc1-kit</code>, "
+         check="Konsolda <code>boot: akn-one …</code> satırları, kart adı <code>devkitc1-kit</code>, "
                "<code>boot: ui_ready in … ms</code>; reset döngüsü yok. <code>storage: no card</code> "
                "ve NFC'nin bulunamadığını söyleyen satır şu an normaldir.",
          trouble="<i>Failed to connect</i>: BOOT düğmesini basılı tut, RST'ye bir kez bas, BOOT'u "
@@ -898,7 +898,7 @@ STAGES = [
                "veya çöp var mı? Not al. <b>Burada ana cihaz hazır</b>: ESP32 + ekran + butonlar.",
          trouble="Ekran karanlık: BLK kablosu (küçük board j18 → i63) ve VCC (j58 → + ray). Arka "
                  "ışık var ama beyaz/gri: SCL/SDA/DC/RES yerlerini kontrol et. Renkler ters, "
-                 "görüntü aynalı veya baş aşağı: kablolar doğru; ayar <code>menuconfig → STARK → "
+                 "görüntü aynalı veya baş aşağı: kablolar doğru; ayar <code>menuconfig → AKN → "
                  "Display</code> altında (INVERT, BGR, MIRROR, SWAP). Ne gördüğünü yaz, birlikte "
                  "ayarlarız.",
          zoom=(330, 180, 410, 320)),
@@ -1072,9 +1072,9 @@ def master_table():
 
 def build():
     o = ['<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">'
-         '<title>STARK ONE — Aşama aşama breadboard kurulumu</title><style>%s</style></head><body>'
+         '<title>AKN ONE — Aşama aşama breadboard kurulumu</title><style>%s</style></head><body>'
          % CSS]
-    o.append('<h1>STARK ONE — Aşama aşama breadboard kurulumu</h1>')
+    o.append('<h1>AKN ONE — Aşama aşama breadboard kurulumu</h1>')
     o.append('<p class="meta">Kart: ESP32-S3 N16R8 (DevKitC-1 pin düzeni) · Firmware: '
              '<code>scripts/build.sh --docker --kit</code> · Bu kılavuz <b>nereye ne takılacağını'
              '</b> anlatır; her bağlantının elektriksel açıklaması <code>wiring.pdf</code>\'tedir. '

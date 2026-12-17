@@ -1,4 +1,4 @@
-# STARK-0703 on the production image (ADR-0023 §4, §9). The real transport and HAL: pin 38 is opened
+# AKN-0703 on the production image (ADR-0023 §4, §9). The real transport and HAL: pin 38 is opened
 # as an input with a pull-up, which esp-emu reads as high (docs/VALIDATION.md §2), and the Measure
 # row takes the 20 ms gate through the real GPIO interrupt service (installed with the IRAM flag),
 # the IRAM edge handler, the CPU cycle counter and the window wait. Nothing drives the pad, so no
@@ -14,11 +14,11 @@ presses = [
     { key = "UP", at_ms = 400, hold_ms = 60 },     # Storage
     { key = "UP", at_ms = 550, hold_ms = 60 },     # Settings
     { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 1300, hold_ms = 60 },     # IR
-    { key = "UP", at_ms = 1450, hold_ms = 60 },    # I2C (STARK-0704)
+    { key = "UP", at_ms = 1450, hold_ms = 60 },    # I2C (AKN-0704)
     { key = "UP", at_ms = 1600, hold_ms = 60 },    # GPIO
     { key = "OK", at_ms = 1800, hold_ms = 60 },    # open the app
     { key = "OK", at_ms = 2050, hold_ms = 60 },    # pin 38

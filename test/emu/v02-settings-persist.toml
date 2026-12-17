@@ -1,4 +1,4 @@
-# STARK-0205 on the production image (ROADMAP V0.2 exit 1, software half):
+# AKN-0205 on the production image (ROADMAP V0.2 exit 1, software half):
 # Settings -> brightness down twice, volume down once -> BACK commits both to
 # NVS -> reboot (phase 1, same flash) -> loaded and applied. Then Restore
 # defaults (confirmed) -> BACK -> reboot (phase 2) -> defaults loaded from

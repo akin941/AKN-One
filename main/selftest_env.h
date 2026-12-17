@@ -1,13 +1,13 @@
 /*
  * selftest_env.h — the composition root's self-test: what the checks and the report export need
- * from the rest of the firmware, as one table of calls (TASKS.md STARK-0707, ADR-0023 §8).
+ * from the rest of the firmware, as one table of calls (TASKS.md AKN-0707, ADR-0023 §8).
  *
  * selftest_checks.c and selftest_export.c are pure over this table: they include no ESP-IDF
  * header and no service's implementation, so the host tests give them an environment they can
  * make healthy or break one call at a time (a corrupted RAM word, a flash size mismatch, a card
  * that fails at each step, a module that declares and does not ACK, a drop count of one, a stack
  * of 128 B). selftest_target.c fills the same table from the real services and registers the
- * checks (the root may require anything, so stark_diag gains no edge).
+ * checks (the root may require anything, so akn_diag gains no edge).
  *
  * Nothing here writes to flash: the flash group has a size and a read, and no other call.
  */
@@ -16,11 +16,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "module_desc.h"
-#include "stark_diag.h"
-#include "stark_err.h"
-#include "stark_module.h"
-#include "stark_settings.h"
-#include "stark_storage.h"
+#include "akn_diag.h"
+#include "akn_err.h"
+#include "akn_module.h"
+#include "akn_settings.h"
+#include "akn_storage.h"
 
 #define SELFTEST_MODULE_LINE 80u /* characters of one module-table line in the report */
 
@@ -35,39 +35,39 @@ typedef struct {
     void (*ram_dwell)(void *p, size_t n);
 
     /* ---- flash (check 2): read-only ---------------------------------------------------------- */
-    stark_err_t (*flash_chip_size)(uint32_t *bytes);
+    akn_err_t (*flash_chip_size)(uint32_t *bytes);
     /* The running app partition: its offset and size. */
-    stark_err_t (*flash_app)(uint32_t *offset, uint32_t *size);
-    stark_err_t (*flash_read)(uint32_t offset, void *buf, size_t n);
+    akn_err_t (*flash_app)(uint32_t *offset, uint32_t *size);
+    akn_err_t (*flash_read)(uint32_t offset, void *buf, size_t n);
 
     /* ---- settings (3) ------------------------------------------------------------------------ */
-    uint8_t (*setting_get)(stark_setting_t key);
-    const stark_setting_desc_t *(*setting_desc)(stark_setting_t key);
-    stark_settings_source_t (*settings_source)(void);
+    uint8_t (*setting_get)(akn_setting_t key);
+    const akn_setting_desc_t *(*setting_desc)(akn_setting_t key);
+    akn_settings_source_t (*settings_source)(void);
 
     /* ---- storage (4, and the report) --------------------------------------------------------- */
-    stark_storage_state_t (*storage_state)(void);
-    const char *(*storage_state_text)(stark_storage_state_t state);
-    stark_err_t (*storage_open)(stark_dir_t dir, const char *name, stark_file_mode_t mode,
-                                stark_file_t **out);
-    stark_err_t (*storage_read)(stark_file_t *f, void *buf, size_t len, size_t *got);
-    stark_err_t (*storage_write)(stark_file_t *f, const void *buf, size_t len);
-    stark_err_t (*storage_close)(stark_file_t *f);
-    void (*storage_discard)(stark_file_t *f);
-    stark_err_t (*storage_remove)(stark_dir_t dir, const char *name);
-    stark_err_t (*storage_list)(stark_dir_t dir, stark_storage_list_fn fn, void *ctx);
+    akn_storage_state_t (*storage_state)(void);
+    const char *(*storage_state_text)(akn_storage_state_t state);
+    akn_err_t (*storage_open)(akn_dir_t dir, const char *name, akn_file_mode_t mode,
+                                akn_file_t **out);
+    akn_err_t (*storage_read)(akn_file_t *f, void *buf, size_t len, size_t *got);
+    akn_err_t (*storage_write)(akn_file_t *f, const void *buf, size_t len);
+    akn_err_t (*storage_close)(akn_file_t *f);
+    void (*storage_discard)(akn_file_t *f);
+    akn_err_t (*storage_remove)(akn_dir_t dir, const char *name);
+    akn_err_t (*storage_list)(akn_dir_t dir, akn_storage_list_fn fn, void *ctx);
 
     /* ---- module bus (5, and the report) ------------------------------------------------------ */
-    size_t (*module_list)(stark_module_entry_t *out, size_t max);
+    size_t (*module_list)(akn_module_entry_t *out, size_t max);
     /* The slot's ID EEPROM address; an error for a slot the board does not have. */
-    stark_err_t (*eeprom_addr)(uint8_t slot, uint8_t *addr);
-    /* An address-only probe: STARK_OK on an ACK, STARK_ERR_NOT_FOUND on a NACK, STARK_ERR_STATE
+    akn_err_t (*eeprom_addr)(uint8_t slot, uint8_t *addr);
+    /* An address-only probe: AKN_OK on an ACK, AKN_ERR_NOT_FOUND on a NACK, AKN_ERR_STATE
      * without a bus, anything else is a bus fault. */
-    stark_err_t (*i2c_probe)(uint8_t addr);
+    akn_err_t (*i2c_probe)(uint8_t addr);
 
     /* ---- events and stacks (6, and the report) ----------------------------------------------- */
-    stark_err_t (*diag_snapshot)(stark_diag_snapshot_t *out);
-    size_t (*diag_tasks)(stark_diag_task_t *out, size_t max);
+    akn_err_t (*diag_snapshot)(akn_diag_snapshot_t *out);
+    size_t (*diag_tasks)(akn_diag_task_t *out, size_t max);
 
     /* ---- report ------------------------------------------------------------------------------ */
     const char *version;
@@ -77,5 +77,5 @@ typedef struct {
     size_t (*module_lines)(char (*lines)[SELFTEST_MODULE_LINE], size_t max);
     /* The newest whole lines of the log ring (at most max bytes), left in place. */
     size_t (*log_tail)(char *buf, size_t max);
-    size_t (*results)(stark_selftest_row_t *out, size_t max);
+    size_t (*results)(akn_selftest_row_t *out, size_t max);
 } selftest_env_t;

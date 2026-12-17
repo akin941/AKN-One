@@ -1,5 +1,5 @@
 /*
- * test_subghz_service.c — the Sub-GHz module service (TASKS.md STARK-0601,
+ * test_subghz_service.c — the Sub-GHz module service (TASKS.md AKN-0601,
  * ADR-0022 §2) over the real module core, a fake 24C02 for the descriptor and
  * the fake CC1101 for the chip: a descriptor alone never confirms the radio,
  * the chip's own answer does, and everything that can go wrong on the way ends
@@ -21,7 +21,7 @@ static module_core_t s_mc;
 static subghz_svc_t s_svc;
 static uint32_t s_now;
 static bool s_open;
-static stark_err_t s_open_err;
+static akn_err_t s_open_err;
 static unsigned s_opens, s_closes, s_claims, s_releases, s_xfers, s_changes;
 static unsigned s_fail_from; /* 1-based xfer after open from which every xfer fails */
 static unsigned s_open_xfers;
@@ -34,13 +34,13 @@ typedef struct {
 static logged_t s_log[32];
 static size_t s_nlog;
 
-static stark_err_t mc_probe(void *ctx, uint8_t addr)
+static akn_err_t mc_probe(void *ctx, uint8_t addr)
 {
     (void)ctx;
     return fake_24c02_probe(addr);
 }
 
-static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
+static akn_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, size_t len)
 {
     (void)ctx;
     return fake_24c02_read_at(addr, off, buf, len);
@@ -49,44 +49,44 @@ static stark_err_t mc_read(void *ctx, uint8_t addr, uint8_t off, uint8_t *buf, s
 static const module_io_t k_mio = {mc_probe, mc_read, NULL, NULL, NULL};
 static const module_wiring_t k_board[] = {{A0, 40, 41, 42}, {A1, -1, -1, -1}}; /* ADR-0021 §5 */
 
-static size_t io_list(void *ctx, stark_module_entry_t *out, size_t max)
+static size_t io_list(void *ctx, akn_module_entry_t *out, size_t max)
 {
     (void)ctx;
     return module_core_list(&s_mc, out, max) + s_list_extra;
 }
 
-static stark_err_t io_claim(void *ctx, uint8_t slot, stark_module_lease_t *out)
+static akn_err_t io_claim(void *ctx, uint8_t slot, akn_module_lease_t *out)
 {
     (void)ctx;
     s_claims++;
-    return module_core_claim(&s_mc, slot, STARK_CAP_MOD_SPI | STARK_CAP_MOD_IRQ, "subghz", out);
+    return module_core_claim(&s_mc, slot, AKN_CAP_MOD_SPI | AKN_CAP_MOD_IRQ, "subghz", out);
 }
 
-static void io_release(void *ctx, const stark_module_lease_t *l)
+static void io_release(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     s_releases++;
     module_core_release(&s_mc, l);
 }
 
-static bool io_lease_valid(void *ctx, const stark_module_lease_t *l)
+static bool io_lease_valid(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     return module_core_lease_valid(&s_mc, l);
 }
 
-static stark_module_lease_t s_open_lease;
+static akn_module_lease_t s_open_lease;
 
-static stark_err_t io_open(void *ctx, const stark_module_lease_t *l)
+static akn_err_t io_open(void *ctx, const akn_module_lease_t *l)
 {
     (void)ctx;
     s_opens++;
-    if (s_open_err != STARK_OK) {
+    if (s_open_err != AKN_OK) {
         return s_open_err;
     }
     int cs, i0, i1;
-    stark_err_t err = module_core_lease_pins(&s_mc, l, &cs, &i0, &i1);
-    if (err != STARK_OK) {
+    akn_err_t err = module_core_lease_pins(&s_mc, l, &cs, &i0, &i1);
+    if (err != AKN_OK) {
         return err;
     }
     TEST_ASSERT_EQUAL(40, cs); /* the lease carries slot 0's lines: no pin number in the service */
@@ -95,7 +95,7 @@ static stark_err_t io_open(void *ctx, const stark_module_lease_t *l)
     s_open_lease = *l;
     s_open = true;
     s_open_xfers = 0;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void io_close(void *ctx)
@@ -105,16 +105,16 @@ static void io_close(void *ctx)
     s_open = false;
 }
 
-static stark_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+static akn_err_t io_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)ctx;
     s_xfers++;
     /* like production: a closed transport or a stale lease reaches nothing */
     if (!s_open || !module_core_lease_valid(&s_mc, &s_open_lease)) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     if (s_fail_from != 0 && ++s_open_xfers >= s_fail_from) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     return fake_cc1101_xfer(tx, rx, len);
 }
@@ -143,7 +143,7 @@ static void io_changed(void *ctx, bool ready)
 {
     (void)ctx;
     s_changes++;
-    module_core_confirm(&s_mc, STARK_CAP_SUBGHZ, ready); /* main/module_bridge.c's job */
+    module_core_confirm(&s_mc, AKN_CAP_SUBGHZ, ready); /* main/module_bridge.c's job */
 }
 
 /* No receiver and no notify: this file never measures or captures. */
@@ -159,7 +159,7 @@ void setUp(void)
     subghz_svc_init(&s_svc, &k_io);
     s_now = 10000;
     s_open = false;
-    s_open_err = STARK_OK;
+    s_open_err = AKN_OK;
     s_opens = s_closes = s_claims = s_releases = s_xfers = s_changes = 0;
     s_fail_from = 0;
     s_list_extra = 0;
@@ -215,7 +215,7 @@ static void test_other_modules_do_not_start_the_service(void)
 {
     fit(A0, FAKE_MODULE_SPI_IRQ); /* wired for SPI and IRQ, but no radio */
     fit(A1, FAKE_MODULE_NFC_CARRIER);
-    module_core_provide(&s_mc, STARK_MODULE_ONBOARD, "IR", STARK_CAP_IR_TX);
+    module_core_provide(&s_mc, AKN_MODULE_ONBOARD, "IR", AKN_CAP_IR_TX);
     module_ticks(2);
     subghz_svc_step(&s_svc);
     TEST_ASSERT_EQUAL(0, s_claims);
@@ -226,22 +226,22 @@ static void test_a_descriptor_alone_never_sets_the_bit(void)
 {
     fake_cc1101_present(false); /* declared, nothing behind it */
     fit_radio();
-    stark_module_entry_t e[STARK_MODULE_ENTRIES];
-    (void)module_core_list(&s_mc, e, STARK_MODULE_ENTRIES);
-    TEST_ASSERT_EQUAL(STARK_MODULE_KNOWN, e[0].state);
+    akn_module_entry_t e[AKN_MODULE_ENTRIES];
+    (void)module_core_list(&s_mc, e, AKN_MODULE_ENTRIES);
+    TEST_ASSERT_EQUAL(AKN_MODULE_KNOWN, e[0].state);
     TEST_ASSERT_EQUAL_HEX32(0x38u, e[0].declared); /* SUBGHZ | MOD_SPI | MOD_IRQ */
     subghz_svc_step(&s_svc);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
     TEST_ASSERT_EQUAL(0, s_changes);
     TEST_ASSERT_EQUAL_HEX32(0, module_core_caps(&s_mc));
-    (void)module_core_list(&s_mc, e, STARK_MODULE_ENTRIES);
+    (void)module_core_list(&s_mc, e, AKN_MODULE_ENTRIES);
     TEST_ASSERT_EQUAL_HEX32(0, e[0].confirmed);
     /* it claimed, found nothing that answers like a CC1101, and let go */
     TEST_ASSERT_EQUAL(1, s_claims);
     TEST_ASSERT_EQUAL(s_opens, s_closes);
     assert_log(0, SUBGHZ_LOG_NOT_CC1101, 0xFF, 0xFF);
-    stark_module_lease_t other;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_mc, 0, STARK_CAP_MOD_SPI, "other", &other));
+    akn_module_lease_t other;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_mc, 0, AKN_CAP_MOD_SPI, "other", &other));
 }
 
 static void test_the_chip_appearing_confirms_the_capability(void)
@@ -257,7 +257,7 @@ static void test_the_chip_appearing_confirms_the_capability(void)
     step_after(1);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
     TEST_ASSERT_EQUAL(1, s_changes);
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_SUBGHZ, module_core_caps(&s_mc));
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_SUBGHZ, module_core_caps(&s_mc));
     assert_log(1, SUBGHZ_LOG_VERSION, 0x14, 0);
     TEST_ASSERT_EQUAL(2, s_nlog);
     /* configured for the 433 MHz band, power capped, nothing sent */
@@ -276,7 +276,7 @@ static void test_a_chip_present_from_the_start(void)
     fit_radio();
     subghz_svc_step(&s_svc);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_SUBGHZ, module_core_caps(&s_mc));
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_SUBGHZ, module_core_caps(&s_mc));
     assert_log(0, SUBGHZ_LOG_VERSION, 0x14, 0);
 }
 
@@ -359,7 +359,7 @@ static void test_a_wrong_chip_swapped_in_while_ready(void)
     fake_cc1101_chip(0x00, 0x14);
     step_after(SUBGHZ_RETRY_MAX_MS);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_SUBGHZ, module_core_caps(&s_mc));
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_SUBGHZ, module_core_caps(&s_mc));
 }
 
 static void test_one_bad_answer_does_not_drop_a_ready_module(void)
@@ -395,7 +395,7 @@ static void test_removing_the_slot_withdraws_and_releases(void)
     fit_radio(); /* and it comes back */
     subghz_svc_step(&s_svc);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_SUBGHZ, module_core_caps(&s_mc));
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_SUBGHZ, module_core_caps(&s_mc));
 }
 
 static void test_a_replaced_module_is_claimed_afresh(void)
@@ -424,25 +424,25 @@ static void test_spi_errors_drop_a_ready_module_and_it_recovers(void)
     step_after(SUBGHZ_RETRY_MS); /* still failing: a rejection, said once */
     step_after(SUBGHZ_RETRY_MS);
     TEST_ASSERT_EQUAL(3, s_nlog);
-    assert_log(2, SUBGHZ_LOG_ERROR, (unsigned)STARK_ERR_IO, 0);
+    assert_log(2, SUBGHZ_LOG_ERROR, (unsigned)AKN_ERR_IO, 0);
     fake_cc1101_fault(FAKE_CC1101_NONE, 0);
     step_after(SUBGHZ_RETRY_MAX_MS);
     TEST_ASSERT_TRUE(subghz_svc_ready(&s_svc));
-    TEST_ASSERT_EQUAL_HEX32(STARK_CAP_SUBGHZ, module_core_caps(&s_mc));
+    TEST_ASSERT_EQUAL_HEX32(AKN_CAP_SUBGHZ, module_core_caps(&s_mc));
 }
 
 static void test_open_failure_releases_and_retries(void)
 {
     fit_radio();
-    s_open_err = STARK_ERR_IO;
+    s_open_err = AKN_ERR_IO;
     subghz_svc_step(&s_svc);
     TEST_ASSERT_EQUAL(1, s_nlog);
-    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)STARK_ERR_IO, 0);
+    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)AKN_ERR_IO, 0);
     TEST_ASSERT_EQUAL(1, s_releases);
-    stark_module_lease_t other;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_mc, 0, STARK_CAP_MOD_SPI, "other", &other));
+    akn_module_lease_t other;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_mc, 0, AKN_CAP_MOD_SPI, "other", &other));
     module_core_release(&s_mc, &other);
-    s_open_err = STARK_OK;
+    s_open_err = AKN_OK;
     step_after(SUBGHZ_RETRY_MS - 1);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
     step_after(1);
@@ -452,8 +452,8 @@ static void test_open_failure_releases_and_retries(void)
 static void test_a_slot_held_by_someone_else_is_retried_quietly(void)
 {
     fit_radio();
-    stark_module_lease_t other;
-    TEST_ASSERT_EQUAL(STARK_OK, module_core_claim(&s_mc, 0, STARK_CAP_MOD_SPI, "other", &other));
+    akn_module_lease_t other;
+    TEST_ASSERT_EQUAL(AKN_OK, module_core_claim(&s_mc, 0, AKN_CAP_MOD_SPI, "other", &other));
     subghz_svc_step(&s_svc);
     subghz_svc_step(&s_svc);
     TEST_ASSERT_EQUAL(2, s_claims);
@@ -469,11 +469,11 @@ static void test_a_reset_that_never_completes_is_an_error_not_a_hang(void)
     fit_radio();
     uint8_t srx = 0x34;
     uint8_t rx;
-    TEST_ASSERT_EQUAL(STARK_OK, fake_cc1101_xfer(&srx, &rx, 1)); /* RX, then wedged */
+    TEST_ASSERT_EQUAL(AKN_OK, fake_cc1101_xfer(&srx, &rx, 1)); /* RX, then wedged */
     fake_cc1101_fault(FAKE_CC1101_STUCK, -1);
     subghz_svc_step(&s_svc);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
-    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)STARK_ERR_TIMEOUT, 0);
+    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)AKN_ERR_TIMEOUT, 0);
     TEST_ASSERT_TRUE(s_now - 10000u <= 2u * CC1101_RESET_TIMEOUT_MS);
     TEST_ASSERT_EQUAL(s_opens, s_closes);
     fake_cc1101_fault(FAKE_CC1101_NONE, 0);
@@ -487,7 +487,7 @@ static void test_a_configuration_that_fails_is_an_error(void)
     s_fail_from = 5; /* reset takes two transfers and detection two: SIDLE is the fifth */
     subghz_svc_step(&s_svc);
     TEST_ASSERT_FALSE(subghz_svc_ready(&s_svc));
-    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)STARK_ERR_IO, 0);
+    assert_log(0, SUBGHZ_LOG_ERROR, (unsigned)AKN_ERR_IO, 0);
     TEST_ASSERT_EQUAL_HEX32(0, module_core_caps(&s_mc));
     s_fail_from = 0;
     step_after(SUBGHZ_RETRY_MS);

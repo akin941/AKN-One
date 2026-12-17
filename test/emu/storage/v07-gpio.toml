@@ -1,4 +1,4 @@
-# STARK-0702 on the test image (ADR-0023 §3, §9): the GPIO app over the test-only pad model
+# AKN-0702 on the test image (ADR-0023 §3, §9): the GPIO app over the test-only pad model
 # (the fifth substitution), slot 0 empty, so five pins are on offer. An output on pin 38 needs
 # the confirmation: BACK on it arms and drives nothing, a second confirmation arms the pin and
 # drives it low, Toggle flips it with no second dialog. A short to ground from outside
@@ -21,8 +21,8 @@ presses = [
     { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (6 of 8)
     { key = "DOWN", at_ms = 1720, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (7 of 8)
     { key = "DOWN", at_ms = 1940, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (8 of 8)
-    { key = "DOWN", at_ms = 2060, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 2180, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "DOWN", at_ms = 2060, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 2180, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
     { key = "OK", at_ms = 2400, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # open pin 38
     { key = "RIGHT", at_ms = 3200, hold_ms = 60 },  # Mode: Input, Output (1 of 2)

@@ -1,5 +1,5 @@
 /*
- * test_fw_update.c — the firmware update's state machine (TASKS.md STARK-1502 AC 1, ADR-0040 §2-3).
+ * test_fw_update.c — the firmware update's state machine (TASKS.md AKN-1502 AC 1, ADR-0040 §2-3).
  * The full path IDLE → … → CONFIRMED and → ROLLED_BACK; every side exit (disarm, refused,
  * decline, apply failed) with its reason; the start from each boot state; and the whole
  * state × event table, so every event outside its one state is refused and leaves the state
@@ -26,15 +26,15 @@ static void is(fw_state_t want)
 static void to_ready(void)
 {
     memset(&s_info, 0, sizeof(s_info));
-    strcpy(s_info.project, "stark-one");
+    strcpy(s_info.project, "akn-one");
     strcpy(s_info.version, "v2.0.0");
     s_info.size = 1234u;
     fw_update_boot(&s_u, FW_BOOT_NORMAL);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
     is(FW_RECEIVING);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_staged(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_staged(&s_u));
     is(FW_VERIFYING);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_verified(&s_u, FW_OK, &s_info));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_verified(&s_u, FW_OK, &s_info));
     is(FW_READY);
 }
 
@@ -43,11 +43,11 @@ static void test_happy_path_to_confirmed(void)
     to_ready();
     TEST_ASSERT_EQUAL_STRING("v2.0.0", s_u.image.version);
     TEST_ASSERT_EQUAL_UINT32(1234u, s_u.image.size);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_confirm(&s_u));
     is(FW_APPLYING);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_applied(&s_u, true));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_applied(&s_u, true));
     is(FW_PENDING_VERIFY);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_self_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_self_confirm(&s_u));
     is(FW_CONFIRMED);
     TEST_ASSERT_EQUAL(FW_WHY_NONE, fw_update_why(&s_u));
     TEST_ASSERT_EQUAL(FW_OK, fw_update_verdict(&s_u));
@@ -56,40 +56,40 @@ static void test_happy_path_to_confirmed(void)
 static void test_pending_to_rolled_back(void)
 {
     to_ready();
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_confirm(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_applied(&s_u, true));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_rollback(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_applied(&s_u, true));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_rollback(&s_u));
     is(FW_ROLLED_BACK);
 }
 
 static void test_side_exits_and_reasons(void)
 {
     fw_update_boot(&s_u, FW_BOOT_NORMAL);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_disarm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_disarm(&s_u));
     is(FW_IDLE);
     TEST_ASSERT_EQUAL(FW_WHY_NONE, fw_update_why(&s_u));
 
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_staged(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_verified(&s_u, FW_REJ_SHA_MISMATCH, NULL));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_staged(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_verified(&s_u, FW_REJ_SHA_MISMATCH, NULL));
     is(FW_IDLE);
     TEST_ASSERT_EQUAL(FW_WHY_REFUSED, fw_update_why(&s_u));
     TEST_ASSERT_EQUAL_STRING("sha-256 mismatch", fw_verdict_str(fw_update_verdict(&s_u)));
 
     /* Arming again clears the last reason. */
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
     TEST_ASSERT_EQUAL(FW_WHY_NONE, fw_update_why(&s_u));
     TEST_ASSERT_EQUAL(FW_PENDING, fw_update_verdict(&s_u));
 
     to_ready();
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_decline(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_decline(&s_u));
     is(FW_IDLE);
     TEST_ASSERT_EQUAL(FW_WHY_NONE, fw_update_why(&s_u));
 
     to_ready();
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_confirm(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_applied(&s_u, false));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_applied(&s_u, false));
     is(FW_IDLE);
     TEST_ASSERT_EQUAL(FW_WHY_APPLY_FAILED, fw_update_why(&s_u));
 }
@@ -100,7 +100,7 @@ static void test_every_refusal_reason_returns_to_idle(void)
         fw_update_boot(&s_u, FW_BOOT_NORMAL);
         fw_update_arm(&s_u);
         fw_update_staged(&s_u);
-        TEST_ASSERT_EQUAL(STARK_OK, fw_update_verified(&s_u, (fw_verdict_t)v, NULL));
+        TEST_ASSERT_EQUAL(AKN_OK, fw_update_verified(&s_u, (fw_verdict_t)v, NULL));
         is(FW_IDLE);
         TEST_ASSERT_EQUAL(FW_WHY_REFUSED, fw_update_why(&s_u));
         TEST_ASSERT_EQUAL(v, fw_update_verdict(&s_u));
@@ -112,8 +112,8 @@ static void test_verified_arguments(void)
     fw_update_boot(&s_u, FW_BOOT_NORMAL);
     fw_update_arm(&s_u);
     fw_update_staged(&s_u);
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fw_update_verified(&s_u, FW_PENDING, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, fw_update_verified(&s_u, FW_OK, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fw_update_verified(&s_u, FW_PENDING, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, fw_update_verified(&s_u, FW_OK, NULL));
     is(FW_VERIFYING);
 }
 
@@ -123,16 +123,16 @@ static void test_boot_states(void)
     is(FW_IDLE);
     fw_update_boot(&s_u, FW_BOOT_PENDING);
     is(FW_PENDING_VERIFY);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_self_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_self_confirm(&s_u));
     is(FW_CONFIRMED);
     fw_update_boot(&s_u, FW_BOOT_ROLLED_BACK);
     is(FW_ROLLED_BACK);
     /* A later update starts from either outcome. */
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
     is(FW_RECEIVING);
     fw_update_boot(&s_u, FW_BOOT_PENDING);
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_self_confirm(&s_u));
-    TEST_ASSERT_EQUAL(STARK_OK, fw_update_arm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_self_confirm(&s_u));
+    TEST_ASSERT_EQUAL(AKN_OK, fw_update_arm(&s_u));
     is(FW_RECEIVING);
 }
 
@@ -151,7 +151,7 @@ enum {
     E_COUNT
 };
 
-static stark_err_t fire(int e)
+static akn_err_t fire(int e)
 {
     switch (e) {
         case E_ARM:
@@ -238,11 +238,11 @@ static void test_state_event_table(void)
         for (int e = 0; e < E_COUNT; e++) {
             reach((fw_state_t)s);
             fw_state_t want = (fw_state_t)s;
-            stark_err_t want_err = STARK_ERR_STATE;
+            akn_err_t want_err = AKN_ERR_STATE;
             for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
                 if (ok[i].from == (fw_state_t)s && ok[i].event == e) {
                     want = ok[i].to;
-                    want_err = STARK_OK;
+                    want_err = AKN_OK;
                     accepted++;
                 }
             }
@@ -260,11 +260,11 @@ static void test_pending_verify_holds(void)
         if (e == E_SELF || e == E_ROLLBACK) {
             continue;
         }
-        TEST_ASSERT_EQUAL(STARK_ERR_STATE, fire(e));
+        TEST_ASSERT_EQUAL(AKN_ERR_STATE, fire(e));
         is(FW_PENDING_VERIFY);
     }
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, fw_update_applied(&s_u, false));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, fw_update_verified(&s_u, FW_REJ_SHORT, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, fw_update_applied(&s_u, false));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, fw_update_verified(&s_u, FW_REJ_SHORT, NULL));
     is(FW_PENDING_VERIFY);
 }
 

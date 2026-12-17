@@ -1,4 +1,4 @@
-# STARK-0701 on the production image (ADR-0023 §3, §9). The lab service starts after the
+# AKN-0701 on the production image (ADR-0023 §3, §9). The lab service starts after the
 # module table is read; esp-emu answers at 0x50 with a blank EEPROM, so slot 0 reads generic
 # (a device answered) and its three lines are withdrawn: the board offers exactly the two
 # lab UART pins, 38 and 39. Nothing is driven (the service drives a pin only when an app

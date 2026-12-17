@@ -1,4 +1,4 @@
-# STARK-1108, the V2 RFID/1-Wire exit soak, on the LF test image (ADR-0035): three passes of the whole
+# AKN-1108, the V2 RFID/1-Wire exit soak, on the LF test image (ADR-0035): three passes of the whole
 # user path — open the app, read an EM4100 tag, read a HID card, scan the 1-Wire bus (a DS18B20 and
 # a DS1990A), save the read and the scan to the card (lf_0001 … lf_0003, each read back and
 # matching), leave — with the module pulled and plugged back between passes 2 and 3. Gates:

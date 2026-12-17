@@ -1,13 +1,13 @@
 /*
  * esp_log.h — host UI test port shim (Tier 4B, docs/VALIDATION.md). NOT
- * ESP-IDF: just enough of the esp_log surface for stark_log.h's macros, so
- * production stark_ui/stark_app sources build on the host. Only the UI port
+ * ESP-IDF: just enough of the esp_log surface for akn_log.h's macros, so
+ * production akn_ui/akn_app sources build on the host. Only the UI port
  * targets see this directory; pure-core tests never do (TESTING.md §2).
  * Output is captured by test/host/port/ui_port_log.c for assertions.
  */
 #pragma once
 
-/* A plain int (ESP-IDF uses an enum): stark_log.h compares levels with int,
+/* A plain int (ESP-IDF uses an enum): akn_log.h compares levels with int,
  * and clang would treat a non-negative enum as unsigned (-Wsign-compare). */
 typedef int esp_log_level_t;
 #define ESP_LOG_NONE    0

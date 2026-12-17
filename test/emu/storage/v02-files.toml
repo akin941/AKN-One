@@ -1,10 +1,10 @@
-# STARK-0203 on the storage test image (ADR-0018): Storage -> Write test
+# AKN-0203 on the storage test image (ADR-0018): Storage -> Write test
 # streams 100 kB to captures/wtest.bin through the file helpers (atomic
 # write) on the app worker and reads it back byte-identical (byte compare +
 # CRC-32) while the UI task keeps rendering — the frame count during the
 # test must be non-zero (a count, never a duration). A second run replaces
 # the file atomically. No orphaned temp file is ever swept. ROADMAP V0.2
-# exit 2, software half (STARK-0207 adds input during the write).
+# exit 2, software half (AKN-0207 adds input during the write).
 name = "emu-v02-files"
 image = "storage"
 end_ms = 14200

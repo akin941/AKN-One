@@ -1,5 +1,5 @@
 /*
- * test_em4100.c — EM4100 decode against the generated vectors (TASKS.md STARK-1101,
+ * test_em4100.c — EM4100 decode against the generated vectors (TASKS.md AKN-1101,
  * scripts/gen_lf_vectors.py): every built tag read back with its rate, polarity and frame
  * count; single frames with one bit flipped, a truncated frame and noise reported as the
  * failure they are; the frame checker and the Manchester demodulator on their own.
@@ -80,9 +80,9 @@ static void test_vectors(void)
     for (size_t i = 0u; i < FAKE_LF_EM_VECS; i++) {
         const fake_lf_em_vec_t *v = &k_lf_em_vecs[i];
         em4100_tag_t t;
-        stark_err_t err = em4100_decode(v->sym, v->n, &t);
+        akn_err_t err = em4100_decode(v->sym, v->n, &t);
         if (v->fail == EM4100_OK) {
-            TEST_ASSERT_EQUAL_MESSAGE(STARK_OK, err, v->name);
+            TEST_ASSERT_EQUAL_MESSAGE(AKN_OK, err, v->name);
             TEST_ASSERT_EQUAL_HEX8_MESSAGE(v->version, t.version, v->name);
             TEST_ASSERT_EQUAL_HEX32_MESSAGE(v->id, t.id, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(v->rate, t.rate, v->name);
@@ -92,7 +92,7 @@ static void test_vectors(void)
             TEST_ASSERT_EQUAL_MESSAGE(EM4100_OK, t.fail, v->name);
             ok++;
         } else {
-            TEST_ASSERT_EQUAL_MESSAGE(STARK_ERR_NOT_FOUND, err, v->name);
+            TEST_ASSERT_EQUAL_MESSAGE(AKN_ERR_NOT_FOUND, err, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(v->fail, t.fail, v->name);
             TEST_ASSERT_EQUAL_MESSAGE(0, t.frames, v->name);
         }
@@ -106,7 +106,7 @@ static void test_every_prefix_is_safe(void)
     const fake_lf_em_vec_t *v = &k_lf_em_vecs[0];
     for (uint16_t n = 0u; n <= v->n; n++) {
         em4100_tag_t t;
-        if (em4100_decode(v->sym, n, &t) == STARK_OK) {
+        if (em4100_decode(v->sym, n, &t) == AKN_OK) {
             TEST_ASSERT_EQUAL_HEX32(v->id, t.id);
         }
     }
@@ -116,9 +116,9 @@ static void test_bad_args(void)
 {
     em4100_tag_t t;
     lf_sym_t s = 256;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, em4100_decode(NULL, 1u, &t));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, em4100_decode(&s, 1u, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_NOT_FOUND, em4100_decode(&s, 0u, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, em4100_decode(NULL, 1u, &t));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, em4100_decode(&s, 1u, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND, em4100_decode(&s, 0u, &t));
     TEST_ASSERT_EQUAL(EM4100_NO_HEADER, t.fail);
 }
 

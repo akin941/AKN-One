@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 emu_shards.py — split an emulator image's scenario list into N shards for parallel CI
-jobs (STARK-0708).
+jobs (AKN-0708).
 
 The emulator test-image scenarios (test/emu/storage/*.toml, 39 and growing) took about an
 hour run one after the other. CI now runs them as a matrix of shards, each shard a job that

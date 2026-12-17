@@ -1,5 +1,5 @@
 /*
- * test_hid_run.c — the USB-HID runner (TASKS.md STARK-1203, scripts/gen_hid_vectors.py): report
+ * test_hid_run.c — the USB-HID runner (TASKS.md AKN-1203, scripts/gen_hid_vectors.py): report
  * sequences against the reference, the 10 ms pacing on every accepted vector, an abort at every
  * millisecond of a run and a sink failure at every report (each ending with one release), a
  * trailing delay, the clock's wrap, and scripts the policy refuses never started.
@@ -186,7 +186,7 @@ static void test_sink_failure_at_every_report(void)
 
 static void test_trailing_delay_is_waited_out(void)
 {
-    static const char k[] = "# stark-hid v1\nTEXT a\nDELAY 100\n";
+    static const char k[] = "# akn-hid v1\nTEXT a\nDELAY 100\n";
     hid_script_t s;
     hid_run_t r;
     reset_sink();
@@ -236,8 +236,8 @@ static void test_refused_scripts_never_start(void)
     /* An overflowed step array (300 TAB lines into 4 steps). */
     static char big[16 + 300 * 4];
     size_t n = 0u;
-    memcpy(big, "# stark-hid v1\n", 15u);
-    n = 15u;
+    memcpy(big, "# akn-hid v1\n", 13u);
+    n = 13u;
     for (unsigned i = 0u; i < 300u; i++) {
         memcpy(big + n, "TAB\n", 4u);
         n += 4u;

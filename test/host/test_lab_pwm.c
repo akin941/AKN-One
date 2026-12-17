@@ -1,12 +1,12 @@
 /*
- * test_lab_pwm.c — the GPIO tool's PWM and pulse rules (components/stark_lab/lab_pwm.c, TASKS.md
- * STARK-0702, ADR-0023 §4): the limits at every edge, the LEDC arithmetic swept over every
+ * test_lab_pwm.c — the GPIO tool's PWM and pulse rules (components/akn_lab/lab_pwm.c, TASKS.md
+ * AKN-0702, ADR-0023 §4): the limits at every edge, the LEDC arithmetic swept over every
  * frequency in range, the frequency ladder, the duty step and the pulse widths. Software only: it
  * proves the arithmetic and the bounds, never a waveform (ROADMAP V1 exit 13).
  */
 #include <stdio.h>
 #include "lab_pwm.h"
-#include "stark_lab.h"
+#include "akn_lab.h"
 #include "unity.h"
 
 void setUp(void)
@@ -41,7 +41,7 @@ static void test_every_frequency_is_reachable_within_the_stated_error(void)
 {
     uint32_t worst_ppm = 0;
     uint32_t worst_hz = 0;
-    for (uint32_t hz = STARK_LAB_PWM_HZ_MIN; hz <= STARK_LAB_PWM_HZ_MAX; hz++) {
+    for (uint32_t hz = AKN_LAB_PWM_HZ_MIN; hz <= AKN_LAB_PWM_HZ_MAX; hz++) {
         lab_pwm_plan_t p;
         TEST_ASSERT_TRUE(lab_pwm_plan(hz, 50, &p));
         TEST_ASSERT_TRUE(p.divider_q8 >= LAB_PWM_DIV_Q8_MIN);
@@ -66,7 +66,7 @@ static void test_every_frequency_is_reachable_within_the_stated_error(void)
 }
 
 /* Every 1 % duty step is a distinct tick count, 0 is 0 and 100 is the top of the 10-bit range
- * that stark_hal_pwm_set_duty_pct() uses. */
+ * that akn_hal_pwm_set_duty_pct() uses. */
 static void test_every_duty_step_is_a_distinct_tick_count(void)
 {
     uint32_t last = 0;
@@ -98,10 +98,10 @@ static void test_a_clock_that_leaves_the_divider_range_is_refused(void)
 /* The ladder: 100, 200, ... 900, 1000, ... 9000, 10000, ... 40000, both ways, no gaps. */
 static void test_the_frequency_ladder_crosses_every_decade(void)
 {
-    uint32_t hz = STARK_LAB_PWM_HZ_MIN;
+    uint32_t hz = AKN_LAB_PWM_HZ_MIN;
     unsigned steps = 0;
     for (;;) {
-        uint32_t next = stark_lab_pwm_step_hz(hz, +1);
+        uint32_t next = akn_lab_pwm_step_hz(hz, +1);
         if (next == hz) {
             break;
         }
@@ -113,7 +113,7 @@ static void test_the_frequency_ladder_crosses_every_decade(void)
     TEST_ASSERT_EQUAL_UINT(21, steps); /* 22 rungs: 9 + 9 + 4 */
     steps = 0;
     for (;;) {
-        uint32_t next = stark_lab_pwm_step_hz(hz, -1);
+        uint32_t next = akn_lab_pwm_step_hz(hz, -1);
         if (next == hz) {
             break;
         }
@@ -123,44 +123,44 @@ static void test_the_frequency_ladder_crosses_every_decade(void)
     }
     TEST_ASSERT_EQUAL_UINT32(100u, hz);
     TEST_ASSERT_EQUAL_UINT(21, steps);
-    TEST_ASSERT_EQUAL_UINT32(1000u, stark_lab_pwm_step_hz(900, +1));
-    TEST_ASSERT_EQUAL_UINT32(900u, stark_lab_pwm_step_hz(1000, -1));
-    TEST_ASSERT_EQUAL_UINT32(10000u, stark_lab_pwm_step_hz(9000, +1));
-    TEST_ASSERT_EQUAL_UINT32(9000u, stark_lab_pwm_step_hz(10000, -1));
-    TEST_ASSERT_EQUAL_UINT32(30000u, stark_lab_pwm_step_hz(40000, -1));
+    TEST_ASSERT_EQUAL_UINT32(1000u, akn_lab_pwm_step_hz(900, +1));
+    TEST_ASSERT_EQUAL_UINT32(900u, akn_lab_pwm_step_hz(1000, -1));
+    TEST_ASSERT_EQUAL_UINT32(10000u, akn_lab_pwm_step_hz(9000, +1));
+    TEST_ASSERT_EQUAL_UINT32(9000u, akn_lab_pwm_step_hz(10000, -1));
+    TEST_ASSERT_EQUAL_UINT32(30000u, akn_lab_pwm_step_hz(40000, -1));
 }
 
 /* Off the ladder: the next rung in the direction; outside the range: clamped in; zero: unchanged.
  */
 static void test_off_the_ladder_and_outside_the_range(void)
 {
-    TEST_ASSERT_EQUAL_UINT32(2000u, stark_lab_pwm_step_hz(1500, +1));
-    TEST_ASSERT_EQUAL_UINT32(1000u, stark_lab_pwm_step_hz(1500, -1));
-    TEST_ASSERT_EQUAL_UINT32(200u, stark_lab_pwm_step_hz(150, +1));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pwm_step_hz(150, -1));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pwm_step_hz(50, +1)); /* below the range: into it */
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pwm_step_hz(0, +1));
-    TEST_ASSERT_EQUAL_UINT32(50u, stark_lab_pwm_step_hz(50, -1)); /* never moves further out */
-    TEST_ASSERT_EQUAL_UINT32(40000u, stark_lab_pwm_step_hz(50000, +1));
+    TEST_ASSERT_EQUAL_UINT32(2000u, akn_lab_pwm_step_hz(1500, +1));
+    TEST_ASSERT_EQUAL_UINT32(1000u, akn_lab_pwm_step_hz(1500, -1));
+    TEST_ASSERT_EQUAL_UINT32(200u, akn_lab_pwm_step_hz(150, +1));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pwm_step_hz(150, -1));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pwm_step_hz(50, +1)); /* below the range: into it */
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pwm_step_hz(0, +1));
+    TEST_ASSERT_EQUAL_UINT32(50u, akn_lab_pwm_step_hz(50, -1)); /* never moves further out */
+    TEST_ASSERT_EQUAL_UINT32(40000u, akn_lab_pwm_step_hz(50000, +1));
     TEST_ASSERT_EQUAL_UINT32(40000u,
-                             stark_lab_pwm_step_hz(50000, -1)); /* above the range: onto its top */
-    TEST_ASSERT_EQUAL_UINT32(2500u, stark_lab_pwm_step_hz(2500, 0));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pwm_step_hz(100, -1));
-    TEST_ASSERT_EQUAL_UINT32(40000u, stark_lab_pwm_step_hz(40000, +1));
+                             akn_lab_pwm_step_hz(50000, -1)); /* above the range: onto its top */
+    TEST_ASSERT_EQUAL_UINT32(2500u, akn_lab_pwm_step_hz(2500, 0));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pwm_step_hz(100, -1));
+    TEST_ASSERT_EQUAL_UINT32(40000u, akn_lab_pwm_step_hz(40000, +1));
     /* every result of a step is a valid frequency, from every start in range */
-    for (uint32_t hz = STARK_LAB_PWM_HZ_MIN; hz <= STARK_LAB_PWM_HZ_MAX; hz += 7) {
-        TEST_ASSERT_TRUE(lab_pwm_valid(stark_lab_pwm_step_hz(hz, +1), 0));
-        TEST_ASSERT_TRUE(lab_pwm_valid(stark_lab_pwm_step_hz(hz, -1), 0));
+    for (uint32_t hz = AKN_LAB_PWM_HZ_MIN; hz <= AKN_LAB_PWM_HZ_MAX; hz += 7) {
+        TEST_ASSERT_TRUE(lab_pwm_valid(akn_lab_pwm_step_hz(hz, +1), 0));
+        TEST_ASSERT_TRUE(lab_pwm_valid(akn_lab_pwm_step_hz(hz, -1), 0));
     }
 }
 
 static void test_duty_steps_by_one_and_clamps(void)
 {
-    TEST_ASSERT_EQUAL_UINT32(51u, stark_lab_pwm_step_duty(50, +1));
-    TEST_ASSERT_EQUAL_UINT32(49u, stark_lab_pwm_step_duty(50, -1));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pwm_step_duty(100, +1));
-    TEST_ASSERT_EQUAL_UINT32(0u, stark_lab_pwm_step_duty(0, -1));
-    TEST_ASSERT_EQUAL_UINT32(50u, stark_lab_pwm_step_duty(50, 0));
+    TEST_ASSERT_EQUAL_UINT32(51u, akn_lab_pwm_step_duty(50, +1));
+    TEST_ASSERT_EQUAL_UINT32(49u, akn_lab_pwm_step_duty(50, -1));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pwm_step_duty(100, +1));
+    TEST_ASSERT_EQUAL_UINT32(0u, akn_lab_pwm_step_duty(0, -1));
+    TEST_ASSERT_EQUAL_UINT32(50u, akn_lab_pwm_step_duty(50, 0));
 }
 
 static void test_the_pulse_widths(void)
@@ -171,20 +171,20 @@ static void test_the_pulse_widths(void)
         TEST_ASSERT_TRUE(lab_pulse_valid(want[i]));
     }
     TEST_ASSERT_EQUAL_UINT32(0u, lab_pulse_width(LAB_PULSE_WIDTHS));
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_PULSE_US_MIN, lab_pulse_width(0));
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_PULSE_US_MAX, lab_pulse_width(LAB_PULSE_WIDTHS - 1u));
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_PULSE_US_MIN, lab_pulse_width(0));
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_PULSE_US_MAX, lab_pulse_width(LAB_PULSE_WIDTHS - 1u));
     for (uint32_t us = 0; us <= 2000; us++) {
         TEST_ASSERT_EQUAL(us == 10 || us == 100 || us == 1000, lab_pulse_valid(us));
     }
     TEST_ASSERT_FALSE(lab_pulse_valid(1000001u));
     TEST_ASSERT_FALSE(lab_pulse_valid(UINT32_MAX));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pulse_step(10, +1));
-    TEST_ASSERT_EQUAL_UINT32(10u, stark_lab_pulse_step(100, -1));
-    TEST_ASSERT_EQUAL_UINT32(10u, stark_lab_pulse_step(10, -1));
-    TEST_ASSERT_EQUAL_UINT32(1000000u, stark_lab_pulse_step(1000000, +1));
-    TEST_ASSERT_EQUAL_UINT32(100000u, stark_lab_pulse_step(1000000, -1));
-    TEST_ASSERT_EQUAL_UINT32(100u, stark_lab_pulse_step(77, 0)); /* an unlisted width: 100 us */
-    TEST_ASSERT_EQUAL_UINT32(1000u, stark_lab_pulse_step(77, +1));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pulse_step(10, +1));
+    TEST_ASSERT_EQUAL_UINT32(10u, akn_lab_pulse_step(100, -1));
+    TEST_ASSERT_EQUAL_UINT32(10u, akn_lab_pulse_step(10, -1));
+    TEST_ASSERT_EQUAL_UINT32(1000000u, akn_lab_pulse_step(1000000, +1));
+    TEST_ASSERT_EQUAL_UINT32(100000u, akn_lab_pulse_step(1000000, -1));
+    TEST_ASSERT_EQUAL_UINT32(100u, akn_lab_pulse_step(77, 0)); /* an unlisted width: 100 us */
+    TEST_ASSERT_EQUAL_UINT32(1000u, akn_lab_pulse_step(77, +1));
 }
 
 int main(void)

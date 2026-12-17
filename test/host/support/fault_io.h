@@ -1,5 +1,5 @@
 /*
- * fault_io.h — host test support (TASKS.md STARK-0203): a storage_io_t that
+ * fault_io.h — host test support (TASKS.md AKN-0203): a storage_io_t that
  * forwards to storage_io_posix and fails on command, so every step of the
  * file helpers can be made to fail as a pulled or full card would.
  */

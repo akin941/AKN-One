@@ -5,26 +5,34 @@ primary implementer) and to humans.
 
 ## Read order
 
-1. [PROJECT.md](PROJECT.md) — what and why, definition of done
-2. [ARCHITECTURE.md](ARCHITECTURE.md) — normative structure, APIs, layering
-3. [TASKS.md](TASKS.md) — pick the **first unfinished task**, only that one
-4. [HARDWARE.md](HARDWARE.md) / [WOKWI.md](WOKWI.md) — when the task touches hardware or the simulator
-5. [DECISIONS.md](DECISIONS.md) — before proposing any change to a decided approach
+1. [Baslangıc.md](Baslangıc.md) — directive, V1 scope and physical inventory
+2. [PROJECT.md](PROJECT.md) — what and why, definition of done
+3. [ARCHITECTURE.md](ARCHITECTURE.md) — normative structure, APIs, layering
+4. [TASKS.md](TASKS.md) — pick the **first unfinished task**, only that one
+5. [docs/V1_PLAN.md](docs/V1_PLAN.md) — V1 feature architecture, limits and tests
+6. [HARDWARE.md](HARDWARE.md) / [WOKWI.md](WOKWI.md) — hardware or simulator work
+7. [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) — feature boundaries
 
 ## Non-negotiables
 
 * **One task at a time.** Finish it, satisfy every acceptance criterion, stop.
 * **No simulator conditionals.** `#ifdef WOKWI` and friends do not exist in this
   codebase (ADR-0010). `grep -ri wokwi components/ apps/ main/` must stay empty.
-* **GPIO numbers live only in `components/stark_board`.**
+* **GPIO numbers live only in the board component.** Never hardcode a pin elsewhere;
+  HARDWARE.md quotes the board source, not the reverse.
 * **Layering is enforced** (ARCHITECTURE §2, `scripts/check_layers.py`). Pure cores
   must not include ESP-IDF headers — the host test build is what catches it.
+* **Pure core + thin port.** Attack/protocol logic is host-testable; ports own ESP-IDF.
 * **Warnings are errors.** No `-Wno-*` on our components; no undocumented pragmas.
 * **No TODOs.** Planned work belongs in TASKS.md. `NOTE:` comments explaining
   non-obvious decisions are encouraged.
 * **No secrets.** Ever. Not in code, not in tests, not in diagrams, not in commits.
 * **Doc updates ship with the change**, in the same commit.
-* **Feature scope is bounded** by [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md).
+* **V1 uses the existing inventory only.** No feature may require buying hardware;
+  unsupported capabilities are labelled honestly.
+* **Feature scope is bounded** by [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) and
+  [Baslangıc.md](Baslangıc.md) §4/§8: explicit initiation, named target, duration limit,
+  stop path.
 
 ## When you are unsure
 
@@ -50,7 +58,7 @@ primary implementer) and to humans.
 
 ## Commit and PR style
 
-* Commit subject: `STARK-00NN: <imperative summary>` (≤ 72 chars).
+* Commit subject: `AKN-XXXX: <imperative summary>` (≤ 72 chars).
 * Body: what changed, why, and how it was verified. Paste the relevant log lines or
   test output — "works" is not evidence.
 * One task per branch, one branch per PR.
@@ -58,5 +66,5 @@ primary implementer) and to humans.
 ## Style quick reference
 
 C11, 4-space indent, 100-column soft limit, `snake_case`, braces always, one public
-header per component, `stark_<component>_<verb>()` for public symbols, `static` for
-everything else. Full contract in [ARCHITECTURE.md §4](ARCHITECTURE.md).
+header per component, `static` for everything else, public symbols use the existing
+component verb convention (ARCHITECTURE.md §4).

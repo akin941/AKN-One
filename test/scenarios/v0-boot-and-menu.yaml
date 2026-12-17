@@ -1,10 +1,10 @@
-# STARK-0021 — boot -> navigate -> launch an app -> BACK (ROADMAP V0 exit 2).
+# AKN-0021 — boot -> navigate -> launch an app -> BACK (ROADMAP V0 exit 2).
 # Launcher rows: System header, About, Diagnostics, Tests header, App Test,
 # Buzzer Test, Display Test, Input Test, Examples header, Hello. A menu move logs on the key press, an app starts on OK's
 # release (short press), BACK leaves the app.
 name: v0-boot-and-menu
 version: 1
-author: STARK ONE
+author: AKN ONE
 steps:
   - wait-serial: "boot: ui_ready in "
   - delay: 400ms

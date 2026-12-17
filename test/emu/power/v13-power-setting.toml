@@ -1,4 +1,4 @@
-# STARK-1302 on the production image (ADR-0038): "Screen off" in the Settings app. Set to 1 min and
+# AKN-1302 on the production image (ADR-0038): "Screen off" in the Settings app. Set to 1 min and
 # committed, the screen dims at 30 s and turns off at 60 s; a key wakes it (consumed). Set to Off,
 # it never dims again in the 70 s that follow.
 name = "emu-v13-power-setting"

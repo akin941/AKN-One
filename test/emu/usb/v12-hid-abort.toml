@@ -1,4 +1,4 @@
-# STARK-1206 on the USB test image: our own long.txt (433 keys, about 8.7 s) is aborted by a key
+# AKN-1206 on the USB test image: our own long.txt (433 keys, about 8.7 s) is aborted by a key
 # 1.5 s into the run. The abort releases every key (the fake host's last report is a release:
 # last=up), the keyboard is uninstalled, and the run ends "key" at whatever line it reached.
 name = "emu-v12-hid-abort"

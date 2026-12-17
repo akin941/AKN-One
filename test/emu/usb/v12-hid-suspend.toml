@@ -1,4 +1,4 @@
-# STARK-1206 on the USB test image: the fake host suspends the bus after 60 reports (30
+# AKN-1206 on the USB test image: the fake host suspends the bus after 60 reports (30
 # keystrokes) of our own long.txt. The run ends "suspend" on line 3 with 30 keys, the keys up,
 # and the keyboard uninstalled. The host decoded the script's first 30 characters
 # (0xaaf65188).

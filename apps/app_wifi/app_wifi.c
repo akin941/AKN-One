@@ -1,5 +1,5 @@
 /*
- * app_wifi.c — the Wi-Fi/BLE analysis app (TASKS.md STARK-1007/1008, ADR-0027…0030,
+ * app_wifi.c — the Wi-Fi/BLE analysis app (TASKS.md AKN-1007/1008, ADR-0027…0030,
  * ADR-0033). Receive-only survey of the onboard radios: start the Wi-Fi promiscuous
  * scan and the BLE observer on entry (lazy bring-up, ADR-0028), show the live AP /
  * frame and BLE-device counts, stop both on exit. No transmit control exists
@@ -17,14 +17,14 @@
 #include <string.h>
 
 #include "ble_svc.h"
-#include "stark_app.h"
-#include "stark_ble.h"
-#include "stark_diag.h"
-#include "stark_event.h"
-#include "stark_log.h"
-#include "stark_storage.h"
-#include "stark_ui.h"
-#include "stark_wifi.h"
+#include "akn_app.h"
+#include "akn_ble.h"
+#include "akn_diag.h"
+#include "akn_event.h"
+#include "akn_log.h"
+#include "akn_storage.h"
+#include "akn_ui.h"
+#include "akn_wifi.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 #include "wifiapp.h"
@@ -42,7 +42,7 @@ static const ui_menu_item_t k_items[ROW_COUNT] = {
 typedef enum { LIST_APS, LIST_DEVICES } list_kind_t;
 
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
 static char s_val[ROW_COUNT][12];
 static char s_last_log[64];
 
@@ -54,7 +54,7 @@ static bool s_ble_up;
 
 /* The list screen: a snapshot taken when it opens (PSRAM, linker.lf; UI task only). */
 static ui_menu_t s_list;
-static bool (*s_list_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_list_event)(akn_screen_t *self, const akn_event_t *e);
 static list_kind_t s_list_kind;
 static ui_menu_item_t s_list_items[LIST_MAX];
 static char s_list_label[LIST_MAX][20]; /* "AP 32", "Device 32" */
@@ -72,7 +72,7 @@ static uint32_t wifi_frames_total(void)
 
 static void alert(const char *title, const char *text)
 {
-    (void)stark_ui_dialog_alert(title, text, NULL, NULL);
+    (void)akn_ui_dialog_alert(title, text, NULL, NULL);
 }
 
 static const char *value_of(size_t index, void *ctx)
@@ -106,18 +106,18 @@ static const char *value_of(size_t index, void *ctx)
  * captured frame or identifier (SECURITY_SCOPE §2). */
 static void refresh(void)
 {
-    stark_wifi_survey_copy(&s_survey);
-    stark_ble_devices_copy(&s_ble);
-    s_wifi_up = stark_wifi_ready();
-    s_ble_up = stark_ble_ready();
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_wifi_survey_copy(&s_survey);
+    akn_ble_devices_copy(&s_ble);
+    s_wifi_up = akn_wifi_ready();
+    s_ble_up = akn_ble_ready();
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 
     char key[64];
     (void)snprintf(key, sizeof key, "wifi=%s aps=%u ble=%s devices=%u", s_wifi_up ? "scan" : "off",
                    s_survey.bssid_count, s_ble_up ? "scan" : "off", s_ble.count);
     if (strcmp(key, s_last_log) != 0) {
         (void)snprintf(s_last_log, sizeof s_last_log, "%s", key);
-        STARK_LOGI("wifi", "survey %s frames=%lu", key, (unsigned long)wifi_frames_total());
+        AKN_LOGI("wifi", "survey %s frames=%lu", key, (unsigned long)wifi_frames_total());
     }
 }
 
@@ -126,55 +126,55 @@ static void refresh(void)
 static void save_done(const wifiapp_saved_t *r)
 {
     char msg[64];
-    stark_diag_log_memory("wifi-save"); /* right after the card write and read-back */
-    if (r->err == STARK_OK) {
-        STARK_LOGI("wifi", "capture saved %s %lu B hash 0x%08lx read back match", r->name,
+    akn_diag_log_memory("wifi-save"); /* right after the card write and read-back */
+    if (r->err == AKN_OK) {
+        AKN_LOGI("wifi", "capture saved %s %lu B hash 0x%08lx read back match", r->name,
                    (unsigned long)r->bytes, (unsigned long)r->hash);
         (void)snprintf(msg, sizeof msg, "logs/%s", r->name);
         alert("Survey saved", msg);
     } else if (r->mismatch) {
-        STARK_LOGW("wifi", "capture read-back mismatch %s", r->name);
+        AKN_LOGW("wifi", "capture read-back mismatch %s", r->name);
         alert("Save failed", "The card did not read back what was written.");
-    } else if (r->err == STARK_ERR_STATE) {
-        STARK_LOGI("wifi", "capture refused (no card)");
+    } else if (r->err == AKN_ERR_STATE) {
+        AKN_LOGI("wifi", "capture refused (no card)");
         alert("No card", "Insert a card to save the survey.");
     } else {
-        STARK_LOGW("wifi", "capture failed: %s", stark_err_str(r->err));
-        alert("Save failed", stark_err_str(r->err));
+        AKN_LOGW("wifi", "capture failed: %s", akn_err_str(r->err));
+        alert("Save failed", akn_err_str(r->err));
     }
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
-static void save_confirmed(stark_dialog_result_t result, void *ctx)
+static void save_confirmed(akn_dialog_result_t result, void *ctx)
 {
     (void)ctx;
-    if (result != STARK_DIALOG_OK) {
-        STARK_LOGI("wifi", "capture cancelled");
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("wifi", "capture cancelled");
         return;
     }
-    stark_err_t err = wifiapp_save_start();
-    if (err != STARK_OK) {
-        STARK_LOGW("wifi", "capture not started: %s", stark_err_str(err));
-        alert("Save failed", stark_err_str(err));
+    akn_err_t err = wifiapp_save_start();
+    if (err != AKN_OK) {
+        AKN_LOGW("wifi", "capture not started: %s", akn_err_str(err));
+        alert("Save failed", akn_err_str(err));
         return;
     }
-    STARK_LOGI("wifi", "capture start");
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    AKN_LOGI("wifi", "capture start");
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 static void save_ask(void)
 {
-    stark_storage_state_t state = stark_storage_state();
+    akn_storage_state_t state = akn_storage_state();
     if (wifiapp_save_busy()) {
-        STARK_LOGI("wifi", "capture refused (busy)");
+        AKN_LOGI("wifi", "capture refused (busy)");
         return;
     }
-    if (state != STARK_STORAGE_MOUNTED) {
-        STARK_LOGI("wifi", "capture refused (%s)", stark_storage_state_str(state));
+    if (state != AKN_STORAGE_MOUNTED) {
+        AKN_LOGI("wifi", "capture refused (%s)", akn_storage_state_str(state));
         alert("No card", "Insert a card to save the survey.");
         return;
     }
-    (void)stark_ui_dialog_confirm("Save survey", "Write the Wi-Fi/BLE survey to logs/ on the card?",
+    (void)akn_ui_dialog_confirm("Save survey", "Write the Wi-Fi/BLE survey to logs/ on the card?",
                                   save_confirmed, NULL);
 }
 
@@ -215,10 +215,10 @@ static void show_ap(size_t index)
     (void)snprintf(bssid, sizeof bssid, "%02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3],
                    b[4], b[5]);
     if (r == NULL) {
-        STARK_LOGI("wifi", "detail ap %u none", (unsigned)(index + 1u));
+        AKN_LOGI("wifi", "detail ap %u none", (unsigned)(index + 1u));
         (void)snprintf(msg, sizeof msg, "BSSID %s  no recent frame", bssid);
     } else {
-        STARK_LOGI("wifi", "detail ap %u ch=%u t=%u/%u rssi=%d seq=%u", (unsigned)(index + 1u),
+        AKN_LOGI("wifi", "detail ap %u ch=%u t=%u/%u rssi=%d seq=%u", (unsigned)(index + 1u),
                    r->channel, r->type, r->subtype, r->rssi, r->seq);
         (void)snprintf(msg, sizeof msg, "BSSID %s  channel %u  type %u/%u  RSSI %d dBm  seq %u",
                        bssid, r->channel, r->type, r->subtype, r->rssi, r->seq);
@@ -234,7 +234,7 @@ static void show_device(size_t index)
     char msg[128];
     ble_svc_name_str(d, name, sizeof name);
     ble_svc_addr_str(d->addr, addr, sizeof addr);
-    STARK_LOGI("wifi", "detail dev %u type=%u rssi=%d name_len=%u", (unsigned)(index + 1u),
+    AKN_LOGI("wifi", "detail dev %u type=%u rssi=%d name_len=%u", (unsigned)(index + 1u),
                d->addr_type, d->rssi_last, d->name_len);
     (void)snprintf(msg, sizeof msg, "%s  type %u  RSSI %d dBm  name %s", addr, d->addr_type,
                    d->rssi_last, name);
@@ -255,7 +255,7 @@ static void list_activate(size_t index, void *ctx)
 }
 
 /* Events reach the top screen: the save's completion is handled wherever it lands. */
-static bool list_event(stark_screen_t *self, const stark_event_t *e)
+static bool list_event(akn_screen_t *self, const akn_event_t *e)
 {
     wifiapp_saved_t r;
     if (wifiapp_save_event(e, &r)) {
@@ -269,9 +269,9 @@ static void open_list(list_kind_t kind)
 {
     s_list_kind = kind;
     refresh();
-    stark_wifi_capture_copy(&s_capture);
+    akn_wifi_capture_copy(&s_capture);
     size_t n = list_count();
-    STARK_LOGI("wifi", "list %s n=%u", kind == LIST_APS ? "aps" : "devices", (unsigned)n);
+    AKN_LOGI("wifi", "list %s n=%u", kind == LIST_APS ? "aps" : "devices", (unsigned)n);
     if (n == 0u) {
         alert(kind == LIST_APS ? "APs" : "Devices", "Nothing seen yet.");
         return;
@@ -288,7 +288,7 @@ static void open_list(list_kind_t kind)
     s_list.value = list_value;
     s_list_event = s_list.screen.on_event;
     s_list.screen.on_event = list_event;
-    (void)stark_ui_push(&s_list.screen);
+    (void)akn_ui_push(&s_list.screen);
 }
 
 /* ---- home --------------------------------------------------------------------------------- */
@@ -305,7 +305,7 @@ static void home_activate(size_t index, void *ctx)
     }
 }
 
-static bool wifi_event(stark_screen_t *self, const stark_event_t *e)
+static bool wifi_event(akn_screen_t *self, const akn_event_t *e)
 {
     wifiapp_saved_t r;
     if (wifiapp_save_event(e, &r)) {
@@ -314,55 +314,55 @@ static bool wifi_event(stark_screen_t *self, const stark_event_t *e)
     }
     /* Refresh once a second on the diagnostics sample (as the Diagnostics app does)
      * and at once when a radio comes up or goes down. */
-    if (e->type == STARK_EVT_SYSTEM &&
-        (e->system.id == STARK_SYS_DIAG_SAMPLE || e->system.id == STARK_SYS_WIFI ||
-         e->system.id == STARK_SYS_BLE)) {
+    if (e->type == AKN_EVT_SYSTEM &&
+        (e->system.id == AKN_SYS_DIAG_SAMPLE || e->system.id == AKN_SYS_WIFI ||
+         e->system.id == AKN_SYS_BLE)) {
         refresh();
     }
     return s_menu_event(self, e);
 }
 
-static stark_err_t wifi_on_start(void **state)
+static akn_err_t wifi_on_start(void **state)
 {
     (void)state;
     s_last_log[0] = '\0';
     memset(&s_survey, 0, sizeof s_survey);
     memset(&s_ble, 0, sizeof s_ble);
     wifiapp_save_reset();
-    stark_diag_log_memory("wifi-open");
+    akn_diag_log_memory("wifi-open");
     /* A radio that does not come up is shown "off" (the service logs why and
      * publishes the module event); the other one still runs. */
-    (void)stark_wifi_start();
-    (void)stark_ble_start();
-    stark_diag_log_memory("wifi-start");
+    (void)akn_wifi_start();
+    (void)akn_ble_start();
+    akn_diag_log_memory("wifi-start");
 
     ui_menu_init(&s_menu, "WiFi/BLE", k_items, ROW_COUNT, home_activate, NULL);
     s_menu.value = value_of;
     s_menu_event = s_menu.screen.on_event;
     s_menu.screen.on_event = wifi_event;
     refresh();
-    return STARK_OK;
+    return AKN_OK;
 }
 
 /* The manager has joined the worker before this runs: a save cannot outlive the app. */
 static void wifi_on_stop(void *state)
 {
     (void)state;
-    stark_diag_log_memory("wifi-scan"); /* the radios are still scanning */
-    stark_wifi_stop();
-    stark_ble_stop();
+    akn_diag_log_memory("wifi-scan"); /* the radios are still scanning */
+    akn_wifi_stop();
+    akn_ble_stop();
     wifiapp_save_reset();
-    stark_diag_log_memory("wifi-stop");
-    STARK_LOGI("wifi", "scan stopped");
+    akn_diag_log_memory("wifi-stop");
+    AKN_LOGI("wifi", "scan stopped");
 }
 
-static stark_screen_t *wifi_screen(void *state)
+static akn_screen_t *wifi_screen(void *state)
 {
     (void)state;
     return &s_menu.screen;
 }
 
-const stark_app_t app_wifi = {
+const akn_app_t app_wifi = {
     .id = "wifi",
     .title = "WiFi/BLE",
     .category = "Lab",

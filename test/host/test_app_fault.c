@@ -1,5 +1,5 @@
 /*
- * test_app_fault.c — the fault generation filter (TASKS.md STARK-0108).
+ * test_app_fault.c — the fault generation filter (TASKS.md AKN-0108).
  */
 #include "app_internal.h"
 #include "unity.h"

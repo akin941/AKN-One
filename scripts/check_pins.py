@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scripts/check_pins.py — cross-check components/stark_board/board_devkitc1.c
+scripts/check_pins.py — cross-check components/akn_board/board_devkitc1.c
 against diagram.json.
 
 board_devkitc1.c is the single source of truth for pin numbers (AGENTS.md).
@@ -14,8 +14,8 @@ must agree on what the pin is for (a Wokwi part whose id/type looks like
 the signal it is supposed to be). A signal missing from the diagram is
 reported, not failed. A signal wired to the *wrong kind of part* is failed.
 
-This does not duplicate stark_board_validate()'s pin-collision / reserved-
-range checks (that logic has one home: components/stark_board/stark_board.c,
+This does not duplicate akn_board_validate()'s pin-collision / reserved-
+range checks (that logic has one home: components/akn_board/akn_board.c,
 exercised by test/host/test_board.c) — this script only checks agreement
 between the two committed sources of pin data.
 
@@ -24,7 +24,7 @@ of board_devkitc1.c at run time (parse_board_pins()) — none is hardcoded
 here. EXPECTED_HINTS below maps a signal *name* to the kind of Wokwi part
 it should be wired to (from WOKWI.md's documented parts table), which is a
 much smaller, slower-changing fact than a pin number and encodes no pin
-value itself. If a field in stark_board_pins_t is ever renamed, the worst
+value itself. If a field in akn_board_pins_t is ever renamed, the worst
 case is that this script silently stops checking that one signal's Wokwi
 part (it still reports the pin as present, just without the part-type
 check) — it will not report a wrong pin number, because it never invents
@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BOARD_C = PROJECT_ROOT / "components" / "stark_board" / "board_devkitc1.c"
+BOARD_C = PROJECT_ROOT / "components" / "akn_board" / "board_devkitc1.c"
 DIAGRAM_JSON = PROJECT_ROOT / "diagram.json"
 
 # Expected Wokwi part-id/type substrings for each board signal, per

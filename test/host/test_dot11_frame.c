@@ -1,5 +1,5 @@
 /*
- * test_dot11_frame.c — IEEE 802.11 MAC dissection (TASKS.md STARK-1001,
+ * test_dot11_frame.c — IEEE 802.11 MAC dissection (TASKS.md AKN-1001,
  * ADR-0027) against spec-derived vectors: a beacon, a probe request/response,
  * a data frame, control frames (ACK/RTS), and a deauthentication frame
  * classified on receive. Plus the IE walker's bounds, truncation at every
@@ -20,7 +20,7 @@ void tearDown(void)
 /* 00:11:22:33:44:55 — the BSSID used across the management vectors. */
 static const uint8_t k_bssid[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
 
-/* A beacon: broadcast DA, SSID "Stark", supported rates, DS channel 6, seq 256. */
+/* A beacon: broadcast DA, SSID "Akn", supported rates, DS channel 6, seq 256. */
 static const uint8_t k_beacon[] = {
     0x80, 0x00,                                     /* FC: mgmt, beacon */
     0x00, 0x00,                                     /* duration */
@@ -31,7 +31,7 @@ static const uint8_t k_beacon[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* timestamp */
     0x64, 0x00,                                     /* beacon interval */
     0x01, 0x00,                                     /* capability */
-    0x00, 0x05, 'S',  't',  'a',  'r',  'k',        /* SSID "Stark" */
+    0x00, 0x03, 'A',  'k',  'n',                    /* SSID "Akn" */
     0x01, 0x04, 0x82, 0x84, 0x8b, 0x96,             /* supported rates */
     0x03, 0x01, 0x06,                               /* DS param: channel 6 */
 };
@@ -88,7 +88,7 @@ static const uint8_t k_deauth[] = {
 static void test_beacon(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_beacon, sizeof k_beacon, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_beacon, sizeof k_beacon, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_MGMT, f.type);
     TEST_ASSERT_EQUAL_HEX8(DOT11_MGMT_BEACON, f.subtype);
     TEST_ASSERT_FALSE(f.to_ds);
@@ -99,8 +99,8 @@ static void test_beacon(void)
     TEST_ASSERT_TRUE(f.has_seq);
     TEST_ASSERT_EQUAL_UINT16(256, f.seq);
     TEST_ASSERT_TRUE(f.has_bss);
-    TEST_ASSERT_EQUAL_UINT8(5, f.ssid_len);
-    TEST_ASSERT_EQUAL_MEMORY("Stark", f.ssid, 5);
+    TEST_ASSERT_EQUAL_UINT8(3, f.ssid_len);
+    TEST_ASSERT_EQUAL_MEMORY("Akn", f.ssid, 3);
     TEST_ASSERT_TRUE(f.has_channel);
     TEST_ASSERT_EQUAL_UINT8(6, f.channel);
     TEST_ASSERT_EQUAL_UINT8(4, f.rates_len);
@@ -110,7 +110,7 @@ static void test_beacon(void)
 static void test_probe_req(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_probe_req, sizeof k_probe_req, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_probe_req, sizeof k_probe_req, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_MGMT, f.type);
     TEST_ASSERT_EQUAL_HEX8(DOT11_MGMT_PROBE_REQ, f.subtype);
     TEST_ASSERT_EQUAL_UINT16(512, f.seq);
@@ -124,7 +124,7 @@ static void test_probe_req(void)
 static void test_data(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_data, sizeof k_data, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_data, sizeof k_data, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_DATA, f.type);
     TEST_ASSERT_TRUE(f.from_ds);
     TEST_ASSERT_FALSE(f.to_ds);
@@ -140,7 +140,7 @@ static void test_data(void)
 static void test_control_frames(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_ack, sizeof k_ack, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_ack, sizeof k_ack, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_CTRL, f.type);
     TEST_ASSERT_NOT_NULL(f.addr1);
     TEST_ASSERT_NULL(f.addr2);
@@ -148,7 +148,7 @@ static void test_control_frames(void)
     TEST_ASSERT_FALSE(f.has_seq);
     TEST_ASSERT_FALSE(f.has_bss);
 
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_rts, sizeof k_rts, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_rts, sizeof k_rts, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_CTRL, f.type);
     TEST_ASSERT_NOT_NULL(f.addr1);
     TEST_ASSERT_NOT_NULL(f.addr2); /* RTS carries a transmitter address */
@@ -157,7 +157,7 @@ static void test_control_frames(void)
 static void test_deauth_classified_not_parsed(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_OK, dot11_parse(k_deauth, sizeof k_deauth, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(k_deauth, sizeof k_deauth, &f));
     TEST_ASSERT_EQUAL(DOT11_TYPE_MGMT, f.type);
     TEST_ASSERT_EQUAL_HEX8(DOT11_MGMT_DEAUTH, f.subtype); /* counted, never emitted */
     TEST_ASSERT_FALSE(f.has_bss);
@@ -185,11 +185,11 @@ static void test_ie_walker_bounds(void)
 static void test_malformed(void)
 {
     dot11_frame_t f;
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, dot11_parse(NULL, 10, &f));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, dot11_parse(k_beacon, sizeof k_beacon, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, dot11_parse(k_beacon, 3, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, dot11_parse(NULL, 10, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, dot11_parse(k_beacon, sizeof k_beacon, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, dot11_parse(k_beacon, 3, &f));
     /* A management frame shorter than its 24-byte header is truncated. */
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, dot11_parse(k_beacon, 20, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, dot11_parse(k_beacon, 20, &f));
 
     /* An SSID element longer than 32 octets is malformed. */
     static const uint8_t ssid_big[] = {
@@ -204,7 +204,7 @@ static void test_malformed(void)
         0,    0,    0,    0,    0,    0,    0,    0,    0, 0, 0, 0, 0, 0, 0, 0, 0,
         0,    0,    0,    0,    0,    0,    0,    0,    0, 0, 0, 0, 0, 0, 0, 0,
     };
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, dot11_parse(ssid_big, sizeof ssid_big, &f));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, dot11_parse(ssid_big, sizeof ssid_big, &f));
 }
 
 /* Parse each vector truncated at every length; ASan/UBSan guard against any
@@ -213,8 +213,8 @@ static void parse_every_truncation(const uint8_t *buf, size_t len)
 {
     dot11_frame_t f;
     for (size_t n = 0; n <= len; n++) {
-        stark_err_t e = dot11_parse(buf, n, &f);
-        TEST_ASSERT_TRUE(e == STARK_OK || e == STARK_ERR_INVALID_ARG);
+        akn_err_t e = dot11_parse(buf, n, &f);
+        TEST_ASSERT_TRUE(e == AKN_OK || e == AKN_ERR_INVALID_ARG);
     }
 }
 

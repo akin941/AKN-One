@@ -14,7 +14,7 @@ Desktop application name: AKN Studio (future scope)
 
 ## 2. Repository politikası
 
-İlk olarak mevcut STARK ONE repository'sini(yani bu klasör, github üzerinden değil) kapsamlı şekilde incele.
+İlk olarak mevcut AKN ONE repository'sini(yani bu klasör, github üzerinden değil) kapsamlı şekilde incele.
 
 - Mevcut firmware mimarisini analiz et.
 - Git geçmişini incele.
@@ -26,7 +26,7 @@ Desktop application name: AKN Studio (future scope)
 - Çalışan ve tamamlanmamış özellikleri belirle.
 - Teknik borçları tespit et.
 
-Orijinal STARK ONE repository'sini değiştirme, silme veya yeniden adlandırma.
+Orijinal AKN ONE repository'sini değiştirme, silme veya yeniden adlandırma.
 
 AKN ONE için bağımsız bir repository oluşturdum https://github.com/akin941/AKN-One. Mevcut kaynak kodunu ve gerekli geliştirme geçmişini koru. Orijinal repository ile yanlışlıkla push veya merge yapılmasını önle.
 
@@ -594,7 +594,7 @@ Test başarısızlıklarını gizleme.
 
 Şimdi aşağıdaki sırayla çalış:
 
-1. Mevcut STARK ONE projesini keşfet.
+1. Mevcut AKN ONE projesini keşfet.
 2. Repository durumunu ve çalışma ortamını doğrula.
 3. Mevcut firmware'i build et.
 4. Mevcut testleri çalıştır.

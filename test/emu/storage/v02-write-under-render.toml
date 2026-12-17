@@ -1,4 +1,4 @@
-# STARK-0207 on the storage test image (ROADMAP V0.2 exit 2, software half;
+# AKN-0207 on the storage test image (ROADMAP V0.2 exit 2, software half;
 # ADR-0018): the 100 kB write test runs on the app worker while the UI task
 # keeps rendering and handling input — a DOWN pressed during the test moves
 # the selection before the test ends — and reads back byte-identical (byte

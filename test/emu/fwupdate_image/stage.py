@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-stage.py — the fwupdate test image's volume seed (STARK-1506, ADR-0044): three files made from
-the image's own application binary, which the fake host (components/stark_usb_msc) puts in place
+stage.py — the fwupdate test image's volume seed (AKN-1506, ADR-0044): three files made from
+the image's own application binary, which the fake host (components/akn_usb_msc) puts in place
 as firmware.bin when the app arms the update.
 
   good.bin     the binary itself: this chip, this project, the running secure version, its own

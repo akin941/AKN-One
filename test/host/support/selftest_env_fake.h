@@ -1,6 +1,6 @@
 /*
  * selftest_env_fake.h — host test support: a selftest_env_t over a model of the machine that a
- * test can make healthy or break one call at a time (TASKS.md STARK-0707): a heap with a floor, a
+ * test can make healthy or break one call at a time (TASKS.md AKN-0707): a heap with a floor, a
  * RAM that can hold a stuck bit, a flash holding a synthetic image (reads only: the model has no
  * write or erase to call), settings, a card with named files and a failure at any step, a module
  * table with probes, the diagnostics snapshot and task table. Test-only.
@@ -62,29 +62,29 @@ typedef struct {
     uint32_t reads, bytes_read, max_offset_read;
     uint32_t corrupt_after_reads; /* then every read returns a flipped first byte (0: never) */
     /* settings */
-    uint8_t setting[STARK_SET_COUNT];
-    stark_settings_source_t source;
+    uint8_t setting[AKN_SET_COUNT];
+    akn_settings_source_t source;
     bool no_desc;
     unsigned get_calls;
     bool unstable; /* a get returns a different value each time */
     /* card */
-    stark_storage_state_t state;
+    akn_storage_state_t state;
     fenv_card_fault_t fault;
     unsigned fail_nth;
     unsigned writes, opens, closes, discards, removes;
     int handles_open; /* handles opened and not yet closed or discarded */
     fenv_file_t files[FENV_FILES];
     /* modules */
-    stark_module_entry_t entries[STARK_MODULE_ENTRIES];
+    akn_module_entry_t entries[AKN_MODULE_ENTRIES];
     size_t n_entries;
-    stark_err_t probe_result[2]; /* per slot: what the probe of its address returns */
+    akn_err_t probe_result[2]; /* per slot: what the probe of its address returns */
     bool no_eeprom_addr;
     unsigned probes, lists;
     unsigned change_after_list; /* the table gains a module after this many list calls (0: never) */
     /* diagnostics */
-    stark_diag_snapshot_t snap;
+    akn_diag_snapshot_t snap;
     bool snap_fails;
-    stark_diag_task_t tasks[16];
+    akn_diag_task_t tasks[16];
     size_t n_tasks;
     /* report */
     char tail[6000];
@@ -92,7 +92,7 @@ typedef struct {
     size_t tail_overreport;    /* log_tail claims this many bytes more than it copied */
     size_t list_overreport;    /* module_list claims this many entries more than it copied */
     size_t modules_overreport; /* module_lines claims this many lines more than it wrote */
-    stark_selftest_row_t rows[STARK_SELFTEST_MAX];
+    akn_selftest_row_t rows[AKN_SELFTEST_MAX];
     size_t n_rows;
 } fenv_t;
 

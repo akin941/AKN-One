@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# scripts/setup.sh — verify the development environment for STARK ONE.
+# scripts/setup.sh — verify the development environment for AKN ONE.
 #
 # Asserts that the ESP-IDF version matches .idf-version.  Does NOT install
 # packages, does NOT modify the system, and does NOT use sudo.

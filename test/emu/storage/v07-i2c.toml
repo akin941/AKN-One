@@ -1,4 +1,4 @@
-# STARK-0704 on the test image (ADR-0023 §5, §9): the I2C app over the pad model's bus (the fifth
+# AKN-0704 on the test image (ADR-0023 §5, §9): the I2C app over the pad model's bus (the fifth
 # substitution), whose five devices answer at 0x23, 0x3C, 0x48, 0x68 and 0x76. The fake PN532 is
 # switched off (emu_nfc_fault = 1) so the scan finds exactly the five; without that switch the same
 # bus also shows 0x24, which belongs to the NFC fake (storage/v07-i2c-bus). The 0x68 register file
@@ -21,8 +21,8 @@ presses = [
     { key = "DOWN", at_ms = 1380, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (7 of 9)
     { key = "DOWN", at_ms = 1520, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (8 of 9)
     { key = "DOWN", at_ms = 1660, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (9 of 9)
-    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
     { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: the five devices (the PN532 is off: emu_nfc_fault)
     { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (1 of 3)

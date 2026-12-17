@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/gen_module_vectors.py (TASKS.md STARK-0501)."""
+"""Unit tests for scripts/gen_module_vectors.py (TASKS.md AKN-0501)."""
 import binascii
 import os
 import re
@@ -37,10 +37,10 @@ class Encoder(unittest.TestCase):
 
 
 class EepromImages(unittest.TestCase):
-    """STARK-0803: the files an external programmer writes to a real 24C02."""
+    """AKN-0803: the files an external programmer writes to a real 24C02."""
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="stark-eeprom-")
+        self.dir = tempfile.mkdtemp(prefix="akn-eeprom-")
 
     def tearDown(self):
         shutil.rmtree(self.dir)

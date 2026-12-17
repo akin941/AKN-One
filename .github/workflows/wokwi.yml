@@ -1,6 +1,6 @@
 # Wokwi — OPTIONAL supplemental simulation (ADR-0017, docs/VALIDATION.md).
 #
-# Never a required check, never a project dependency: STARK ONE's mandatory
+# Never a required check, never a project dependency: AKN ONE's mandatory
 # validation is free and local (ci.yml: lint, firmware, host, esp-emulator).
 # Runs only when asked for — manual dispatch, or a pull request carrying the
 # `wokwi` label — and only while the free Wokwi quota lasts. Its result is
@@ -83,6 +83,6 @@ jobs:
         if: always() && steps.gate.outputs.required == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: stark-one-wokwi-logs
+          name: akn-one-wokwi-logs
           path: build/wokwi/*.log
           if-no-files-found: ignore

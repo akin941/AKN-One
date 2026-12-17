@@ -1,11 +1,11 @@
 /*
- * ui_port_log.c — host UI test port: esp_log capture + stark_log_set_level.
+ * ui_port_log.c — host UI test port: esp_log capture + akn_log_set_level.
  */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
-#include "stark_log.h"
+#include "akn_log.h"
 #include "ui_port.h"
 
 #define LOG_LINES 512
@@ -30,7 +30,7 @@ esp_log_level_t esp_log_level_get(const char *tag)
     return ESP_LOG_INFO; /* the firmware default (sdkconfig.defaults) */
 }
 
-void stark_log_set_level(const char *tag, int level)
+void akn_log_set_level(const char *tag, int level)
 {
     for (size_t i = 0; i < s_level_count; i++) {
         if (strcmp(s_levels[i].tag, tag) == 0) {

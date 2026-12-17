@@ -1,6 +1,6 @@
 /*
  * test_nfc_ident.c — tag technology from ATQA/SAK/GET_VERSION (TASKS.md
- * STARK-0403). The catalogue's 25 tags are identified end to end in
+ * AKN-0403). The catalogue's 25 tags are identified end to end in
  * test_nfc_reader.c; this covers the rules directly.
  */
 #include "nfc_ident.h"

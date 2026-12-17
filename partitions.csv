@@ -1,4 +1,4 @@
-# STARK-1501: V2 dual-OTA partition table (ADR-0040).
+# AKN-1501: V2 dual-OTA partition table (ADR-0040).
 # 16 MB flash (ESP32-S3-WROOM-1-N16R8, HARDWARE.md §1/§8). The single `factory`
 # slot is gone: the bootloader now selects the app through `otadata` between two
 # equal OTA slots, and a freshly applied image self-confirms or is rolled back.

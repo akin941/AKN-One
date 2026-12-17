@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/gen_lab_vectors.py (TASKS.md STARK-0703, 0704, 0705, 0706)."""
+"""Unit tests for scripts/gen_lab_vectors.py (TASKS.md AKN-0703, 0704, 0705, 0706)."""
 import os
 import sys
 import tempfile
@@ -135,7 +135,7 @@ class Catalogue(unittest.TestCase):
 
 
 class I2cReference(unittest.TestCase):
-    """STARK-0704: the independent restatement of the scanner's rules."""
+    """AKN-0704: the independent restatement of the scanner's rules."""
 
     def test_the_sweep(self):
         self.assertEqual(gen.ref_sweep(set(), set()), ([], 0, gen.SWEEP_OK, 112))
@@ -240,7 +240,7 @@ class Output(unittest.TestCase):
 
 
 class UartReference(unittest.TestCase):
-    """STARK-0705: the independent restatement of the UART tool's rules."""
+    """AKN-0705: the independent restatement of the UART tool's rules."""
 
     def test_wire_time_rounds_up_and_the_window_is_twice_it_plus_20_ms(self):
         self.assertEqual(gen.uart_bits(0), 10)
@@ -310,8 +310,8 @@ class UartReference(unittest.TestCase):
     def test_the_scenes_are_what_the_fake_peer_says_and_the_log_scenario_names_their_crc(self):
         text = gen.scene_text()
         self.assertEqual(len(text), 1300)
-        self.assertTrue(text.startswith(b"stark uart scene line 00\r\n"))
-        self.assertTrue(text.endswith(b"stark uart scene line 49\r\n"))
+        self.assertTrue(text.startswith(b"akn uart scene line   00\r\n"))
+        self.assertTrue(text.endswith(b"akn uart scene line   49\r\n"))
         self.assertEqual(len(gen.scene_binary()), 1024)
         scenario = (gen.ROOT / "test/emu/storage/v07-uart-log.toml").read_text()
         self.assertIn("crc 0x%08x" % gen.zlib.crc32(text), scenario)
@@ -364,7 +364,7 @@ class UartReference(unittest.TestCase):
 
 
 class SpiReference(unittest.TestCase):
-    """STARK-0706: the independent restatement of the SPI probe's rules."""
+    """AKN-0706: the independent restatement of the SPI probe's rules."""
 
     def test_only_a_known_wired_slot_with_spi_and_no_function_is_eligible(self):
         J = gen.ref_spi_judge

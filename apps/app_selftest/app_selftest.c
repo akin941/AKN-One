@@ -1,5 +1,5 @@
 /*
- * app_selftest.c — Self-Test (TASKS.md STARK-0707, ADR-0023 §8). Home: Run all, a summary line
+ * app_selftest.c — Self-Test (TASKS.md AKN-0707, ADR-0023 §8). Home: Run all, a summary line
  * (`7 pass  3 attested  0 fail  0 skip`), one row per check with its result, Export report. Run
  * all executes the automated checks on the app worker (RAM, flash, settings, storage, module bus,
  * events and stacks), then walks the operator through what the device cannot judge itself:
@@ -9,7 +9,7 @@
  * report writes logs/report_NNNN.txt through the root (the worker blocks on the card); without a
  * card it says so and logs `selftest: export skipped (no card)`. Everything stays on the device.
  *
- * The checks and the table are the composition root's (main/selftest_checks.c); stark_diag runs
+ * The checks and the table are the composition root's (main/selftest_checks.c); akn_diag runs
  * them and keeps the results. This file binds them to the worker and the screens; the rows and the
  * walk are selftest_views.c (pure).
  */
@@ -20,19 +20,19 @@
 #include "gfx_font.h"
 #include "selftest_report.h"
 #include "selftestapp.h"
-#include "stark_app.h"
-#include "stark_buzzer.h"
-#include "stark_diag.h"
-#include "stark_event.h"
-#include "stark_hal.h"
-#include "stark_input.h"
-#include "stark_log.h"
-#include "stark_theme.h"
+#include "akn_app.h"
+#include "akn_buzzer.h"
+#include "akn_diag.h"
+#include "akn_event.h"
+#include "akn_hal.h"
+#include "akn_input.h"
+#include "akn_log.h"
+#include "akn_theme.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
 #define NOTE_AUTOMATED_DONE                                                                        \
-    400                      /* STARK_APP_REQ_NOTIFY arg: the worker has run the automated checks */
+    400                      /* AKN_APP_REQ_NOTIFY arg: the worker has run the automated checks */
 #define NOTE_EXPORT_DONE 401 /* ... the worker has written (or failed to write) the report */
 #define NO_SEL           SIZE_MAX
 
@@ -43,49 +43,49 @@ typedef enum { BUSY_NONE, BUSY_RUN, BUSY_EXPORT } busy_t;
 typedef struct {
     ui_menu_item_t items[STAPP_ROWS_MAX];
     strow_t rows[STAPP_ROWS_MAX];
-    stark_selftest_row_t results[STARK_SELFTEST_MAX];
+    akn_selftest_row_t results[AKN_SELFTEST_MAX];
     char summary[64];
 } st_state_t;
 
 static st_state_t *s_st;
 static ui_menu_t s_menu;
-static bool (*s_menu_event)(stark_screen_t *self, const stark_event_t *e);
+static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
 static size_t s_row_count;
 static size_t s_check_count;
 static busy_t s_busy;
 
 /* The export's answer, written by the worker and read after its notification. */
 static struct {
-    stark_err_t err;
+    akn_err_t err;
     char name[SELFTEST_REPORT_NAME_MAX];
     size_t bytes;
 } s_export;
 
-static stark_screen_t s_walk_screen;
+static akn_screen_t s_walk_screen;
 static stwalk_t s_walk;
 static stwalk_step_t
     s_shown; /* the step the walk screen draws (the walk itself is NONE once over) */
 static bool s_walk_open;
 
-static const stark_buzzer_note_t k_tones[] = {{523, 200}, {659, 200}, {784, 200}};
+static const akn_buzzer_note_t k_tones[] = {{523, 200}, {659, 200}, {784, 200}};
 
-static bool self_event(stark_screen_t *self, const stark_event_t *e);
-static void self_exit(stark_screen_t *self);
+static bool self_event(akn_screen_t *self, const akn_event_t *e);
+static void self_exit(akn_screen_t *self);
 static void activate(size_t index, void *ctx);
 
 static uint32_t now_ms(void)
 {
-    return (uint32_t)(stark_hal_now_us() / 1000u);
+    return (uint32_t)(akn_hal_now_us() / 1000u);
 }
 
 /* ---- the home list ------------------------------------------------------------------------ */
 
 static void refresh(void)
 {
-    size_t total = stark_selftest_results(s_st->results, STARK_SELFTEST_MAX);
-    s_check_count = total < STARK_SELFTEST_MAX ? total : STARK_SELFTEST_MAX;
+    size_t total = akn_selftest_results(s_st->results, AKN_SELFTEST_MAX);
+    s_check_count = total < AKN_SELFTEST_MAX ? total : AKN_SELFTEST_MAX;
     stview_summary(s_st->results, s_check_count, s_st->summary, sizeof s_st->summary);
-    if (strlen(s_st->summary) > (size_t)stark_ui_text_cols(gfx_font_mono16.w, false)) {
+    if (strlen(s_st->summary) > (size_t)akn_ui_text_cols(gfx_font_mono16.w, false)) {
         /* NOTE: a 240-px row (28 cells without a value beside it, 38 on 320 px): the counts in
          * fewer words, the skips left out while checks are left */
         stview_summary_short(s_st->results, s_check_count, s_st->summary, sizeof s_st->summary);
@@ -124,7 +124,7 @@ static void reselect(size_t want)
  */
 static void show(size_t sel)
 {
-    void (*on_exit)(stark_screen_t *) =
+    void (*on_exit)(akn_screen_t *) =
         s_menu.screen.on_exit != NULL ? s_menu.screen.on_exit : self_exit;
     refresh();
     ui_menu_init(&s_menu, "Self-Test", s_st->items, s_row_count, activate, NULL);
@@ -133,7 +133,7 @@ static void show(size_t sel)
     s_menu.screen.on_event = self_event;
     s_menu.screen.on_exit = on_exit;
     reselect(sel);
-    stark_ui_invalidate(&s_menu.screen, stark_ui_content_rect());
+    akn_ui_invalidate(&s_menu.screen, akn_ui_content_rect());
 }
 
 static size_t selected(void)
@@ -144,17 +144,17 @@ static size_t selected(void)
 
 static void alert(const char *title, const char *text)
 {
-    (void)stark_ui_dialog_alert(title, text, NULL, NULL);
+    (void)akn_ui_dialog_alert(title, text, NULL, NULL);
 }
 
 /* ---- the operator walk -------------------------------------------------------------------- */
 
 static void play_tones(void)
 {
-    (void)stark_buzzer_play(k_tones, sizeof k_tones / sizeof k_tones[0]);
+    (void)akn_buzzer_play(k_tones, sizeof k_tones / sizeof k_tones[0]);
 }
 
-static void walk_render(stark_screen_t *self, gfx_surface_t *s)
+static void walk_render(akn_screen_t *self, gfx_surface_t *s)
 {
     (void)self;
     static const uint16_t k_bars[8] = {
@@ -162,9 +162,9 @@ static void walk_render(stark_screen_t *self, gfx_surface_t *s)
         GFX_RGB565(255, 255, 0),   GFX_RGB565(0, 255, 255), GFX_RGB565(255, 0, 255),
         GFX_RGB565(255, 255, 255), GFX_RGB565(0, 0, 0),
     };
-    const gfx_rect_t c = stark_ui_content_rect();
-    const int16_t x = STARK_THEME_TEXT_X;
-    gfx_fill(s, s->clip, STARK_THEME_BG);
+    const gfx_rect_t c = akn_ui_content_rect();
+    const int16_t x = AKN_THEME_TEXT_X;
+    gfx_fill(s, s->clip, AKN_THEME_BG);
     int16_t y = c.y;
     if (s_shown == STWALK_DISPLAY) {
         /* The pattern is this step's subject: colour bars, then a grey ramp, edge to edge. */
@@ -179,83 +179,83 @@ static void walk_render(stark_screen_t *self, gfx_surface_t *s)
         y = (int16_t)(c.y + 128);
     }
     (void)gfx_text(s, &gfx_font_mono16, x, (int16_t)(y + 4), stview_step_title(s_shown),
-                   STARK_THEME_ACCENT, STARK_THEME_BG, true);
-    /* The question wraps where it does not fit one line (a 240-px panel, STARK-1602) and what
+                   AKN_THEME_ACCENT, AKN_THEME_BG, true);
+    /* The question wraps where it does not fit one line (a 240-px panel, AKN-1602) and what
      * follows moves down by the extra lines. */
     const gfx_rect_t q = {x, (int16_t)(y + 28), (int16_t)(c.w - 2 * x),
                           (int16_t)(c.y + c.h - (y + 28))};
     int16_t lines = gfx_text_lines(&gfx_font_mono16, stview_step_text(s_shown), q.w);
     if (lines > 1) {
-        (void)gfx_text_box(s, &gfx_font_mono16, q, 0, stview_step_text(s_shown), STARK_THEME_FG,
-                           STARK_THEME_BG, true);
+        (void)gfx_text_box(s, &gfx_font_mono16, q, 0, stview_step_text(s_shown), AKN_THEME_FG,
+                           AKN_THEME_BG, true);
         y = (int16_t)(y + (lines - 1) * gfx_font_mono16.h);
     } else {
-        (void)gfx_text(s, &gfx_font_mono16, x, q.y, stview_step_text(s_shown), STARK_THEME_FG,
-                       STARK_THEME_BG, true);
+        (void)gfx_text(s, &gfx_font_mono16, x, q.y, stview_step_text(s_shown), AKN_THEME_FG,
+                       AKN_THEME_BG, true);
     }
     if (s_shown == STWALK_BUTTONS) {
         char prompt[40];
         stview_buttons_prompt(&s_walk, now_ms(), prompt, sizeof prompt);
-        (void)gfx_text(s, &gfx_font_mono16, x, (int16_t)(y + 52), prompt, STARK_THEME_ACTIVE,
-                       STARK_THEME_BG, true);
+        (void)gfx_text(s, &gfx_font_mono16, x, (int16_t)(y + 52), prompt, AKN_THEME_ACTIVE,
+                       AKN_THEME_BG, true);
         for (uint8_t k = 0; k < STAPP_KEYS; k++) {
             bool seen = (s_walk.seen & (1u << k)) != 0u;
             char line[24];
             (void)snprintf(line, sizeof line, "%-6s %s", stview_key_name(k), seen ? "ok" : "...");
             (void)gfx_text(s, &gfx_font_mono16, x, (int16_t)(y + 80 + k * 20), line,
-                           seen ? STARK_THEME_ACTIVE : STARK_THEME_DISABLED, STARK_THEME_BG, true);
+                           seen ? AKN_THEME_ACTIVE : AKN_THEME_DISABLED, AKN_THEME_BG, true);
         }
     } else {
         (void)gfx_text(s, &gfx_font_mono16, x, (int16_t)(y + 56), stview_step_keys(s_shown),
-                       STARK_THEME_ACTIVE, STARK_THEME_BG, true);
+                       AKN_THEME_ACTIVE, AKN_THEME_BG, true);
     }
 }
 
-static void walk_exit(stark_screen_t *self)
+static void walk_exit(akn_screen_t *self)
 {
     (void)self;
     s_walk_open = false;
     s_walk.step = STWALK_NONE;
-    stark_buzzer_stop();
+    akn_buzzer_stop();
 }
 
 /* Records what the walk decided and moves the screen on. */
-static void walk_apply(stark_screen_t *self, const stwalk_out_t *out)
+static void walk_apply(akn_screen_t *self, const stwalk_out_t *out)
 {
     if (out->have) {
-        stark_selftest_report(out->index, out->result, out->evidence);
+        akn_selftest_report(out->index, out->result, out->evidence);
     }
     if (out->entered) {
         s_shown = s_walk.step;
         if (s_shown == STWALK_BUZZER) {
             play_tones();
         } else {
-            stark_buzzer_stop();
+            akn_buzzer_stop();
         }
     }
     if (out->replay) {
         play_tones();
     }
     if (out->finished) {
-        STARK_LOGI("selftestapp", "walk %s",
+        AKN_LOGI("selftestapp", "walk %s",
                    out->have && out->result == ST_FAIL ? "ended" : "done");
-        (void)stark_ui_pop(); /* walk_exit() stops the buzzer */
+        (void)akn_ui_pop(); /* walk_exit() stops the buzzer */
         show(selected());
         return;
     }
-    stark_ui_invalidate(self, stark_ui_content_rect());
+    akn_ui_invalidate(self, akn_ui_content_rect());
 }
 
-static bool walk_event(stark_screen_t *self, const stark_event_t *e)
+static bool walk_event(akn_screen_t *self, const akn_event_t *e)
 {
     stwalk_out_t out;
     memset(&out, 0, sizeof out);
-    if (e->type == STARK_EVT_KEY) {
+    if (e->type == AKN_EVT_KEY) {
         stwalk_key(&s_walk, e->key.key, e->key.action, &out);
-    } else if (e->type == STARK_EVT_SYSTEM && e->system.id == STARK_SYS_DIAG_SAMPLE) {
+    } else if (e->type == AKN_EVT_SYSTEM && e->system.id == AKN_SYS_DIAG_SAMPLE) {
         stwalk_tick(&s_walk, now_ms(), &out); /* once a second: the 30 s of the Buttons step */
         if (s_walk.step == STWALK_BUTTONS) {
-            stark_ui_invalidate(self, stark_ui_content_rect()); /* the seconds left */
+            akn_ui_invalidate(self, akn_ui_content_rect()); /* the seconds left */
         }
     }
     if (out.consumed || out.have || out.entered || out.finished) {
@@ -271,34 +271,34 @@ static void start_walk(void)
     }
     stwalk_start(&s_walk, now_ms());
     s_shown = STWALK_BUTTONS;
-    s_walk_screen = (stark_screen_t){.name = "Self-Test",
+    s_walk_screen = (akn_screen_t){.name = "Self-Test",
                                      .on_event = walk_event,
                                      .on_exit = walk_exit,
                                      .on_render = walk_render};
-    if (stark_ui_push(&s_walk_screen) != STARK_OK) {
+    if (akn_ui_push(&s_walk_screen) != AKN_OK) {
         s_walk.step = STWALK_NONE;
         return;
     }
     s_walk_open = true;
-    STARK_LOGI("selftestapp", "walk start");
+    AKN_LOGI("selftestapp", "walk start");
 }
 
 /* ---- the workers -------------------------------------------------------------------------- */
 
 static void notify(int note)
 {
-    stark_event_t e = {.type = STARK_EVT_APP_REQUEST};
-    e.app.id = STARK_APP_REQ_NOTIFY;
+    akn_event_t e = {.type = AKN_EVT_APP_REQUEST};
+    e.app.id = AKN_APP_REQ_NOTIFY;
     e.app.arg = note;
-    (void)stark_event_publish(&e);
+    (void)akn_event_publish(&e);
 }
 
 /* The automated checks, in the table's order; BACK (the manager's stop request) cuts it short. */
 static void run_worker(void *ctx)
 {
     (void)ctx;
-    for (size_t i = 0; i < (size_t)STAPP_BUTTONS && !stark_app_worker_should_stop(); i++) {
-        (void)stark_selftest_run(i);
+    for (size_t i = 0; i < (size_t)STAPP_BUTTONS && !akn_app_worker_should_stop(); i++) {
+        (void)akn_selftest_run(i);
     }
     notify(NOTE_AUTOMATED_DONE);
 }
@@ -307,15 +307,15 @@ static void export_worker(void *ctx)
 {
     (void)ctx;
     s_export.bytes = 0;
-    s_export.err = stark_selftest_export(s_export.name, sizeof s_export.name, &s_export.bytes);
+    s_export.err = akn_selftest_export(s_export.name, sizeof s_export.name, &s_export.bytes);
     notify(NOTE_EXPORT_DONE);
 }
 
-static void start_job(busy_t what, stark_app_worker_fn fn)
+static void start_job(busy_t what, akn_app_worker_fn fn)
 {
-    stark_err_t err = stark_app_worker_start(fn, NULL);
-    if (err != STARK_OK) {
-        STARK_LOGW("selftestapp", "worker not started: %s", stark_err_str(err));
+    akn_err_t err = akn_app_worker_start(fn, NULL);
+    if (err != AKN_OK) {
+        AKN_LOGW("selftestapp", "worker not started: %s", akn_err_str(err));
         alert("Self-Test", "Could not start.");
         return;
     }
@@ -328,9 +328,9 @@ static void run_all(void)
         alert("Self-Test", "No checks are registered.");
         return;
     }
-    STARK_LOGI("selftestapp", "run all");
+    AKN_LOGI("selftestapp", "run all");
     for (size_t i = 0; i < s_check_count; i++) {
-        stark_selftest_report(i, ST_NOT_RUN, ""); /* a clear is silent: no event, no log */
+        akn_selftest_report(i, ST_NOT_RUN, ""); /* a clear is silent: no event, no log */
     }
     show(selected());
     start_job(BUSY_RUN, run_worker);
@@ -338,22 +338,22 @@ static void run_all(void)
 
 static void export_report(void)
 {
-    STARK_LOGI("selftestapp", "export");
+    AKN_LOGI("selftestapp", "export");
     start_job(BUSY_EXPORT, export_worker);
 }
 
 static void export_done(void)
 {
     s_busy = BUSY_NONE;
-    if (s_export.err == STARK_OK) {
-        STARK_LOGI("selftest", "export %s %lu B", s_export.name, (unsigned long)s_export.bytes);
+    if (s_export.err == AKN_OK) {
+        AKN_LOGI("selftest", "export %s %lu B", s_export.name, (unsigned long)s_export.bytes);
         alert("Report saved", s_export.name);
-    } else if (s_export.err == STARK_ERR_STATE) {
-        STARK_LOGI("selftest", "export skipped (no card)");
+    } else if (s_export.err == AKN_ERR_STATE) {
+        AKN_LOGI("selftest", "export skipped (no card)");
         alert("No card", "Insert a card to save the report.");
     } else {
-        STARK_LOGW("selftest", "export failed: %s", stark_err_str(s_export.err));
-        alert("Export failed", stark_err_str(s_export.err));
+        AKN_LOGW("selftest", "export failed: %s", akn_err_str(s_export.err));
+        alert("Export failed", akn_err_str(s_export.err));
     }
 }
 
@@ -367,7 +367,7 @@ static void activate(size_t index, void *ctx)
     }
     const strow_t *row = &s_st->rows[index];
     if (row->kind == STROW_CHECK) {
-        const stark_selftest_row_t *r = &s_st->results[row->idx];
+        const akn_selftest_row_t *r = &s_st->results[row->idx];
         char msg[80];
         (void)snprintf(msg, sizeof msg, "%s%s%s", stview_result_word(r->result),
                        r->evidence[0] != '\0' ? ": " : "", r->evidence);
@@ -381,9 +381,9 @@ static void activate(size_t index, void *ctx)
     }
 }
 
-static bool self_event(stark_screen_t *self, const stark_event_t *e)
+static bool self_event(akn_screen_t *self, const akn_event_t *e)
 {
-    if (e->type == STARK_EVT_APP_REQUEST && e->app.id == STARK_APP_REQ_NOTIFY) {
+    if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY) {
         if (e->app.arg == NOTE_AUTOMATED_DONE) {
             s_busy = BUSY_NONE;
             show(selected());
@@ -395,7 +395,7 @@ static bool self_event(stark_screen_t *self, const stark_event_t *e)
             return true;
         }
     }
-    if (e->type == STARK_EVT_SYSTEM && e->system.id == STARK_SYS_SELFTEST) {
+    if (e->type == AKN_EVT_SYSTEM && e->system.id == AKN_SYS_SELFTEST) {
         show(selected()); /* a result came in: the list says so */
         return true;
     }
@@ -403,37 +403,37 @@ static bool self_event(stark_screen_t *self, const stark_event_t *e)
 }
 
 /* Before the manager joins the worker: nothing played or walked outlives the screen. */
-static void self_exit(stark_screen_t *self)
+static void self_exit(akn_screen_t *self)
 {
     (void)self;
-    stark_buzzer_stop();
+    akn_buzzer_stop();
 }
 
-static stark_err_t self_start(void **state)
+static akn_err_t self_start(void **state)
 {
     s_st = calloc(1, sizeof *s_st);
     if (s_st == NULL) {
-        return STARK_ERR_NO_MEM;
+        return AKN_ERR_NO_MEM;
     }
     *state = s_st;
     s_busy = BUSY_NONE;
     s_walk_open = false;
     s_walk.step = STWALK_NONE;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 static void self_stop(void *state)
 {
     (void)state;
-    stark_buzzer_stop();
+    akn_buzzer_stop();
     free(s_st);
     s_st = NULL;
 }
 
-static stark_screen_t *self_screen(void *state)
+static akn_screen_t *self_screen(void *state)
 {
     (void)state;
-    STARK_LOGI("selftestapp", "home");
+    AKN_LOGI("selftestapp", "home");
     show(NO_SEL);
     return &s_menu.screen;
 }
@@ -444,7 +444,7 @@ static const uint8_t k_icon[32] = {
     0x43, 0x02, 0x41, 0x02, 0x40, 0x02, 0x40, 0x02, 0x7F, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-const stark_app_t app_selftest = {
+const akn_app_t app_selftest = {
     .id = "selftest",
     .title = "Self-Test",
     .category = "System",

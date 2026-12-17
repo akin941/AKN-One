@@ -228,59 +228,59 @@ static bool external(int pin, bool *level)
     return true;
 }
 
-stark_err_t fake_lab_pad_in(int pin, uint8_t pull)
+akn_err_t fake_lab_pad_in(int pin, uint8_t pull)
 {
     if (!valid(pin) || pull > 2u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_CONFIG_ERROR, pin)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     g_pad[pin].mode = FAKE_LAB_PAD_IN;
     g_pad[pin].pull = pull;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_lab_pad_out(int pin, bool level)
+akn_err_t fake_lab_pad_out(int pin, bool level)
 {
     if (!valid(pin)) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_CONFIG_ERROR, pin)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     g_pad[pin].mode = FAKE_LAB_PAD_OUT;
     g_pad[pin].pull = 0;
     g_pad[pin].out = level;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_lab_pwm_start(int pin, uint32_t hz, uint8_t duty_pct)
+akn_err_t fake_lab_pwm_start(int pin, uint32_t hz, uint8_t duty_pct)
 {
     if (!valid(pin) || duty_pct > 100u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_CONFIG_ERROR, pin)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     g_pad[pin].mode = FAKE_LAB_PAD_PWM;
     g_pad[pin].pull = 0;
     g_pad[pin].pwm_hz = hz;
     g_pad[pin].pwm_duty = duty_pct;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_lab_pulse(int pin, bool level, uint32_t us)
+akn_err_t fake_lab_pulse(int pin, bool level, uint32_t us)
 {
     if (!valid(pin)) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_CONFIG_ERROR, pin)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     g_pad[pin].mode = FAKE_LAB_PAD_OUT;
     g_pad[pin].pull = 0;
@@ -288,13 +288,13 @@ stark_err_t fake_lab_pulse(int pin, bool level, uint32_t us)
     g_pulses++;
     g_pulse_us = us;
     g_pulse_level = level;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_lab_pad_hiz(int pin)
+akn_err_t fake_lab_pad_hiz(int pin)
 {
     if (!valid(pin)) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     g_pad[pin].mode = FAKE_LAB_PAD_HIZ;
@@ -302,22 +302,22 @@ stark_err_t fake_lab_pad_hiz(int pin)
     g_pad[pin].out = false;
     g_pad[pin].pwm_hz = 0;
     g_pad[pin].pwm_duty = 0;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_lab_pad_read(int pin, bool *level)
+akn_err_t fake_lab_pad_read(int pin, bool *level)
 {
     if (!valid(pin) || level == NULL) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_PAD_STUCK_LOW, pin)) {
         *level = false;
-        return STARK_OK;
+        return AKN_OK;
     }
     if (fault_hits(FAKE_LAB_FAULT_PAD_STUCK_HIGH, pin)) {
         *level = true;
-        return STARK_OK;
+        return AKN_OK;
     }
     const pad_t *p = &g_pad[pin];
     bool ext;
@@ -331,7 +331,7 @@ stark_err_t fake_lab_pad_read(int pin, bool *level)
     } else {
         *level = p->pull == 1u; /* nothing drives it: the pull, else floating reads low */
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 unsigned fake_lab_calls(void)
@@ -379,7 +379,7 @@ bool fake_lab_last_pulse_level(void)
     return g_pulse_level;
 }
 
-/* ---- edge capture (STARK-0703) --------------------------------------------------------------- */
+/* ---- edge capture (AKN-0703) --------------------------------------------------------------- */
 
 void fake_lab_edge_noise(uint32_t jitter_ticks, uint32_t seed)
 {
@@ -478,13 +478,13 @@ static void square_edges(sink_t *k, uint32_t hz, uint8_t duty, uint64_t start, u
     }
 }
 
-/* ---- the UART peer (STARK-0705): state and the edges of a talking peer ------------------------
+/* ---- the UART peer (AKN-0705): state and the edges of a talking peer ------------------------
  */
 
 #define UART_Q       256u /* characters in flight between the peer and the device */
 #define UART_FMTS    5u
 #define UART_LINES   50u
-#define UART_LINE    26u /* "stark uart scene line NN\r\n" */
+#define UART_LINE    26u /* "akn uart scene line NN\r\n" */
 #define UART_BIN_LEN 1024u
 
 typedef struct {
@@ -543,7 +543,7 @@ uint8_t fake_lab_uart_scene_byte(fake_lab_uart_mode_t mode, size_t j)
     if (mode == FAKE_LAB_UART_BINARY) {
         return (uint8_t)(j * 7u + 3u);
     }
-    static const char k_text[] = "stark uart scene line ";
+    static const char k_text[] = "akn uart scene line   ";
     size_t line = j / UART_LINE;
     size_t col = j % UART_LINE;
     if (col < 22u) {
@@ -639,16 +639,16 @@ static void uart_rx_edges(sink_t *k, uint64_t start, uint64_t end, bool *first_l
     }
 }
 
-stark_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t cap, size_t *n,
+akn_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t cap, size_t *n,
                                uint32_t *seen, bool *first_level)
 {
     if (!valid(pin) || n == NULL || seen == NULL || first_level == NULL ||
         (cap > 0u && ts == NULL) || window_us == 0u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_calls++;
     if (fault_hits(FAKE_LAB_FAULT_CONFIG_ERROR, pin)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     sink_t k = {.ts = ts, .cap = cap, .limit = cap > 0u ? (uint32_t)cap + 1u : FAKE_LAB_GATE_LIMIT};
     *first_level = false;
@@ -665,7 +665,7 @@ stark_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t
                           first_level);
             *seen = k.seen;
             *n = k.seen < k.cap ? k.seen : k.cap;
-            return STARK_OK;
+            return AKN_OK;
         }
         if (!external_src(pin, &s)) {
             if (p->mode == FAKE_LAB_PAD_PWM) {
@@ -686,10 +686,10 @@ stark_err_t fake_lab_pad_edges(int pin, uint32_t window_us, uint32_t *ts, size_t
     }
     *seen = k.seen;
     *n = k.seen < k.cap ? k.seen : k.cap;
-    return STARK_OK;
+    return AKN_OK;
 }
 
-/* ---- the I2C bus (STARK-0704) -----------------------------------------------------------------
+/* ---- the I2C bus (AKN-0704) -----------------------------------------------------------------
  */
 
 void fake_lab_i2c_ext(fake_lab_i2c_probe_fn probe, fake_lab_i2c_xfer_fn xfer)
@@ -722,49 +722,49 @@ static int i2c_device(uint8_t addr)
     return -1;
 }
 
-/* What an armed fault does to this call: STARK_OK lets it through. */
-static stark_err_t i2c_fault_for(uint8_t addr)
+/* What an armed fault does to this call: AKN_OK lets it through. */
+static akn_err_t i2c_fault_for(uint8_t addr)
 {
     switch (g_i2c_fault) {
         case FAKE_LAB_I2C_STUCK:
-            return STARK_ERR_TIMEOUT;
+            return AKN_ERR_TIMEOUT;
         case FAKE_LAB_I2C_NACK_ALL:
-            return STARK_ERR_NOT_FOUND;
+            return AKN_ERR_NOT_FOUND;
         case FAKE_LAB_I2C_TIMEOUT:
             if (g_i2c_fault_addr >= 0 && g_i2c_fault_addr != (int)addr) {
-                return STARK_OK;
+                return AKN_OK;
             }
             if (g_i2c_fault_count > 0 && --g_i2c_fault_count == 0) {
                 g_i2c_fault = FAKE_LAB_I2C_FAULT_NONE;
             }
-            return STARK_ERR_TIMEOUT;
+            return AKN_ERR_TIMEOUT;
         case FAKE_LAB_I2C_DROP_DEVICE:
             if (g_i2c_fault_addr != (int)addr) {
-                return STARK_OK;
+                return AKN_OK;
             }
             if (!g_i2c_drop_seen) {
                 g_i2c_drop_seen = true;
-                return STARK_OK;
+                return AKN_OK;
             }
-            return STARK_ERR_NOT_FOUND;
+            return AKN_ERR_NOT_FOUND;
         case FAKE_LAB_I2C_FAULT_NONE:
         case FAKE_LAB_I2C_FAULT_COUNT:
         default:
-            return STARK_OK;
+            return AKN_OK;
     }
 }
 
-stark_err_t fake_lab_i2c_probe(uint8_t addr)
+akn_err_t fake_lab_i2c_probe(uint8_t addr)
 {
     g_i2c_calls++;
-    stark_err_t err = i2c_fault_for(addr);
-    if (err != STARK_OK) {
+    akn_err_t err = i2c_fault_for(addr);
+    if (err != AKN_OK) {
         return err;
     }
     if (i2c_device(addr) >= 0) {
-        return STARK_OK;
+        return AKN_OK;
     }
-    return g_i2c_ext_probe != NULL ? g_i2c_ext_probe(addr) : STARK_ERR_NOT_FOUND;
+    return g_i2c_ext_probe != NULL ? g_i2c_ext_probe(addr) : AKN_ERR_NOT_FOUND;
 }
 
 /* The bytes of a write: the pointer, then the data from it. True when a register changed or the
@@ -820,11 +820,11 @@ static void i2c_fill_read(int dev, uint8_t *r, size_t rn)
     }
 }
 
-stark_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn)
+akn_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn)
 {
     g_i2c_calls++;
-    stark_err_t err = i2c_fault_for(addr);
-    if (err != STARK_OK) {
+    akn_err_t err = i2c_fault_for(addr);
+    if (err != AKN_OK) {
         return err;
     }
     int dev = i2c_device(addr);
@@ -832,7 +832,7 @@ stark_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t
         if (g_i2c_ext_xfer != NULL) {
             return g_i2c_ext_xfer(addr, w, wn, r, rn);
         }
-        return STARK_ERR_NOT_FOUND;
+        return AKN_ERR_NOT_FOUND;
     }
     if (wn > 0u && i2c_apply_write(dev, w, wn)) {
         g_i2c_writes++;
@@ -840,7 +840,7 @@ stark_err_t fake_lab_i2c_xfer(uint8_t addr, const uint8_t *w, size_t wn, uint8_t
     if (rn > 0u) {
         i2c_fill_read(dev, r, rn);
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 unsigned fake_lab_i2c_calls(void)
@@ -866,7 +866,7 @@ uint16_t fake_lab_i2c_word(uint8_t reg)
     return g_i2c_word[reg & 3u];
 }
 
-/* ---- the UART peer (STARK-0705, ADR-0023 §7) ------------------------------------------------- */
+/* ---- the UART peer (AKN-0705, ADR-0023 §7) ------------------------------------------------- */
 
 static void uart_reset(void)
 {
@@ -890,13 +890,13 @@ void fake_lab_uart_peer(fake_lab_uart_mode_t mode, uint32_t baud, uint8_t fmt)
     }
 }
 
-stark_err_t fake_lab_uart_open(uint32_t baud, uint8_t fmt, size_t rx_buf, bool tx)
+akn_err_t fake_lab_uart_open(uint32_t baud, uint8_t fmt, size_t rx_buf, bool tx)
 {
     if (baud == 0u || fmt >= UART_FMTS || rx_buf == 0u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     if (g_uart.open) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     uint64_t now_ns = g_now_us * 1000u;
     g_uart.open = true;
@@ -910,7 +910,7 @@ stark_err_t fake_lab_uart_open(uint32_t baud, uint8_t fmt, size_t rx_buf, bool t
     g_uart.t_open_ns = now_ns;
     g_uart.tx_free_ns = now_ns;
     g_uart.peer_free_ns = now_ns;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 void fake_lab_uart_close(void)
@@ -920,16 +920,16 @@ void fake_lab_uart_close(void)
     g_uart.qn = 0;
 }
 
-stark_err_t fake_lab_uart_set_baud(uint32_t baud)
+akn_err_t fake_lab_uart_set_baud(uint32_t baud)
 {
     if (!g_uart.open) {
-        return STARK_ERR_STATE;
+        return AKN_ERR_STATE;
     }
     if (baud == 0u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_uart.baud = baud;
-    return STARK_OK;
+    return AKN_OK;
 }
 
 bool fake_lab_uart_is_open(void)
@@ -1043,7 +1043,7 @@ unsigned fake_lab_uart_dropped(void)
     return g_uart.dropped;
 }
 
-/* ---- the SPI devices (STARK-0706) ----------------------------------------------------------- */
+/* ---- the SPI devices (AKN-0706) ----------------------------------------------------------- */
 
 void fake_lab_spi_device(fake_lab_spi_mode_t mode)
 {
@@ -1075,11 +1075,11 @@ static void spi_flash(const uint8_t *tx, uint8_t *rx, size_t n)
     }
 }
 
-stark_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uint8_t *tx,
+akn_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uint8_t *tx,
                               uint8_t *rx, size_t n)
 {
     if (tx == NULL || rx == NULL || n == 0u || n > 32u) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     g_spi_calls++;
     g_spi_slot = slot;
@@ -1087,11 +1087,11 @@ stark_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uin
     g_spi_xmode = mode;
     g_spi_len = n;
     if (fault_hits(FAKE_LAB_FAULT_SPI_ERROR, -1)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (fault_hits(FAKE_LAB_FAULT_SPI_NO_ANSWER, -1)) {
         memset(rx, 0xFF, n);
-        return STARK_OK;
+        return AKN_OK;
     }
     if (g_spi_ext != NULL) {
         return g_spi_ext(slot, tx, rx, n);
@@ -1104,7 +1104,7 @@ stark_err_t fake_lab_spi_xfer(uint8_t slot, uint32_t hz, uint8_t mode, const uin
     } else {
         memset(rx, 0, n);
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
 unsigned fake_lab_spi_calls(void)

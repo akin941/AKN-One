@@ -1,4 +1,4 @@
-# STARK-0405 (ROADMAP V0.4 exit 2, software half) on the storage test image
+# AKN-0405 (ROADMAP V0.4 exit 2, software half) on the storage test image
 # with the fake PN532 transport: an NDEF URI record written to a blank
 # NTAG215 and to an Ultralight after the confirmation, each read back by the
 # production reader and shown as the same URI. Not RF evidence.
@@ -14,10 +14,10 @@ pokes = [
 presses = [
     { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 600, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (STARK-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (STARK-0706): the new row, between NFC and Sub-GHz
+    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (AKN-0505)
+    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
     { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (Lab: IR 13, NFC 14)
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # Write URI
@@ -25,7 +25,7 @@ presses = [
     { key = "OK", at_ms = 3400, hold_ms = 60 },
     { key = "OK", at_ms = 3800, hold_ms = 60 },  # confirm
     { key = "OK", at_ms = 7300, hold_ms = 60 },  # Write URI
-    { key = "OK", at_ms = 7600, hold_ms = 60 },  # https://example.com/stark
+    { key = "OK", at_ms = 7600, hold_ms = 60 },  # https://example.com/akn
     { key = "OK", at_ms = 8000, hold_ms = 60 },  # confirm
     { key = "BACK", at_ms = 9500, hold_ms = 60 },
 ]
@@ -39,18 +39,18 @@ expect = [
     # poll task and races the app task's "nfcapp: wrote" log — their relative
     # order is not a product contract (the two live on different tasks), so it is
     # not asserted here. The re-read's success is covered by the "record URI"
-    # line below. STARK-1501: the dual-OTA boot-timing shift tipped this race.
+    # line below. AKN-1501: the dual-OTA boot-timing shift tipped this race.
     "nfcapp: record URI https://example.org/lab",
     "nfc: tag left",
     "nfc: tag ULTRALIGHT uid=04C4CFDAE5F0FB atqa=0044 sak=00",
-    "nfcapp: record Text en: STARK ONE lab",
-    "nfcapp: confirm 04C4CFDAE5F0FB: URI https://example.com/stark (22 B of 45). Own tags only.",
+    "nfcapp: record Text en: AKN ONE lab",
+    "nfcapp: confirm 04C4CFDAE5F0FB: URI https://example.com/akn (20 B of 45). Own tags only.",
     "dialog: ok",
     "nfc: write ok 7 pages",
     "nfcapp: wrote 04C4CFDAE5F0FB",
     # NOTE: same async re-read race as above — the post-write "nfc: tag" line is
     # not asserted; "record URI" below covers the read-back.
-    "nfcapp: record URI https://example.com/stark",
+    "nfcapp: record URI https://example.com/akn",
     "app: stop nfc",
 ]
 forbid = ["nfc: write failed", "nfcapp: write refused", "nfc: read stopped"]

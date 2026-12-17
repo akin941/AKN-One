@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/fmt.sh's file selection (STARK-0801).
+"""Unit tests for scripts/fmt.sh's file selection (AKN-0801).
 
 fmt.sh is copied into a throwaway tree with a stub `clang-format` first on PATH
 that records the files it is given, so no real formatter is needed.
@@ -24,7 +24,7 @@ done
 exit "${STUB_RC:-0}"
 """
 
-OURS = ["main/stark_main.c", "components/stark_x/include/stark_x.h", "test/host/t.c"]
+OURS = ["main/akn_main.c", "components/akn_x/include/akn_x.h", "test/host/t.c"]
 NOT_OURS = [
     ".venv/include/python3.14/Python.h",
     "apps/x/.venv/lib/y.h",
@@ -37,7 +37,7 @@ NOT_OURS = [
 
 class FmtSelectionTest(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="stark-fmt-")
+        self.root = tempfile.mkdtemp(prefix="akn-fmt-")
         os.makedirs(os.path.join(self.root, "scripts"))
         shutil.copy(FMT, os.path.join(self.root, "scripts", "fmt.sh"))
         for rel in OURS + NOT_OURS:

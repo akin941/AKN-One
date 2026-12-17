@@ -1,4 +1,4 @@
-# STARK-0202 on the storage test image (ADR-0018): Storage app -> Eject ->
+# AKN-0202 on the storage test image (ADR-0018): Storage app -> Eject ->
 # confirm -> `storage: ejected`. While the ejected card still answers it is
 # never mounted by itself; Mount mounts it at once. Ejected again and then
 # pulled, the state becomes `no card`, so putting it back mounts it.

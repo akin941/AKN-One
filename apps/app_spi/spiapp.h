@@ -1,6 +1,6 @@
 /*
- * spiapp.h — private to the SPI app (TASKS.md STARK-0706, ADR-0023 §6): the rows of the setup
- * editor and the text they show, built from the editor's configuration and what stark_lab returned.
+ * spiapp.h — private to the SPI app (TASKS.md AKN-0706, ADR-0023 §6): the rows of the setup
+ * editor and the text they show, built from the editor's configuration and what akn_lab returned.
  * spi_views.c holds no service call and no UI call (pure, host-tested to every line); app_spi.c
  * drives the service and the screens.
  *
@@ -14,9 +14,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "stark_lab.h"
+#include "akn_lab.h"
 
-#define SPIAPP_BYTES_MAX   STARK_LAB_SPI_MAX /* bytes of one transaction: the service's limit */
+#define SPIAPP_BYTES_MAX   AKN_LAB_SPI_MAX /* bytes of one transaction: the service's limit */
 #define SPIAPP_PRESETS     3u
 #define SPIAPP_RESULT_PER  8u                                     /* bytes per result row */
 #define SPIAPP_RESULT_ROWS (SPIAPP_BYTES_MAX / SPIAPP_RESULT_PER) /* per view: hex, then text */
@@ -24,7 +24,7 @@
 #define SPIAPP_ROWS_MAX    (2u + SPIAPP_PRESETS + 2u + SPIAPP_BYTES_MAX + 2u + 2u * SPIAPP_RESULT_ROWS)
 
 typedef struct {
-    uint8_t clock; /* an index into stark_lab_spi_clock(), 0..STARK_LAB_SPI_CLOCKS - 1 */
+    uint8_t clock; /* an index into akn_lab_spi_clock(), 0..AKN_LAB_SPI_CLOCKS - 1 */
     uint8_t mode;  /* SPI mode 0..3 */
     uint8_t count; /* bytes to send, 1..32 */
     bool low_nibble;
@@ -81,11 +81,11 @@ const char *spiview_value(const spiview_row_t *row, const spiapp_cfg_t *c, const
 bool spiview_adjust(spiapp_cfg_t *c, const spiview_row_t *row, int dir);
 
 /* A short text for what a service call returned: "slot busy", "refused", "bus error", ... */
-const char *spiview_error_text(stark_err_t err);
+const char *spiview_error_text(akn_err_t err);
 
 /* The home list's value column for a slot: the module's name when it can be probed, else the
  * reason it cannot. */
-const char *spiview_slot_value(const stark_lab_spi_slot_t *s);
+const char *spiview_slot_value(const akn_lab_spi_slot_t *s);
 
 /* The confirmation text (at most 159 bytes): the slot, the clock, the mode and the bytes. */
 void spiview_message(uint8_t slot, const spiapp_cfg_t *c, char *buf, size_t n);

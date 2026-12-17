@@ -1,5 +1,5 @@
 /*
- * i2c_views.c — the I2C app's editors and dump rows (i2capp.h, TASKS.md STARK-0704): which rows a
+ * i2c_views.c — the I2C app's editors and dump rows (i2capp.h, TASKS.md AKN-0704): which rows a
  * view shows, what each says and what LEFT/RIGHT does to it. Pure: no service call, no UI call, no
  * allocation; every string is written into the caller's buffer or is a constant.
  */
@@ -81,21 +81,21 @@ const char *i2cview_note(i2capp_edit_t edit)
     return edit == I2CAPP_EDIT_READ ? "A read can change a device's state" : "Own hardware only";
 }
 
-const char *i2cview_error_text(stark_err_t err)
+const char *i2cview_error_text(akn_err_t err)
 {
-    if (err == STARK_ERR_NOT_FOUND) {
+    if (err == AKN_ERR_NOT_FOUND) {
         return "no answer";
     }
-    if (err == STARK_ERR_TIMEOUT) {
+    if (err == AKN_ERR_TIMEOUT) {
         return "timeout";
     }
-    if (err == STARK_ERR_NOT_SUPPORTED) {
+    if (err == AKN_ERR_NOT_SUPPORTED) {
         return "refused";
     }
-    if (err == STARK_ERR_INVALID_ARG) {
+    if (err == AKN_ERR_INVALID_ARG) {
         return "bad value";
     }
-    return err == STARK_ERR_STATE ? "not confirmed" : "bus error";
+    return err == AKN_ERR_STATE ? "not confirmed" : "bus error";
 }
 
 void i2cview_reg_text(uint16_t reg, bool reg16, char *buf, size_t n)
@@ -136,7 +136,7 @@ const char *i2cview_value(const i2cview_row_t *row, const i2capp_cfg_t *c, const
         case I2CROW_RESULT: {
             size_t from = (size_t)row->idx * RESULT_PER_ROW;
             size_t left = from < result_len ? result_len - from : 0u;
-            (void)stark_lab_i2c_hex(result + from, left < RESULT_PER_ROW ? left : RESULT_PER_ROW,
+            (void)akn_lab_i2c_hex(result + from, left < RESULT_PER_ROW ? left : RESULT_PER_ROW,
                                     buf, n);
             return buf;
         }
@@ -215,12 +215,12 @@ bool i2cview_adjust(i2capp_cfg_t *c, const i2cview_row_t *row, int dir)
 
 const char *i2cview_speed_text(uint32_t hz)
 {
-    return hz == STARK_LAB_I2C_SPEED_400K ? "400 kHz" : "100 kHz";
+    return hz == AKN_LAB_I2C_SPEED_400K ? "400 kHz" : "100 kHz";
 }
 
 uint32_t i2cview_speed_step(uint32_t hz)
 {
-    return hz == STARK_LAB_I2C_SPEED_400K ? STARK_LAB_I2C_SPEED_100K : STARK_LAB_I2C_SPEED_400K;
+    return hz == AKN_LAB_I2C_SPEED_400K ? AKN_LAB_I2C_SPEED_100K : AKN_LAB_I2C_SPEED_400K;
 }
 
 void i2cview_addr_text(uint8_t addr, char *buf, size_t n)
@@ -235,7 +235,7 @@ void i2cview_dump_label(size_t row, char *buf, size_t n)
 
 void i2cview_dump_value(const uint8_t *dump, size_t row, char *buf, size_t n)
 {
-    (void)stark_lab_i2c_hex_packed(dump + (row % I2CAPP_DUMP_ROWS) * 16u, 16u, buf, n);
+    (void)akn_lab_i2c_hex_packed(dump + (row % I2CAPP_DUMP_ROWS) * 16u, 16u, buf, n);
 }
 
 void i2cview_write_message(uint8_t addr, const i2capp_cfg_t *c, char *buf, size_t n)
@@ -243,7 +243,7 @@ void i2cview_write_message(uint8_t addr, const i2capp_cfg_t *c, char *buf, size_
     char reg[8];
     char data[3u * I2CAPP_WRITE_MAX];
     i2cview_reg_text(c->reg, c->reg16, reg, sizeof reg);
-    (void)stark_lab_i2c_hex(c->data, c->count, data, sizeof data);
+    (void)akn_lab_i2c_hex(c->data, c->count, data, sizeof data);
     (void)snprintf(buf, n, "Write 0x%02x reg %s: %s. Own hardware only.", (unsigned)addr, reg,
                    data);
 }
@@ -266,12 +266,12 @@ void i2cview_dump_label_n(size_t row, size_t per_row, char *buf, size_t n)
 
 void i2cview_dump_value_n(const uint8_t *dump, size_t row, size_t per_row, char *buf, size_t n)
 {
-    size_t rows = per_row > 0u ? STARK_LAB_I2C_DUMP_SIZE / per_row : 0u;
+    size_t rows = per_row > 0u ? AKN_LAB_I2C_DUMP_SIZE / per_row : 0u;
     if (rows == 0u) {
         buf[0] = '\0';
         return;
     }
-    (void)stark_lab_i2c_hex_packed(dump + (row % rows) * per_row, per_row, buf, n);
+    (void)akn_lab_i2c_hex_packed(dump + (row % rows) * per_row, per_row, buf, n);
 }
 
 /* Copies at most `cols` characters of `src` (the hints are ASCII). */

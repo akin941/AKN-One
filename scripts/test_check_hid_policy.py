@@ -1,4 +1,4 @@
-"""Unit tests for scripts/check_hid_policy.py (STARK-1207, STARK-1504). Run: python3 -m unittest -s scripts."""
+"""Unit tests for scripts/check_hid_policy.py (AKN-1207, AKN-1504). Run: python3 -m unittest -s scripts."""
 import sys
 import tempfile
 import unittest
@@ -12,7 +12,7 @@ TRANSPORT_C = """
 #include "tusb.h"
 static const uint8_t k_report_desc[] = {TUD_HID_REPORT_DESC_KEYBOARD()};
 static const tusb_desc_device_t k_device = {
-    .idVendor = STARK_USB_VID,
+    .idVendor = AKN_USB_VID,
     .iSerialNumber = 0,
 };
 static const uint8_t k_config[] = {
@@ -21,9 +21,9 @@ static const uint8_t k_config[] = {
 };
 void f(void) { (void)tinyusb_driver_install(0); (void)tud_hid_ready(); }
 """
-TRANSPORT_H = "#define STARK_USB_VID 0x303Au\n"
-OWNER = "static void p(void) { (void)stark_usb_transport_install(); }\n"
-APP = "static void w(void) { (void)stark_hid_arm(); }\n"
+TRANSPORT_H = "#define AKN_USB_VID 0x303Au\n"
+OWNER = "static void p(void) { (void)akn_usb_transport_install(); }\n"
+APP = "static void w(void) { (void)akn_hid_arm(); }\n"
 POLICY_H = """
 #define HID_POLICY_MAX_BYTES    4096u
 #define HID_POLICY_MAX_LINES    256u
@@ -47,7 +47,7 @@ MSC_C = """
 #include "tinyusb.h"
 #include "tinyusb_msc.h"
 static const tusb_desc_device_t k_device = {
-    .idVendor = STARK_USB_MSC_VID,
+    .idVendor = AKN_USB_MSC_VID,
     .iSerialNumber = 0,
 };
 static const uint8_t k_config[] = {
@@ -56,11 +56,11 @@ static const uint8_t k_config[] = {
 };
 void g(void) { (void)tinyusb_driver_install(0); }
 """
-MSC_H = "#define STARK_USB_MSC_VID 0x303Au\n"
+MSC_H = "#define AKN_USB_MSC_VID 0x303Au\n"
 MSC_OWNER = """
-stark_err_t stark_fwupdate_arm(void) { return stark_usb_msc_export(); }
+akn_err_t akn_fwupdate_arm(void) { return akn_usb_msc_export(); }
 """
-FW_APP = "static void a(void) { (void)stark_fwupdate_arm(); }\n"
+FW_APP = "static void a(void) { (void)akn_fwupdate_arm(); }\n"
 SDK = ("CONFIG_TINYUSB_HID_COUNT=1\nCONFIG_TINYUSB_DEBUG_LEVEL=0\n"
        "CONFIG_TINYUSB_MSC_ENABLED=y\nCONFIG_TINYUSB_MSC_BUFSIZE=512\n")
 
@@ -114,7 +114,7 @@ class CheckHidPolicy(unittest.TestCase):
         self.assertEqual(chp.check(Path(__file__).resolve().parent.parent), [])
 
     def test_stack_call_outside_the_transport(self):
-        self.t.put("components/stark_x/x.c", "void f(void) { tud_hid_report(0, 0, 8); }\n")
+        self.t.put("components/akn_x/x.c", "void f(void) { tud_hid_report(0, 0, 8); }\n")
         self.has("USB stack call 'tud_hid_report'")
 
     def test_stack_header_outside_the_transport(self):
@@ -122,20 +122,20 @@ class CheckHidPolicy(unittest.TestCase):
         self.has("USB stack header 'tusb.h'")
 
     def test_comments_and_strings_are_not_calls(self):
-        self.t.put("components/stark_x/x.c",
+        self.t.put("components/akn_x/x.c",
                    '/* tud_hid_report( */ static const char *s = "tinyusb_driver_install(";\n')
         self.assertEqual(self.findings(), [])
 
     def test_transport_called_outside_its_owner(self):
-        self.t.put("apps/app_hid/app.c", "void f(void) { stark_usb_transport_install(); }\n")
-        self.has("outside components/stark_hid/stark_hid.c")
+        self.t.put("apps/app_hid/app.c", "void f(void) { akn_usb_transport_install(); }\n")
+        self.has("outside components/akn_hid/akn_hid.c")
 
     def test_arm_outside_the_app(self):
-        self.t.put("components/stark_x/x.c", "void f(void) { stark_hid_arm(); }\n")
-        self.has("stark_hid_arm() called outside apps/app_hid/")
+        self.t.put("components/akn_x/x.c", "void f(void) { akn_hid_arm(); }\n")
+        self.has("akn_hid_arm() called outside apps/app_hid/")
 
     def test_nothing_on_the_boot_path(self):
-        self.t.put("main/stark_main.c", "void app_main(void) { stark_hid_load(0, 0, 0); }\n")
+        self.t.put("main/akn_main.c", "void app_main(void) { akn_hid_load(0, 0, 0); }\n")
         self.has("on the boot path (main/)")
 
     def test_a_second_class_is_refused(self):
@@ -156,11 +156,11 @@ class CheckHidPolicy(unittest.TestCase):
         self.has("'TUD_HID_REPORT_DESC_MOUSE'")
 
     def test_another_vendor_id_is_refused(self):
-        self.t.put(chp.TRANSPORT_H, "#define STARK_USB_VID 0x046Du\n")
+        self.t.put(chp.TRANSPORT_H, "#define AKN_USB_VID 0x046Du\n")
         self.has("Espressif's 0x303A")
         self.t.put(chp.TRANSPORT_H, TRANSPORT_H)
-        self.t.edit(chp.TRANSPORT_C, ".idVendor = STARK_USB_VID", ".idVendor = 0x05AC")
-        self.has("idVendor must be STARK_USB_VID")
+        self.t.edit(chp.TRANSPORT_C, ".idVendor = AKN_USB_VID", ".idVendor = 0x05AC")
+        self.has("idVendor must be AKN_USB_VID")
 
     def test_a_serial_number_is_refused(self):
         self.t.edit(chp.TRANSPORT_C, ".iSerialNumber = 0", ".iSerialNumber = 3")
@@ -186,23 +186,23 @@ class CheckHidPolicy(unittest.TestCase):
         self.has("not exactly")
 
     def test_msc_called_outside_its_owner(self):
-        self.t.put("apps/app_fwupdate/x.c", "void f(void) { stark_usb_msc_export(); }\n")
-        self.has("outside components/stark_fwupdate/stark_fwupdate.c, the volume's one owner")
+        self.t.put("apps/app_fwupdate/x.c", "void f(void) { akn_usb_msc_export(); }\n")
+        self.has("outside components/akn_fwupdate/akn_fwupdate.c, the volume's one owner")
 
     def test_msc_component_may_call_the_stack(self):
         self.assertEqual(self.findings(), [])
-        self.t.put("components/stark_x/x.c", '#include "tinyusb_msc.h"\n')
+        self.t.put("components/akn_x/x.c", '#include "tinyusb_msc.h"\n')
         self.has("USB stack header 'tinyusb_msc.h'")
 
     def test_fwupdate_arm_outside_the_app(self):
-        self.t.put("components/stark_x/x.c", "void f(void) { stark_fwupdate_arm(); }\n")
-        self.has("stark_fwupdate_arm() called outside apps/app_fwupdate/")
+        self.t.put("components/akn_x/x.c", "void f(void) { akn_fwupdate_arm(); }\n")
+        self.has("akn_fwupdate_arm() called outside apps/app_fwupdate/")
 
     def test_boot_path_may_init_but_not_arm_fwupdate(self):
-        self.t.put("main/stark_main.c", "void app_main(void) { stark_fwupdate_init(); }\n")
+        self.t.put("main/akn_main.c", "void app_main(void) { akn_fwupdate_init(); }\n")
         self.assertEqual(self.findings(), [])
-        self.t.put("main/stark_main.c", "void app_main(void) { stark_fwupdate_check(0, 0, 0); }\n")
-        self.has("'stark_fwupdate_check' on the boot path (main/)")
+        self.t.put("main/akn_main.c", "void app_main(void) { akn_fwupdate_check(0, 0, 0); }\n")
+        self.has("'akn_fwupdate_check' on the boot path (main/)")
 
     def test_msc_descriptors(self):
         self.t.edit(chp.MSC_C, "    TUD_MSC_DESCRIPTOR(0, 0, 0x01, 0x81, 64),",
@@ -213,11 +213,11 @@ class CheckHidPolicy(unittest.TestCase):
         self.has("0 MSC interface descriptors")
         self.t.put(chp.MSC_C, MSC_C.replace(".iSerialNumber = 0", ".iSerialNumber = 3"))
         self.has("usb_msc_hw.c: the device must have no serial number")
-        self.t.put(chp.MSC_C, MSC_C.replace("STARK_USB_MSC_VID,", "0x05AC,"))
-        self.has("idVendor must be STARK_USB_MSC_VID")
+        self.t.put(chp.MSC_C, MSC_C.replace("AKN_USB_MSC_VID,", "0x05AC,"))
+        self.has("idVendor must be AKN_USB_MSC_VID")
         self.t.put(chp.MSC_C, MSC_C)
-        self.t.put(chp.MSC_H, "#define STARK_USB_MSC_VID 0x046Du\n")
-        self.has("STARK_USB_MSC_VID must be Espressif's 0x303A")
+        self.t.put(chp.MSC_H, "#define AKN_USB_MSC_VID 0x046Du\n")
+        self.has("AKN_USB_MSC_VID must be Espressif's 0x303A")
 
     def test_msc_sdkconfig(self):
         self.t.put(chp.SDKCONFIG, SDK.replace("BUFSIZE=512", "BUFSIZE=4096"))
@@ -227,7 +227,7 @@ class CheckHidPolicy(unittest.TestCase):
 
     def test_main_exit_codes(self):
         self.assertEqual(chp.main(["--root", str(self.t.root)]), 0)
-        self.t.put("main/x.c", "void f(void) { stark_hid_run(0, 0, 0); }\n")
+        self.t.put("main/x.c", "void f(void) { akn_hid_run(0, 0, 0); }\n")
         self.assertEqual(chp.main(["--root", str(self.t.root)]), 1)
 
 

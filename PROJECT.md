@@ -2,123 +2,108 @@
 
 ## 1. What we are building
 
-AKN ONE is a battery-powered, handheld, modular embedded **offensive security testing device** (cyberdeck). One device, one UI, many attack tools: Wi-Fi deauthentication and evil twin attacks here, RFID card cloning there, Bluetooth flooding, network spoofing, RF jamming.
+AKN ONE is a battery-less, handheld, modular, **attack-oriented cybersecurity testing device**
+(cyberdeck). One device, one UI, many offensive test tools: Wi-Fi survey and attacks, BLE
+advertising/GATT testing, RFID/NFC ISO14443A tooling, IR learn/replay, local network testing,
+hardware lab diagnostics and crypto/file utilities.
 
-The product thesis: the value is not in any single radio — it is in the **platform**. A clean firmware architecture where a new attack tool is a self-contained application module of a few hundred lines, and a hardware architecture where a new radio or peripheral is a plug-in module on a documented expansion bus.
+The value is the **platform**: a clean firmware architecture where a new attack tool is a
+small, self-contained app on a pure core plus thin hardware port, and a hardware architecture
+that uses the existing inventory first and expands only in later versions. It takes inspiration
+from the Flipper Zero class of handheld tools but shares no firmware, protocol database or
+hardware design with it. Firmware: **AKN OS**. Repository:
+https://github.com/akin941/AKN-One.
 
-AKN ONE takes inspiration from the Flipper Zero class of devices. It is not a clone, and it shares no firmware, protocol database, or hardware design with it. We build our own firmware architecture, our own module standard, our own PCB and our own enclosure.
+## 2. Vision
 
-## 2. Goals
+A compact, reliable, field-usable offensive security platform for authorised testing. V1 must
+be genuinely useful with the hardware on the bench today; later versions expand capability
+without compromising the modular architecture or the honest boundary of what each radio can do.
 
-**G1 — Platform before features.** The first milestone ships *no* attack application of substance. It ships a boot path, a display pipeline, an input pipeline, an event bus, an application manager and a menu. Every later milestone is then additive.
+## 3. Version model
 
-**G2 — Simulation-first development.** Wokwi is a first-class development target, not a toy. The simulator runs the same build artifact as real hardware. There is no `#ifdef WOKWI` in application or driver logic (see ADR-0010).
+| Version | Name | Scope |
+| --- | --- | --- |
+| **V1** | Existing Hardware Edition | Current inventory only. **No acceptance criterion may require buying new hardware.** 12 priority features (§4) plus V1.1 extensions where the same hardware allows. |
+| **V2** | Peripheral Expansion | PN532/PN7160 card emulation, CC1101 Sub-GHz, nRF/sniffer, SD card, ESP32-C3/ESP32-U auxiliary nodes |
+| **V3** | Advanced Hardware | SDR/PA for real jamming and spectrum analysis |
+| **V4** | Portable Product | Battery + charger + fuel gauge, custom PCB, enclosure |
 
-**G3 — Testability at every layer.** Pure logic (event bus, input state machine, menu model, graphics primitives, protocol codecs) is host-testable with no ESP-IDF headers in scope. Integration is verified in Wokwi in CI. Hardware behaviour is verified with a written bring-up checklist.
+## 4. V1 scope (priority order, owner-approved)
 
-**G4 — A real product path.** Breadboard → custom PCB → enclosure. Pin assignments, power budget and connector standard are decided early enough to survive the transition, and firmware carries a board-support layer from day one so the transition costs one file, not a rewrite.
+1. **Wi-Fi Survey & Security Analyzer** — AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit
+2. **Wi-Fi Deauth/Dissoc** — targeted/broadcast, reason code, duration limit, stop
+3. **Beacon Spam / Probe Request Flood**
+4. **Evil Twin + Captive Portal** — AP + HTTP + DNS redirect; single-radio limit stated honestly
+5. **PMKID / EAPOL 4-way handshake capture + trigger** — hashcat 22000 / pcap export
+6. **BLE Scanner + Advertising Spam** — adv/UUID/device spoofing, iBeacon/Eddystone broadcast
+7. **BLE GATT Explorer** — connect, service/characteristic discovery
+8. **NFC/RFID ISO14443A Toolkit** — UID/ATQA/SAK identify, Type 2 NDEF read/write, MIFARE Classic dictionary auth + block read/write + dump (no card emulation)
+9. **IR Learn/Replay + profile manager** — NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files
+10. **Network Toolkit (STA)** — ping sweep, ARP table, TCP port scan, DNS lookup, HTTP client, TLS certificate inspection, subnet calculator
+11. **System / Files / Crypto** — file manager (internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX, settings
+12. **Hardware Lab & Diagnostics** — UART console, I2C scan, GPIO/PWM/frequency measurement, self-test
 
-**G5 — Agent-executable plan.** Every task is small, independent, dependency-declared and has acceptance criteria that a coding agent can check without asking a human.
+**V1.1 extensions (existing hardware, later):** ARP spoofing/poisoning, DNS spoofing, DHCP
+starvation, BLE connection flood, WPS PIN brute force, probe/beacon variants.
 
-**G6 — Lawful, authorised engineering use.** Feature design is bounded by [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md). All attack tools are intended for testing on systems the operator owns or has explicit permission to test.
+**V2+ capabilities:** card emulation (PN532/PN7160), BLE connection sniffing (nRF/Ubertooth),
+Sub-GHz (CC1101), LF 125 kHz/1-Wire, USB HID BadUSB maturity, SD card, ESP-NOW auxiliary
+C3/ESP32-U nodes (second radio for simultaneous evil twin + deauth/PMKID, remote monitoring).
 
-## 3. Non-goals
+**Honestly unsupported:** MFRC522 card emulation; BLE in-connection sniffing/eavesdropping;
+real continuous 2.4 GHz RF jamming (only 802.11 frame flood / channel congestion — never
+call it a jammer); 5 GHz; GSM/IMSI; online WPA cracking (offline hash only).
 
-| Non-goal | Why |
-| --- | --- |
-| Flipper Zero firmware/app compatibility | Different architecture; compatibility would dictate our design |
-| Bypassing protected access systems without authorization | Runs only against owned or explicitly authorized targets (see SECURITY_SCOPE.md); a target boundary, not a capability limit |
-| Cloning credentials we do not own | Card cloning is an in-scope data-collection method; the line is build capacity and authorized targets, not ownership — see SECURITY_SCOPE.md |
-| A general-purpose OS / dynamically loaded binary apps | Apps are compile-time registered modules; dynamic loading is a V2 question at best |
-| Touch UI | The 6-key cluster is the interaction model; touch adds cost, code and no lab value |
-| Ultra-low-power sleep engineering before V1 | Power work is scheduled at V2 once the load profile is real |
+**Technical limits shaping the design:** one radio (monitor or AP or STA; Wi-Fi/BLE shared);
+no true radiotap monitor (promiscuous RX, 128-byte truncation → new full-frame buffer needed);
+valid 802.11 frames via `esp_wifi_80211_tx`; lwIP lacks raw L2 (ARP/DNS/DHCP need raw 802.11);
+WPA3/802.11w PMF blocks deauth; MFRC522 supports Crypto1/MFAuthent but the current driver is
+deliberately read-only (new offensive driver required), cannot emulate cards, nested/hardnested
+recovery is offline on a PC. V1 storage is a dedicated LittleFS/SPIFFS "storage" partition in
+the 16 MB internal flash + USB MSC device mode for PC access; HW-203 + microSD (not owned)
+switches the same abstraction to SD. USB flash host needs GPIO19/20, 5 V VBUS and an OTG
+adapter (not owned: V2).
 
-## 4. Users and use cases
+## 5. Users and use cases
 
-Primary user: security engineers, penetration testers, and hardware researchers testing their own systems or authorized targets.
+Primary users: security engineers, penetration testers, hardware researchers and students on
+owned or explicitly authorised systems.
 
-Representative jobs-to-be-done:
+1. Audit surrounding access points → Wi-Fi Survey & Security Analyzer.
+2. Test deauth against my own AP → Deauth/Dissoc.
+3. Capture handshake/PMKID from my test network → PMKID/EAPOL capture.
+4. Inspect/exercise BLE advertisements and GATT services on my devices → BLE Scanner/GATT Explorer.
+5. Identify and dump NFC/MIFARE cards → NFC/RFID ISO14443A Toolkit.
+6. Learn/label/replay my own remotes → IR Learn/Replay.
+7. Inspect my subnet and a TLS endpoint → Network Toolkit.
+8. Diagnose pins, buses and UART on my prototype → Hardware Lab & Diagnostics.
 
-1. "Can I deauthenticate a client from this AP?" → Wi-Fi Deauth Attack app.
-2. "What's the WPA key hash for this network?" → PMKID Capture app.
-3. "Can I clone this Mifare Classic card?" → RFID Card Cloning app.
-4. "Is this BLE device vulnerable to connection flooding?" → BLE Flood Attack app.
-5. "Can I spoof ARP responses on this subnet?" → ARP Spoofing app.
-6. "What's the signal strength impact of jamming channel 6?" → RF Jamming + RSSI Monitor apps.
+## 6. Constraints
 
-## 5. Product shape (V1 target)
+- ESP-IDF v6.1 pinned; C11; CMake; FreeRTOS; modular components; host-side unit testing.
+- Existing hardware only for V1; no mandatory purchase.
+- Single 2.4 GHz radio shared between Wi-Fi and BLE; Wi-Fi mode is exclusive.
+- 240×240 display, 6-key input, no touch; no battery in V1 (USB powered).
+- No secrets in the repository. Attack features follow [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md).
 
-* 2.8" 320×240 colour TFT, portrait-or-landscape UI, list-driven navigation.
-* 6 keys: UP / DOWN / LEFT / RIGHT / OK / BACK. No touch, no encoder.
-* Piezo buzzer for UI feedback and simple audio diagnostics.
-* Status LED.
-* microSD for captures, logs, and app data.
-* USB-C for power, flashing and serial console.
-* Li-ion cell + charger + fuel gauge (V1 hardware).
-* One documented **AKN module bus** connector for plug-in radios (IR, NFC, Sub-GHz)
-  and a breakout for lab GPIO/I²C/SPI/UART work.
-
-## 6. Scope boundary of the first milestone (V0)
-
-In: ESP32-S3 boot, logging, board support layer, ILI9341 bring-up, graphics
-abstraction, 6-button input with debounce/repeat, event bus, screen stack, list menu,
-application manager, buzzer feedback, status LED, Wokwi simulation + CI smoke test,
-host unit tests.
-
-Out: storage, settings persistence, IR, NFC, Sub-GHz, GPIO/I²C/UART lab apps, power
-management, LVGL, Wi-Fi, BLE, USB device classes, OTA, PSRAM *use* by firmware
-(the simulated board still models the 8 MB octal SKU — ADR-0014), and the entire
-module-discovery/capability-gating system (capability bits, `caps_required`, I²C ID
-EEPROM), which belongs to V0.5 (ADR-0009).
-
-Explicitly: **do not implement systems V0 does not use.** Keep the architecture
-extensible, but leave the extension points empty until a milestone needs them.
-
-## 7. Constraints
-
-* **Toolchain:** ESP-IDF v6.1, pinned; reproducible via the official Docker image.
-* **Language:** C11 for firmware. C++ is permitted only if a third-party component
-  forces it (see ADR-0012).
-* **Host OS of the maintainer:** macOS (Apple Silicon). CI is Linux/Docker. Anything
-  that only works on Linux must live in Docker.
-* **Budget discipline:** V0/V0.1 must run on plain internal SRAM. No PSRAM dependency
-  (see ADR-0014) so the design stays valid on smaller modules.
-* **No secrets in the repository.** Wokwi CI tokens, Wi-Fi credentials, keys: CI
-  secrets or untracked local files only.
-
-## 8. Development model
+## 7. Development model
 
 | Role | Owner |
 | --- | --- |
 | Architecture, planning, review | Claude Code |
 | Implementation | OpenCode (primary coding agent) |
-| Virtual hardware validation | Espressif esp-emulator (mandatory, free, local + CI); Wokwi optional (ADR-0017) |
-| Physical validation | Breadboard, then custom PCB |
-| PCB / mechanical design | KiCad, later |
+| Virtual validation | Host tests + esp-emulator (free, local + CI); Wokwi optional |
+| Physical validation | Breadboard kit, then later PCB |
+| PCB / enclosure | Later (V4) |
 
-Working agreement for agents: [AGENTS.md](AGENTS.md).
+Working agreement: [AGENTS.md](AGENTS.md). Task backlog: [TASKS.md](TASKS.md).
 
-## 9. Definition of done (per task)
+## 8. Definition of done (per task)
 
-A task is done when **all** of the following hold:
-
-1. `idf.py build` is clean with warnings-as-errors.
-2. Host unit tests pass (`scripts/test_host.sh`) where the task defines any.
-3. The emulator scenarios pass (`scripts/test_emu.sh`), including any the task defines
-   (Wokwi is optional, never required — ADR-0017).
-4. `clang-format` reports no diff.
-5. The task's acceptance criteria in [TASKS.md](TASKS.md) are each demonstrably met.
-6. Documentation touched by the change is updated in the same change.
-
-## 10. Glossary
-
-| Term | Meaning |
-| --- | --- |
-| **App** | A compile-time registered AKN application module implementing `akn_app_t` |
-| **Board** | The physical target variant (wokwi/devkitc-1/akn-pcb-r1); selects a pin map |
-| **Event bus** | The single publish/subscribe channel carrying input, system and app events |
-| **Module** | A pluggable hardware add-on on the AKN module bus (IR/NFC/Sub-GHz) |
-| **Screen** | A UI view pushed onto the screen stack; owns rendering for its region |
-| **Surface** | A drawable RGB565 buffer (full screen on host, a band on target) |
-| **Band** | A horizontal slice of the display rendered and flushed in one DMA transfer |
-| **Scenario** | An emulator scenario (`test/emu/*.toml`) that drives inputs and asserts serial output; Wokwi YAML scenarios are optional |
+1. `idf.py build` clean with warnings-as-errors; `scripts/fmt.sh --check` clean; layer checks pass.
+2. Host tests green (`scripts/test_host.sh`) where pure logic exists; emulator scenarios green
+   (`scripts/test_emu.sh`) where applicable.
+3. Acceptance criteria in [TASKS.md](TASKS.md) demonstrably met with evidence; physical
+   verification is not claimed from CI.
+4. Documentation touched by the change is updated in the same commit.

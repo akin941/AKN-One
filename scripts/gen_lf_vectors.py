@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-gen_lf_vectors.py — 125 kHz tag vectors (TASKS.md STARK-1101, STARK-1102, ADR-0034 §5) written as
+gen_lf_vectors.py — 125 kHz tag vectors (TASKS.md AKN-1101, AKN-1102, ADR-0034 §5) written as
 test/fake/fake_lf_vectors.h.
 
 Every vector is SPEC-DERIVED, NOT A RECORDING OF A REAL TAG. An EM4100 frame is built from a
@@ -12,7 +12,7 @@ generation fails unless an INDEPENDENT reference decoder written here (rounding 
 bits and searching the bit string, not the firmware's window thresholds and shift register)
 reads the same. The IDs come from a fixed pseudo-random sequence and belong to no real tag.
 
-STARK-1102 adds HID Prox vectors: H10301 26-bit credentials (facility and card from the same
+AKN-1102 adds HID Prox vectors: H10301 26-bit credentials (facility and card from the same
 fixed sequence) framed as the preamble 0x1D and 44 Manchester-coded data bits, sent as FSK2a at
 RF/50 (whole cycles of fc/8 for a 0, fc/10 for a 1, +-8 % jitter per half), the capture starting
 part-way into a frame on either half-cycle; plus a parity error, no preamble, a truncated frame, a
@@ -180,7 +180,7 @@ def ref_decode(sym):
 
 
 
-# ---- HID Prox: FSK2a at RF/50 (STARK-1102) --------------------------------------
+# ---- HID Prox: FSK2a at RF/50 (AKN-1102) --------------------------------------
 
 HID_BIT_US = 400
 HID_PREAMBLE = "00011101"

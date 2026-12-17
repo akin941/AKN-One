@@ -1,4 +1,4 @@
-# STARK-0706 on the test image (ADR-0023 §6, §9): the SPI probe on a module slot. Catalogue entry
+# AKN-0706 on the test image (ADR-0023 §6, §9): the SPI probe on a module slot. Catalogue entry
 # 34 (emu_mod_slot0 = 34, `SPI breakout`, descriptor 0x00000008: MOD_SPI and no function bit) is in
 # slot 0 and the test-only SPI device is a JEDEC flash (emu_lab_spi = 1); the module table accepts a
 # descriptor after two identical reads a second apart, so the app is opened 2.5 s in. The app opens the slot,
@@ -28,7 +28,7 @@ presses = [
     { key = "UP", at_ms = 2540, hold_ms = 60 },  # Storage
     { key = "UP", at_ms = 2680, hold_ms = 60 },  # Settings
     { key = "UP", at_ms = 2820, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 2960, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 2960, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
     { key = "UP", at_ms = 3100, hold_ms = 60 },  # UART
     { key = "UP", at_ms = 3240, hold_ms = 60 },  # SPI (Sub-GHz is dimmed without a radio module)
     { key = "OK", at_ms = 3910, hold_ms = 60 },  # open the app

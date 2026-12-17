@@ -1,10 +1,14 @@
-# Generic OOK decoders (STARK-0604)
+# Generic OOK decoders (AKN-0604)
 
-`components/stark_subghz/subghz_decode.c` reads a raw capture (docs/subghz-format.md) as bits by
+> **Status (AKN ONE V1): dormant / out of V1 scope (archive reference).** V1 has no CC1101
+> Sub-GHz radio ([Baslangıc.md](../Baslangıc.md) §3); this read-only decoder description is kept
+> as a historical reference.
+
+`components/akn_subghz/subghz_decode.c` reads a raw capture (docs/subghz-format.md) as bits by
 one of three generic demodulations: pulse-width (PWM), pulse-distance (PPM) or Manchester. It is
 **display only** (ADR-0022 §7): no protocol names, no device database, no decoding of rolling or
 encrypted codes, and nothing turns bits back into symbols. The only transmit source stays a raw
-capture file (ADR-0022 §6; STARK-0605). The core is pure (no ESP-IDF, no allocation, bounded work)
+capture file (ADR-0022 §6; AKN-0605). The core is pure (no ESP-IDF, no allocation, bounded work)
 and is checked against an independent Python implementation of these same rules,
 `ref_decode()` in `scripts/gen_subghz_vectors.py`.
 
@@ -12,7 +16,7 @@ and is checked against an independent Python implementation of these same rules,
 
 A capture's symbols: at most 2048, alternating in sign and starting high, each `|v|` 1..1 000 000
 µs. Anything else (a zero, a bigger value, `INT32_MIN`, two highs in a row, a low first, more than
-2048) is `STARK_ERR_INVALID_ARG` and nothing is decoded. An empty capture is valid and has no
+2048) is `AKN_ERR_INVALID_ARG` and nothing is decoded. An empty capture is valid and has no
 bursts.
 
 ## Rules

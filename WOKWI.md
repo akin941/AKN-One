@@ -1,5 +1,11 @@
 # WOKWI — simulation as a first-class development environment
 
+> **Scope note (AKN ONE V1).** This document describes the V0.x infrastructure period and
+> remains valid for infrastructure (UI/event/storage/board) verification. The attack-oriented
+> direction and the 12-feature V1 scope are in [README.md](README.md), [PROJECT.md](PROJECT.md),
+> [TASKS.md](TASKS.md) and [docs/V1_PLAN.md](docs/V1_PLAN.md). Archived bring-up checklists
+> now live under `docs/archive/legacy-bringup/` and are not current requirements.
+
 > **Optional since ADR-0017.** The project never depends on a paid Wokwi plan. Mandatory
 > validation is free: host tests, the pinned build and Espressif's esp-emulator
 > ([docs/VALIDATION.md](docs/VALIDATION.md)). Wokwi runs on demand — the manual
@@ -21,7 +27,7 @@ sketches: the simulator runs **the same build artifact** that we flash to hardwa
    model a peripheral at all (§5), that milestone's verification moves to host tests
    plus hardware tests, and the gap is recorded here.
 3. **The diagram is source.** `diagram.json` is reviewed like code; pin changes must
-   match `components/stark_board` in the same change.
+   match `components/akn_board` in the same change.
 4. **Every milestone ships at least one CI scenario** that boots the firmware and
    asserts observable behaviour.
 5. **Simulate the real SKU.** The board is configured as the ESP32-S3-WROOM-1-**N16R8**
@@ -53,7 +59,7 @@ Scenarios must therefore be **short**: boot + assert + exit, with an explicit
 [wokwi]
 version = 1
 firmware = 'build/flasher_args.json'
-elf      = 'build/stark-one.elf'
+elf      = 'build/akn-one.elf'
 # Optional, enabled per-task when the logic analyser is in the diagram:
 # vcdFile = 'build/logic.vcd'
 ```
@@ -79,12 +85,12 @@ ESP32-S3-WROOM-1-**N16R8** — 16 MB flash, 8 MB octal PSRAM:
 
 V0–V0.7 built with **PSRAM disabled** (`CONFIG_SPIRAM` off, ADR-0014): the simulated
 silicon was the production SKU, and V0 was continuously proven to run on it *without*
-needing PSRAM. Since STARK-1007 the firmware enables the octal PSRAM, narrowly, for the
+needing PSRAM. Since AKN-1007 the firmware enables the octal PSRAM, narrowly, for the
 Wi-Fi/BLE family (ADR-0031) — and, as ADR-0014 intended, that was an `sdkconfig` change
 with no diagram churn. Wokwi stays optional (ADR-0017); the mandatory emulator models the
 same 8 MB octal part.
 
-> **Verify while authoring (STARK-0003):** `flashSize` and `psramSize` are documented
+> **Verify while authoring (AKN-0003):** `flashSize` and `psramSize` are documented
 > Wokwi attributes (`"2"|"4"|"8"|"16"|"32"` and `"2"|"4"|"8"` respectively).
 > `psramType` is **not** confirmed in Wokwi's public documentation as of September 2026.
 > Set it, check that the simulator accepts the diagram without warnings, and then
@@ -93,7 +99,7 @@ same 8 MB octal part.
 > octal/quad interface mode. Do not leave this ambiguous — the whole value of this
 > setting is knowing what is actually being simulated.
 >
-> **STARK-0003 outcome (2026-09-15):** `psramType: "octal"` is included in `diagram.json`
+> **AKN-0003 outcome (2026-09-15):** `psramType: "octal"` is included in `diagram.json`
 > but **not verified** in the simulator. `wokwi-cli` is not available in the CI Docker
 > image (`espressif/idf:v6.1`), and `idf.py wokwi` requires a GUI. The attribute is
 > retained for now to match the physical SKU. When simulator access is available, the
@@ -131,14 +137,14 @@ esp:18  → r1:1             r1:2 → led:A  led:C → esp:GND
 Notes for the implementer:
 
 * The `wokwi-ili9341` pin labels are `VCC GND CS RST D/C MOSI SCK LED MISO` (verified
-  with `wokwi-cli lint`, STARK-0015); the board's supply pins are `3V3.1`/`3V3.2`. The
+  with `wokwi-cli lint`, AKN-0015); the board's supply pins are `3V3.1`/`3V3.2`. The
   part carries `"rotate": 90` so the default landscape orientation (MADCTL MV only —
-  `STARK_DISPLAY_SWAP_XY`) reads upright.
+  `AKN_DISPLAY_SWAP_XY`) reads upright.
 * `lcd:RST` and `lcd:LED` are **not simulated** — leave them unconnected in the diagram
   while firmware still drives GPIO 14 and 21. This is intentional (§1.2).
 * Wokwi pin labels on the S3 DevKitC-1 board part are the bare GPIO numbers plus
   `3V3`, `5V`, `GND.1/2/3`, `TX`, `RX`, `EN`. Verify the exact label strings the first
-  time the diagram is authored (STARK-0003) and fix them once; do not guess repeatedly.
+  time the diagram is authored (AKN-0003) and fix them once; do not guess repeatedly.
 * Lay the buttons out as a D-pad diamond with OK in the centre and BACK to the right,
   so the simulator matches the planned enclosure ([HARDWARE.md §5](HARDWARE.md)).
 * Keep `diagram.json` formatted with 2-space indentation and stable key order; it is
@@ -152,7 +158,7 @@ Additional circuits live beside the root diagram and are selected by copying or 
 | File | Milestone | Adds |
 | --- | --- | --- |
 | ~~`sim/diagram.storage.json`~~ | V0.2 | Not created (ADR-0018 §8): V0.2 storage is verified on the emulator storage test image instead |
-| ~~`sim/diagram.i2c.json`~~ | V0.7 | Not created (ADR-0023 §1): the I²C scanner is verified on the host, on the production image (esp-emu's one device at 0x50) and on the test image's five-device bus model; real devices are V1 exit 13 (`docs/bringup/v1-labtools.md`) |
+| ~~`sim/diagram.i2c.json`~~ | V0.7 | Not created (ADR-0023 §1): the I²C scanner is verified on the host, on the production image (esp-emu's one device at 0x50) and on the test image's five-device bus model; real devices are V1 exit 13 (`docs/archive/legacy-bringup/v1-labtools.md`) |
 | `sim/diagram.logic.json` | any | Root diagram + `wokwi-logic-analyzer` on the SPI lines |
 
 Wokwi's microSD part mounts a FAT filesystem seeded from project files (up to 8 MB). It
@@ -165,7 +171,7 @@ free emulator storage test image (ADR-0018) and leaves the real card to V1 HIL.
 
 Verified against Wokwi's ESP32 simulation documentation (September 2026):
 
-| Area | Status | Consequence for STARK ONE |
+| Area | Status | Consequence for AKN ONE |
 | --- | --- | --- |
 | ESP32-S3, GPIO, timers, DMA, dual core | ✅ | V0 fully simulatable |
 | SPI, I²C (master), UART, LEDC PWM, ADC, PCNT | ✅ | Display, buttons, buzzer, I²C scanner all testable |
@@ -207,7 +213,7 @@ Scenario files live in `test/scenarios/*.yaml`. Structure:
 ```yaml
 name: v0-boot-and-menu
 version: 1
-author: STARK ONE
+author: AKN ONE
 steps:
   - wait-serial: "boot: ui_ready"
   - delay: 200ms
@@ -239,7 +245,7 @@ WOKWI_CLI_TOKEN=… scripts/test_wokwi.sh
 WOKWI_CLI_TOKEN=… scripts/test_wokwi.sh test/scenarios/v0-boot.yaml
 ```
 
-`scripts/test_wokwi.sh` (STARK-0021) runs `wokwi-cli` per scenario, keeps each serial
+`scripts/test_wokwi.sh` (AKN-0021) runs `wokwi-cli` per scenario, keeps each serial
 log in `build/wokwi/<scenario>.log`, and adds the checks a scenario cannot express:
 `diag: heap=` ≥ 200 kB, and no `panic:` / `Guru Meditation` / `ui: render failed`.
 The optional `Wokwi (optional)` workflow (`.github/workflows/wokwi.yml`) installs
@@ -288,7 +294,7 @@ scripts/test_wokwi.sh         # headless scenarios
 ```
 
 Debugging in Wokwi: the simulator exposes a GDB server; `.vscode/launch.json` gains a
-configuration pointing at `build/stark-one.elf`. Breakpoints and variable inspection
+configuration pointing at `build/akn-one.elf`. Breakpoints and variable inspection
 work, which makes it a legitimate substitute for JTAG during V0 (the S3's JTAG is not
 simulated at all).
 
@@ -301,6 +307,6 @@ simulated at all).
 | **Simulated timing is not real timing** | Never assert on any wall-clock quantity — not µs, not ms, not FPS. The simulator does not model SPI wire time, flash latency or cache behaviour, and it runs at the speed of whatever host executes it. Scenarios assert ordering, values and counters; performance is gated at V1 prototype (ADR-0011) |
 | Panel RST/backlight unmodelled | Keep driving them; hardware bring-up checklist covers them |
 | Button bounce differs from reality | `bounce: 1` in the diagram exercises the debouncer; real bounce is worse — keep the 20 ms filter |
-| Serial output can be lost at boot | Assert on a line emitted *after* `stark_log_init()`, never on ROM bootloader text |
+| Serial output can be lost at boot | Assert on a line emitted *after* `akn_log_init()`, never on ROM bootloader text |
 | Quota exhaustion | Keep scenarios ≤ 20 s; run the full set on PR, a single smoke test on push |
-| Diagram/board pin drift | `scripts/check_pins.py` cross-checks `diagram.json` against the `stark_board` pin map in CI |
+| Diagram/board pin drift | `scripts/check_pins.py` cross-checks `diagram.json` against the `akn_board` pin map in CI |

@@ -1,4 +1,4 @@
-# STARK ONE — shared sdkconfig defaults (all targets).
+# AKN ONE — shared sdkconfig defaults (all targets).
 # Target-specific overrides live in sdkconfig.defaults.esp32s3.
 # This file is committed; sdkconfig (per-user) is git-ignored.
 
@@ -21,24 +21,24 @@ CONFIG_FREERTOS_HZ=1000
 # --- Logging ------------------------------------------------------------
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 # DEBUG compiled in but off by default: main enables it for the `key` tag only
-# (STARK-0012 — `key:` lines are DEBUG by contract, TESTING.md §4).
+# (AKN-0012 — `key:` lines are DEBUG by contract, TESTING.md §4).
 CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
 
 # --- Partition table ----------------------------------------------------
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 
-# --- OTA / rollback (V2 firmware update, ADR-0040 / STARK-1501) ----------
+# --- OTA / rollback (V2 firmware update, ADR-0040 / AKN-1501) ----------
 # Dual-OTA via otadata (partitions.csv): the bootloader selects between ota_0
 # and ota_1, a freshly applied image boots PENDING_VERIFY and must self-confirm
 # (esp_ota_mark_app_valid_cancel_rollback) or roll back on the next reset. The
-# self-confirm/apply handshake lands with the OTA adapter (STARK-1503). On a
+# self-confirm/apply handshake lands with the OTA adapter (AKN-1503). On a
 # plain esptool/emulator flash the running slot is UNDEFINED, which runs
 # indefinitely, so a normal boot never rolls back.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # Anti-rollback: the bootloader refuses an image whose secure version is below
 # the running one. Secure version starts at 0 (efuse 0); the apply path raises
-# it (STARK-1503). Boot only reads the efuse version — no burn here — so 0 >= 0
+# it (AKN-1503). Boot only reads the efuse version — no burn here — so 0 >= 0
 # always boots. Secure boot is a later V1-fuse decision (ADR-0040 revisit).
 CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK=y
 CONFIG_BOOTLOADER_APP_SECURE_VERSION=0
@@ -56,19 +56,19 @@ CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # Wi-Fi/lwIP dynamic buffers try PSRAM first, fall back to internal.
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 # xTaskCreateStatic may take a PSRAM stack (the IDF default, relied on: the
-# stark_wifi/stark_ble service stacks, components/*/linker.lf; ADR-0031 §4).
+# akn_wifi/akn_ble service stacks, components/*/linker.lf; ADR-0031 §4).
 CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
 
-# stark_diag (STARK-0109): per-task stack high-water marks via
+# akn_diag (AKN-0109): per-task stack high-water marks via
 # uxTaskGetSystemState() for the Diagnostics app.
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 
-# stark_storage (STARK-0201): long file names (paths use names up to 32
-# characters, TASKS.md STARK-0203), buffered on the heap only while a call
+# akn_storage (AKN-0201): long file names (paths use names up to 32
+# characters, TASKS.md AKN-0203), buffered on the heap only while a call
 # needs one, capped at 64 to bound that buffer.
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=64
-# 512-byte FAT and wear-levelling sectors (STARK-1504, ADR-0042 §4): the fwstage volume reaches a
+# 512-byte FAT and wear-levelling sectors (AKN-1504, ADR-0042 §4): the fwstage volume reaches a
 # USB host as 512-byte blocks, which every OS mounts, and the MSC endpoint buffer (static, internal,
 # DMA) is 512 B rather than 4 KB. A mounted volume's window and an open file's buffer shrink from
 # 4 KB to 512 B. Safety mode: a power loss during a sector erase loses no data.
@@ -76,7 +76,7 @@ CONFIG_FATFS_SECTOR_512=y
 CONFIG_WL_SECTOR_SIZE_512=y
 CONFIG_WL_SECTOR_MODE_SAFE=y
 
-# --- Bluetooth: NimBLE observer for the BLE analysis family (STARK-1006, ADR-0027/0028) ---
+# --- Bluetooth: NimBLE observer for the BLE analysis family (AKN-1006, ADR-0027/0028) ---
 # NimBLE (not Bluedroid): far lighter for a receive-only observer. The controller
 # is brought up lazily by the analysis app (ADR-0028), never at boot.
 CONFIG_BT_ENABLED=y
@@ -119,12 +119,12 @@ CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
 # CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
 CONFIG_ESP_WIFI_MGMT_SBUF_NUM=8
 
-# USB-HID (ADR-0036, STARK-1204): esp_tinyusb with one HID interface and no other class; the
+# USB-HID (ADR-0036, AKN-1204): esp_tinyusb with one HID interface and no other class; the
 # stack's own log lines off. Nothing installs it at boot.
 CONFIG_TINYUSB_HID_COUNT=1
 CONFIG_TINYUSB_DEBUG_LEVEL=0
-# USB firmware staging (ADR-0040 §4, ADR-0042, STARK-1504): the MSC class compiled in, for the
+# USB firmware staging (ADR-0040 §4, ADR-0042, AKN-1504): the MSC class compiled in, for the
 # fwstage volume only, with a 512 B endpoint buffer (one sector). A device installs either the
-# keyboard (stark_usb_transport) or the volume (stark_usb_msc), never both, and never at boot.
+# keyboard (akn_usb_transport) or the volume (akn_usb_msc), never both, and never at boot.
 CONFIG_TINYUSB_MSC_ENABLED=y
 CONFIG_TINYUSB_MSC_BUFSIZE=512

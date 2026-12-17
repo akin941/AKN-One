@@ -1,5 +1,5 @@
 /*
- * test_ir_nec.c — NEC and NEC-extended (TASKS.md STARK-0301): every
+ * test_ir_nec.c — NEC and NEC-extended (TASKS.md AKN-0301): every
  * spec-derived vector (ADR-0019 §3), exact nominal encodings, exhaustive
  * (NEC) and sampled (NECX) round trips, malformed input.
  */
@@ -58,17 +58,17 @@ static void test_nominal_encodings_match_the_generator(void)
     ir_timings_t t;
     uint32_t carrier = 0;
     ir_frame_t f = {.protocol = IR_PROTO_NEC, .address = 0x10, .command = 0x12};
-    TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
     TEST_ASSERT_EQUAL_UINT32(38000, carrier);
     const ir_vector_t *v = &k_nec_vectors[4]; /* nominal 10/12 */
     TEST_ASSERT_EQUAL_STRING("nominal 10/12", v->label);
     TEST_ASSERT_EQUAL_UINT16(v->n, t.n);
     TEST_ASSERT_EQUAL_UINT16_ARRAY(v->timings, t.us, v->n);
     f = (ir_frame_t){.protocol = IR_PROTO_NECX, .address = 0x1234, .command = 0x56};
-    TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
     TEST_ASSERT_EQUAL_UINT16_ARRAY(k_necx_vectors[0].timings, t.us, k_necx_vectors[0].n);
     f = (ir_frame_t){.protocol = IR_PROTO_NEC, .repeat = true};
-    TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
     TEST_ASSERT_EQUAL_UINT16(3, t.n);
 }
 
@@ -81,7 +81,7 @@ static void test_nec_round_trip_exhaustive(void)
             ir_frame_t g;
             ir_timings_t t;
             uint32_t carrier;
-            TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+            TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
             TEST_ASSERT_EQUAL_INT(IR_PROTO_NEC, ir_decode(&t, &g));
             TEST_ASSERT_TRUE(g.address == a && g.command == c && !g.repeat);
         }
@@ -99,7 +99,7 @@ static void test_necx_round_trip_sampled(void)
         ir_frame_t g;
         ir_timings_t t;
         uint32_t carrier;
-        TEST_ASSERT_EQUAL(STARK_OK, ir_encode(&f, &t, &carrier));
+        TEST_ASSERT_EQUAL(AKN_OK, ir_encode(&f, &t, &carrier));
         ir_protocol_t want = ((a & 0xFF) ^ (a >> 8)) == 0xFF ? IR_PROTO_NEC : IR_PROTO_NECX;
         TEST_ASSERT_EQUAL_INT(want, ir_decode(&t, &g));
         TEST_ASSERT_EQUAL_HEX16(want == IR_PROTO_NEC ? (a & 0xFF) : a, g.address);
@@ -112,16 +112,16 @@ static void test_encode_rejections(void)
     ir_timings_t t;
     uint32_t carrier;
     ir_frame_t f = {.protocol = IR_PROTO_NEC, .address = 0x100, .command = 1};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
     f = (ir_frame_t){.protocol = IR_PROTO_NECX, .address = 1, .command = 0x100};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
     f = (ir_frame_t){.protocol = IR_PROTO_UNKNOWN};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
     f = (ir_frame_t){.protocol = IR_PROTO_COUNT};
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(NULL, &t, &carrier));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, NULL, &carrier));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG, ir_encode(&f, &t, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(NULL, &t, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, NULL, &carrier));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ir_encode(&f, &t, NULL));
 }
 
 static void test_decode_degenerate_input(void)

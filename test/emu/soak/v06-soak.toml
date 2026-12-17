@@ -1,4 +1,4 @@
-# STARK-0606 (ROADMAP V0.6) on the test image, whose stark_subghz_transport is the test-only
+# AKN-0606 (ROADMAP V0.6) on the test image, whose akn_subghz_transport is the test-only
 # fake CC1101 (ADR-0022 §3): 60 s of emulated use of the whole Sub-GHz module, two passes of
 #   detect (the CC1101 module appears and answers) -> RSSI meter (the level moves) -> the module
 #   pulled and plugged back (the app falls to its home list, the chip is found and identified
@@ -12,7 +12,7 @@
 # on the dialog: forbid_between / forbid_after pin one transmission per confirmation and none
 # before it. The 8.4 kB recording the fake keeps of what GDO0 carries is given back after each
 # transmission (nothing listens: emu_sg_own_rx is 0), so the first-versus-last heap gate means
-# what it did in the earlier soaks. The scenario ends idle at the launcher so stark_diag's last
+# what it did in the earlier soaks. The scenario ends idle at the launcher so akn_diag's last
 # line (~61 s) is taken at the root menu, as the first one was.
 # Gates: drops=0 on every diag line and root heap within 1 kB. The esp-emulator-soak job runs
 # it. Integration evidence, not RF: no signal exists behind any of it (ROADMAP V1 exit 12).
@@ -42,8 +42,8 @@ presses = [
     { key = "UP", at_ms = 5300, hold_ms = 60 },   # Storage
     { key = "UP", at_ms = 5500, hold_ms = 60 },   # Settings
     { key = "UP", at_ms = 5700, hold_ms = 60 },   # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
     { key = "UP", at_ms = 6300, hold_ms = 60 },   # Sub-GHz
     { key = "OK", at_ms = 6700, hold_ms = 60 },   # open Sub-GHz: the home list
     { key = "OK", at_ms = 7400, hold_ms = 60 },   # RSSI meter

@@ -1,5 +1,5 @@
 /*
- * test_i2c_views.c — the I2C app's pure view logic (apps/app_i2c/i2c_views.c, TASKS.md STARK-0704):
+ * test_i2c_views.c — the I2C app's pure view logic (apps/app_i2c/i2c_views.c, TASKS.md AKN-0704):
  * the rows of the read and write editors, the text each shows, what LEFT and RIGHT do to a nibble,
  * a length, a count and a byte (wrapping inside a nibble, clamping at the ends), the dump rows and
  * the confirmation texts. No service call, no screen.
@@ -280,14 +280,14 @@ static void test_action_note_and_result_rows_do_not_adjust(void)
 
 static void test_speed(void)
 {
-    TEST_ASSERT_EQUAL_STRING("100 kHz", i2cview_speed_text(STARK_LAB_I2C_SPEED_100K));
-    TEST_ASSERT_EQUAL_STRING("400 kHz", i2cview_speed_text(STARK_LAB_I2C_SPEED_400K));
+    TEST_ASSERT_EQUAL_STRING("100 kHz", i2cview_speed_text(AKN_LAB_I2C_SPEED_100K));
+    TEST_ASSERT_EQUAL_STRING("400 kHz", i2cview_speed_text(AKN_LAB_I2C_SPEED_400K));
     TEST_ASSERT_EQUAL_STRING("100 kHz", i2cview_speed_text(12345));
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_I2C_SPEED_400K,
-                             i2cview_speed_step(STARK_LAB_I2C_SPEED_100K));
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_I2C_SPEED_100K,
-                             i2cview_speed_step(STARK_LAB_I2C_SPEED_400K));
-    TEST_ASSERT_EQUAL_UINT32(STARK_LAB_I2C_SPEED_400K, i2cview_speed_step(7));
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_I2C_SPEED_400K,
+                             i2cview_speed_step(AKN_LAB_I2C_SPEED_100K));
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_I2C_SPEED_100K,
+                             i2cview_speed_step(AKN_LAB_I2C_SPEED_400K));
+    TEST_ASSERT_EQUAL_UINT32(AKN_LAB_I2C_SPEED_400K, i2cview_speed_step(7));
 }
 
 static void test_addresses_registers_and_dump_rows(void)
@@ -344,13 +344,13 @@ static void test_the_confirmation_texts_name_what_will_happen(void)
 
 static void test_error_texts(void)
 {
-    TEST_ASSERT_EQUAL_STRING("no answer", i2cview_error_text(STARK_ERR_NOT_FOUND));
-    TEST_ASSERT_EQUAL_STRING("timeout", i2cview_error_text(STARK_ERR_TIMEOUT));
-    TEST_ASSERT_EQUAL_STRING("refused", i2cview_error_text(STARK_ERR_NOT_SUPPORTED));
-    TEST_ASSERT_EQUAL_STRING("bad value", i2cview_error_text(STARK_ERR_INVALID_ARG));
-    TEST_ASSERT_EQUAL_STRING("not confirmed", i2cview_error_text(STARK_ERR_STATE));
-    TEST_ASSERT_EQUAL_STRING("bus error", i2cview_error_text(STARK_ERR_IO));
-    TEST_ASSERT_EQUAL_STRING("bus error", i2cview_error_text(STARK_ERR_BUSY));
+    TEST_ASSERT_EQUAL_STRING("no answer", i2cview_error_text(AKN_ERR_NOT_FOUND));
+    TEST_ASSERT_EQUAL_STRING("timeout", i2cview_error_text(AKN_ERR_TIMEOUT));
+    TEST_ASSERT_EQUAL_STRING("refused", i2cview_error_text(AKN_ERR_NOT_SUPPORTED));
+    TEST_ASSERT_EQUAL_STRING("bad value", i2cview_error_text(AKN_ERR_INVALID_ARG));
+    TEST_ASSERT_EQUAL_STRING("not confirmed", i2cview_error_text(AKN_ERR_STATE));
+    TEST_ASSERT_EQUAL_STRING("bus error", i2cview_error_text(AKN_ERR_IO));
+    TEST_ASSERT_EQUAL_STRING("bus error", i2cview_error_text(AKN_ERR_BUSY));
 }
 
 int main(void)

@@ -1,8 +1,12 @@
-# USB HID — scripts (`/stark/scripts/*.txt`) and run records (`logs/hid_NNNN.txt`)
+# USB HID — scripts (`/akn/scripts/*.txt`) and run records (`logs/hid_NNNN.txt`)
 
-The HID Keyboard app (TASKS.md STARK-1206, ADR-0036) reads the user's own scripts from the card and
+> **Status (AKN ONE V1): dormant / out of V1 scope (archive reference).** HID typing remains
+> dormant in V1 ([SECURITY_SCOPE.md](SECURITY_SCOPE.md) §4.8); this format document is kept as
+> historical reference.
+
+The HID Keyboard app (TASKS.md AKN-1206, ADR-0036) reads the user's own scripts from the card and
 writes a record of each run back to it. Both formats come from pure, host-tested code in
-`components/stark_hid`:
+`components/akn_hid`:
 * scripts: `hid_script.c`, `hid_policy.c` (`test/host/test_hid_script.c`);
 * records: `hid_record.c` (`test/host/test_hid_record.c`).
 
@@ -10,15 +14,15 @@ writes a record of each run back to it. Both formats come from pure, host-tested
 after a confirmation for each run. The firmware bundles no script and fetches none: the scripts on
 the card are the user's own.
 
-## Scripts — `stark-hid v1`
+## Scripts — `akn-hid v1`
 
-**Where they live.** Plain ASCII files in `/stark/scripts/` on the card, named like any storage file:
+**Where they live.** Plain ASCII files in `/akn/scripts/` on the card, named like any storage file:
 1–32 characters of `[A-Za-z0-9._-]`. The app lists the first 16 by name.
 
 **The format.** One command per line, with `\n` or `\r\n` line endings:
 
 ```
-# stark-hid v1                  line 1, exactly
+# akn-hid v1                  line 1, exactly
 # a comment                     any later line starting with '#'
 TEXT <rest of the line>         types it (printable ASCII 0x20-0x7E, US layout; spaces kept)
 ENTER                           one key
@@ -56,7 +60,7 @@ written atomically, then read back, and its length and FNV-1a are compared.
 run's outcome. The script's content never appears in it. ASCII text with `\n` endings, in order:
 
 ```
-# stark-one hid run v1
+# akn-one hid run v1
 script name=<file> bytes=<n> hash=0x<FNV-1a of the file> lines=<n> keys=<n>
 run end=<done|key|unplug|suspend|disarm> keys=<n> ms=<n> line=<n> stream=0x<hash>
 -- end --

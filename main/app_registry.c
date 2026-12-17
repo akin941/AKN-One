@@ -8,7 +8,7 @@
 /* One line per app — see app_registry.h. Kept out of clang-format so that
  * adding an app stays a one-line change. */
 /* clang-format off */
-const stark_app_t *const stark_apps[] = {
+const akn_app_t *const akn_apps[] = {
     &app_about,
     &app_diagnostics,
     &app_selftest,
@@ -34,4 +34,4 @@ const stark_app_t *const stark_apps[] = {
 };
 /* clang-format on */
 
-const size_t stark_apps_count = sizeof stark_apps / sizeof stark_apps[0];
+const size_t akn_apps_count = sizeof akn_apps / sizeof akn_apps[0];

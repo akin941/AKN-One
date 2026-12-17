@@ -1,4 +1,4 @@
-# STARK-0602 on the test image, whose stark_subghz_transport is the test-only fake
+# AKN-0602 on the test image, whose akn_subghz_transport is the test-only fake
 # CC1101 (ADR-0022 §3). The CC1101 module (catalogue entry 32) is in slot 0 and
 # answers; the air holds one carrier at 433.920 MHz, -40 dBm. The production
 # service, app and UI run unchanged: Sub-GHz is opened from the launcher (row 14,
@@ -25,8 +25,8 @@ presses = [
     { key = "UP", at_ms = 5300, hold_ms = 60 },     # Storage
     { key = "UP", at_ms = 5500, hold_ms = 60 },     # Settings
     { key = "UP", at_ms = 5700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (STARK-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (STARK-0705): the new row, between Sub-GHz and Modules
+    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
+    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
     { key = "UP", at_ms = 6300, hold_ms = 60 },     # Sub-GHz (Lab: IR 13, NFC 14 dimmed here, Sub-GHz 15)
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "OK", at_ms = 7400, hold_ms = 60 },     # RSSI meter

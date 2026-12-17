@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 gen_module_vectors.py — the module ID EEPROM vectors and test-module catalogue
-(TASKS.md STARK-0501, ADR-0021). The encoder here is written independently of
+(TASKS.md AKN-0501, ADR-0021). The encoder here is written independently of
 the firmware's parser; the firmware has no encoder at all. Spec-derived from
 docs/module-format.md, never read from a real module.
 
@@ -11,7 +11,7 @@ Usage:
   gen_module_vectors.py --list     print the catalogue: 1-based index, label, result
   gen_module_vectors.py --emit DIR [LABEL ...]
                                    write 256-byte 24C02 images for an external
-                                   programmer (STARK-0803): every entry, or the
+                                   programmer (AKN-0803): every entry, or the
                                    labels given, as DIR/NN_label.bin
 """
 import argparse
@@ -61,7 +61,7 @@ def entries():
         ("twin_a", 0x0401, 1, CAP_MOD_IRQ, "Twin", True),
         ("min_name", 0x0001, 0, 0, "A", True),
         ("max_name", 0xFFFE, 255, 0, "ABCDEFGHIJKLMNOPQR", True),
-        # Bit 5 became STARK_CAP_SUBGHZ at STARK-0601: this vector (kept at its index)
+        # Bit 5 became AKN_CAP_SUBGHZ at AKN-0601: this vector (kept at its index)
         # now declares a radio without its chip-select line, an unsupported combination.
         ("unknown_bits", 0x0501, 1, 0x80000020 | CAP_MOD_IRQ, "Future", False),
         ("all_known_slot", 0x0601, 1, CAP_NFC | CAP_MOD_IRQ, "NFC IRQ", True),
@@ -91,18 +91,18 @@ def entries():
         ("after_nul", encode(0x0801, 1, 0, "", raw_name=b"A\0B"), field),
     ]
     out += [(label, img, res, 0, 0, 0, "", False) for label, img, res in bad]
-    # Appended by STARK-0601 (ADR-0022): indices above keep their meaning.
+    # Appended by AKN-0601 (ADR-0022): indices above keep their meaning.
     sg_caps = CAP_SUBGHZ | CAP_MOD_SPI | CAP_MOD_IRQ
     out.append(("cc1101_module", encode(0x0A01, 1, sg_caps, "CC1101 433 MHz"), ok, 0x0A01, 1,
                 sg_caps, "CC1101 433 MHz", True))
     # What "unknown bits" meant before bit 5 was assigned: a bit no firmware knows.
     out.append(("unknown_bit_6", encode(0x0502, 1, 0x80000040 | CAP_MOD_IRQ, "Future 2"), ok,
                 0x0502, 1, 0x80000040 | CAP_MOD_IRQ, "Future 2", True))
-    # Appended by STARK-0706 (ADR-0023 §6): the module the SPI probe may talk to, MOD_SPI and no
+    # Appended by AKN-0706 (ADR-0023 §6): the module the SPI probe may talk to, MOD_SPI and no
     # function bit (descriptor 0x00000008).
     out.append(("spi_breakout", encode(0x0B01, 1, CAP_MOD_SPI, "SPI breakout"), ok, 0x0B01, 1,
                 CAP_MOD_SPI, "SPI breakout", True))
-    # Appended by STARK-1104 (ADR-0034/0035): the LF lab module, 125 kHz reader and 1-Wire,
+    # Appended by AKN-1104 (ADR-0034/0035): the LF lab module, 125 kHz reader and 1-Wire,
     # with both wiring bits (descriptor 0x00000318).
     lf_caps = CAP_LF125 | CAP_ONEWIRE | CAP_MOD_SPI | CAP_MOD_IRQ
     out.append(("lf_module", encode(0x0C01, 1, lf_caps, "LF 125k 1-Wire"), ok, 0x0C01, 1,

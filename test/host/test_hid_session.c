@@ -1,5 +1,5 @@
 /*
- * test_hid_session.c — the USB-HID session and its console lines (TASKS.md STARK-1205): every
+ * test_hid_session.c — the USB-HID session and its console lines (TASKS.md AKN-1205): every
  * transition over a fake port; a run that was not confirmed, a second run on one confirmation
  * and a run with no host refused; arming alone sends nothing; each end (done, key, unplug,
  * suspend, disarm) ends with a release report, the LED off and the stack uninstalled; the
@@ -22,7 +22,7 @@ void tearDown(void)
 #define CAP 256u
 
 typedef struct {
-    stark_err_t install_err;
+    akn_err_t install_err;
     hid_host_t host;
     unsigned installs;
     unsigned uninstalls;
@@ -40,10 +40,10 @@ static fake_port_t s_fp;
 static hid_step_t s_steps[CAP];
 static hid_session_t s_s;
 
-static stark_err_t f_install(void *ctx)
+static akn_err_t f_install(void *ctx)
 {
     fake_port_t *p = ctx;
-    if (p->install_err == STARK_OK) {
+    if (p->install_err == AKN_OK) {
         p->installs++;
     }
     return p->install_err;
@@ -127,7 +127,7 @@ static void fresh(void)
 static void load(const char *name)
 {
     const fake_hid_script_vec_t *v = script(name);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_load(&s_s, v->script, v->script_len));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_load(&s_s, v->script, v->script_len));
 }
 
 static bool released(void)
@@ -141,11 +141,11 @@ static void to_running(const char *name)
 {
     fresh();
     load(name);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s));
     s_fp.host = HID_HOST_MOUNTED;
     TEST_ASSERT_EQUAL(HID_SES_READY, hid_session_tick(&s_s, 0u));
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_confirm(&s_s));
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_start(&s_s, 0u));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_confirm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_start(&s_s, 0u));
     TEST_ASSERT_EQUAL(HID_SES_RUNNING, s_s.state);
     TEST_ASSERT_TRUE(s_fp.busy);
 }
@@ -190,7 +190,7 @@ static void test_arming_sends_nothing(void)
 {
     fresh();
     load("hello");
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s));
     for (uint32_t t = 0u; t < 1000u; t++) {
         s_fp.host = (t < 300u) ? HID_HOST_NONE : HID_HOST_MOUNTED;
         (void)hid_session_tick(&s_s, t);
@@ -207,47 +207,47 @@ static void test_arming_sends_nothing(void)
 static void test_refusals(void)
 {
     fresh();
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_arm(&s_s)); /* nothing loaded */
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_arm(&s_s)); /* nothing loaded */
     load("DELAY 10001");                                       /* parses, policy refuses */
     TEST_ASSERT_EQUAL(HID_POLICY_DELAY, s_s.verdict);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_arm(&s_s));
     load("REPEAT");
     TEST_ASSERT_EQUAL(HID_POLICY_INVALID, s_s.verdict);
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_arm(&s_s));
     TEST_ASSERT_EQUAL_UINT(0u, s_fp.installs);
 
     load("hello");
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_confirm(&s_s)); /* not armed */
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_arm(&s_s)); /* armed already */
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_confirm(&s_s)); /* not armed */
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_arm(&s_s)); /* armed already */
     const fake_hid_script_vec_t *v = script("hello");
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_load(&s_s, v->script, v->script_len));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_load(&s_s, v->script, v->script_len));
     TEST_ASSERT_EQUAL(HID_SES_ARMED, hid_session_tick(&s_s, 0u));  /* no host */
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_confirm(&s_s)); /* no host: no confirm */
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_start(&s_s, 0u));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_confirm(&s_s)); /* no host: no confirm */
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_start(&s_s, 0u));
     s_fp.host = HID_HOST_MOUNTED;
     TEST_ASSERT_EQUAL(HID_SES_READY, hid_session_tick(&s_s, 1u));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_start(&s_s, 1u)); /* not confirmed */
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_confirm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_start(&s_s, 1u)); /* not confirmed */
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_confirm(&s_s));
     s_fp.host = HID_HOST_NONE; /* the host goes: the confirmation goes with it */
     TEST_ASSERT_EQUAL(HID_SES_ARMED, hid_session_tick(&s_s, 2u));
     s_fp.host = HID_HOST_MOUNTED;
     TEST_ASSERT_EQUAL(HID_SES_READY, hid_session_tick(&s_s, 3u));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_start(&s_s, 3u));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_start(&s_s, 3u));
     TEST_ASSERT_EQUAL_size_t(0u, s_fp.sent);
 }
 
 static void test_one_run_per_confirmation(void)
 {
     to_running("hello");
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_start(&s_s, 0u)); /* running */
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_start(&s_s, 0u)); /* running */
     uint32_t t = run_until_idle(0u, 100000u);
     assert_ended(HID_END_DONE);
     size_t sent = s_fp.sent;
     /* Armed again for the same script: a new run needs a new confirmation. */
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s));
     TEST_ASSERT_EQUAL(HID_SES_READY, hid_session_tick(&s_s, t));
-    TEST_ASSERT_EQUAL(STARK_ERR_STATE, hid_session_start(&s_s, t));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, hid_session_start(&s_s, t));
     TEST_ASSERT_EQUAL_size_t(sent, s_fp.sent);
     hid_session_disarm(&s_s, t);
 }
@@ -256,12 +256,12 @@ static void test_install_failure(void)
 {
     fresh();
     load("hello");
-    s_fp.install_err = STARK_ERR_IO;
-    TEST_ASSERT_EQUAL(STARK_ERR_IO, hid_session_arm(&s_s));
+    s_fp.install_err = AKN_ERR_IO;
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, hid_session_arm(&s_s));
     TEST_ASSERT_EQUAL(HID_SES_IDLE, s_s.state);
     TEST_ASSERT_EQUAL_UINT(0u, s_fp.uninstalls);
-    s_fp.install_err = STARK_OK;
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s)); /* the script is still loaded */
+    s_fp.install_err = AKN_OK;
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s)); /* the script is still loaded */
     hid_session_disarm(&s_s, 0u);
 }
 
@@ -323,19 +323,19 @@ static void test_disarm_while_running(void)
 
 static void test_console_lines_carry_no_text(void)
 {
-    static const char k[] = "# stark-hid v1\nTEXT ZQXJMARKER hunter2\nENTER\n";
+    static const char k[] = "# akn-hid v1\nTEXT ZQXJMARKER hunter2\nENTER\n";
     char line[128];
     fresh();
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_load(&s_s, k, sizeof k - 1u));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_load(&s_s, k, sizeof k - 1u));
     hid_log_loaded(&s_s, line, sizeof line);
     TEST_ASSERT_NULL(strstr(line, "ZQXJ"));
     TEST_ASSERT_NULL(strstr(line, "hunter"));
     TEST_ASSERT_EQUAL_STRING_LEN("script lines=3 keys=19 est=380ms hash=0x", line, 40);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_arm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_arm(&s_s));
     s_fp.host = HID_HOST_MOUNTED;
     (void)hid_session_tick(&s_s, 0u);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_confirm(&s_s));
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_start(&s_s, 0u));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_confirm(&s_s));
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_start(&s_s, 0u));
     run_until_idle(0u, 100000u);
     hid_outcome_t o;
     TEST_ASSERT_TRUE(hid_session_take_outcome(&s_s, &o));
@@ -354,7 +354,7 @@ static void test_console_lines_carry_no_text(void)
     load("DELAY 10001");
     hid_log_loaded(&s_s, line, sizeof line);
     TEST_ASSERT_EQUAL_STRING("run refused: delay", line);
-    TEST_ASSERT_EQUAL(STARK_OK, hid_session_load(&s_s, k, 5000u)); /* too big: size first */
+    TEST_ASSERT_EQUAL(AKN_OK, hid_session_load(&s_s, k, 5000u)); /* too big: size first */
     hid_log_loaded(&s_s, line, sizeof line);
     TEST_ASSERT_EQUAL_STRING("run refused: size", line);
     char tiny[8];

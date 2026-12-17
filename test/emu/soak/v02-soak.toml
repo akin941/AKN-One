@@ -1,10 +1,10 @@
-# STARK-0207 (ROADMAP V0.2) on the storage test image (ADR-0018): 60 s of
+# AKN-0207 (ROADMAP V0.2) on the storage test image (ADR-0018): 60 s of
 # emulated use of everything V0.2 added — three 100 kB write tests, an eject
 # and a mount, Settings changed and restored (committed), a card pulled and
 # put back — plus About and Diagnostics, then idle at the launcher so
-# stark_diag's last line (~61 s) is taken at the root menu with the card
+# akn_diag's last line (~61 s) is taken at the root menu with the card
 # mounted, as at the first one. Gates: drops=0 on every diag line (always)
-# and the first and last stark_diag heap within 1 kB. Outside the default
+# and the first and last akn_diag heap within 1 kB. Outside the default
 # set (test/emu/soak/); the esp-emulator-soak job runs it on the storage
 # image.
 name = "emu-v02-soak"
@@ -39,7 +39,7 @@ presses = [
     { key = "LEFT", at_ms = 11900, hold_ms = 60 },
     { key = "DOWN", at_ms = 12200, hold_ms = 60 },
     { key = "DOWN", at_ms = 12400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12600, hold_ms = 60 }, # Screen off (STARK-1302)
+    { key = "DOWN", at_ms = 12600, hold_ms = 60 }, # Screen off (AKN-1302)
     { key = "DOWN", at_ms = 12720, hold_ms = 60 },  # Restore defaults
     { key = "OK", at_ms = 13100, hold_ms = 60 },
     { key = "OK", at_ms = 13400, hold_ms = 60 },   # confirm

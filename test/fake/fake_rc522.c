@@ -2,7 +2,7 @@
  * fake_rc522.c — a test-only MFRC522 (fake_rc522.h). Pure.
  *
  * NOTE: the CRC_A, bit packing and anticollision answers here are deliberately not
- * stark_nfc's: a bug shared by the driver and the fake would cancel out. The two meet
+ * akn_nfc's: a bug shared by the driver and the fake would cancel out. The two meet
  * only on the register values and FIFO bytes.
  */
 #include "fake_rc522.h"
@@ -510,38 +510,38 @@ static void write_one(uint8_t reg, uint8_t v)
     }
 }
 
-stark_err_t fake_rc522_write(uint8_t reg, const uint8_t *buf, size_t len)
+akn_err_t fake_rc522_write(uint8_t reg, const uint8_t *buf, size_t len)
 {
     if (take(FAKE_RC522_BUS_ERROR)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (take(FAKE_RC522_ABSENT) || take(FAKE_RC522_FLOATING)) {
-        return STARK_OK;
+        return AKN_OK;
     }
     if (reg >= 0x40u || buf == NULL || len == 0 || (len > 1 && reg != REG_FIFO_DATA)) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     for (size_t i = 0; i < len; i++) {
         write_one(reg, buf[i]);
     }
-    return STARK_OK;
+    return AKN_OK;
 }
 
-stark_err_t fake_rc522_read(uint8_t reg, uint8_t *buf, size_t len)
+akn_err_t fake_rc522_read(uint8_t reg, uint8_t *buf, size_t len)
 {
     if (take(FAKE_RC522_BUS_ERROR)) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     if (reg >= 0x40u || buf == NULL || len == 0 || (len > 1 && reg != REG_FIFO_DATA)) {
-        return STARK_ERR_INVALID_ARG;
+        return AKN_ERR_INVALID_ARG;
     }
     if (take(FAKE_RC522_ABSENT)) {
         memset(buf, 0, len);
-        return STARK_OK;
+        return AKN_OK;
     }
     if (take(FAKE_RC522_FLOATING)) {
         memset(buf, 0xFF, len);
-        return STARK_OK;
+        return AKN_OK;
     }
     for (size_t i = 0; i < len; i++) {
         switch (reg) {
@@ -556,5 +556,5 @@ stark_err_t fake_rc522_read(uint8_t reg, uint8_t *buf, size_t len)
                 break;
         }
     }
-    return STARK_OK;
+    return AKN_OK;
 }

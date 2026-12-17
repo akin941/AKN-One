@@ -1,0 +1,713 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+<title>AKN ONE — Breadboard kit kurulum kılavuzu (ADR-0045)</title>
+<style>
+@page { size: A4; margin: 13mm 12mm 14mm 12mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.2pt;
+       line-height: 1.38; color: #111; margin: 0 auto; max-width: 186mm; }
+h1 { font-size: 18pt; margin: 0 0 2mm 0; }
+h2 { font-size: 13.5pt; margin: 6mm 0 2mm 0; padding-bottom: 1mm; border-bottom: 2px solid #333;
+     break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 4mm 0 1.5mm 0; break-after: avoid; page-break-after: avoid; }
+p, ul, ol { margin: 1.2mm 0 2mm 0; }
+li { margin: 0.6mm 0; }
+.newpage { break-before: page; page-break-before: always; }
+.sub { color: #444; font-size: 9.5pt; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm 0; font-size: 9.3pt; }
+th, td { border: 1px solid #888; padding: 1.2mm 1.8mm; vertical-align: top; text-align: left; }
+th { background: #e6e6e6; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+thead { display: table-header-group; }
+code, .mono { font-family: Menlo, "Courier New", monospace; font-size: 9pt; }
+pre { font-family: Menlo, "Courier New", monospace; font-size: 8.8pt; background: #f3f3f3;
+      border: 1px solid #ccc; padding: 2mm 3mm; white-space: pre-wrap; margin: 1.5mm 0 2.5mm 0;
+      break-inside: avoid; page-break-inside: avoid; }
+figure { margin: 2mm 0 3mm 0; break-inside: avoid; page-break-inside: avoid; text-align: center; }
+figcaption { font-size: 9pt; color: #333; margin-top: 1mm; }
+svg.fig { width: 100%; height: auto; max-height: 230mm; }
+.warn { border: 2px solid #c62828; background: #fdecea; padding: 2mm 3mm; margin: 2mm 0 3mm 0;
+        break-inside: avoid; page-break-inside: avoid; }
+.note { border: 1px solid #e0a800; background: #fff8e1; padding: 2mm 3mm; margin: 2mm 0 3mm 0;
+        break-inside: avoid; page-break-inside: avoid; }
+.keep { break-inside: avoid; page-break-inside: avoid; }
+.check td { height: 8.5mm; }
+.legend span { display: inline-block; margin-right: 4mm; font-size: 9pt; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 1mm;
+            vertical-align: middle; }
+.title-meta { font-size: 9.5pt; color: #333; margin-bottom: 3mm; }
+</style></head><body>
+<h1>AKN ONE — Breadboard kit kurulum kılavuzu (ADR-0045)</h1>
+<p class="title-meta">Kart: ESP32-S3-DevKitC-1 N16R8 · Firmware: <code>scripts/build.sh --docker --kit</code> → <code>build/kit/</code> · Kart adı (log): <code>devkitc1-kit</code><br><b>Durum: bu kılavuzdaki hiçbir şey henüz gerçek donanımda denenmedi.</b> Kit imajı yalnızca derleniyor (emülatör ILI9341 dışında ekran modellemiyor). İlk kurulum, aynı zamanda ilk doğrulamadır: her adımda gördüğünü en sondaki kontrol listesine yaz.</p>
+<div class="warn"><b>Üç altın kural.</b> (1) Kablo takarken/çıkarırken USB kablosu <b>takılı olmasın</b>. (2) Tüm sinyaller 3,3 V'tur: <b>hiçbir GPIO'ya 5 V bağlama</b>; 5 V yalnız SD modülünün VCC'sine ve IR LED dalına gider. (3) Her modülün GND'si aynı GND rayına gider (ortak toprak).</div>
+<p>Pin adları kartların üzerinde yazdığı gibidir (ör. ekrandaki <code>SCL</code>, RC522'deki <code>SDA</code>). Her bağlantı şu biçimde verilir: <b>modül pini → GPIO numarası (başlık ve sıra)</b>. Başlık konumu <code>J1-16</code> = J1 başlığının 16. pini (anten ucundan sayarak, bkz. Şekil 1). Kartın üzerinde ise yalnız GPIO numarası yazar (<code>10</code> gibi).</p>
+<h2>1. Parça listesi</h2>
+<table><thead><tr><th>#</th><th>Parça</th><th>Adet</th><th>Ne için / not</th></tr></thead><tbody><tr><td>1</td><td>ESP32-S3-DevKitC-1 <b>N16R8</b> (16 MB flash, 8 MB PSRAM)</td><td>1</td><td>Ana kart. Kart revizyonunu yaz (v1.0 / v1.1; RGB LED v1.0'da GPIO48, v1.1'de GPIO38).</td></tr><tr><td>2</td><td>GMT130-V1.0 ekran, 1,3" IPS, 240×240, ST7789, SPI (pinler: GND VCC SCL SDA RES DC BLK)</td><td>1</td><td>3,3 V. CS pini yok (modül üzerinde sabit seçili) → kendi SPI veriyolu, SPI mod 3.</td></tr><tr><td>3</td><td>RC522 NFC modülü (NXP MFRC522), pinler: SDA SCK MOSI MISO IRQ GND RST 3.3V</td><td>1</td><td><b>Yalnız 3,3 V.</b> SPI2'yi SD ile paylaşır.</td></tr><tr><td>4</td><td>HW-203 SD kart modülü (tam boy SD yuvası)</td><td>1</td><td>SPI2. Kendi regülatörü olabilir (aşağıya bak).</td></tr><tr><td>5</td><td>SD kart (FAT32, sana ait, içinde başka bir şey olmayan)</td><td>1</td><td>Depolama testi.</td></tr><tr><td>6</td><td>38 kHz IR alıcı modülü (3 pin: S, +, −) veya çıplak VS1838B / TSOP382xx</td><td>1</td><td>IR_RX.</td></tr><tr><td>7</td><td>IR LED, 940 nm</td><td>1</td><td>IR_TX.</td></tr><tr><td>8</td><td>BC337-40 NPN transistör (TO-92)</td><td>1</td><td>IR LED sürücüsü.</td></tr><tr><td>9</td><td>Dirençler: 33 Ω (≥ 0,5 W), 1 kΩ, 10 kΩ, 330 Ω, 100 Ω (×2)</td><td>1'er</td><td>IR sürücü, durum LED'i, buzzer seri, IR alıcı filtresi (yalnız çıplak alıcıda).</td></tr><tr><td>10</td><td>6×6 mm 4 bacaklı buton</td><td>6</td><td>UP DOWN LEFT RIGHT OK BACK.</td></tr><tr><td>11</td><td>Pasif buzzer</td><td>1</td><td>GPIO17. Aktif buzzer çalışmaz (aşağıda nasıl ayırt edilir).</td></tr><tr><td>12</td><td>5 mm LED</td><td>1</td><td>Durum LED'i, GPIO18.</td></tr><tr><td>13</td><td>Kondansatör 4,7–10 µF elektrolitik + 100 nF seramik</td><td>1'er</td><td>Yalnız çıplak IR alıcı için.</td></tr><tr><td>14</td><td>Breadboard(lar), jumper kablolar (SPI kabloları &lt; 10 cm)</td><td>—</td><td>Kart geniştir: iki breadboard yan yana iyi çalışır.</td></tr><tr><td>15</td><td>USB-C veri kablosu (yalnız şarj kablosu olmasın)</td><td>1</td><td>Yükleme + konsol + besleme.</td></tr><tr><td>16</td><td>Multimetre</td><td>1</td><td>Gerilim, süreklilik (bip), direnç.</td></tr></tbody></table>
+<h3>Bu kurulumda kullanılmayanlar</h3>
+<table><thead><tr><th>Parça</th><th>Neden kullanılmıyor</th></tr></thead><tbody><tr><td>ESP32-S3 Super Mini</td><td>Pin sayısı ve yerleşimi kit pin haritasını karşılamıyor; firmware yalnız DevKitC-1 pin haritasını tanır (pin numaraları sadece <code>akn_board</code> bileşeninde).</td></tr><tr><td>ESP32-C3 Super Mini</td><td>Farklı çip (RISC-V, PSRAM yok, daha az GPIO). Firmware ESP32-S3 içindir.</td></tr><tr><td>ESP32 WROOM-32U</td><td>Farklı çip (klasik ESP32, yerel USB yok, PSRAM yok). Firmware bunun için derlenmez.</td></tr><tr><td>Flying Fish FC-51 kızılötesi engel sensörleri</td><td>Engel algılayıcıdır, 38 kHz IR alıcı değil; IR uzaktan kumanda sinyalini çözemez. Kit pin haritasında yeri yok.</td></tr><tr><td>LM2596 DC-DC modülü</td><td>Tüm devre DevKitC-1'in USB'sinden beslenir; ikinci bir besleme 3V3/5V pinlerine bağlanırsa USB ile çakışır. İlk kurulumda gerekmez.</td></tr><tr><td>HW-131 breadboard güç modülü</td><td>Aynı sebep: ilk kurulumda ayrı besleme yok. Gerekirse sonra, USB çıkarılmış ve yalnız bir kaynak bağlı olacak şekilde ayrıca planlanır.</td></tr></tbody></table>
+<h2>2. Güvenlik ve besleme</h2>
+<ul><li>Her şey DevKitC-1'in USB'sinden beslenir: kartın <b>UART</b> yazan USB-C portu (yükleme + konsol + güç). Bazı kopya kartlarda bu port <b>COM</b> diye yazılıdır.</li><li><b>3V3 pini</b> (J1-1 / J1-2): ekran VCC, RC522 3.3V, IR alıcı +.</li><li><b>5V pini</b> (J1-21): SD modülü (kendi regülatörü varsa) ve IR LED dalı (33 Ω üzerinden).</li><li>USB takılıyken 3V3 veya 5V pinine <b>başka hiçbir kaynak bağlama</b> (LM2596, HW-131, pil, ikinci USB).</li><li>Ortak GND: kartın G pinleri (J1-22, J3-1, J3-21, J3-22) ve tüm modüllerin GND'si aynı raya.</li><li>Tüm lojik 3,3 V'tur. ESP32-S3 pinleri 5 V toleranslı <b>değildir</b>: 5 V bir GPIO'ya değerse çip bozulabilir.</li></ul>
+<figure><svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect x="10" y="40" width="150" height="170" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<text x="85" y="32" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="85" y="200" text-anchor="middle" font-size="10">USB (UART) → bilgisayar</text>
+<text x="150" y="74" text-anchor="end" font-size="11" font-weight="bold">3V3 (J1-1)</text>
+<line x1="160" y1="70" x2="300" y2="70" stroke="#d0021b" stroke-width="3"/>
+<rect x="300" y="63" width="370" height="14" rx="3" fill="#d0021b" fill-opacity="0.15" stroke="#d0021b" stroke-width="2"/>
+<text x="310" y="74" font-size="11" font-weight="bold" fill="#d0021b">+3V3 rayı (kırmızı)</text>
+<text x="150" y="104" text-anchor="end" font-size="11" font-weight="bold">G (J1-22)</text>
+<line x1="160" y1="100" x2="300" y2="100" stroke="#222222" stroke-width="3"/>
+<rect x="300" y="93" width="370" height="14" rx="3" fill="#222222" fill-opacity="0.15" stroke="#222222" stroke-width="2"/>
+<text x="310" y="104" font-size="11" font-weight="bold" fill="#222222">GND rayı (mavi)</text>
+<text x="150" y="154" text-anchor="end" font-size="11" font-weight="bold">5V (J1-21)</text>
+<line x1="160" y1="150" x2="300" y2="150" stroke="#e07000" stroke-width="3"/>
+<rect x="300" y="143" width="370" height="14" rx="3" fill="#e07000" fill-opacity="0.15" stroke="#e07000" stroke-width="2"/>
+<text x="310" y="154" font-size="11" font-weight="bold" fill="#e07000">+5V rayı</text>
+<text x="150" y="184" text-anchor="end" font-size="11" font-weight="bold">G (J3-1)</text>
+<line x1="160" y1="180" x2="300" y2="180" stroke="#222222" stroke-width="3"/>
+<rect x="300" y="173" width="370" height="14" rx="3" fill="#222222" fill-opacity="0.15" stroke="#222222" stroke-width="2"/>
+<text x="310" y="184" font-size="11" font-weight="bold" fill="#222222">GND rayı (mavi)</text>
+<line x1="640" y1="107" x2="640" y2="173" stroke="#222" stroke-width="3"/>
+<text x="632" y="124" text-anchor="end" font-size="10.5" font-weight="bold">iki GND rayını birleştir</text>
+<text x="310" y="58" font-size="10.5">→ ekran VCC, RC522 3.3V, IR alıcı +</text>
+<text x="310" y="138" font-size="10.5">→ SD VCC (AMS1117'li modülde), IR LED 33 Ω</text>
+<text x="10" y="236" font-size="11" fill="#c62828" font-weight="bold">3V3 rayı ile 5V rayı asla birbirine değmesin. Bazı breadboard'larda raylar ortadan ikiye bölünmüştür: ölç.</text>
+</svg><figcaption>Şekil 2 — Breadboard rayları: üstte 3V3 + GND, altta 5V + GND; iki GND rayı birbirine bağlı.</figcaption></figure>
+<div class="note"><b>SD modülü (HW-203) besleme seçimi — modülün üzerindeki yazıyı esas al.</b> Modülün üzerinde <b>AMS1117</b> (3 bacaklı, SOT-223 regülatör, üstünde "AMS1117-3.3" yazar) varsa VCC/<code>5V</code> pinini <b>5V rayına</b> bağla ve modülde ayrıca <code>3V3</code> pini varsa onu <b>boş bırak</b>. Regülatör yoksa (kart pinleri doğrudan SD yuvasına gidiyorsa) VCC'yi <b>3V3 rayına</b> bağla — bu durumda 5 V verirsen SD kart bozulur. Emin değilsen: USB çıkarken multimetreyle "VCC pini ile AMS1117'nin giriş bacağı arasında süreklilik var mı" diye bak.</div>
+<h3>Akım bütçesi (tahmini — ölçülmedi)</h3>
+<table><thead><tr><th>Tüketici</th><th>Ray</th><th>Tahmini akım</th><th>Not</th></tr></thead><tbody><tr><td>ESP32-S3 modülü (Wi-Fi kapalı, CPU + PSRAM)</td><td>3V3</td><td>~60–120 mA</td><td>Tahmin; Wi-Fi kullanılmıyor.</td></tr><tr><td>GMT130 ekran (lojik + arka ışık)</td><td>3V3</td><td>~20–40 mA</td><td>Arka ışık PWM ile azalır.</td></tr><tr><td>RC522</td><td>3V3</td><td>~13–26 mA</td><td>Satıcı değeri; RF alanı açıkken daha fazla olabilir — ölç.</td></tr><tr><td>IR alıcı</td><td>3V3</td><td>&lt; 2 mA</td><td></td></tr><tr><td>Durum LED'i</td><td>3V3 (GPIO)</td><td>~4–5 mA</td><td>(3,3 − 2,0) V / 330 Ω.</td></tr><tr><td>Pasif buzzer (100 Ω seri ile)</td><td>3V3 (GPIO)</td><td>&lt; 30 mA tepe</td><td>Seri direnç GPIO akımını sınırlar.</td></tr><tr><td>SD kart (yazarken)</td><td>5V (AMS1117) veya 3V3</td><td>en çok ~100 mA</td><td>Regülatörsüz modülde 3V3 bütçesine eklenir.</td></tr><tr><td>IR LED</td><td>5V</td><td>~105 mA tepe</td><td>(5 − 1,3 − 0,2) V / 33 Ω; kısa darbeler, ~%33 taşıyıcı doluluk → ortalama ≈ 35 mA (yalnız gönderirken).</td></tr><tr><td><b>Toplam (en kötü)</b></td><td>USB 5 V</td><td><b>≈ 250 mA 3V3 + ≈ 200 mA 5V ≈ 450 mA</b></td><td>USB 2.0 portu 500 mA verir: sınırda ama yeterli. Sorun olursa önce ekran parlaklığını düşür.</td></tr></tbody></table>
+<p><b>Kartın sağlayabildiği:</b> USB 2.0 portu 500 mA (USB 3 portu 900 mA). DevKitC-1 v1.1'in 5 V→3,3 V LDO regülatörünün akım değeri: <b>doğrulanmadı</b> — Espressif'in v1.1 kullanım kılavuzu yalnız "5 V to 3.3 V LDO" diyor, parça numarası ve akım vermiyor; kartın şemasına bakılmadı. Yukarıdaki 3V3 toplamı (~250 mA) yaygın DevKit LDO'larının sınırının altında kalmalı, ama ilk açılışta 3V3'ü ölç (adım 1 ve 4): 3,20 V'un altına düşüyorsa ya da "brownout" reseti görüyorsan yükü azalt.</p>
+<h2 class="newpage">3. DevKitC-1 pin başlıkları (J1 ve J3)</h2>
+<p class="sub">Pin sırası Espressif ESP32-S3-DevKitC-1 v1.1 kullanım kılavuzundaki J1/J3 tablolarından alındı (1. pin: anten/modül ucu, 21–22: USB ucu). Kılavuz hangi ucun 1. pin olduğunu yazıyla söylemiyor: <b>pin sırasını kartın üzerindeki yazıdan doğrula</b> (ör. J1'in en üstünde iki tane <code>3V3</code>, en altında <code>5V</code> ve <code>G</code> olmalı).</p>
+<figure><svg viewBox="0 0 720 690" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif">
+<rect x="232" y="20" width="256" height="630" rx="8" fill="#f4f1e8" stroke="#333" stroke-width="2"/>
+<rect x="282" y="26" width="156" height="120" rx="3" fill="#cfd8dc" stroke="#555"/>
+<text x="360" y="62" text-anchor="middle" font-size="12" font-weight="bold">ESP32-S3-WROOM-1</text>
+<text x="360" y="80" text-anchor="middle" font-size="11">N16R8 modülü</text>
+<text x="360" y="98" text-anchor="middle" font-size="11">(anten bu uçta)</text>
+<text x="360" y="128" text-anchor="middle" font-size="10" fill="#555">ÜSTTEN GÖRÜNÜM</text>
+<text x="262" y="166" text-anchor="middle" font-size="12" font-weight="bold">J1</text>
+<text x="458" y="166" text-anchor="middle" font-size="12" font-weight="bold">J3</text>
+<rect x="300" y="636" width="44" height="24" rx="6" fill="#bbb" stroke="#333"/>
+<rect x="380" y="636" width="44" height="24" rx="6" fill="#bbb" stroke="#333"/>
+<text x="360" y="682" text-anchor="middle" font-size="11">iki USB-C portu: UART yazanı kullan (hangisi olduğunu kartın yazısından oku)</text>
+<text x="360" y="380" text-anchor="middle" font-size="11" fill="#555">BOOT ve RST düğmeleri,</text>
+<text x="360" y="395" text-anchor="middle" font-size="11" fill="#555">USB portları bu uçta ↓</text>
+<circle cx="262" cy="178" r="6.5" fill="#d0021b" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="182" font-size="11.5" font-weight="bold">3V3</text>
+<line x1="226" y1="178" x2="254" y2="178" stroke="#d0021b" stroke-width="2"/>
+<text x="222" y="182" text-anchor="end" font-size="11" fill="#d0021b" font-weight="bold">3V3 rayı → ekran, RC522, IR alıcı  ·  J1-1</text>
+<circle cx="458" cy="178" r="6.5" fill="#222222" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="182" text-anchor="end" font-size="11.5" font-weight="bold">G</text>
+<line x1="466" y1="178" x2="494" y2="178" stroke="#222222" stroke-width="2"/>
+<text x="498" y="182" font-size="11" fill="#222222" font-weight="bold">J3-1  ·  GND</text>
+<circle cx="262" cy="199" r="6.5" fill="#d0021b" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="203" font-size="11.5" font-weight="bold">3V3</text>
+<line x1="226" y1="199" x2="254" y2="199" stroke="#d0021b" stroke-width="2"/>
+<text x="222" y="203" text-anchor="end" font-size="11" fill="#d0021b" font-weight="bold">3V3 (yedek, aynı ray)  ·  J1-2</text>
+<circle cx="458" cy="199" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="203" text-anchor="end" font-size="11.5" font-weight="bold">TX</text>
+<line x1="466" y1="199" x2="494" y2="199" stroke="#777" stroke-width="1"/>
+<text x="498" y="203" font-size="11" fill="#777" font-weight="normal">J3-2  ·  bağlama (konsol TX)</text>
+<circle cx="262" cy="220" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="224" font-size="11.5" font-weight="bold">RST</text>
+<line x1="226" y1="220" x2="254" y2="220" stroke="#777" stroke-width="1"/>
+<text x="222" y="224" text-anchor="end" font-size="11" fill="#777" font-weight="normal">bağlama (EN / reset)  ·  J1-3</text>
+<circle cx="458" cy="220" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="224" text-anchor="end" font-size="11.5" font-weight="bold">RX</text>
+<line x1="466" y1="220" x2="494" y2="220" stroke="#777" stroke-width="1"/>
+<text x="498" y="224" font-size="11" fill="#777" font-weight="normal">J3-3  ·  bağlama (konsol RX)</text>
+<circle cx="262" cy="241" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="245" font-size="11.5" font-weight="bold">4</text>
+<line x1="226" y1="241" x2="254" y2="241" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="245" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton UP  ·  J1-4</text>
+<circle cx="458" cy="241" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="245" text-anchor="end" font-size="11.5" font-weight="bold">1</text>
+<line x1="466" y1="241" x2="494" y2="241" stroke="#777" stroke-width="1"/>
+<text x="498" y="245" font-size="11" fill="#777" font-weight="normal">J3-4  ·  boş (I²C SDA, kitte yok)</text>
+<circle cx="262" cy="262" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="266" font-size="11.5" font-weight="bold">5</text>
+<line x1="226" y1="262" x2="254" y2="262" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="266" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton DOWN  ·  J1-5</text>
+<circle cx="458" cy="262" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="266" text-anchor="end" font-size="11.5" font-weight="bold">2</text>
+<line x1="466" y1="262" x2="494" y2="262" stroke="#777" stroke-width="1"/>
+<text x="498" y="266" font-size="11" fill="#777" font-weight="normal">J3-5  ·  boş (I²C SCL, kitte yok)</text>
+<circle cx="262" cy="283" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="287" font-size="11.5" font-weight="bold">6</text>
+<line x1="226" y1="283" x2="254" y2="283" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="287" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton LEFT  ·  J1-6</text>
+<circle cx="458" cy="283" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="287" text-anchor="end" font-size="11.5" font-weight="bold">42</text>
+<line x1="466" y1="283" x2="494" y2="283" stroke="#777" stroke-width="1"/>
+<text x="498" y="287" font-size="11" fill="#777" font-weight="normal">J3-6  ·  boş</text>
+<circle cx="262" cy="304" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="308" font-size="11.5" font-weight="bold">7</text>
+<line x1="226" y1="304" x2="254" y2="304" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="308" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton RIGHT  ·  J1-7</text>
+<circle cx="458" cy="304" r="6.5" fill="#7b3fb5" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="308" text-anchor="end" font-size="11.5" font-weight="bold">41</text>
+<line x1="466" y1="304" x2="494" y2="304" stroke="#7b3fb5" stroke-width="2"/>
+<text x="498" y="308" font-size="11" fill="#7b3fb5" font-weight="bold">J3-7  ·  RC522 RST</text>
+<circle cx="262" cy="325" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="329" font-size="11.5" font-weight="bold">15</text>
+<line x1="226" y1="325" x2="254" y2="325" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="329" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton OK  ·  J1-8</text>
+<circle cx="458" cy="325" r="6.5" fill="#7b3fb5" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="329" text-anchor="end" font-size="11.5" font-weight="bold">40</text>
+<line x1="466" y1="325" x2="494" y2="325" stroke="#7b3fb5" stroke-width="2"/>
+<text x="498" y="329" font-size="11" fill="#7b3fb5" font-weight="bold">J3-8  ·  RC522 SDA (= CS/SS)</text>
+<circle cx="262" cy="346" r="6.5" fill="#5d4037" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="350" font-size="11.5" font-weight="bold">16</text>
+<line x1="226" y1="346" x2="254" y2="346" stroke="#5d4037" stroke-width="2"/>
+<text x="222" y="350" text-anchor="end" font-size="11" fill="#5d4037" font-weight="bold">Buton BACK  ·  J1-9</text>
+<circle cx="458" cy="346" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="350" text-anchor="end" font-size="11.5" font-weight="bold">39</text>
+<line x1="466" y1="346" x2="494" y2="346" stroke="#777" stroke-width="1"/>
+<text x="498" y="350" font-size="11" fill="#777" font-weight="normal">J3-9  ·  boş (lab UART RX)</text>
+<circle cx="262" cy="367" r="6.5" fill="#c2185b" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="371" font-size="11.5" font-weight="bold">17</text>
+<line x1="226" y1="367" x2="254" y2="367" stroke="#c2185b" stroke-width="2"/>
+<text x="222" y="371" text-anchor="end" font-size="11" fill="#c2185b" font-weight="bold">Buzzer  ·  J1-10</text>
+<circle cx="458" cy="367" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="371" text-anchor="end" font-size="11.5" font-weight="bold">38</text>
+<line x1="466" y1="367" x2="494" y2="367" stroke="#777" stroke-width="1"/>
+<text x="498" y="371" font-size="11" fill="#777" font-weight="normal">J3-10  ·  boş (v1.1 RGB LED)</text>
+<circle cx="262" cy="388" r="6.5" fill="#c2185b" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="392" font-size="11.5" font-weight="bold">18</text>
+<line x1="226" y1="388" x2="254" y2="388" stroke="#c2185b" stroke-width="2"/>
+<text x="222" y="392" text-anchor="end" font-size="11" fill="#c2185b" font-weight="bold">Durum LED'i  ·  J1-11</text>
+<circle cx="458" cy="388" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="392" text-anchor="end" font-size="11.5" font-weight="bold">37</text>
+<line x1="466" y1="388" x2="494" y2="388" stroke="#777" stroke-width="1"/>
+<text x="498" y="392" font-size="11" fill="#777" font-weight="normal">J3-11  ·  ASLA bağlama (PSRAM)</text>
+<circle cx="262" cy="409" r="6.5" fill="#7b3fb5" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="413" font-size="11.5" font-weight="bold">8</text>
+<line x1="226" y1="409" x2="254" y2="409" stroke="#7b3fb5" stroke-width="2"/>
+<text x="222" y="413" text-anchor="end" font-size="11" fill="#7b3fb5" font-weight="bold">SD CS  ·  J1-12</text>
+<circle cx="458" cy="409" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="413" text-anchor="end" font-size="11.5" font-weight="bold">36</text>
+<line x1="466" y1="409" x2="494" y2="409" stroke="#777" stroke-width="1"/>
+<text x="498" y="413" font-size="11" fill="#777" font-weight="normal">J3-12  ·  ASLA bağlama (PSRAM)</text>
+<circle cx="262" cy="430" r="6.5" fill="#00838f" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="434" font-size="11.5" font-weight="bold">3</text>
+<line x1="226" y1="430" x2="254" y2="430" stroke="#00838f" stroke-width="2"/>
+<text x="222" y="434" text-anchor="end" font-size="11" fill="#00838f" font-weight="bold">Ekran SDA (veri)  ·  J1-13</text>
+<circle cx="458" cy="430" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="434" text-anchor="end" font-size="11.5" font-weight="bold">35</text>
+<line x1="466" y1="430" x2="494" y2="430" stroke="#777" stroke-width="1"/>
+<text x="498" y="434" font-size="11" fill="#777" font-weight="normal">J3-13  ·  ASLA bağlama (PSRAM)</text>
+<circle cx="262" cy="451" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="455" font-size="11.5" font-weight="bold">46</text>
+<line x1="226" y1="451" x2="254" y2="451" stroke="#777" stroke-width="1"/>
+<text x="222" y="455" text-anchor="end" font-size="11" fill="#777" font-weight="normal">boş bırak (strapping)  ·  J1-14</text>
+<circle cx="458" cy="451" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="455" text-anchor="end" font-size="11.5" font-weight="bold">0</text>
+<line x1="466" y1="451" x2="494" y2="451" stroke="#777" stroke-width="1"/>
+<text x="498" y="455" font-size="11" fill="#777" font-weight="normal">J3-14  ·  bağlama (BOOT düğmesi)</text>
+<circle cx="262" cy="472" r="6.5" fill="#00838f" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="476" font-size="11.5" font-weight="bold">9</text>
+<line x1="226" y1="472" x2="254" y2="472" stroke="#00838f" stroke-width="2"/>
+<text x="222" y="476" text-anchor="end" font-size="11" fill="#00838f" font-weight="bold">Ekran DC  ·  J1-15</text>
+<circle cx="458" cy="472" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="476" text-anchor="end" font-size="11.5" font-weight="bold">45</text>
+<line x1="466" y1="472" x2="494" y2="472" stroke="#777" stroke-width="1"/>
+<text x="498" y="476" font-size="11" fill="#777" font-weight="normal">J3-15  ·  bağlama (strapping)</text>
+<circle cx="262" cy="493" r="6.5" fill="#00838f" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="497" font-size="11.5" font-weight="bold">10</text>
+<line x1="226" y1="493" x2="254" y2="493" stroke="#00838f" stroke-width="2"/>
+<text x="222" y="497" text-anchor="end" font-size="11" fill="#00838f" font-weight="bold">Ekran SCL (saat)  ·  J1-16</text>
+<circle cx="458" cy="493" r="6.5" fill="#c2185b" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="497" text-anchor="end" font-size="11.5" font-weight="bold">48</text>
+<line x1="466" y1="493" x2="494" y2="493" stroke="#c2185b" stroke-width="2"/>
+<text x="498" y="497" font-size="11" fill="#c2185b" font-weight="bold">J3-16  ·  IR alıcı S (çıkış)</text>
+<circle cx="262" cy="514" r="6.5" fill="#1f5fbf" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="518" font-size="11.5" font-weight="bold">11</text>
+<line x1="226" y1="514" x2="254" y2="514" stroke="#1f5fbf" stroke-width="2"/>
+<text x="222" y="518" text-anchor="end" font-size="11" fill="#1f5fbf" font-weight="bold">SPI2 MOSI → SD + RC522  ·  J1-17</text>
+<circle cx="458" cy="514" r="6.5" fill="#c2185b" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="518" text-anchor="end" font-size="11.5" font-weight="bold">47</text>
+<line x1="466" y1="514" x2="494" y2="514" stroke="#c2185b" stroke-width="2"/>
+<text x="498" y="518" font-size="11" fill="#c2185b" font-weight="bold">J3-17  ·  IR verici → 1 kΩ → BC337 baz</text>
+<circle cx="262" cy="535" r="6.5" fill="#b8860b" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="539" font-size="11.5" font-weight="bold">12</text>
+<line x1="226" y1="535" x2="254" y2="535" stroke="#b8860b" stroke-width="2"/>
+<text x="222" y="539" text-anchor="end" font-size="11" fill="#b8860b" font-weight="bold">SPI2 SCK → SD + RC522  ·  J1-18</text>
+<circle cx="458" cy="535" r="6.5" fill="#00838f" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="539" text-anchor="end" font-size="11.5" font-weight="bold">21</text>
+<line x1="466" y1="535" x2="494" y2="535" stroke="#00838f" stroke-width="2"/>
+<text x="498" y="539" font-size="11" fill="#00838f" font-weight="bold">J3-18  ·  Ekran BLK (arka ışık)</text>
+<circle cx="262" cy="556" r="6.5" fill="#1a8a2e" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="560" font-size="11.5" font-weight="bold">13</text>
+<line x1="226" y1="556" x2="254" y2="556" stroke="#1a8a2e" stroke-width="2"/>
+<text x="222" y="560" text-anchor="end" font-size="11" fill="#1a8a2e" font-weight="bold">SPI2 MISO ← SD + RC522  ·  J1-19</text>
+<circle cx="458" cy="556" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="560" text-anchor="end" font-size="11.5" font-weight="bold">20</text>
+<line x1="466" y1="556" x2="494" y2="556" stroke="#777" stroke-width="1"/>
+<text x="498" y="560" font-size="11" fill="#777" font-weight="normal">J3-19  ·  bağlama (USB D+)</text>
+<circle cx="262" cy="577" r="6.5" fill="#00838f" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="581" font-size="11.5" font-weight="bold">14</text>
+<line x1="226" y1="577" x2="254" y2="577" stroke="#00838f" stroke-width="2"/>
+<text x="222" y="581" text-anchor="end" font-size="11" fill="#00838f" font-weight="bold">Ekran RES  ·  J1-20</text>
+<circle cx="458" cy="577" r="6.5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="581" text-anchor="end" font-size="11.5" font-weight="bold">19</text>
+<line x1="466" y1="577" x2="494" y2="577" stroke="#777" stroke-width="1"/>
+<text x="498" y="581" font-size="11" fill="#777" font-weight="normal">J3-20  ·  bağlama (USB D−)</text>
+<circle cx="262" cy="598" r="6.5" fill="#e07000" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="602" font-size="11.5" font-weight="bold">5V</text>
+<line x1="226" y1="598" x2="254" y2="598" stroke="#e07000" stroke-width="2"/>
+<text x="222" y="602" text-anchor="end" font-size="11" fill="#e07000" font-weight="bold">5V rayı → SD VCC, IR LED  ·  J1-21</text>
+<circle cx="458" cy="598" r="6.5" fill="#222222" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="602" text-anchor="end" font-size="11.5" font-weight="bold">G</text>
+<line x1="466" y1="598" x2="494" y2="598" stroke="#222222" stroke-width="2"/>
+<text x="498" y="602" font-size="11" fill="#222222" font-weight="bold">J3-21  ·  GND</text>
+<circle cx="262" cy="619" r="6.5" fill="#222222" stroke="#333" stroke-width="1.3"/>
+<text x="276" y="623" font-size="11.5" font-weight="bold">G</text>
+<line x1="226" y1="619" x2="254" y2="619" stroke="#222222" stroke-width="2"/>
+<text x="222" y="623" text-anchor="end" font-size="11" fill="#222222" font-weight="bold">GND  ·  J1-22</text>
+<circle cx="458" cy="619" r="6.5" fill="#222222" stroke="#333" stroke-width="1.3"/>
+<text x="444" y="623" text-anchor="end" font-size="11.5" font-weight="bold">G</text>
+<line x1="466" y1="619" x2="494" y2="619" stroke="#222222" stroke-width="2"/>
+<text x="498" y="623" font-size="11" fill="#222222" font-weight="bold">J3-22  ·  GND</text>
+</svg><figcaption>Şekil 1 — Kullanılan pinler renkli; gri olanlara hiçbir şey bağlama. GPIO35/36/37 N16R8'de PSRAM'e bağlıdır.</figcaption></figure>
+<p class="legend"><span><i style="background:#d0021b"></i>3,3 V</span><span><i style="background:#e07000"></i>5 V</span><span><i style="background:#222222"></i>GND</span><span><i style="background:#b8860b"></i>SPI2 SCK</span><span><i style="background:#1f5fbf"></i>SPI2 MOSI</span><span><i style="background:#1a8a2e"></i>SPI2 MISO</span><span><i style="background:#7b3fb5"></i>RC522 / SD seçme</span><span><i style="background:#00838f"></i>ekran</span><span><i style="background:#5d4037"></i>butonlar</span><span><i style="background:#c2185b"></i>LED, buzzer, IR</span></p>
+<h2 class="newpage">4. Alt sistemler ve bağlantılar</h2>
+<h3>4.1 SPI veriyolları — genel resim</h3>
+<p>SD modülü ve RC522 aynı üç SPI2 hattını paylaşır (SCK 12, MOSI 11, MISO 13), ama her birinin kendi seçme (CS) hattı vardır: SD → GPIO8, RC522 → GPIO40. Breadboard'da GPIO12, 11 ve 13'ü birer boş sütuna götür; SD'nin ve RC522'nin SCK/MOSI/MISO kablolarını o sütunlardan al. Ekran SPI2'ye <b>bağlanmaz</b>: kendi hatları GPIO10 (saat) ve GPIO3 (veri) üzerindedir.</p>
+<figure><svg viewBox="0 0 700 330" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect x="10" y="30" width="150" height="230" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<text x="85" y="22" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="150" y="64" text-anchor="end" font-size="11" font-weight="bold">GPIO12 SCK</text>
+<line x1="160" y1="60" x2="560" y2="60" stroke="#b8860b" stroke-width="3"/>
+<text x="150" y="89" text-anchor="end" font-size="11" font-weight="bold">GPIO11 MOSI</text>
+<line x1="160" y1="85" x2="560" y2="85" stroke="#1f5fbf" stroke-width="3"/>
+<text x="150" y="114" text-anchor="end" font-size="11" font-weight="bold">GPIO13 MISO</text>
+<line x1="160" y1="110" x2="560" y2="110" stroke="#1a8a2e" stroke-width="3"/>
+<text x="360" y="48" text-anchor="middle" font-size="11" font-weight="bold">SPI2 ortak veriyolu (breadboard'da 3 ortak sütun)</text>
+<rect x="250" y="190" width="100" height="56" rx="5" fill="#e8f0f8" stroke="#333"/>
+<text x="300" y="223" text-anchor="middle" font-size="12" font-weight="bold">HW-203 SD</text>
+<circle cx="270" cy="60" r="3.5" fill="#b8860b"/>
+<line x1="270" y1="60" x2="270" y2="190" stroke="#b8860b" stroke-width="2"/>
+<circle cx="290" cy="85" r="3.5" fill="#1f5fbf"/>
+<line x1="290" y1="85" x2="290" y2="190" stroke="#1f5fbf" stroke-width="2"/>
+<circle cx="310" cy="110" r="3.5" fill="#1a8a2e"/>
+<line x1="310" y1="110" x2="310" y2="190" stroke="#1a8a2e" stroke-width="2"/>
+<path d="M160,140 L340,140 L340,190" fill="none" stroke="#7b3fb5" stroke-width="2.5"/>
+<text x="166" y="136" font-size="11" fill="#7b3fb5" font-weight="bold">GPIO8 CS</text>
+<rect x="450" y="190" width="100" height="56" rx="5" fill="#e8f0f8" stroke="#333"/>
+<text x="500" y="223" text-anchor="middle" font-size="12" font-weight="bold">RC522</text>
+<circle cx="470" cy="60" r="3.5" fill="#b8860b"/>
+<line x1="470" y1="60" x2="470" y2="190" stroke="#b8860b" stroke-width="2"/>
+<circle cx="490" cy="85" r="3.5" fill="#1f5fbf"/>
+<line x1="490" y1="85" x2="490" y2="190" stroke="#1f5fbf" stroke-width="2"/>
+<circle cx="510" cy="110" r="3.5" fill="#1a8a2e"/>
+<line x1="510" y1="110" x2="510" y2="190" stroke="#1a8a2e" stroke-width="2"/>
+<path d="M160,165 L540,165 L540,190" fill="none" stroke="#7b3fb5" stroke-width="2.5"/>
+<text x="166" y="161" font-size="11" fill="#7b3fb5" font-weight="bold">GPIO40 CS</text>
+<line x1="160" y1="290" x2="470" y2="290" stroke="#00838f" stroke-width="3"/>
+<line x1="160" y1="312" x2="470" y2="312" stroke="#00838f" stroke-width="3"/>
+<text x="150" y="294" text-anchor="end" font-size="11" font-weight="bold">GPIO10 SCL</text>
+<text x="150" y="316" text-anchor="end" font-size="11" font-weight="bold">GPIO3 SDA</text>
+<rect x="470" y="276" width="120" height="48" rx="5" fill="#e0f2f1" stroke="#333"/>
+<text x="530" y="298" text-anchor="middle" font-size="12" font-weight="bold">GMT130 ekran</text>
+<text x="530" y="314" text-anchor="middle" font-size="10">SPI3, kendi veriyolu</text>
+<text x="315" y="282" text-anchor="middle" font-size="10.5" fill="#00838f">ekranın kendi hattı — SD/RC522 hatlarına bağlama</text>
+</svg><figcaption>Şekil 3 — SPI2 (SD + RC522) ve ekranın ayrı SPI3 veriyolu.</figcaption></figure>
+<div class="keep"><h3>4.2 Ekran — GMT130-V1.0 (ST7789, 240×240)</h3>
+<p><b>Dikkat:</b> ekrandaki <code>SCL</code> ve <code>SDA</code> I²C değildir: SPI saat (SCL) ve SPI veri (SDA = MOSI) hatlarıdır. I²C pinlerine (GPIO1/2) bağlama.</p>
+<figure><svg viewBox="0 0 700 326" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif">
+<rect x="8" y="40" width="222" height="236" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<rect x="470" y="40" width="222" height="236" rx="6" fill="#e8f0f8" stroke="#333" stroke-width="1.5"/>
+<text x="119" y="32" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="581" y="32" text-anchor="middle" font-size="13" font-weight="bold">GMT130-V1.0 ekran</text>
+<text x="214" y="66" text-anchor="end" font-size="12" font-weight="bold" fill="#222">G  (J1-22)</text>
+<text x="486" y="66" font-size="12.5" font-weight="bold" fill="#222">GND</text>
+<circle cx="226" cy="62" r="4" fill="#222222"/>
+<circle cx="474" cy="62" r="4" fill="#222222"/>
+<line x1="226" y1="62" x2="474" y2="62" stroke="#222222" stroke-width="3"/>
+<text x="350" y="56" text-anchor="middle" font-size="11" fill="#222222" font-weight="bold">GND</text>
+<text x="214" y="98" text-anchor="end" font-size="12" font-weight="bold" fill="#222">3V3  (J1-1)</text>
+<text x="486" y="98" font-size="12.5" font-weight="bold" fill="#222">VCC</text>
+<circle cx="226" cy="94" r="4" fill="#d0021b"/>
+<circle cx="474" cy="94" r="4" fill="#d0021b"/>
+<line x1="226" y1="94" x2="474" y2="94" stroke="#d0021b" stroke-width="3"/>
+<text x="350" y="88" text-anchor="middle" font-size="11" fill="#d0021b" font-weight="bold">3,3 V</text>
+<text x="214" y="130" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO10  (J1-16)</text>
+<text x="486" y="130" font-size="12.5" font-weight="bold" fill="#222">SCL</text>
+<circle cx="226" cy="126" r="4" fill="#00838f"/>
+<circle cx="474" cy="126" r="4" fill="#00838f"/>
+<line x1="226" y1="126" x2="474" y2="126" stroke="#00838f" stroke-width="3"/>
+<text x="350" y="120" text-anchor="middle" font-size="11" fill="#00838f" font-weight="bold">SPI saat</text>
+<text x="214" y="162" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO3  (J1-13)</text>
+<text x="486" y="162" font-size="12.5" font-weight="bold" fill="#222">SDA</text>
+<circle cx="226" cy="158" r="4" fill="#00838f"/>
+<circle cx="474" cy="158" r="4" fill="#00838f"/>
+<line x1="226" y1="158" x2="474" y2="158" stroke="#00838f" stroke-width="3"/>
+<text x="350" y="152" text-anchor="middle" font-size="11" fill="#00838f" font-weight="bold">SPI veri (MOSI)</text>
+<text x="214" y="194" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO14  (J1-20)</text>
+<text x="486" y="194" font-size="12.5" font-weight="bold" fill="#222">RES</text>
+<circle cx="226" cy="190" r="4" fill="#00838f"/>
+<circle cx="474" cy="190" r="4" fill="#00838f"/>
+<line x1="226" y1="190" x2="474" y2="190" stroke="#00838f" stroke-width="3"/>
+<text x="350" y="184" text-anchor="middle" font-size="11" fill="#00838f" font-weight="bold">reset (aktif düşük)</text>
+<text x="214" y="226" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO9  (J1-15)</text>
+<text x="486" y="226" font-size="12.5" font-weight="bold" fill="#222">DC</text>
+<circle cx="226" cy="222" r="4" fill="#00838f"/>
+<circle cx="474" cy="222" r="4" fill="#00838f"/>
+<line x1="226" y1="222" x2="474" y2="222" stroke="#00838f" stroke-width="3"/>
+<text x="350" y="216" text-anchor="middle" font-size="11" fill="#00838f" font-weight="bold">veri / komut</text>
+<text x="214" y="258" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO21  (J3-18)</text>
+<text x="486" y="258" font-size="12.5" font-weight="bold" fill="#222">BLK</text>
+<circle cx="226" cy="254" r="4" fill="#00838f"/>
+<circle cx="474" cy="254" r="4" fill="#00838f"/>
+<line x1="226" y1="254" x2="474" y2="254" stroke="#00838f" stroke-width="3"/>
+<text x="350" y="248" text-anchor="middle" font-size="11" fill="#00838f" font-weight="bold">arka ışık PWM</text>
+<text x="350" y="314" text-anchor="middle" font-size="11" fill="#444">Sağdaki sıra modülün pin sırasıdır (GND solda). Modülde CS pini yok — bu normal.</text>
+</svg><figcaption>Şekil 4 — Ekran bağlantısı.</figcaption></figure></div>
+<table><thead><tr><th>Modül pini</th><th>DevKitC-1 pini (GPIO)</th><th>Gerilim / not</th></tr></thead><tbody><tr><td>GND</td><td>G — J1-22 (veya herhangi bir G)</td><td>Ortak GND.</td></tr><tr><td>VCC</td><td>3V3 — J1-1</td><td>3,3 V. 5 V verme.</td></tr><tr><td>SCL</td><td>GPIO10 — J1-16</td><td>SPI saat, 20 MHz. Kablo kısa (&lt; 10 cm).</td></tr><tr><td>SDA</td><td>GPIO3 — J1-13</td><td>SPI veri (MOSI). GPIO3 bir strapping pinidir; varsayılan eFuse ayarında sorun çıkarmaz.</td></tr><tr><td>RES</td><td>GPIO14 — J1-20</td><td>Reset, aktif düşük.</td></tr><tr><td>DC</td><td>GPIO9 — J1-15</td><td>Veri/komut seçimi.</td></tr><tr><td>BLK</td><td>GPIO21 — J3-18</td><td>Arka ışık, PWM ile parlaklık.</td></tr></tbody></table>
+<div class="keep"><h3>4.3 SD kart — HW-203</h3>
+<figure><svg viewBox="0 0 700 326" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif">
+<rect x="8" y="40" width="222" height="236" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<rect x="470" y="40" width="222" height="236" rx="6" fill="#e8f0f8" stroke="#333" stroke-width="1.5"/>
+<text x="119" y="32" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="581" y="32" text-anchor="middle" font-size="13" font-weight="bold">HW-203 SD modülü</text>
+<text x="214" y="66" text-anchor="end" font-size="12" font-weight="bold" fill="#222">G  (J1-22)</text>
+<text x="486" y="66" font-size="12.5" font-weight="bold" fill="#222">GND</text>
+<circle cx="226" cy="62" r="4" fill="#222222"/>
+<circle cx="474" cy="62" r="4" fill="#222222"/>
+<line x1="226" y1="62" x2="474" y2="62" stroke="#222222" stroke-width="3"/>
+<text x="350" y="56" text-anchor="middle" font-size="11" fill="#222222" font-weight="bold">GND</text>
+<text x="214" y="98" text-anchor="end" font-size="12" font-weight="bold" fill="#222">5V  (J1-21)</text>
+<text x="486" y="98" font-size="12.5" font-weight="bold" fill="#222">VCC / 5V</text>
+<circle cx="226" cy="94" r="4" fill="#e07000"/>
+<circle cx="474" cy="94" r="4" fill="#e07000"/>
+<line x1="226" y1="94" x2="474" y2="94" stroke="#e07000" stroke-width="3"/>
+<text x="350" y="88" text-anchor="middle" font-size="11" fill="#e07000" font-weight="bold">5 V (AMS1117 varsa)</text>
+<text x="214" y="130" text-anchor="end" font-size="12" font-weight="bold" fill="#999">—</text>
+<text x="486" y="130" font-size="12.5" font-weight="bold" fill="#999">3V3 (varsa)</text>
+<line x1="300" y1="126" x2="474" y2="126" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="350" y="120" text-anchor="middle" font-size="11" fill="#888">5V kullanıldıysa boş bırak</text>
+<text x="214" y="162" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO8  (J1-12)</text>
+<text x="486" y="162" font-size="12.5" font-weight="bold" fill="#222">CS</text>
+<circle cx="226" cy="158" r="4" fill="#7b3fb5"/>
+<circle cx="474" cy="158" r="4" fill="#7b3fb5"/>
+<line x1="226" y1="158" x2="474" y2="158" stroke="#7b3fb5" stroke-width="3"/>
+<text x="350" y="152" text-anchor="middle" font-size="11" fill="#7b3fb5" font-weight="bold">chip select</text>
+<text x="214" y="194" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO11  (J1-17)</text>
+<text x="486" y="194" font-size="12.5" font-weight="bold" fill="#222">MOSI</text>
+<circle cx="226" cy="190" r="4" fill="#1f5fbf"/>
+<circle cx="474" cy="190" r="4" fill="#1f5fbf"/>
+<line x1="226" y1="190" x2="474" y2="190" stroke="#1f5fbf" stroke-width="3"/>
+<text x="350" y="184" text-anchor="middle" font-size="11" fill="#1f5fbf" font-weight="bold">SPI2 MOSI</text>
+<text x="214" y="226" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO12  (J1-18)</text>
+<text x="486" y="226" font-size="12.5" font-weight="bold" fill="#222">SCK</text>
+<circle cx="226" cy="222" r="4" fill="#b8860b"/>
+<circle cx="474" cy="222" r="4" fill="#b8860b"/>
+<line x1="226" y1="222" x2="474" y2="222" stroke="#b8860b" stroke-width="3"/>
+<text x="350" y="216" text-anchor="middle" font-size="11" fill="#b8860b" font-weight="bold">SPI2 SCK</text>
+<text x="214" y="258" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO13  (J1-19)</text>
+<text x="486" y="258" font-size="12.5" font-weight="bold" fill="#222">MISO</text>
+<circle cx="226" cy="254" r="4" fill="#1a8a2e"/>
+<circle cx="474" cy="254" r="4" fill="#1a8a2e"/>
+<line x1="226" y1="254" x2="474" y2="254" stroke="#1a8a2e" stroke-width="3"/>
+<text x="350" y="248" text-anchor="middle" font-size="11" fill="#1a8a2e" font-weight="bold">SPI2 MISO</text>
+<text x="350" y="314" text-anchor="middle" font-size="11" fill="#444">Pin sırası ve adları modüle göre değişir: modülün üzerindeki yazıyı esas al.</text>
+</svg><figcaption>Şekil 5 — SD modülü. VCC seçimi için Bölüm 2'deki nota bak.</figcaption></figure></div>
+<table><thead><tr><th>Modül pini</th><th>DevKitC-1 pini (GPIO)</th><th>Gerilim / not</th></tr></thead><tbody><tr><td>GND</td><td>G — J1-22</td><td>Modülde iki GND varsa ikisini de bağla.</td></tr><tr><td>VCC / 5V</td><td>5V — J1-21 (AMS1117 varsa) · 3V3 — J1-1 (regülatör yoksa)</td><td>Modülün üzerindeki yazıyı esas al.</td></tr><tr><td>3V3 (varsa)</td><td>5V kullandıysan boş bırak</td><td>Bu pin regülatörün çıkışıdır; ikinci kaynak bağlama.</td></tr><tr><td>CS</td><td>GPIO8 — J1-12</td><td>3,3 V lojik.</td></tr><tr><td>MOSI</td><td>GPIO11 — J1-17</td><td>SPI2, RC522 ile ortak.</td></tr><tr><td>SCK</td><td>GPIO12 — J1-18</td><td>SPI2, RC522 ile ortak.</td></tr><tr><td>MISO</td><td>GPIO13 — J1-19</td><td>SPI2, RC522 ile ortak. Modül, CS yüksekken MISO'yu bırakmalı (ölçülmedi).</td></tr></tbody></table>
+<div class="keep"><h3>4.4 NFC — RC522</h3>
+<div class="warn"><b>RC522 yalnız 3,3 V ile çalışır.</b> <code>3.3V</code> pinini asla 5V rayına bağlama — modül bozulur ve SPI hatlarından ESP32'ye 5 V'a yakın gerilim gelebilir.</div>
+<figure><svg viewBox="0 0 700 358" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif">
+<rect x="8" y="40" width="222" height="268" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<rect x="470" y="40" width="222" height="268" rx="6" fill="#e8f0f8" stroke="#333" stroke-width="1.5"/>
+<text x="119" y="32" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="581" y="32" text-anchor="middle" font-size="13" font-weight="bold">RC522 (MFRC522)</text>
+<text x="214" y="66" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO40  (J3-8)</text>
+<text x="486" y="66" font-size="12.5" font-weight="bold" fill="#222">SDA</text>
+<circle cx="226" cy="62" r="4" fill="#7b3fb5"/>
+<circle cx="474" cy="62" r="4" fill="#7b3fb5"/>
+<line x1="226" y1="62" x2="474" y2="62" stroke="#7b3fb5" stroke-width="3"/>
+<text x="350" y="56" text-anchor="middle" font-size="11" fill="#7b3fb5" font-weight="bold">chip select (SS)</text>
+<text x="214" y="98" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO12  (J1-18)</text>
+<text x="486" y="98" font-size="12.5" font-weight="bold" fill="#222">SCK</text>
+<circle cx="226" cy="94" r="4" fill="#b8860b"/>
+<circle cx="474" cy="94" r="4" fill="#b8860b"/>
+<line x1="226" y1="94" x2="474" y2="94" stroke="#b8860b" stroke-width="3"/>
+<text x="350" y="88" text-anchor="middle" font-size="11" fill="#b8860b" font-weight="bold">SPI2 SCK</text>
+<text x="214" y="130" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO11  (J1-17)</text>
+<text x="486" y="130" font-size="12.5" font-weight="bold" fill="#222">MOSI</text>
+<circle cx="226" cy="126" r="4" fill="#1f5fbf"/>
+<circle cx="474" cy="126" r="4" fill="#1f5fbf"/>
+<line x1="226" y1="126" x2="474" y2="126" stroke="#1f5fbf" stroke-width="3"/>
+<text x="350" y="120" text-anchor="middle" font-size="11" fill="#1f5fbf" font-weight="bold">SPI2 MOSI</text>
+<text x="214" y="162" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO13  (J1-19)</text>
+<text x="486" y="162" font-size="12.5" font-weight="bold" fill="#222">MISO</text>
+<circle cx="226" cy="158" r="4" fill="#1a8a2e"/>
+<circle cx="474" cy="158" r="4" fill="#1a8a2e"/>
+<line x1="226" y1="158" x2="474" y2="158" stroke="#1a8a2e" stroke-width="3"/>
+<text x="350" y="152" text-anchor="middle" font-size="11" fill="#1a8a2e" font-weight="bold">SPI2 MISO</text>
+<text x="214" y="194" text-anchor="end" font-size="12" font-weight="bold" fill="#999">—</text>
+<text x="486" y="194" font-size="12.5" font-weight="bold" fill="#999">IRQ</text>
+<line x1="300" y1="190" x2="474" y2="190" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="350" y="184" text-anchor="middle" font-size="11" fill="#888">bağlanmaz</text>
+<text x="214" y="226" text-anchor="end" font-size="12" font-weight="bold" fill="#222">G  (J3-1)</text>
+<text x="486" y="226" font-size="12.5" font-weight="bold" fill="#222">GND</text>
+<circle cx="226" cy="222" r="4" fill="#222222"/>
+<circle cx="474" cy="222" r="4" fill="#222222"/>
+<line x1="226" y1="222" x2="474" y2="222" stroke="#222222" stroke-width="3"/>
+<text x="350" y="216" text-anchor="middle" font-size="11" fill="#222222" font-weight="bold">GND</text>
+<text x="214" y="258" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO41  (J3-7)</text>
+<text x="486" y="258" font-size="12.5" font-weight="bold" fill="#222">RST</text>
+<circle cx="226" cy="254" r="4" fill="#7b3fb5"/>
+<circle cx="474" cy="254" r="4" fill="#7b3fb5"/>
+<line x1="226" y1="254" x2="474" y2="254" stroke="#7b3fb5" stroke-width="3"/>
+<text x="350" y="248" text-anchor="middle" font-size="11" fill="#7b3fb5" font-weight="bold">reset (aktif düşük)</text>
+<text x="214" y="290" text-anchor="end" font-size="12" font-weight="bold" fill="#222">3V3  (J1-2)</text>
+<text x="486" y="290" font-size="12.5" font-weight="bold" fill="#222">3.3V</text>
+<circle cx="226" cy="286" r="4" fill="#d0021b"/>
+<circle cx="474" cy="286" r="4" fill="#d0021b"/>
+<line x1="226" y1="286" x2="474" y2="286" stroke="#d0021b" stroke-width="3"/>
+<text x="350" y="280" text-anchor="middle" font-size="11" fill="#d0021b" font-weight="bold">3,3 V — ASLA 5 V</text>
+<text x="350" y="346" text-anchor="middle" font-size="11" fill="#444">Sağdaki sıra yaygın RC522 kartının sırasıdır (SDA bir uçta, 3.3V öbür uçta).</text>
+</svg><figcaption>Şekil 6 — RC522 bağlantısı. IRQ boş kalır.</figcaption></figure></div>
+<table><thead><tr><th>Modül pini</th><th>DevKitC-1 pini (GPIO)</th><th>Gerilim / not</th></tr></thead><tbody><tr><td>SDA</td><td>GPIO40 — J3-8</td><td>Bu SDA da I²C değildir: SPI chip select (SS/CS).</td></tr><tr><td>SCK</td><td>GPIO12 — J1-18</td><td>SPI2, SD ile ortak sütun. 4 MHz.</td></tr><tr><td>MOSI</td><td>GPIO11 — J1-17</td><td>SPI2, SD ile ortak sütun.</td></tr><tr><td>MISO</td><td>GPIO13 — J1-19</td><td>SPI2, SD ile ortak sütun.</td></tr><tr><td>IRQ</td><td>bağlanmaz</td><td>Firmware kullanmıyor.</td></tr><tr><td>GND</td><td>G — J3-1</td><td>Ortak GND.</td></tr><tr><td>RST</td><td>GPIO41 — J3-7</td><td>Aktif düşük reset; firmware çalışırken yüksek tutar.</td></tr><tr><td>3.3V</td><td>3V3 — J1-2</td><td><b>Yalnız 3,3 V.</b></td></tr></tbody></table>
+<div class="keep"><h3>4.5 Butonlar (6 adet)</h3>
+<p>Her buton bir GPIO ile GND arasına bağlanır. Direnç yok: firmware iç pull-up'ları açar. Butonun bir bacağı GPIO'ya, <b>çaprazındaki</b> bacak GND rayına. Emin olmak için multimetreyi süreklilik (bip) konumuna al: basmadan bip veren iki bacak içeriden zaten birleşiktir — onları seçme; yalnız basınca bip veren iki bacağı kullan.</p>
+<figure><svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<text x="20" y="44" font-size="12" font-weight="bold">GPIO4 (J1-4)</text>
+<circle cx="130" cy="40" r="4" fill="#5d4037"/>
+<line x1="130" y1="40" x2="190" y2="40" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="40" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="40" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="36" x2="232" y2="26" stroke="#222" stroke-width="2"/>
+<text x="212" y="56" text-anchor="middle" font-size="10">UP</text>
+<line x1="235" y1="40" x2="280" y2="40" stroke="#222" stroke-width="2.5"/>
+<text x="20" y="84" font-size="12" font-weight="bold">GPIO5 (J1-5)</text>
+<circle cx="130" cy="80" r="4" fill="#5d4037"/>
+<line x1="130" y1="80" x2="190" y2="80" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="80" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="80" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="76" x2="232" y2="66" stroke="#222" stroke-width="2"/>
+<text x="212" y="96" text-anchor="middle" font-size="10">DOWN</text>
+<line x1="235" y1="80" x2="280" y2="80" stroke="#222" stroke-width="2.5"/>
+<text x="20" y="124" font-size="12" font-weight="bold">GPIO6 (J1-6)</text>
+<circle cx="130" cy="120" r="4" fill="#5d4037"/>
+<line x1="130" y1="120" x2="190" y2="120" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="120" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="120" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="116" x2="232" y2="106" stroke="#222" stroke-width="2"/>
+<text x="212" y="136" text-anchor="middle" font-size="10">LEFT</text>
+<line x1="235" y1="120" x2="280" y2="120" stroke="#222" stroke-width="2.5"/>
+<text x="20" y="164" font-size="12" font-weight="bold">GPIO7 (J1-7)</text>
+<circle cx="130" cy="160" r="4" fill="#5d4037"/>
+<line x1="130" y1="160" x2="190" y2="160" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="160" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="160" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="156" x2="232" y2="146" stroke="#222" stroke-width="2"/>
+<text x="212" y="176" text-anchor="middle" font-size="10">RIGHT</text>
+<line x1="235" y1="160" x2="280" y2="160" stroke="#222" stroke-width="2.5"/>
+<text x="20" y="204" font-size="12" font-weight="bold">GPIO15 (J1-8)</text>
+<circle cx="130" cy="200" r="4" fill="#5d4037"/>
+<line x1="130" y1="200" x2="190" y2="200" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="200" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="200" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="196" x2="232" y2="186" stroke="#222" stroke-width="2"/>
+<text x="212" y="216" text-anchor="middle" font-size="10">OK</text>
+<line x1="235" y1="200" x2="280" y2="200" stroke="#222" stroke-width="2.5"/>
+<text x="20" y="244" font-size="12" font-weight="bold">GPIO16 (J1-9)</text>
+<circle cx="130" cy="240" r="4" fill="#5d4037"/>
+<line x1="130" y1="240" x2="190" y2="240" stroke="#5d4037" stroke-width="2.5"/>
+<circle cx="192" cy="240" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<circle cx="232" cy="240" r="3" fill="#fff" stroke="#222" stroke-width="1.5"/>
+<line x1="194" y1="236" x2="232" y2="226" stroke="#222" stroke-width="2"/>
+<text x="212" y="256" text-anchor="middle" font-size="10">BACK</text>
+<line x1="235" y1="240" x2="280" y2="240" stroke="#222" stroke-width="2.5"/>
+<line x1="280" y1="40" x2="280" y2="250" stroke="#222" stroke-width="3"/>
+<text x="288" y="150" font-size="11" font-weight="bold">GND rayı</text>
+<line x1="268" y1="250" x2="292" y2="250" stroke="#222" stroke-width="2"/><line x1="272" y1="255" x2="288" y2="255" stroke="#222" stroke-width="2"/><line x1="276" y1="260" x2="284" y2="260" stroke="#222" stroke-width="2"/><text x="296" y="258" font-size="11">GND</text>
+<text x="20" y="290" font-size="11" fill="#444">Direnç yok: yazılım iç pull-up'ı açar. Basınca pin 0 V olur (aktif düşük).</text>
+<text x="530" y="38" text-anchor="middle" font-size="12" font-weight="bold">4 bacaklı buton (üstten)</text>
+<rect x="470" y="60" width="120" height="120" rx="6" fill="#ddd" stroke="#222" stroke-width="1.5"/>
+<circle cx="530" cy="120" r="30" fill="#555"/>
+<rect x="448" y="69" width="16" height="10" fill="#999" stroke="#222"/>
+<text x="444" y="78" text-anchor="end" font-size="12" font-weight="bold">A</text>
+<rect x="596" y="69" width="16" height="10" fill="#999" stroke="#222"/>
+<text x="616" y="78" text-anchor="start" font-size="12" font-weight="bold">B</text>
+<rect x="448" y="161" width="16" height="10" fill="#999" stroke="#222"/>
+<text x="444" y="170" text-anchor="end" font-size="12" font-weight="bold">C</text>
+<rect x="596" y="161" width="16" height="10" fill="#999" stroke="#222"/>
+<text x="616" y="170" text-anchor="start" font-size="12" font-weight="bold">D</text>
+<line x1="464" y1="74" x2="596" y2="166" stroke="#1a8a2e" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="530" y="210" text-anchor="middle" font-size="11" fill="#1a8a2e" font-weight="bold">Çapraz bacaklar (A–D veya B–C) her zaman</text>
+<text x="530" y="225" text-anchor="middle" font-size="11" fill="#1a8a2e" font-weight="bold">anahtarın iki ayrı tarafıdır → güvenli seçim</text>
+<text x="530" y="245" text-anchor="middle" font-size="10.5">Birine GPIO, çaprazına GND. Breadboard'da ortadaki</text>
+<text x="530" y="259" text-anchor="middle" font-size="10.5">oluğun üstüne yerleştir.</text>
+</svg><figcaption>Şekil 7 — Butonlar GPIO ile GND arasında. Asla 3V3'e bağlama.</figcaption></figure></div>
+<table><thead><tr><th>Buton</th><th>DevKitC-1 pini (GPIO)</th><th>Öbür bacak</th></tr></thead><tbody><tr><td>UP</td><td>GPIO4 — J1-4</td><td>GND</td></tr><tr><td>DOWN</td><td>GPIO5 — J1-5</td><td>GND</td></tr><tr><td>LEFT</td><td>GPIO6 — J1-6</td><td>GND</td></tr><tr><td>RIGHT</td><td>GPIO7 — J1-7</td><td>GND</td></tr><tr><td>OK</td><td>GPIO15 — J1-8</td><td>GND</td></tr><tr><td>BACK</td><td>GPIO16 — J1-9</td><td>GND</td></tr></tbody></table>
+<div class="keep"><h3>4.6 Buzzer (pasif)</h3>
+<p><b>Aktif mi pasif mi?</b> Aktif buzzer'ın altı genelde kapalı (siyah dolgu), üstünde etiket olur ve 3,3 V verince kendiliğinden sürekli öter. Pasif buzzer'ın altında genelde yeşil devre kartı görünür; düz gerilim verince yalnız "tık" sesi çıkar. Test: 100 Ω üzerinden 3V3 ile GND arasına kısa bir an değdir — sürekli bip = aktif (bu kitte çalışmaz), tık = pasif (doğru).</p>
+<figure><svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs><text x="20" y="64" font-size="12" font-weight="bold">GPIO17 (J1-10)</text><circle cx="128" cy="60" r="4" fill="#c2185b"/><line x1="128" y1="60" x2="160" y2="60" stroke="#222" stroke-width="2"/><rect x="160" y="52" width="50" height="16" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="185.0" y="47" text-anchor="middle" font-size="12" font-weight="bold">100 Ω</text><text x="185.0" y="84" text-anchor="middle" font-size="10" fill="#555">piezoda isteğe bağlı</text><line x1="210" y1="60" x2="280" y2="60" stroke="#222" stroke-width="2"/><line x1="280" y1="60" x2="280" y2="78" stroke="#222" stroke-width="2"/><rect x="262" y="78" width="36" height="40" fill="#333" rx="4"/><text x="280" y="102" text-anchor="middle" font-size="11" fill="#fff">BZ</text><text x="306" y="84" font-size="11">+ (işaretli bacak)</text><text x="306" y="118" font-size="11">−</text><line x1="280" y1="118" x2="280" y2="140" stroke="#222" stroke-width="2"/><line x1="268" y1="140" x2="292" y2="140" stroke="#222" stroke-width="2"/><line x1="272" y1="145" x2="288" y2="145" stroke="#222" stroke-width="2"/><line x1="276" y1="150" x2="284" y2="150" stroke="#222" stroke-width="2"/><text x="296" y="148" font-size="11">GND</text><rect x="420" y="30" width="270" height="140" rx="6" fill="#fff8e1" stroke="#e0a800"/><text x="432" y="52" font-size="12" font-weight="bold">Önce multimetreyle ölç (Ω):</text><text x="432" y="74" font-size="11">• iki bacak arası 8–50 Ω → manyetik tip:</text><text x="444" y="90" font-size="11" font-weight="bold" fill="#c62828">100 Ω seri direnç ZORUNLU</text><text x="444" y="106" font-size="11">(yoksa GPIO'dan 100 mA+ çeker)</text><text x="432" y="128" font-size="11">• açık devre (MΩ, OL) → piezo:</text><text x="444" y="144" font-size="11">100 Ω isteğe bağlı (yine de takmak iyi)</text></svg><figcaption>Şekil 8 — GPIO17 → 100 Ω → buzzer → GND.</figcaption></figure></div>
+<table><thead><tr><th>Buzzer pini</th><th>DevKitC-1 pini (GPIO)</th><th>Gerilim / not</th></tr></thead><tbody><tr><td>+ (işaretli bacak)</td><td>GPIO17 — J1-10, 100 Ω üzerinden</td><td>3,3 V PWM, 2–5 kHz.</td></tr><tr><td>−</td><td>GND</td><td>Piezo ise yön önemsiz; işaret varsa ona uy.</td></tr></tbody></table>
+<div class="keep"><h3>4.7 Durum LED'i</h3>
+<figure><svg viewBox="0 0 700 215" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs><text x="20" y="64" font-size="12" font-weight="bold">GPIO18 (J1-11)</text><circle cx="128" cy="60" r="4" fill="#c2185b"/><line x1="128" y1="60" x2="160" y2="60" stroke="#222" stroke-width="2"/><rect x="160" y="52" width="50" height="16" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="185.0" y="47" text-anchor="middle" font-size="12" font-weight="bold">330 Ω</text><text x="185.0" y="84" text-anchor="middle" font-size="10" fill="#555">1/4 W yeterli</text><line x1="210" y1="60" x2="250" y2="60" stroke="#222" stroke-width="2"/><line x1="250" y1="60" x2="250" y2="80" stroke="#222" stroke-width="2"/><polygon points="236,80 264,80 250,106" fill="#c62828" stroke="#222" stroke-width="1.5"/><line x1="235" y1="106" x2="265" y2="106" stroke="#222" stroke-width="2.5"/><line x1="250" y1="106" x2="250" y2="120" stroke="#222" stroke-width="2"/><line x1="268" y1="86" x2="282" y2="78" stroke="#c62828" stroke-width="1.6" marker-end="url(#arr)"/><line x1="268" y1="96" x2="282" y2="88" stroke="#c62828" stroke-width="1.6" marker-end="url(#arr)"/><text x="226" y="96" text-anchor="end" font-size="11">anot (+)</text><text x="226" y="114" text-anchor="end" font-size="11">katot (−)</text><line x1="250" y1="120" x2="250" y2="150" stroke="#222" stroke-width="2"/><line x1="238" y1="150" x2="262" y2="150" stroke="#222" stroke-width="2"/><line x1="242" y1="155" x2="258" y2="155" stroke="#222" stroke-width="2"/><line x1="246" y1="160" x2="254" y2="160" stroke="#222" stroke-width="2"/><text x="266" y="158" font-size="11">GND</text><path d="M498,80 L498,48 A22,22 0 0 1 542,48 L542,80 Z" fill="#c62828" fill-opacity="0.35" stroke="#222" stroke-width="1.5"/><rect x="493" y="80" width="54" height="8" fill="#c62828" fill-opacity="0.5" stroke="#222"/><line x1="547" y1="78" x2="547" y2="90" stroke="#222" stroke-width="3"/><line x1="510" y1="88" x2="510" y2="180" stroke="#555" stroke-width="3"/><line x1="530" y1="88" x2="530" y2="150" stroke="#555" stroke-width="3"/><text x="506" y="198" text-anchor="end" font-size="11" font-weight="bold">uzun bacak = ANOT (+)</text><text x="534" y="168" font-size="11" font-weight="bold">kısa bacak = KATOT (−)</text><text x="554" y="86" font-size="10">düz kenar = katot tarafı</text><text x="520" y="20" text-anchor="middle" font-size="12" font-weight="bold">LED'in bacakları</text></svg><figcaption>Şekil 9 — GPIO18 → 330 Ω → LED anot; katot → GND. Akım ≈ (3,3 V − ~2,0 V) / 330 Ω ≈ 4 mA. LED ters takılırsa yalnız yanmaz; bozulmaz.</figcaption></figure></div>
+<table><thead><tr><th>LED bacağı</th><th>Bağlantı</th><th>Not</th></tr></thead><tbody><tr><td>Anot (+, uzun bacak)</td><td>330 Ω → GPIO18 — J1-11</td><td>Aktif yüksek.</td></tr><tr><td>Katot (−, kısa bacak, düz kenar)</td><td>GND</td><td></td></tr></tbody></table>
+<div class="keep"><h3>4.8 IR verici (BC337-40 sürücü)</h3>
+<figure><svg viewBox="0 0 700 400" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<text x="330" y="26" text-anchor="middle" font-size="12" font-weight="bold" fill="#e07000">5V (J1-21)</text>
+<line x1="300" y1="34" x2="360" y2="34" stroke="#e07000" stroke-width="3"/>
+<line x1="330" y1="34" x2="330" y2="52" stroke="#222" stroke-width="2"/>
+<rect x="322" y="52" width="16" height="46" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="344" y="79.0" text-anchor="start" font-size="12" font-weight="bold">33 Ω, ≥ 0,5 W</text>
+<text x="344" y="92" font-size="10" fill="#555">(1/4 W ise 47–68 Ω)</text>
+<line x1="330" y1="98" x2="330" y2="118" stroke="#222" stroke-width="2"/>
+<polygon points="316,118 344,118 330,144" fill="#6a1b9a" stroke="#222" stroke-width="1.5"/><line x1="315" y1="144" x2="345" y2="144" stroke="#222" stroke-width="2.5"/><line x1="330" y1="144" x2="330" y2="158" stroke="#222" stroke-width="2"/><line x1="348" y1="124" x2="362" y2="116" stroke="#6a1b9a" stroke-width="1.6" marker-end="url(#arr)"/><line x1="348" y1="134" x2="362" y2="126" stroke="#6a1b9a" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="310" y="128" text-anchor="end" font-size="11">IR LED anot (+, uzun)</text>
+<text x="310" y="150" text-anchor="end" font-size="11">katot (−, kısa)</text>
+<line x1="330" y1="158" x2="330" y2="205" stroke="#222" stroke-width="2"/>
+<circle cx="322" cy="230" r="28" fill="none" stroke="#222" stroke-width="1.5"/>
+<line x1="308" y1="214" x2="308" y2="246" stroke="#222" stroke-width="3"/>
+<line x1="308" y1="222" x2="330" y2="207" stroke="#222" stroke-width="2"/>
+<line x1="330" y1="207" x2="330" y2="205" stroke="#222" stroke-width="2"/>
+<line x1="308" y1="238" x2="330" y2="253" stroke="#222" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="330" y1="253" x2="330" y2="300" stroke="#222" stroke-width="2"/>
+<text x="338" y="204" font-size="12" font-weight="bold">C</text>
+<text x="338" y="266" font-size="12" font-weight="bold">E</text>
+<text x="278" y="222" font-size="12" font-weight="bold">B</text>
+<text x="360" y="236" font-size="12" font-weight="bold">BC337-40 (NPN)</text>
+<line x1="318" y1="300" x2="342" y2="300" stroke="#222" stroke-width="2"/><line x1="322" y1="305" x2="338" y2="305" stroke="#222" stroke-width="2"/><line x1="326" y1="310" x2="334" y2="310" stroke="#222" stroke-width="2"/><text x="346" y="308" font-size="11">GND</text>
+<line x1="308" y1="230" x2="250" y2="230" stroke="#222" stroke-width="2"/>
+<circle cx="250" cy="230" r="3.5" fill="#222"/>
+<line x1="250" y1="230" x2="230" y2="230" stroke="#222" stroke-width="2"/>
+<rect x="180" y="222" width="50" height="16" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="205.0" y="217" text-anchor="middle" font-size="12" font-weight="bold">1 kΩ</text>
+<line x1="180" y1="230" x2="130" y2="230" stroke="#c2185b" stroke-width="2.5"/>
+<circle cx="130" cy="230" r="4" fill="#c2185b"/>
+<text x="124" y="226" text-anchor="end" font-size="12" font-weight="bold">GPIO47</text>
+<text x="124" y="242" text-anchor="end" font-size="11">(J3-17, IR_TX)</text>
+<line x1="250" y1="230" x2="250" y2="250" stroke="#222" stroke-width="2"/>
+<rect x="242" y="250" width="16" height="44" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="236" y="276.0" text-anchor="end" font-size="12" font-weight="bold">10 kΩ</text>
+<text x="236" y="288" text-anchor="end" font-size="10" fill="#555">baz → GND</text>
+<line x1="250" y1="294" x2="250" y2="300" stroke="#222" stroke-width="2"/>
+<line x1="238" y1="300" x2="262" y2="300" stroke="#222" stroke-width="2"/><line x1="242" y1="305" x2="258" y2="305" stroke="#222" stroke-width="2"/><line x1="246" y1="310" x2="254" y2="310" stroke="#222" stroke-width="2"/><text x="266" y="308" font-size="11">GND</text>
+<text x="20" y="350" font-size="11" fill="#444">Tepe akım ≈ (5 V − 1,3 V − 0,2 V) / 33 Ω ≈ 105 mA (kısa darbeler, ~%33 doluluk). Baz akımı ≈ (3,3 − 0,7) / 1 kΩ ≈ 2,6 mA.</text>
+<text x="20" y="368" font-size="11" fill="#444">5 V yalnız LED'e ve kollektöre gider; hiçbir GPIO'ya ulaşmaz. 10 kΩ, reset sırasında LED'i kapalı tutar.</text>
+<text x="560" y="40" text-anchor="middle" font-size="12" font-weight="bold">BC337 (TO-92), önden</text>
+<path d="M524,70 L596,70 L596,140 L524,140 Z" fill="#333"/>
+<text x="560" y="100" text-anchor="middle" font-size="11" fill="#fff">BC337</text>
+<text x="560" y="116" text-anchor="middle" font-size="11" fill="#fff">-40</text>
+<text x="560" y="62" text-anchor="middle" font-size="10">yazılı DÜZ yüz sana bakıyor</text>
+<line x1="538" y1="140" x2="538" y2="220" stroke="#777" stroke-width="3"/>
+<text x="538" y="238" text-anchor="middle" font-size="14" font-weight="bold">C</text>
+<text x="538" y="254" text-anchor="middle" font-size="10">1</text>
+<line x1="560" y1="140" x2="560" y2="220" stroke="#777" stroke-width="3"/>
+<text x="560" y="238" text-anchor="middle" font-size="14" font-weight="bold">B</text>
+<text x="560" y="254" text-anchor="middle" font-size="10">2</text>
+<line x1="582" y1="140" x2="582" y2="220" stroke="#777" stroke-width="3"/>
+<text x="582" y="238" text-anchor="middle" font-size="14" font-weight="bold">E</text>
+<text x="582" y="254" text-anchor="middle" font-size="10">3</text>
+<text x="560" y="276" text-anchor="middle" font-size="11">bacaklar aşağıda, soldan:</text>
+<text x="560" y="292" text-anchor="middle" font-size="11" font-weight="bold">1 = C (kollektör), 2 = B (baz), 3 = E (emiter)</text>
+<text x="560" y="308" text-anchor="middle" font-size="10" fill="#555">Diotec BC337 veri sayfası; senin parçanın</text>
+<text x="560" y="321" text-anchor="middle" font-size="10" fill="#555">üzerindeki yazıyı ve veri sayfasını kontrol et</text>
+</svg><figcaption>Şekil 10 — IR LED sürücüsü. 5 V yalnız LED dalındadır.</figcaption></figure></div>
+<table><thead><tr><th>Parça / bacak</th><th>Bağlantı</th><th>Not</th></tr></thead><tbody><tr><td>1 kΩ direnç</td><td>GPIO47 (J3-17) ↔ BC337 B (baz)</td><td>Baz akımını sınırlar (~2,6 mA).</td></tr><tr><td>10 kΩ direnç</td><td>BC337 B ↔ GND</td><td>Pull-down: reset sırasında LED kapalı kalır.</td></tr><tr><td>BC337 E (emiter)</td><td>GND</td><td></td></tr><tr><td>BC337 C (kollektör)</td><td>IR LED katot (−, kısa bacak)</td><td></td></tr><tr><td>IR LED anot (+, uzun bacak)</td><td>33 Ω → 5V rayı (J1-21)</td><td>33 Ω en az 0,5 W. Yalnız 1/4 W varsa 47–68 Ω kullan (akım ~50–70 mA'e düşer, menzil kısalır).</td></tr></tbody></table>
+<p>BC337 bacak sırası Diotec BC337 veri sayfasına göre: 1 = C, 2 = B, 3 = E. Yazılı düz yüz sana dönük, bacaklar aşağıdayken soldan sağa <b>C – B – E</b>. Başka üreticinin parçasında farklı olabilir: parçanın üzerindeki yazıyı oku, şüphede multimetrenin diyot konumunda B'den C'ye ve B'den E'ye ~0,6–0,7 V ölçülmeli (kırmızı prob B'de).</p>
+<div class="keep"><h3>4.9 IR alıcı</h3>
+<p><b>Modül (3 pinli küçük kart) ise:</b> filtre gerekmez, modülün üzerinde vardır.</p>
+<figure><svg viewBox="0 0 700 198" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif">
+<rect x="8" y="40" width="222" height="108" rx="6" fill="#f4f1e8" stroke="#333" stroke-width="1.5"/>
+<rect x="470" y="40" width="222" height="108" rx="6" fill="#e8f0f8" stroke="#333" stroke-width="1.5"/>
+<text x="119" y="32" text-anchor="middle" font-size="13" font-weight="bold">DevKitC-1</text>
+<text x="581" y="32" text-anchor="middle" font-size="13" font-weight="bold">IR alıcı modülü (3 pin)</text>
+<text x="214" y="66" text-anchor="end" font-size="12" font-weight="bold" fill="#222">GPIO48  (J3-16)</text>
+<text x="486" y="66" font-size="12.5" font-weight="bold" fill="#222">S</text>
+<circle cx="226" cy="62" r="4" fill="#c2185b"/>
+<circle cx="474" cy="62" r="4" fill="#c2185b"/>
+<line x1="226" y1="62" x2="474" y2="62" stroke="#c2185b" stroke-width="3"/>
+<text x="350" y="56" text-anchor="middle" font-size="11" fill="#c2185b" font-weight="bold">demodüle çıkış</text>
+<text x="214" y="98" text-anchor="end" font-size="12" font-weight="bold" fill="#222">3V3  (J1-1)</text>
+<text x="486" y="98" font-size="12.5" font-weight="bold" fill="#222">+  (VCC)</text>
+<circle cx="226" cy="94" r="4" fill="#d0021b"/>
+<circle cx="474" cy="94" r="4" fill="#d0021b"/>
+<line x1="226" y1="94" x2="474" y2="94" stroke="#d0021b" stroke-width="3"/>
+<text x="350" y="88" text-anchor="middle" font-size="11" fill="#d0021b" font-weight="bold">3,3 V</text>
+<text x="214" y="130" text-anchor="end" font-size="12" font-weight="bold" fill="#222">G  (J3-21)</text>
+<text x="486" y="130" font-size="12.5" font-weight="bold" fill="#222">−  (GND)</text>
+<circle cx="226" cy="126" r="4" fill="#222222"/>
+<circle cx="474" cy="126" r="4" fill="#222222"/>
+<line x1="226" y1="126" x2="474" y2="126" stroke="#222222" stroke-width="3"/>
+<text x="350" y="120" text-anchor="middle" font-size="11" fill="#222222" font-weight="bold">GND</text>
+<text x="350" y="186" text-anchor="middle" font-size="11" fill="#444">Bazı modüllerde orta pin + olur, bazılarında etiket farklıdır: modülün üzerindeki yazıyı esas al.</text>
+</svg><figcaption>Şekil 11 — IR alıcı modülü.</figcaption></figure></div>
+<table><thead><tr><th>Modül pini</th><th>DevKitC-1 pini (GPIO)</th><th>Gerilim / not</th></tr></thead><tbody><tr><td>S</td><td>GPIO48 — J3-16</td><td>Aktif düşük çıkış. v1.0 kartta GPIO48 RGB LED'e de bağlıdır: LED titreyebilir, zararsız.</td></tr><tr><td>+ (VCC)</td><td>3V3 — J1-1</td><td>3,3 V. 5 V verme (çıkış GPIO'ya 5 V taşır).</td></tr><tr><td>− (GND)</td><td>G</td><td></td></tr></tbody></table>
+<div class="keep"><p><b>Çıplak 3 bacaklı alıcı (VS1838B / TSOP38238) ise:</b> kubbe sana bakarken, bacaklar aşağıda, soldan: <b>1 OUT, 2 GND, 3 VS</b> (TSOP382xx ve yaygın VS1838B'de böyle; parçanın veri sayfasından doğrula). Besleme filtresi (v1-parts §3.2): 3V3 → 100 Ω → VS; VS ile GND arasına 4,7–10 µF elektrolitik ve 100 nF seramik.</p>
+<figure><svg viewBox="0 0 700 325" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<text x="20" y="44" font-size="12" font-weight="bold" fill="#d0021b">3V3 (J1-1)</text>
+<line x1="98" y1="40" x2="130" y2="40" stroke="#d0021b" stroke-width="2.5"/>
+<rect x="130" y="32" width="50" height="16" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="155.0" y="27" text-anchor="middle" font-size="12" font-weight="bold">100 Ω</text>
+<line x1="180" y1="40" x2="420" y2="40" stroke="#222" stroke-width="2"/>
+<circle cx="230" cy="40" r="3.5" fill="#222"/>
+<line x1="230" y1="40" x2="230" y2="92" stroke="#222" stroke-width="2"/>
+<line x1="214" y1="92" x2="246" y2="92" stroke="#222" stroke-width="2.5"/>
+<line x1="214" y1="102" x2="246" y2="102" stroke="#222" stroke-width="2.5"/>
+<line x1="230" y1="102" x2="230" y2="140" stroke="#222" stroke-width="2"/>
+<line x1="218" y1="140" x2="242" y2="140" stroke="#222" stroke-width="2"/><line x1="222" y1="145" x2="238" y2="145" stroke="#222" stroke-width="2"/><line x1="226" y1="150" x2="234" y2="150" stroke="#222" stroke-width="2"/><text x="246" y="148" font-size="11">GND</text>
+<circle cx="310" cy="40" r="3.5" fill="#222"/>
+<line x1="310" y1="40" x2="310" y2="92" stroke="#222" stroke-width="2"/>
+<line x1="294" y1="92" x2="326" y2="92" stroke="#222" stroke-width="2.5"/>
+<line x1="294" y1="102" x2="326" y2="102" stroke="#222" stroke-width="2.5"/>
+<line x1="310" y1="102" x2="310" y2="140" stroke="#222" stroke-width="2"/>
+<line x1="298" y1="140" x2="322" y2="140" stroke="#222" stroke-width="2"/><line x1="302" y1="145" x2="318" y2="145" stroke="#222" stroke-width="2"/><line x1="306" y1="150" x2="314" y2="150" stroke="#222" stroke-width="2"/><text x="326" y="148" font-size="11">GND</text>
+<text x="222" y="84" text-anchor="end" font-size="12" font-weight="bold">+</text>
+<text x="222" y="70" text-anchor="end" font-size="11">4,7–10 µF</text>
+<text x="222" y="120" text-anchor="end" font-size="10">elektrolitik</text>
+<text x="328" y="70" font-size="11">100 nF</text>
+<text x="328" y="120" font-size="10">seramik</text>
+<rect x="470" y="60" width="96" height="100" rx="10" fill="#333"/>
+<circle cx="518" cy="94" r="22" fill="#555" stroke="#888"/>
+<text x="518" y="56" text-anchor="middle" font-size="10" font-weight="bold">kubbe (lens) sana bakıyor</text>
+<text x="490" y="134" text-anchor="middle" font-size="10" fill="#fff">1</text>
+<text x="490" y="150" text-anchor="middle" font-size="10" fill="#fff" font-weight="bold">OUT</text>
+<text x="518" y="134" text-anchor="middle" font-size="10" fill="#fff">2</text>
+<text x="518" y="150" text-anchor="middle" font-size="10" fill="#fff" font-weight="bold">GND</text>
+<text x="546" y="134" text-anchor="middle" font-size="10" fill="#fff">3</text>
+<text x="546" y="150" text-anchor="middle" font-size="10" fill="#fff" font-weight="bold">VS</text>
+<line x1="420" y1="40" x2="600" y2="40" stroke="#222" stroke-width="2"/>
+<path d="M600,40 L600,230 L546,230 L546,160" fill="none" stroke="#222" stroke-width="2"/>
+<line x1="518" y1="160" x2="518" y2="255" stroke="#222" stroke-width="2"/>
+<line x1="506" y1="255" x2="530" y2="255" stroke="#222" stroke-width="2"/><line x1="510" y1="260" x2="526" y2="260" stroke="#222" stroke-width="2"/><line x1="514" y1="265" x2="522" y2="265" stroke="#222" stroke-width="2"/><text x="534" y="263" font-size="11">GND</text>
+<path d="M490,160 L490,245 L400,245" fill="none" stroke="#c2185b" stroke-width="2.5"/>
+<circle cx="400" cy="245" r="4" fill="#c2185b"/>
+<text x="392" y="249" text-anchor="end" font-size="12" font-weight="bold">GPIO48 (J3-16)</text>
+<text x="20" y="295" font-size="11" fill="#444">Elektrolitik kondansatör: uzun bacak +, gövdedeki şerit (− işaretleri) eksi bacak. + bacak VS tarafına, − bacak GND'ye.</text>
+<text x="20" y="313" font-size="11" fill="#444">Kondansatörleri alıcının bacaklarına olabildiğince yakın tak. Çıkışa ek pull-up gerekmez.</text>
+</svg><figcaption>Şekil 12 — Çıplak alıcı ve filtre.</figcaption></figure></div>
+<div class="keep"><h3>4.10 Yol B (geniş kart) farkları</h3><p><code>assembly-b.pdf</code> her şeyi tek büyük board'a kurar. Pin haritası aynıdır; üç fark vardır (ADR-0047):</p><ul><li><b>Ön sıranın pinleri</b> (GPIO41, 40, 48, 47 — NFC RST, NFC SDA/CS, IR alıcı, IR verici) kartın önünde boş delik olmadığı için, kart takılmadan önce altına yatırılan dört tek telli kabloyla 35–38. sütunlara çıkarılır. GPIO21 (ekran BLK) bağlanmaz; BLK 3V3'e gider, arka ışık hep açıktır.</li><li><b>Buzzer aktif tiptir</b> ve doğrudan pine bağlanır (Şekil 13).</li><li><b>IR verici transistörsüzdür</b> (Şekil 14). SD modülünün 5V'u doğrudan ESP32'nin 5V pininden gelir; büyük board'da 5V rayı yoktur.</li></ul></div><div class="keep"><figure><svg viewBox="0 0 700 170" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><text x="20" y="64" font-size="12" font-weight="bold">GPIO17</text><circle cx="80" cy="60" r="4" fill="#c2185b"/><line x1="80" y1="60" x2="200" y2="60" stroke="#222" stroke-width="2"/><line x1="200" y1="60" x2="200" y2="78" stroke="#222" stroke-width="2"/><rect x="180" y="78" width="40" height="40" fill="#333" rx="4"/><text x="200" y="102" text-anchor="middle" font-size="10" fill="#fff">aktif</text><text x="228" y="86" font-size="11">+ (uzun bacak)</text><line x1="200" y1="120" x2="200" y2="140" stroke="#222" stroke-width="2"/><line x1="188" y1="140" x2="212" y2="140" stroke="#222" stroke-width="2"/><line x1="192" y1="145" x2="208" y2="145" stroke="#222" stroke-width="2"/><line x1="196" y1="150" x2="204" y2="150" stroke="#222" stroke-width="2"/><text x="216" y="148" font-size="11">GND</text><rect x="380" y="24" width="300" height="120" rx="6" fill="#fff8e1" stroke="#e0a800"/><text x="392" y="46" font-size="12" font-weight="bold">Aktif buzzer (yol B):</text><text x="392" y="68" font-size="11">• içinde osilatör var; direnç takılmaz</text><text x="392" y="88" font-size="11">• 3,3 V'ta tipik 10–25 mA (pin sınırı içinde)</text><text x="392" y="108" font-size="11">• yazılımın tonları cızırtılı/tek perdeli çıkar;</text><text x="404" y="124" font-size="11">tık ve uyarı sesleri duyulur</text></svg><figcaption>Şekil 13 — Yol B: GPIO17 → aktif buzzer (+), − → GND. Pasif buzzer kullanacaksan Şekil 8 geçerlidir.</figcaption></figure></div><div class="keep"><figure><svg viewBox="0 0 700 170" xmlns="http://www.w3.org/2000/svg" class="fig" font-family="Helvetica, Arial, sans-serif"><text x="20" y="64" font-size="12" font-weight="bold">GPIO47</text><circle cx="80" cy="60" r="4" fill="#c2185b"/><line x1="80" y1="60" x2="130" y2="60" stroke="#222" stroke-width="2"/><rect x="130" y="52" width="50" height="16" fill="#fff" stroke="#222" stroke-width="1.8"/><text x="155" y="47" text-anchor="middle" font-size="12" font-weight="bold">100 Ω</text><line x1="180" y1="60" x2="240" y2="60" stroke="#222" stroke-width="2"/><line x1="240" y1="60" x2="240" y2="80" stroke="#222" stroke-width="2"/><polygon points="226,80 254,80 240,106" fill="#b3e5fc" stroke="#222" stroke-width="1.5"/><line x1="225" y1="106" x2="255" y2="106" stroke="#222" stroke-width="2.5"/><text x="262" y="96" font-size="11">IR LED (+ üstte)</text><line x1="240" y1="106" x2="240" y2="140" stroke="#222" stroke-width="2"/><line x1="228" y1="140" x2="252" y2="140" stroke="#222" stroke-width="2"/><line x1="232" y1="145" x2="248" y2="145" stroke="#222" stroke-width="2"/><line x1="236" y1="150" x2="244" y2="150" stroke="#222" stroke-width="2"/><text x="256" y="148" font-size="11">GND</text><rect x="380" y="24" width="300" height="120" rx="6" fill="#fff8e1" stroke="#e0a800"/><text x="392" y="46" font-size="12" font-weight="bold">Transistörsüz IR verici (yol B):</text><text x="392" y="68" font-size="11">• akım ≈ (3,3 V − 1,3 V) / 100 Ω ≈ 20 mA</text><text x="392" y="88" font-size="11">• 100 Ω'dan küçük direnç kullanma</text><text x="392" y="108" font-size="11">• menzil 1–3 m; daha uzağı için Şekil 10</text><text x="404" y="124" font-size="11">(BC337 sürücü) kullanılır</text></svg><figcaption>Şekil 14 — Yol B: GPIO47 → 100 Ω → IR LED → GND. Mantık aynı (pin yüksek = LED yanar); firmware değişmez.</figcaption></figure></div>
+<h2>5. Kurulum sırası</h2>
+<p>Her adımı bitir, kontrol et, sonra bir sonrakine geç. Her adımdan önce USB'yi çıkar, kabloları tak, sonra USB'yi tak. Konsolu (Bölüm 6) her adımda açık tut.</p>
+<div class="keep"><h3>0. Çıplak kart: kit imajını yükle</h3><p>Kartta hiçbir şey bağlı değil. Firmware'i derle ve yükle (Bölüm 6).</p><p><b>Nasıl kontrol edilir:</b> Konsolda <code>boot: akn-one …</code> satırları, kart adı <code>devkitc1-kit</code>, <code>boot: ui_ready in … ms</code>; reset döngüsü yok. Ekran yokken <code>display: init 240x240 …</code> yine görünebilir; <code>storage: no card</code> ve NFC için "bulunamadı" anlamında bir satır normaldir.</p></div>
+<div class="keep"><h3>1. Besleme rayları</h3><p>Şekil 2'deki gibi 3V3, 5V ve iki GND rayını kur. Başka bir şey takma.</p><p><b>Nasıl kontrol edilir:</b> Multimetre DC V: 3V3 rayı – GND = <b>3,20–3,40 V</b>; 5V rayı – GND = <b>~4,6–5,2 V</b> (USB gerilimi). USB çıkarken süreklilik: 3V3 rayı ile 5V rayı arasında bip <b>olmamalı</b>; iki GND rayı arasında bip olmalı.</p></div>
+<div class="keep"><h3>2. LED ve buzzer</h3><p>Şekil 8 ve 9. Buzzer'ı önce ölç (manyetik tipse 100 Ω şart).</p><p><b>Nasıl kontrol edilir:</b> LED 1 Hz'de yanıp söner (heartbeat). Butonlar gelince menüde tuş klik sesi; Buzzer Test uygulamasında <code>buzzertest: tone … Hz</code> satırları ve ses.</p></div>
+<div class="keep"><h3>3. Butonlar</h3><p>Şekil 7. Her buton GPIO ile GND arasında.</p><p><b>Nasıl kontrol edilir:</b> Her basışta konsolda <code>menu: sel=&lt;n&gt; "…"</code> satırı (ekran henüz yoksa da). DOWN/UP seçimi değiştirir. Hiç basmadan sürekli satır akıyorsa bir buton 3V3'e veya yanlış bacağa bağlı.</p></div>
+<div class="keep"><h3>4. Ekran</h3><p>Şekil 4. Kabloları kısa tut.</p><p><b>Nasıl kontrol edilir:</b> Konsolda <code>display: init 240x240 …</code>, ekranda menü. Sonra Display Test: yazı düz ve soldan sağa okunuyor mu, kırmızı çubuk kırmızı mı, kenarlarda kayma/boşluk var mı. Renkler ters (negatif), görüntü aynalı/döndürülmüş ya da birkaç piksel kaymışsa: <b>menuconfig → AKN → Display</b> altındaki <code>AKN_DISPLAY_INVERT</code>, <code>AKN_DISPLAY_BGR</code>, <code>AKN_DISPLAY_MIRROR_X</code>/<code>MIRROR_Y</code>, <code>AKN_DISPLAY_SWAP_XY</code> ve ofset (gap) ayarlarıyla düzelt; neyi değiştirdiğini kontrol listesine yaz. 3V3'ü tekrar ölç (arka ışık açıkken ≥ 3,20 V).</p></div>
+<div class="keep"><h3>5. SD kart</h3><p>Şekil 5. VCC için Bölüm 2'deki AMS1117 notunu uygula. Kart takılı açılış.</p><p><b>Nasıl kontrol edilir:</b> <code>storage: mounted sdspi total=… free=…</code>. Kartsız açılışta <code>storage: no card</code>. Storage → Write test: <code>storageapp: wtest ok bytes=…</code>.</p></div>
+<div class="keep"><h3>6. RC522</h3><p>Şekil 6. SPI2 hatlarını SD ile ortak sütunlardan al.</p><p><b>Nasıl kontrol edilir:</b> Konsolda <code>nfc: rc522 version=0x..</code>: 0x91/0x92 (orijinal) veya 0x88/0x12/0xB2 (yaygın klonlar) iyi. 0x00 veya 0xFF → kablo/besleme hatası (Bölüm 7). Sonra <b>kendi</b> NTAG/Ultralight etiketini NFC uygulamasında okut.</p></div>
+<div class="keep"><h3>7. IR alıcı, sonra IR verici</h3><p>Önce Şekil 11/12 (alıcı), test et; sonra Şekil 10 (verici).</p><p><b>Nasıl kontrol edilir:</b> Alıcı: kendi kumandanın tuşuna basınca IR uygulaması bir kod gösterir. Verici: IR uygulamasından gönder; telefon kamerasıyla (çoğunlukla ön kamera) IR LED'e bak — gönderirken mor/beyaz yanıp söner. BC337 ve 33 Ω ısınmamalı.</p></div>
+<h2>6. Derleme, yükleme ve konsol</h2>
+<div class="keep"><h3>Derleme (Docker)</h3><pre>cd "AKN ONE depo klasörü"
+scripts/build.sh --docker --kit
+# çıktı: build/kit/  (flash_args dosyası burada)</pre></div>
+<div class="keep"><h3>Portu bul (macOS)</h3><pre>ls /dev/cu.*</pre><p>USB'yi takmadan ve taktıktan sonra çalıştır; yeni çıkan ad senin portundur. Kartın USB-UART köprüsüne göre <code>/dev/cu.usbserial-XXXX</code>, <code>/dev/cu.wchusbserial-XXXX</code> ya da <code>/dev/cu.usbmodemXXXX</code> olabilir. DevKitC-1'de iki USB-C portu vardır: <b>UART</b> yazana tak (konsol bu porttan çıkar).</p></div>
+<div class="keep"><h3>Yükleme (yerel esptool)</h3><pre>python3 -m pip install esptool
+cd build/kit
+python3 -m esptool --chip esp32s3 -p /dev/cu.usbserial-XXXX -b 460800 write_flash @flash_args</pre><p>Yükleme bağlanamazsa: <b>BOOT</b> düğmesini basılı tut, <b>RST</b>'ye bir kez bas, BOOT'u bırak, komutu tekrar çalıştır. Bitince RST'ye bas. Hâlâ olmuyorsa <code>-b 115200</code> dene ve kablonun veri kablosu olduğundan emin ol.</p></div>
+<div class="keep"><h3>Konsol (115200 baud)</h3><pre>python3 -m serial.tools.miniterm /dev/cu.usbserial-XXXX 115200
+# çıkış: Ctrl+]
+
+# veya
+screen /dev/cu.usbserial-XXXX 115200
+# çıkış: Ctrl+A, sonra K, sonra y</pre><p><code>serial.tools.miniterm</code>, esptool ile birlikte gelen pyserial paketindedir. Konsolu açtıktan sonra RST'ye basarsan açılış satırlarını baştan görürsün.</p></div>
+<h2>7. Sorun giderme</h2>
+<table><thead><tr><th>Belirti</th><th>Olası sebep</th><th>Ne yap</th></tr></thead><tbody><tr><td>Ekran tamamen karanlık</td><td>BLK bağlı değil, VCC/GND yok, yanlış kart profili</td><td>BLK → GPIO21 (J3-18); VCC 3V3'te 3,3 V ölç; konsolda kart adının <code>devkitc1-kit</code> olduğunu doğrula.</td></tr><tr><td>Arka ışık yanıyor, ekran beyaz / gri</td><td>SCL/SDA/DC/RES yanlış veya ters, kablo çok uzun</td><td>SCL → GPIO10, SDA → GPIO3, DC → GPIO9, RES → GPIO14; kabloları kısalt; <code>display: init 240x240</code> satırını ara.</td></tr><tr><td>Renkler ters (negatif) veya kırmızı mavi görünüyor</td><td>Panel inversiyonu / renk sırası</td><td>menuconfig → AKN → Display: <code>AKN_DISPLAY_INVERT</code> veya <code>AKN_DISPLAY_BGR</code>.</td></tr><tr><td>Görüntü aynalı, dönük ya da birkaç piksel kaymış (kenarda çöp)</td><td>Yön ve ofset ayarı</td><td>Aynı menüde <code>MIRROR_X/Y</code>, <code>SWAP_XY</code> ve ofset (gap) ayarları.</td></tr><tr><td><code>storage: no card</code> (kart takılıyken)</td><td>VCC yanlış raya, CS/MISO yanlış, kart FAT32 değil</td><td>AMS1117 notuna göre VCC; CS → GPIO8; kartı bilgisayarda FAT32 biçimlendir; RC522'yi çıkarıp tekrar dene.</td></tr><tr><td><code>nfc: rc522 version=0x00</code> veya <code>0xFF</code></td><td>Kablo veya besleme: SDA(CS)/MISO/SCK yanlış, 3.3V yok, RST düşük kalıyor</td><td>SDA → GPIO40, RST → GPIO41, 3.3V pininde 3,3 V ölç; SD modülünü çıkarıp dene (MISO'yu bırakmayan modül hattı tutabilir).</td></tr><tr><td>Butonlar sürekli basılı görünüyor / menü kendi kayıyor</td><td>Buton GND yerine 3V3'e veya içeriden birleşik iki bacağa bağlı</td><td>Çapraz bacak kuralı; öbür bacak GND rayına.</td></tr><tr><td>Hiçbir butona tepki yok</td><td>Öbür bacak GND'ye gitmiyor</td><td>Süreklilik: basılıyken GPIO pini ile GND arasında bip.</td></tr><tr><td>"Brownout detector was triggered" / sürekli reset</td><td>USB akımı yetmiyor, kötü kablo, kısa devre</td><td>Başka kablo/port (tercihen doğrudan bilgisayar); ekran parlaklığını düşür; son eklenen modülü çıkar; 3V3 ve 5V raylarını ölç.</td></tr><tr><td>Yükleme: "Failed to connect"</td><td>Yanlış port veya indirme moduna girmedi</td><td>UART portu; BOOT basılı + RST.</td></tr><tr><td>Kart ısınıyor / yanık kokusu</td><td>Kısa devre, ters bağlanmış besleme</td><td><b>Hemen USB'yi çek.</b> 3V3–GND ve 5V–GND arasında direnç ölç; son eklenen bağlantıyı kontrol et.</td></tr></tbody></table>
+<h2 class="newpage">8. Kontrol listesi (doldur)</h2>
+<p class="sub">Kart revizyonu: ________ · Firmware commit: ________ · Tarih: ________ · SD modülü VCC: 5V / 3V3 (daire içine al) · IR alıcı: modül / çıplak</p>
+<table class="check"><thead><tr><th>#</th><th>Kontrol</th><th>Beklenen</th><th>Sonuç</th><th>Not</th></tr></thead><tbody><tr><td>1</td><td>Kit imajı yüklendi, boot log</td><td><code>boot: ui_ready</code>, kart adı devkitc1-kit, reset döngüsü yok</td><td></td><td></td></tr><tr><td>2</td><td>3V3 rayı (yüksüz)</td><td>3,20–3,40 V</td><td></td><td></td></tr><tr><td>3</td><td>5V rayı</td><td>~4,6–5,2 V</td><td></td><td></td></tr><tr><td>4</td><td>3V3–5V arası süreklilik (USB çıkık)</td><td>bip yok</td><td></td><td></td></tr><tr><td>5</td><td>Durum LED'i</td><td>1 Hz yanıp sönme</td><td></td><td></td></tr><tr><td>6</td><td>Buzzer direnci (Ω)</td><td>piezo: açık devre · manyetik: 8–50 Ω (100 Ω seri takıldı)</td><td></td><td></td></tr><tr><td>7</td><td>Buzzer sesi</td><td><code>buzzertest: tone … Hz</code> + ses</td><td></td><td></td></tr><tr><td>8</td><td>Buton UP / DOWN / LEFT / RIGHT</td><td>her basışta bir <code>menu: sel=</code></td><td></td><td></td></tr><tr><td>9</td><td>Buton OK / BACK</td><td>uygulamaya girer / çıkar</td><td></td><td></td></tr><tr><td>10</td><td>Ekran init</td><td><code>display: init 240x240</code></td><td></td><td></td></tr><tr><td>11</td><td>Ekran yön, renk, ofset</td><td>dik, soldan sağa, kırmızı = kırmızı, kenar temiz</td><td></td><td></td></tr><tr><td>12</td><td>Değiştirilen ekran ayarları</td><td>(yaz)</td><td></td><td></td></tr><tr><td>13</td><td>3V3 rayı (ekran + arka ışık açık)</td><td>≥ 3,20 V</td><td></td><td></td></tr><tr><td>14</td><td>SD kart takılı açılış</td><td><code>storage: mounted …</code></td><td></td><td></td></tr><tr><td>15</td><td>SD kartsız açılış</td><td><code>storage: no card</code></td><td></td><td></td></tr><tr><td>16</td><td>SD yazma testi</td><td><code>storageapp: wtest ok …</code></td><td></td><td></td></tr><tr><td>17</td><td>RC522 sürüm</td><td><code>nfc: rc522 version=0x..</code> (0x91/0x92/0x88/0x12/0xB2)</td><td></td><td></td></tr><tr><td>18</td><td>Kendi NFC etiketin</td><td>UID ve tür gösterilir</td><td></td><td></td></tr><tr><td>19</td><td>IR alıcı</td><td>kendi kumandanın kodu görünür</td><td></td><td></td></tr><tr><td>20</td><td>IR verici</td><td>telefon kamerasında LED yanıp söner</td><td></td><td></td></tr><tr><td>21</td><td>BC337 / 33 Ω sıcaklık</td><td>elle ılık bile değil</td><td></td><td></td></tr><tr><td>22</td><td>10 dk açık kalma</td><td>reset yok, brownout yok</td><td></td><td></td></tr></tbody></table>
+<p class="sub">Doldurulmuş listeyi (fotoğraf veya yazı) ve konsol çıktısını sakla: kit pin haritası, ekran ayarları ve RC522 sürücüsü bu sonuçlarla doğrulanacak.</p>
+</body></html>

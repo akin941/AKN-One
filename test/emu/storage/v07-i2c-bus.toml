@@ -1,4 +1,4 @@
-# STARK-0704 on the test image (ADR-0023 §5, §9): one bus. A module (emu_mod_slot0 = 1, an NFC
+# AKN-0704 on the test image (ADR-0023 §5, §9): one bus. A module (emu_mod_slot0 = 1, an NFC
 # carrier with an ID EEPROM) puts the 24C02 of the fake module transport at 0x50, and the fake PN532
 # answers at 0x24 (both are asked through their own transports), so one scan shows
 # 0x23 0x24 0x3c 0x48 0x50 0x68 0x76. NFC is confirmed, so reading the PN532 is refused by the
@@ -23,8 +23,8 @@ presses = [
     { key = "DOWN", at_ms = 1380, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (7 of 9)
     { key = "DOWN", at_ms = 1520, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (8 of 9)
     { key = "DOWN", at_ms = 1660, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (9 of 9)
-    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (STARK-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (STARK-1505: the second USB row)
+    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
+    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
     { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: 0x23 0x24 0x3c 0x48 0x50 0x68 0x76
     { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x24

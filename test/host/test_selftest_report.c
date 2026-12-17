@@ -1,5 +1,5 @@
 /*
- * test_selftest_report.c — the self-test report formatter (TASKS.md STARK-0707): every section and
+ * test_selftest_report.c — the self-test report formatter (TASKS.md AKN-0707): every section and
  * every row present, bounds (a log tail of exactly 4 kB, a total at its cap with the truncation
  * marker inside it), control characters replaced in every field and in the tail, a sink that fails
  * part-way, bad arguments, and the file names.
@@ -14,17 +14,17 @@ static size_t s_len;
 static size_t s_fail_after; /* the sink fails once this many bytes were taken (0: never) */
 static unsigned s_calls;
 
-static stark_err_t sink(void *ctx, const char *s, size_t n)
+static akn_err_t sink(void *ctx, const char *s, size_t n)
 {
     (void)ctx;
     s_calls++;
     if (s_fail_after != 0u && s_len + n > s_fail_after) {
-        return STARK_ERR_IO;
+        return AKN_ERR_IO;
     }
     memcpy(s_out + s_len, s, n);
     s_len += n;
     s_out[s_len] = '\0';
-    return STARK_OK;
+    return AKN_OK;
 }
 
 typedef struct {
@@ -46,9 +46,9 @@ static size_t tail_fn(void *ctx, size_t offset, char *buf, size_t max)
     return n + t->over; /* claims more than it copied: the formatter holds it to what it asked */
 }
 
-static stark_diag_snapshot_t s_snap;
-static stark_diag_task_t s_tasks[3];
-static stark_selftest_row_t s_rows[10];
+static akn_diag_snapshot_t s_snap;
+static akn_diag_task_t s_tasks[3];
+static akn_selftest_row_t s_rows[10];
 static const char *s_modules[2] = {"slot 0 absent", "slot 1 known SPI breakout id=0x0b01"};
 static selftest_report_src_t s_src;
 
@@ -65,7 +65,7 @@ void setUp(void)
     s_snap.fps_x10 = 301;
     s_snap.uptime_s = 77;
     s_snap.ev_published = 500;
-    memcpy(s_tasks[0].name, "stark_ui", 9);
+    memcpy(s_tasks[0].name, "akn_ui", 7);
     s_tasks[0].stack_free = 2400;
     memcpy(s_tasks[1].name, "app_worker", 11);
     s_tasks[1].stack_free = 1800;
@@ -114,18 +114,18 @@ static void test_every_section_and_every_row_is_present(void)
     s_src.tail_ctx = &t;
     size_t written = 0;
     bool truncated = true;
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       selftest_report_write(&s_src, SELFTEST_REPORT_MAX, SELFTEST_REPORT_TAIL_MAX,
                                             sink, NULL, &written, &truncated));
     TEST_ASSERT_FALSE(truncated);
     TEST_ASSERT_EQUAL_size_t(s_len, written);
-    TEST_ASSERT_TRUE(strstr(s_out, "STARK ONE self-test report\n") == s_out);
+    TEST_ASSERT_TRUE(strstr(s_out, "AKN ONE self-test report\n") == s_out);
     TEST_ASSERT_NOT_NULL(strstr(s_out, "firmware: v0.7-3-gabc\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "build: 2026-11-24T10:00:00Z\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "board: devkitc1\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "uptime: 77 s\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "diag: heap=226356 min=220000 largest=110000 fps=30.1 "));
-    TEST_ASSERT_NOT_NULL(strstr(s_out, "tasks: 3\n  stark_ui stack free 2400\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_out, "tasks: 3\n  akn_ui stack free 2400\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "  IDLE0 stack free 700\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "modules: 2\n  slot 0 absent\n  slot 1 known SPI"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "storage: mounted\n"));
@@ -153,7 +153,7 @@ static void test_the_log_tail_is_exactly_four_kilobytes_at_most(void)
     tail_t t = {big, sizeof big, 0, 0};
     s_src.tail = tail_fn;
     s_src.tail_ctx = &t;
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       selftest_report_write(&s_src, SELFTEST_REPORT_MAX, SELFTEST_REPORT_TAIL_MAX,
                                             sink, NULL, NULL, NULL));
     const char *start = strstr(s_out, "log tail:\n") + strlen("log tail:\n");
@@ -163,7 +163,7 @@ static void test_the_log_tail_is_exactly_four_kilobytes_at_most(void)
     /* the same with a provider that hands over more than it was asked for */
     s_len = 0;
     t.over = 500;
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       selftest_report_write(&s_src, SELFTEST_REPORT_MAX, SELFTEST_REPORT_TAIL_MAX,
                                             sink, NULL, NULL, NULL));
     start = strstr(s_out, "log tail:\n") + strlen("log tail:\n");
@@ -177,19 +177,19 @@ static void test_a_tail_without_a_final_newline_gets_one_and_no_tail_is_a_header
     s_src.tail = tail_fn;
     s_src.tail_ctx = &t;
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "log tail:\nno newline\n-- end --\n"));
     s_len = 0;
     s_src.tail = NULL;
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "log tail:\n-- end --\n"));
     s_len = 0;
     tail_t empty = {"", 0, 0, 0};
     s_src.tail = tail_fn;
     s_src.tail_ctx = &empty;
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "log tail:\n-- end --\n"));
     TEST_ASSERT_EQUAL_UINT(1, empty.calls);
 }
@@ -213,7 +213,7 @@ static void test_control_characters_become_dots_in_every_field_and_the_tail(void
     s_src.tail = tail_fn;
     s_src.tail_ctx = &t;
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     for (size_t i = 0; i < s_len; i++) {
         unsigned char c = (unsigned char)s_out[i];
         TEST_ASSERT_TRUE(c == '\n' || (c >= 0x20u && c != 0x7fu));
@@ -233,7 +233,7 @@ static void test_missing_pieces_are_marked_not_invented(void)
 {
     selftest_report_src_t src = {0};
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "firmware: (none)\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "diag: n/a\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "tasks: 0\n"));
@@ -243,11 +243,11 @@ static void test_missing_pieces_are_marked_not_invented(void)
     TEST_ASSERT_NULL(strstr(s_out, "summary:"));
     /* a row with no name and none of the optional parts */
     s_len = 0;
-    stark_selftest_row_t r = {.result = ST_NOT_RUN};
+    akn_selftest_row_t r = {.result = ST_NOT_RUN};
     src.rows = &r;
     src.nrows = 1;
     TEST_ASSERT_EQUAL(
-        STARK_OK, selftest_report_write(&src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
+        AKN_OK, selftest_report_write(&src, SELFTEST_REPORT_MAX, 4096, sink, NULL, NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "  (none): not run\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_out, "summary: 0 pass  0 attested  0 fail  0 skip  1 not run\n"));
 }
@@ -264,7 +264,7 @@ static void test_a_report_past_its_cap_ends_with_the_marker_inside_the_cap(void)
         size_t written = 0;
         bool truncated = false;
         TEST_ASSERT_EQUAL(
-            STARK_OK, selftest_report_write(&s_src, cap, 4096, sink, NULL, &written, &truncated));
+            AKN_OK, selftest_report_write(&s_src, cap, 4096, sink, NULL, &written, &truncated));
         TEST_ASSERT_TRUE(truncated);
         TEST_ASSERT_TRUE(written <= cap);
         TEST_ASSERT_EQUAL_size_t(s_len, written);
@@ -275,12 +275,12 @@ static void test_a_report_past_its_cap_ends_with_the_marker_inside_the_cap(void)
     s_src.tail = NULL;
     s_len = 0;
     size_t whole = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL,
+    TEST_ASSERT_EQUAL(AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL,
                                                       &whole, NULL));
     for (size_t cap = whole; cap < whole + 40u; cap++) {
         s_len = 0;
         bool truncated = true;
-        TEST_ASSERT_EQUAL(STARK_OK,
+        TEST_ASSERT_EQUAL(AKN_OK,
                           selftest_report_write(&s_src, cap, 4096, sink, NULL, NULL, &truncated));
         TEST_ASSERT_TRUE(s_len <= cap);
         if (cap >= whole + 16u) {
@@ -298,7 +298,7 @@ static void test_the_whole_report_stays_inside_sixteen_kilobytes_by_construction
         huge[i] = '\n';
     }
     tail_t t = {huge, sizeof huge, 0, 0};
-    stark_diag_task_t many[16];
+    akn_diag_task_t many[16];
     for (size_t i = 0; i < 16; i++) {
         memcpy(many[i].name, "012345678901234", 16);
         many[i].stack_free = 1000;
@@ -307,7 +307,7 @@ static void test_the_whole_report_stays_inside_sixteen_kilobytes_by_construction
     s_src.ntasks = 16;
     s_src.tail = tail_fn;
     s_src.tail_ctx = &t;
-    TEST_ASSERT_EQUAL(STARK_OK,
+    TEST_ASSERT_EQUAL(AKN_OK,
                       selftest_report_write(&s_src, SELFTEST_REPORT_MAX, SELFTEST_REPORT_TAIL_MAX,
                                             sink, NULL, NULL, NULL));
     TEST_ASSERT_TRUE(s_len <= SELFTEST_REPORT_MAX);
@@ -321,14 +321,14 @@ static void test_a_sink_that_fails_part_way_stops_the_report_and_says_why(void)
     s_src.tail = tail_fn;
     s_src.tail_ctx = &t;
     size_t whole = 0;
-    TEST_ASSERT_EQUAL(STARK_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL,
+    TEST_ASSERT_EQUAL(AKN_OK, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096, sink, NULL,
                                                       &whole, NULL));
     for (size_t after = 1; after < whole; after += 29) {
         s_len = 0;
         s_calls = 0;
         s_fail_after = after;
         size_t written = 0;
-        TEST_ASSERT_EQUAL(STARK_ERR_IO, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096,
+        TEST_ASSERT_EQUAL(AKN_ERR_IO, selftest_report_write(&s_src, SELFTEST_REPORT_MAX, 4096,
                                                               sink, NULL, &written, NULL));
         TEST_ASSERT_TRUE(s_len <= after);
         /* nothing more is attempted once the sink has failed: one failing call, no retries */
@@ -338,11 +338,11 @@ static void test_a_sink_that_fails_part_way_stops_the_report_and_says_why(void)
 
 static void test_bad_arguments(void)
 {
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_report_write(NULL, 1000, 10, sink, NULL, NULL, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_report_write(&s_src, 1000, 10, NULL, NULL, NULL, NULL));
-    TEST_ASSERT_EQUAL(STARK_ERR_INVALID_ARG,
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
                       selftest_report_write(&s_src, 63, 10, sink, NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_UINT(0, s_calls);
 }
@@ -365,7 +365,7 @@ static void test_report_names_and_parsing(void)
     TEST_ASSERT_TRUE(selftest_report_parse("report_0000.txt", NULL));
     const char *const bad[] = {"report_042.txt",  "report_00042.txt", "report_004a.txt",
                                "Report_0042.txt", "report_0042.tx",   "report_0042.txt ",
-                               "report_0042_txt", "stark.log",        "",
+                               "report_0042_txt", "akn.log",        "",
                                "report_0042.TXT"};
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         n = 7;

@@ -6,7 +6,7 @@
 #
 # Usage:  scripts/test_emu.sh [--image storage|radio|lf|usb] [scenario.toml ...]
 #
-# Needs build/merged-binary.bin and build/stark-one.elf:
+# Needs build/merged-binary.bin and build/akn-one.elf:
 #   scripts/build.sh --docker   (also writes the merged image)
 # or, with --image storage, the emulator storage test image (ADR-0018):
 #   scripts/build.sh --docker --emu-storage   (build/emu-storage/;
@@ -38,7 +38,7 @@ esac
 
 IMAGE=production
 FIRMWARE=build/merged-binary.bin
-ELF=build/stark-one.elf
+ELF=build/akn-one.elf
 BUILD_HINT="scripts/build.sh --docker"
 if [[ "${1:-}" == "--image" ]]; then
     case "${2:-}" in
@@ -46,31 +46,31 @@ if [[ "${1:-}" == "--image" ]]; then
         storage)
             IMAGE=storage
             FIRMWARE=build/emu-storage/merged-binary.bin
-            ELF=build/emu-storage/stark-one-emu-storage.elf
+            ELF=build/emu-storage/akn-one-emu-storage.elf
             BUILD_HINT="scripts/build.sh --docker --emu-storage"
             ;;
         radio)
             IMAGE=radio
             FIRMWARE=build/emu-radio/merged-binary.bin
-            ELF=build/emu-radio/stark-one-emu-radio.elf
+            ELF=build/emu-radio/akn-one-emu-radio.elf
             BUILD_HINT="scripts/build.sh --docker --emu-radio"
             ;;
         lf)
             IMAGE=lf
             FIRMWARE=build/emu-lf/merged-binary.bin
-            ELF=build/emu-lf/stark-one-emu-lf.elf
+            ELF=build/emu-lf/akn-one-emu-lf.elf
             BUILD_HINT="scripts/build.sh --docker --emu-lf"
             ;;
         usb)
             IMAGE=usb
             FIRMWARE=build/emu-usb/merged-binary.bin
-            ELF=build/emu-usb/stark-one-emu-usb.elf
+            ELF=build/emu-usb/akn-one-emu-usb.elf
             BUILD_HINT="scripts/build.sh --docker --emu-usb"
             ;;
         fwupdate)
             IMAGE=fwupdate
             FIRMWARE=build/emu-fwupdate/merged-binary.bin
-            ELF=build/emu-fwupdate/stark-one-emu-fwupdate.elf
+            ELF=build/emu-fwupdate/akn-one-emu-fwupdate.elf
             BUILD_HINT="scripts/build.sh --docker --emu-fwupdate"
             ;;
         *) echo "ERROR: --image production|storage|radio|lf|usb|fwupdate" >&2; exit 2 ;;

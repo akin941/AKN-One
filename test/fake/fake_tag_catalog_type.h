@@ -8,14 +8,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "fake_pn532.h"
-#include "stark_err.h"
+#include "akn_err.h"
 
 typedef struct {
     const char *label;
     fake_tag_t tag;
     int vanish_after;     /* exchanges before the tag leaves; -1: it stays */
     const char *tech;     /* nfc_tech_name() of the identification */
-    stark_err_t read_err; /* how the NDEF read ends */
+    akn_err_t read_err; /* how the NDEF read ends */
     bool ndef_present;
     bool writable;
     uint16_t capacity; /* CC data-area bytes */
