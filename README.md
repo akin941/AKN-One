@@ -7,7 +7,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Repository: https://github.com/akin941/AKN-One
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
-> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 38
+> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 39
 > reusable components and 27 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
@@ -19,9 +19,9 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > the chip, no card emulation).
 > V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
 > (AKN-0007), the evil twin + captive portal (AKN-0008, ADR-0059) and PMKID / EAPOL 4-way
-> capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060) and BLE scanner /
-> advertising spam (AKN-0011, ADR-0061) are delivered as host-verified apps; raw L2 is still
-> to be built.
+> capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060), BLE scanner /
+> advertising spam (AKN-0011, ADR-0061) and the BLE GATT explorer (AKN-0012, ADR-0062) are
+> delivered as host-verified apps; raw L2 is still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -89,7 +89,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007) |
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
-| BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011) |
+| BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
@@ -105,7 +105,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) — delivered as the `WiFi: Evil Twin` app with pure portal/DNS/controller cores and the AP/HTTP/DNS port (AKN-0008, ADR-0059) |
 | 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export — delivered as the `WiFi: PMKID/Handshake` app with pure EAPOL/PMKID parser, 22000 writer and bounded trigger wrapper (AKN-0009, ADR-0060) |
 | 6 | BLE Scanner + Advertising Spam — delivered as the `BLE: Scanner/Spam` app with parsed scanner detail, pure spam controller and single-radio scan/TX hand-off (AKN-0011, ADR-0061) |
-| 7 | BLE GATT Explorer (connect, service/characteristic discovery) |
+| 7 | BLE GATT Explorer — delivered inside the `BLE: Scanner/Spam` app with pure GATT formatting/model/state core and audited NimBLE client port (AKN-0012, ADR-0062) |
 | 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK, Type 2 NDEF, MIFARE Classic dictionary auth/dump; no emulation) |
 | 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) |
 | 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator |
@@ -125,7 +125,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | [AGENTS.md](AGENTS.md) / [ARCHITECTURE.md](ARCHITECTURE.md) / [DECISIONS.md](DECISIONS.md) | Agent agreement; firmware layering and APIs; ADRs |
 | [TESTING.md](TESTING.md) / [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Test strategy and build/simulation guide |
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
-| [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields and spam modes/TX policy limits (AKN-0010/0011, ADR-0053/0061) |
+| [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits and GATT explorer UUID/property/state formats (AKN-0010/0011/0012, ADR-0053/0061/0062) |
 
 ## Safety and scope
 

@@ -84,6 +84,15 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   explicit confirmation naming mode, rate, burst and duration with `TX while scanning is not
   possible`, stops the passive scan before TX and resumes it after stop; BACK/OK or app exit
   stops TX. `name_spoof` uses neutral example names only, never real brand names.
+- BLE GATT Explorer (AKN-0012, ADR-0062) connects only to a target the operator selected from
+  the scanner list and confirmed with `connect to <addr>` (`owned/target device only`); the
+  passive scan stops and is released before connecting, and resumes after disconnect. Services
+  and characteristics are listed with UUIDs and decoded properties; a characteristic read is
+  optional, separately confirmed, results are shown on screen and logged, and there is no
+  write, notify-subscribe, pairing or hidden GATT call in the client port. Connection and
+  discovery timeouts (10 s each) and BACK/app-exit disconnects are always available; device
+  addresses, names and UUIDs are not written to console logs. `akn_ble_gatt/port` is the only
+  place allowed to call `ble_gap_connect`/`ble_gap_terminate`/`ble_gap_disc*`/`ble_gattc_*`.
 
 ### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
 - UID / ATQA / SAK identification and tag-type detection
@@ -199,7 +208,11 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    the PMF warning, and stops the burst and closes the radio immediately on stop or app exit.
    BLE advertising spam (ADR-0061) likewise requires a confirmed run, uses neutral spoof
    names, stops the passive BLE scan before TX, shows sent/elapsed/remaining counters, and
-   stops TX/tick and resumes the scan on stop or app exit — never at boot.
+   stops TX/tick and resumes the scan on stop or app exit — never at boot. The BLE GATT
+   explorer (ADR-0062) connects only after selecting and confirming an explicit target,
+   stops the scan while connected, enforces connect and discovery timeouts with immediate
+   BACK/app-exit disconnect, performs reads only through a separate confirmation and logs
+   results without device identifiers, and exposes no write or pairing path.
 
 ## 9. Relationship to Other Documents
 

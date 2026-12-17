@@ -11,6 +11,7 @@
 
 #include "akn_ble.h"
 #include "akn_ble_attack_port.h"
+#include "akn_ble_gatt_port.h"
 #include "ble_tick.h"
 
 static ble_svc_t s_ble;
@@ -30,6 +31,25 @@ static uint32_t s_adv_duration;
 
 static bool s_tick_running;
 
+/* Fake GATT client port state. */
+static akn_gatt_model_t s_gatt_model;
+static akn_gatt_port_state_t s_gatt_state;
+static akn_gatt_port_reason_t s_gatt_reason;
+static akn_err_t s_gatt_fail_connect;
+static akn_err_t s_gatt_fail_read;
+static unsigned s_gatt_connects;
+static unsigned s_gatt_cancels;
+static unsigned s_gatt_reads;
+static uint8_t s_gatt_addr[6];
+static uint8_t s_gatt_addr_type;
+static uint16_t s_gatt_last_read_handle;
+static bool s_gatt_read_pending;
+static uint32_t s_gatt_read_seq;
+static bool s_gatt_read_ok;
+static uint16_t s_gatt_read_handle;
+static uint8_t s_gatt_read_len;
+static uint8_t s_gatt_read_data[AKN_GATT_VALUE_MAX];
+
 void ui_port_ble_reset(void)
 {
     memset(&s_ble, 0, sizeof s_ble);
@@ -38,6 +58,7 @@ void ui_port_ble_reset(void)
     s_ble_starts = 0;
     s_ble_stops = 0;
     ui_port_ble_attack_reset();
+    ui_port_ble_gatt_reset();
 }
 
 void ui_port_ble_set_up(bool up)
@@ -206,4 +227,198 @@ void ble_tick_stop(void)
 void akn_diag_log_memory(const char *when)
 {
     (void)when;
+}
+
+void ui_port_ble_gatt_reset(void)
+{
+    memset(&s_gatt_model, 0, sizeof s_gatt_model);
+    s_gatt_state = AKN_GATT_PORT_IDLE;
+    s_gatt_reason = AKN_GATT_PORT_REASON_NONE;
+    s_gatt_fail_connect = AKN_OK;
+    s_gatt_fail_read = AKN_OK;
+    s_gatt_connects = 0u;
+    s_gatt_cancels = 0u;
+    s_gatt_reads = 0u;
+    memset(s_gatt_addr, 0, sizeof s_gatt_addr);
+    s_gatt_addr_type = 0u;
+    s_gatt_last_read_handle = 0u;
+    s_gatt_read_pending = false;
+    s_gatt_read_seq = 0u;
+    s_gatt_read_ok = false;
+    s_gatt_read_handle = 0u;
+    s_gatt_read_len = 0u;
+    memset(s_gatt_read_data, 0, sizeof s_gatt_read_data);
+}
+
+void ui_port_ble_gatt_set_model(const akn_gatt_model_t *m)
+{
+    if (m != NULL) {
+        s_gatt_model = *m;
+    }
+}
+
+void ui_port_ble_gatt_fail_connect(akn_err_t err)
+{
+    s_gatt_fail_connect = err;
+}
+
+void ui_port_ble_gatt_fail_read(akn_err_t err)
+{
+    s_gatt_fail_read = err;
+}
+
+void ui_port_ble_gatt_step_discovering(void)
+{
+    if (s_gatt_state == AKN_GATT_PORT_CONNECTING) {
+        s_gatt_state = AKN_GATT_PORT_DISCOVERING;
+        s_gatt_reason = AKN_GATT_PORT_REASON_NONE;
+    }
+}
+
+void ui_port_ble_gatt_step_ready(void)
+{
+    if (s_gatt_state == AKN_GATT_PORT_CONNECTING || s_gatt_state == AKN_GATT_PORT_DISCOVERING) {
+        s_gatt_state = AKN_GATT_PORT_READY;
+        s_gatt_reason = AKN_GATT_PORT_REASON_NONE;
+    }
+}
+
+void ui_port_ble_gatt_step_disconnect(akn_gatt_port_reason_t reason)
+{
+    s_gatt_state = AKN_GATT_PORT_DISCONNECTED;
+    s_gatt_reason = reason;
+    s_gatt_read_pending = false;
+}
+
+void ui_port_ble_gatt_step_read(bool ok, uint16_t handle, const uint8_t *data, size_t len)
+{
+    if (len > AKN_GATT_VALUE_MAX) {
+        len = AKN_GATT_VALUE_MAX;
+    }
+    s_gatt_read_ok = ok;
+    s_gatt_read_handle = handle;
+    s_gatt_read_len = ok ? (uint8_t)len : 0u;
+    memset(s_gatt_read_data, 0, sizeof s_gatt_read_data);
+    if (ok && data != NULL && len > 0u) {
+        memcpy(s_gatt_read_data, data, len);
+    }
+    s_gatt_read_pending = false;
+    s_gatt_read_seq++;
+}
+
+unsigned ui_port_ble_gatt_connects(void)
+{
+    return s_gatt_connects;
+}
+
+unsigned ui_port_ble_gatt_cancels(void)
+{
+    return s_gatt_cancels;
+}
+
+unsigned ui_port_ble_gatt_reads(void)
+{
+    return s_gatt_reads;
+}
+
+uint16_t ui_port_ble_gatt_last_read_handle(void)
+{
+    return s_gatt_last_read_handle;
+}
+
+uint8_t ui_port_ble_gatt_last_addr_type(void)
+{
+    return s_gatt_addr_type;
+}
+
+const uint8_t *ui_port_ble_gatt_last_addr(void)
+{
+    return s_gatt_addr;
+}
+
+akn_gatt_port_state_t ui_port_ble_gatt_state(void)
+{
+    return s_gatt_state;
+}
+
+akn_err_t akn_ble_gatt_port_connect(const uint8_t addr[6], uint8_t addr_type)
+{
+    if (addr == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    s_gatt_connects++;
+    memcpy(s_gatt_addr, addr, 6);
+    s_gatt_addr_type = addr_type;
+    if (s_gatt_fail_connect != AKN_OK) {
+        return s_gatt_fail_connect;
+    }
+    if (s_gatt_state == AKN_GATT_PORT_CONNECTING ||
+        s_gatt_state == AKN_GATT_PORT_DISCOVERING || s_gatt_state == AKN_GATT_PORT_READY) {
+        return AKN_ERR_BUSY;
+    }
+    s_gatt_state = AKN_GATT_PORT_CONNECTING;
+    s_gatt_reason = AKN_GATT_PORT_REASON_NONE;
+    s_gatt_read_pending = false;
+    s_gatt_read_seq = 0u;
+    s_gatt_read_ok = false;
+    s_gatt_read_len = 0u;
+    memset(s_gatt_read_data, 0, sizeof s_gatt_read_data);
+    return AKN_OK;
+}
+
+void akn_ble_gatt_port_cancel(void)
+{
+    s_gatt_cancels++;
+    if (s_gatt_state == AKN_GATT_PORT_CONNECTING ||
+        s_gatt_state == AKN_GATT_PORT_DISCOVERING || s_gatt_state == AKN_GATT_PORT_READY) {
+        s_gatt_state = AKN_GATT_PORT_DISCONNECTED;
+        s_gatt_reason = AKN_GATT_PORT_REASON_USER;
+        s_gatt_read_pending = false;
+    }
+}
+
+akn_err_t akn_ble_gatt_port_read(uint16_t value_handle)
+{
+    if (value_handle == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    s_gatt_reads++;
+    if (s_gatt_fail_read != AKN_OK) {
+        return s_gatt_fail_read;
+    }
+    if (s_gatt_state != AKN_GATT_PORT_READY || s_gatt_read_pending) {
+        return AKN_ERR_STATE;
+    }
+    s_gatt_read_pending = true;
+    s_gatt_last_read_handle = value_handle;
+    return AKN_OK;
+}
+
+void akn_ble_gatt_port_status_copy(akn_gatt_port_status_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->state = s_gatt_state;
+    out->reason = s_gatt_reason;
+    out->read_pending = s_gatt_read_pending;
+    out->read_seq = s_gatt_read_seq;
+    out->read_ok = s_gatt_read_ok;
+    out->read_handle = s_gatt_read_handle;
+    out->read_len = s_gatt_read_len;
+    memcpy(out->read_data, s_gatt_read_data, sizeof out->read_data);
+}
+
+bool akn_ble_gatt_port_model_copy(akn_gatt_model_t *out)
+{
+    if (out == NULL) {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (s_gatt_state != AKN_GATT_PORT_READY) {
+        return false;
+    }
+    *out = s_gatt_model;
+    return true;
 }

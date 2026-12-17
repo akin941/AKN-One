@@ -7,3 +7,4 @@ entries:
     if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
         app_ble:s_ble (extram_bss)
         app_ble:s_detail (extram_bss)
+        app_ble:s_gatt_model (extram_bss)

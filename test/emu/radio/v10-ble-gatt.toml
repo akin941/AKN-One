@@ -1,0 +1,64 @@
+# AKN-0012 on the radio test image (ADR-0062): the GATT client port is
+# substituted with a fake seam (test/emu/radio_image/components/akn_ble_gatt)
+# and answers connect/discovery/read deterministically. The scenario opens
+# the BLE: Scanner/Spam app, selects the first fake advertiser, confirms the
+# GATT connection (scan stops), walks services -> characteristics -> explicit
+# read confirm, shows the read result and disconnects cleanly on BACK/GATT
+# confirmation, then resumes the passive scan. No address or device name is
+# printed on the console.
+# NOTE: this scenario is written for the current launcher layout (sorted
+# categories/titles -> BLE: Scanner/Spam at row 30, four UP from About); it
+# was not executed in this environment (see TASKS.md AKN-0012 status).
+name = "emu-v10-ble-gatt"
+image = "radio"
+end_ms = 6500
+heap_min = 200000
+mem_min = 200000
+pokes = [
+    { at_ms = 300, var = "emu_ble_scene", value = 2 },
+]
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 550, hold_ms = 60 },
+    { key = "UP", at_ms = 700, hold_ms = 60 },
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "OK", at_ms = 1100, hold_ms = 60 },   # open BLE: Scanner/Spam
+    { key = "OK", at_ms = 2300, hold_ms = 60 },   # device 1 detail
+    { key = "OK", at_ms = 2600, hold_ms = 60 },   # GATT connect confirm dialog
+    { key = "OK", at_ms = 2900, hold_ms = 60 },   # confirm connect
+    { key = "OK", at_ms = 3300, hold_ms = 60 },   # service 0 -> characteristics
+    { key = "OK", at_ms = 3600, hold_ms = 60 },   # characteristic 0 detail
+    { key = "OK", at_ms = 3900, hold_ms = 60 },   # read confirm dialog
+    { key = "OK", at_ms = 4200, hold_ms = 60 },   # confirm read
+    { key = "BACK", at_ms = 4600, hold_ms = 60 }, # char -> chars
+    { key = "BACK", at_ms = 4800, hold_ms = 60 }, # chars -> services
+    { key = "BACK", at_ms = 5000, hold_ms = 60 }, # disconnect (user)
+    { key = "BACK", at_ms = 5300, hold_ms = 60 }, # disconnected -> scanner
+    { key = "BACK", at_ms = 5600, hold_ms = 60 }, # leave app
+]
+expect = [
+    'menu: sel=30 "BLE: Scanner/Spam"',
+    "app: start ble",
+    "ble: detail dev 1",
+    "ble: gatt confirm dev=1 type=1",
+    "ble: gatt connect started type=1",
+    "ble: gatt connected",
+    "ble: gatt ready services=2 chrs=3",
+    "ble: gatt service sel=0 chrs=2",
+    "ble: gatt char props=2",
+    "ble: gatt read confirm handle=4",
+    "ble: gatt read start handle=4",
+    "ble: gatt read result ok=1 handle=4 len=3 data=414b4e",
+    "ble: gatt disconnect reason=user",
+    "ble: gatt closed",
+    "ble: scan resumed",
+    "app: stop ble",
+]
+expect_anywhere = [
+    "emu-ble-gatt: connect type=1",
+    "emu-ble-gatt: link up",
+    "emu-ble-gatt: ready services=2 chrs=3",
+    "emu-ble-gatt: read handle=4 len=3",
+    "emu-ble-gatt: disconnect reason=user",
+]
+forbid = ["55:44:33", "Stark", "task_wdt", "did not come up"]

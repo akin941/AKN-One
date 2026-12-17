@@ -1,9 +1,14 @@
 /*
  * app_ble.c — BLE Scanner + Advertising Spam (TASKS.md AKN-0011, ADR-0061,
- * SECURITY_SCOPE §3.3/§8). Flow: the app opens the passive BLE scan and shows
- * a live device list (name, address, address type, RSSI, last seen); OK opens
- * a detail screen with the parsed advertisement fields (flags, 16/128-bit
- * UUID lists, manufacturer and service data, iBeacon/Eddystone detection).
+ * SECURITY_SCOPE §3.3/§8) and GATT Explorer (TASKS.md AKN-0012, ADR-0062).
+ * Flow: the app opens the passive BLE scan and shows a live device list
+ * (name, address, address type, RSSI, last seen); OK opens a detail screen
+ * with the parsed advertisement fields (flags, 16/128-bit UUID lists,
+ * manufacturer and service data, iBeacon/Eddystone detection). From detail
+ * OK starts the GATT explorer: an explicit connect confirmation naming the
+ * target, scan stop/release, service/characteristic discovery with UUIDs and
+ * properties, optional explicitly confirmed read with logged result, and a
+ * clean BACK/timeout disconnect; the scanner resumes after disconnect.
  * The last list row opens the spam setup: mode (adv flood, UUID spam, name
  * spoof, iBeacon, Eddystone), preset, interval, duration and burst, all
  * bounded by the AKN-0010 policy. Starting stops the passive scan first,
@@ -11,10 +16,11 @@
  * possible"), and runs through the pure controller. The running screen shows
  * mode, rate/burst, advertisements sent and elapsed/remaining time; BACK/OK
  * stops at once, releases advertising and resumes the passive scan. Leaving
- * the app stops TX and the scan. Nothing starts at boot.
+ * the app stops TX/GATT and the scan. Nothing starts at boot.
  *
  * Addresses, names and payload bytes are drawn on the screen only; console
- * logs carry counts, mode/rate numbers and state/reason labels.
+ * logs carry counts, indices, handles, mode/rate numbers and state/reason
+ * labels (plus the explicit GATT read result), never device identity.
  */
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +28,8 @@
 #include "akn_app.h"
 #include "akn_ble.h"
 #include "akn_ble_attack_port.h"
+#include "akn_ble_gatt.h"
+#include "akn_ble_gatt_port.h"
 #include "akn_buzzer.h"
 #include "akn_diag.h"
 #include "akn_event.h"
@@ -48,6 +56,12 @@ typedef enum {
     MODE_SPAM_SETUP,
     MODE_RUNNING,
     MODE_STOPPED,
+    MODE_GATT_CONNECTING,
+    MODE_GATT_DISCOVERING,
+    MODE_GATT_SERVICES,
+    MODE_GATT_CHARS,
+    MODE_GATT_CHAR,
+    MODE_GATT_DISCONNECTED,
 } app_mode_t;
 
 typedef enum {
@@ -86,6 +100,25 @@ static ble_svc_t s_ble;
 static ble_device_t s_detail;
 static size_t s_list_sel;
 static size_t s_list_top;
+static size_t s_detail_index;
+
+/* GATT explorer state (AKN-0012). */
+static ble_device_t s_gatt_target;
+static akn_gatt_ctrl_t s_gatt;
+static akn_gatt_model_t s_gatt_model;
+static uint16_t s_gatt_svc_sel;
+static uint16_t s_gatt_svc_top;
+static uint16_t s_gatt_svc_index;
+static uint16_t s_gatt_chr_sel;
+static uint16_t s_gatt_chr_top;
+static bool s_gatt_active;
+static bool s_gatt_read_waiting;
+static bool s_gatt_read_done;
+static bool s_gatt_read_ok;
+static uint16_t s_gatt_read_handle;
+static uint8_t s_gatt_read_len;
+static uint8_t s_gatt_read_data[AKN_GATT_VALUE_MAX];
+static uint32_t s_gatt_read_seq_seen;
 
 /* Setup state. */
 static size_t s_mode_sel;
@@ -411,7 +444,9 @@ static void detail_render(akn_screen_t *self, gfx_surface_t *s)
     gfx_text(s, &gfx_font_mono10, x, y, line,
              adv.beacon != BLE_BEACON_NONE ? AKN_THEME_ACTIVE : AKN_THEME_FG, AKN_THEME_BG, true);
     y = (int16_t)(y + 16);
-    gfx_text(s, &gfx_font_mono10, x, y, "OK/BACK: scanner", AKN_THEME_FG, AKN_THEME_BG, true);
+    gfx_text(s, &gfx_font_mono10, x, y, "OK: GATT explore", AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    gfx_text(s, &gfx_font_mono10, x, y, "BACK: scanner", AKN_THEME_FG, AKN_THEME_BG, true);
 }
 
 /* ---- spam setup -------------------------------------------------------------------------- */
@@ -749,6 +784,7 @@ static void open_detail(void)
     if (idx >= list_device_count()) {
         return;
     }
+    s_detail_index = idx;
     s_detail = s_ble.dev[idx];
     ble_adv_t adv;
     memset(&adv, 0, sizeof adv);
@@ -799,6 +835,693 @@ static void setup_activate(void)
     } else {
         akn_buzzer_reject();
     }
+}
+
+/* ---- GATT explorer (AKN-0012, ADR-0062) -------------------------------------------------- */
+
+#define GATT_ROW_H 24
+
+static akn_gatt_disconnect_reason_t gatt_map_port_reason(akn_gatt_port_reason_t r)
+{
+    switch (r) {
+        case AKN_GATT_PORT_REASON_USER:
+            return AKN_GATT_DISC_USER;
+        case AKN_GATT_PORT_REASON_TIMEOUT:
+            return AKN_GATT_DISC_TIMEOUT;
+        case AKN_GATT_PORT_REASON_REMOTE:
+            return AKN_GATT_DISC_REMOTE;
+        case AKN_GATT_PORT_REASON_ERROR:
+            return AKN_GATT_DISC_ERROR;
+        case AKN_GATT_PORT_REASON_NONE:
+            break;
+    }
+    return AKN_GATT_DISC_ERROR;
+}
+
+static uint16_t gatt_list_rows(gfx_rect_t c)
+{
+    int16_t footer_y = (int16_t)(c.y + c.h - gfx_font_mono10.h - 2);
+    int16_t list_y = (int16_t)(c.y + 16);
+    int16_t avail = (int16_t)(footer_y - list_y);
+    if (avail < GATT_ROW_H) {
+        return 1u;
+    }
+    return (uint16_t)(avail / GATT_ROW_H);
+}
+
+static void gatt_scroll_to(uint16_t sel, uint16_t *top, uint16_t rows)
+{
+    if (sel < *top) {
+        *top = sel;
+    } else if (sel >= *top + rows) {
+        *top = (uint16_t)(sel + 1u - rows);
+    }
+}
+
+static void gatt_draw_footer(gfx_surface_t *s, gfx_rect_t c, int16_t cols, const char *text)
+{
+    char line[96];
+    (void)snprintf(line, sizeof line, "%s", text);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, (int16_t)(c.x + AKN_THEME_TEXT_X),
+                   (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), line, AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+}
+
+static const akn_gatt_chr_t *gatt_selected_chr(void)
+{
+    const akn_gatt_service_t *svc = akn_gatt_model_service(&s_gatt_model, s_gatt_svc_index);
+    if (svc == NULL || s_gatt_chr_sel >= svc->chr_count) {
+        return NULL;
+    }
+    return akn_gatt_model_chr(&s_gatt_model, (uint16_t)(svc->chr_first + s_gatt_chr_sel));
+}
+
+static void gatt_stop_radio(void)
+{
+    ble_tick_stop();
+    ble_spam_ctrl_connect_end(&s_ctrl);
+    s_gatt_active = false;
+}
+
+static void gatt_leave_to_scan(void)
+{
+    if (s_gatt_active) {
+        akn_ble_gatt_port_cancel();
+    }
+    gatt_stop_radio();
+    akn_gatt_ctrl_init(&s_gatt);
+    s_gatt_read_waiting = false;
+    s_gatt_read_done = false;
+    s_gatt_read_ok = false;
+    AKN_LOGI("ble", "gatt closed");
+    s_mode = MODE_SCAN;
+    resume_scan();
+    devices_refresh();
+    invalidate_all();
+}
+
+static void gatt_user_disconnect(void)
+{
+    bool changed = akn_gatt_ctrl_cancel(&s_gatt);
+    if (s_gatt_active) {
+        akn_ble_gatt_port_cancel();
+    }
+    gatt_stop_radio();
+    s_gatt_read_waiting = false;
+    AKN_LOGI("ble", "gatt disconnect reason=%s",
+             akn_gatt_disconnect_reason_str(changed ? s_gatt.reason : AKN_GATT_DISC_USER));
+    s_mode = MODE_GATT_DISCONNECTED;
+    invalidate_all();
+}
+
+static void gatt_port_ended(akn_gatt_port_reason_t pr)
+{
+    akn_gatt_disconnect_reason_t r = gatt_map_port_reason(pr);
+    if (!akn_gatt_ctrl_disconnected(&s_gatt, r)) {
+        return; /* already ended by user cancel or timeout */
+    }
+    gatt_stop_radio();
+    s_gatt_read_waiting = false;
+    AKN_LOGI("ble", "gatt disconnect reason=%s", akn_gatt_disconnect_reason_str(s_gatt.reason));
+    s_mode = MODE_GATT_DISCONNECTED;
+    invalidate_all();
+}
+
+static void gatt_poll(uint32_t now_ms)
+{
+    akn_gatt_port_status_t st;
+    akn_ble_gatt_port_status_copy(&st);
+    bool changed = false;
+
+    if (s_gatt.state == AKN_GATT_STATE_CONNECTING) {
+        if (st.state == AKN_GATT_PORT_DISCOVERING) {
+            if (akn_gatt_ctrl_connected(&s_gatt, now_ms) == AKN_OK) {
+                AKN_LOGI("ble", "gatt connected");
+                s_mode = MODE_GATT_DISCOVERING;
+                changed = true;
+            }
+        } else if (st.state == AKN_GATT_PORT_DISCONNECTED) {
+            gatt_port_ended(st.reason);
+            return;
+        }
+    } else if (s_gatt.state == AKN_GATT_STATE_DISCOVERING) {
+        if (st.state == AKN_GATT_PORT_READY) {
+            if (akn_gatt_ctrl_discovered(&s_gatt) == AKN_OK) {
+                if (!akn_ble_gatt_port_model_copy(&s_gatt_model)) {
+                    akn_gatt_model_init(&s_gatt_model);
+                }
+                s_gatt_svc_sel = 0u;
+                s_gatt_svc_top = 0u;
+                s_gatt_svc_index = 0u;
+                s_gatt_chr_sel = 0u;
+                s_gatt_chr_top = 0u;
+                AKN_LOGI("ble", "gatt ready services=%u chrs=%u",
+                         (unsigned)s_gatt_model.svc_count,
+                         (unsigned)s_gatt_model.chr_count);
+                s_mode = MODE_GATT_SERVICES;
+                changed = true;
+            }
+        } else if (st.state == AKN_GATT_PORT_DISCONNECTED) {
+            gatt_port_ended(st.reason);
+            return;
+        }
+    }
+
+    if (s_gatt.state == AKN_GATT_STATE_CONNECTING || s_gatt.state == AKN_GATT_STATE_DISCOVERING) {
+        akn_gatt_state_t prior = s_gatt.state;
+        if (akn_gatt_ctrl_tick(&s_gatt, now_ms)) {
+            AKN_LOGW("ble", "gatt timeout state=%s", akn_gatt_state_str(prior));
+            akn_ble_gatt_port_cancel();
+            gatt_stop_radio();
+            s_gatt_read_waiting = false;
+            AKN_LOGI("ble", "gatt disconnect reason=%s",
+                     akn_gatt_disconnect_reason_str(s_gatt.reason));
+            s_mode = MODE_GATT_DISCONNECTED;
+            invalidate_all();
+            return;
+        }
+    }
+
+    if (s_gatt.state == AKN_GATT_STATE_READY) {
+        if (st.state == AKN_GATT_PORT_DISCONNECTED) {
+            gatt_port_ended(st.reason);
+            return;
+        }
+        if (st.read_seq != s_gatt_read_seq_seen) {
+            s_gatt_read_seq_seen = st.read_seq;
+            s_gatt_read_waiting = false;
+            s_gatt_read_done = true;
+            s_gatt_read_ok = st.read_ok;
+            s_gatt_read_handle = st.read_handle;
+            s_gatt_read_len = st.read_len;
+            memcpy(s_gatt_read_data, st.read_data, sizeof s_gatt_read_data);
+            char val[AKN_GATT_VALUE_STR];
+            if (st.read_ok &&
+                akn_gatt_format_value(st.read_data, st.read_len, val, sizeof val) != AKN_OK) {
+                (void)snprintf(val, sizeof val, "-");
+            }
+            if (st.read_ok) {
+                AKN_LOGI("ble", "gatt read result ok=1 handle=%u len=%u data=%s",
+                         (unsigned)st.read_handle, (unsigned)st.read_len, val);
+            } else {
+                AKN_LOGW("ble", "gatt read result ok=0 handle=%u", (unsigned)st.read_handle);
+            }
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        invalidate_all();
+    }
+}
+
+static void gatt_service_move(int dir)
+{
+    uint16_t count = s_gatt_model.svc_count;
+    if (count == 0u) {
+        return;
+    }
+    uint16_t sel = s_gatt_svc_sel;
+    if (dir > 0) {
+        sel = (uint16_t)((sel + 1u) % count);
+    } else {
+        sel = (uint16_t)((sel + count - 1u) % count);
+    }
+    s_gatt_svc_sel = sel;
+    gatt_scroll_to(sel, &s_gatt_svc_top, gatt_list_rows(akn_ui_content_rect()));
+    akn_buzzer_click();
+    invalidate_all();
+}
+
+static void gatt_chr_move(int dir)
+{
+    const akn_gatt_service_t *svc = akn_gatt_model_service(&s_gatt_model, s_gatt_svc_index);
+    if (svc == NULL || svc->chr_count == 0u) {
+        return;
+    }
+    uint16_t sel = s_gatt_chr_sel;
+    if (dir > 0) {
+        sel = (uint16_t)((sel + 1u) % svc->chr_count);
+    } else {
+        sel = (uint16_t)((sel + svc->chr_count - 1u) % svc->chr_count);
+    }
+    s_gatt_chr_sel = sel;
+    gatt_scroll_to(sel, &s_gatt_chr_top, gatt_list_rows(akn_ui_content_rect()));
+    akn_buzzer_click();
+    invalidate_all();
+}
+
+static void gatt_open_chars(void)
+{
+    const akn_gatt_service_t *svc = akn_gatt_model_service(&s_gatt_model, s_gatt_svc_sel);
+    if (svc == NULL) {
+        akn_buzzer_reject();
+        return;
+    }
+    s_gatt_svc_index = s_gatt_svc_sel;
+    s_gatt_chr_sel = 0u;
+    s_gatt_chr_top = 0u;
+    AKN_LOGI("ble", "gatt service sel=%u chrs=%u", (unsigned)s_gatt_svc_index,
+             (unsigned)svc->chr_count);
+    s_mode = MODE_GATT_CHARS;
+    akn_buzzer_click();
+    invalidate_all();
+}
+
+static void gatt_read_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        return;
+    }
+    const akn_gatt_chr_t *c = gatt_selected_chr();
+    if (c == NULL) {
+        return;
+    }
+    AKN_LOGI("ble", "gatt read confirm handle=%u", (unsigned)c->val_handle);
+    akn_err_t err = akn_ble_gatt_port_read(c->val_handle);
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "gatt read failed: %s", akn_err_str(err));
+        alert("Read failed", "The read request was refused.");
+        return;
+    }
+    s_gatt_read_waiting = true;
+    s_gatt_read_done = false;
+    AKN_LOGI("ble", "gatt read start handle=%u", (unsigned)c->val_handle);
+    invalidate_all();
+}
+
+static void gatt_ask_read(void)
+{
+    const akn_gatt_chr_t *c = gatt_selected_chr();
+    if (c == NULL) {
+        return;
+    }
+    if (!akn_gatt_props_has_read(c->properties)) {
+        AKN_LOGW("ble", "gatt read refused no-read");
+        alert("Not readable", "This characteristic has no READ property.");
+        return;
+    }
+    char msg[96];
+    (void)snprintf(msg, sizeof msg, "handle=0x%04x\nexplicit read only", (unsigned)c->val_handle);
+    (void)akn_ui_dialog_confirm("Read characteristic?", msg, gatt_read_confirmed, NULL);
+}
+
+static void gatt_connect_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        return;
+    }
+    if (s_ble_started) {
+        akn_ble_stop();
+        s_ble_started = false;
+    }
+    ble_spam_ctrl_scan_end(&s_ctrl);
+    akn_err_t err = ble_spam_ctrl_connect_begin(&s_ctrl);
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "gatt radio busy: %s", akn_err_str(err));
+        resume_scan();
+        alert("Radio busy", "The BLE radio is not available for a connection.");
+        return;
+    }
+    akn_gatt_ctrl_init(&s_gatt);
+    uint32_t now_ms = (uint32_t)(akn_hal_now_us() / 1000u);
+    err = akn_gatt_ctrl_connect(&s_gatt, now_ms);
+    if (err != AKN_OK) {
+        ble_spam_ctrl_connect_end(&s_ctrl);
+        resume_scan();
+        alert("Connection failed", "Could not start a BLE connection.");
+        return;
+    }
+    s_gatt_active = true;
+    s_gatt_read_waiting = false;
+    s_gatt_read_done = false;
+    s_gatt_read_ok = false;
+    s_gatt_read_seq_seen = 0u;
+    err = akn_ble_gatt_port_connect(s_gatt_target.addr, s_gatt_target.addr_type);
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "gatt connect failed: %s", akn_err_str(err));
+        (void)akn_gatt_ctrl_disconnected(&s_gatt, AKN_GATT_DISC_ERROR);
+        gatt_stop_radio();
+        resume_scan();
+        alert("Connection failed", "Could not start a BLE connection.");
+        return;
+    }
+    err = ble_tick_start();
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "gatt timer failed: %s", akn_err_str(err));
+        akn_ble_gatt_port_cancel();
+        (void)akn_gatt_ctrl_disconnected(&s_gatt, AKN_GATT_DISC_ERROR);
+        gatt_stop_radio();
+        resume_scan();
+        alert("Timer error", "The GATT timer could not start.");
+        return;
+    }
+    AKN_LOGI("ble", "gatt connect started type=%u", (unsigned)s_gatt_target.addr_type);
+    s_mode = MODE_GATT_CONNECTING;
+    invalidate_all();
+}
+
+static void ask_gatt_connect(void)
+{
+    s_gatt_target = s_detail;
+    char addr[BLE_SVC_ADDR_STR];
+    ble_svc_addr_str(s_detail.addr, addr, sizeof addr);
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "connect to %s\nowned/target device only\nscan stops while connected", addr);
+    AKN_LOGI("ble", "gatt confirm dev=%u type=%u", (unsigned)(s_detail_index + 1u),
+             (unsigned)s_detail.addr_type);
+    (void)akn_ui_dialog_confirm("Connect to BLE device?", msg, gatt_connect_confirmed, NULL);
+}
+
+static void gatt_progress_render(akn_screen_t *self, gfx_surface_t *s, bool discovering)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[96];
+    char addr[BLE_SVC_ADDR_STR];
+    ble_svc_addr_str(s_gatt_target.addr, addr, sizeof addr);
+    (void)snprintf(line, sizeof line, "GATT %s", discovering ? "DISCOVER" : "CONNECT");
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_ACCENT, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "ADDR %s", addr);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "TYPE %s", addr_type_label(s_gatt_target.addr_type));
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, discovering ? "DISCOVERING services..." : "CONNECTING...",
+                   AKN_THEME_ACTIVE, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    uint32_t timeout_ms =
+        discovering ? AKN_GATT_DISCOVERY_TIMEOUT_MS : AKN_GATT_CONNECT_TIMEOUT_MS;
+    (void)snprintf(line, sizeof line, "timeout %lus", (unsigned long)(timeout_ms / 1000u));
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, "scan off while connected", AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+    gatt_draw_footer(s, c, cols, "BACK: cancel");
+}
+
+static void gatt_services_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    char line[96];
+    (void)snprintf(line, sizeof line, "GATT services=%u", (unsigned)s_gatt_model.svc_count);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(c.y + 4), line, AKN_THEME_ACCENT,
+                   AKN_THEME_BG, true);
+    if (s_gatt_model.svc_count == 0u) {
+        (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(c.y + 20), "no services found",
+                       AKN_THEME_FG, AKN_THEME_BG, true);
+    } else {
+        uint16_t rows = gatt_list_rows(c);
+        for (uint16_t i = 0u; i < rows && s_gatt_svc_top + i < s_gatt_model.svc_count; i++) {
+            uint16_t idx = (uint16_t)(s_gatt_svc_top + i);
+            const akn_gatt_service_t *svc = &s_gatt_model.svc[idx];
+            bool selected = idx == s_gatt_svc_sel;
+            uint16_t bg = selected ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+            uint16_t fg = selected ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+            int16_t y = (int16_t)(c.y + 16 + (int16_t)i * GATT_ROW_H);
+            if (selected) {
+                gfx_fill(s, (gfx_rect_t){c.x, y, c.w, GATT_ROW_H}, bg);
+            }
+            char uuid[AKN_GATT_UUID_STR];
+            if (akn_gatt_uuid_str(&svc->uuid, uuid, sizeof uuid) != AKN_OK) {
+                (void)snprintf(uuid, sizeof uuid, "-");
+            }
+            fit_ascii(uuid, cols);
+            (void)gfx_text(s, &gfx_font_mono10, x, y, uuid, fg, bg, true);
+            (void)snprintf(line, sizeof line, "h=%04x-%04x n=%u",
+                           (unsigned)svc->start_handle, (unsigned)svc->end_handle,
+                           (unsigned)svc->chr_count);
+            fit_ascii(line, cols);
+            (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(y + 10), line, fg, bg, true);
+        }
+    }
+    gatt_draw_footer(s, c, cols, "OK: chars  BACK: disconnect");
+}
+
+static void gatt_chars_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    char line[96];
+    const akn_gatt_service_t *svc = akn_gatt_model_service(&s_gatt_model, s_gatt_svc_index);
+    uint16_t count = svc != NULL ? svc->chr_count : 0u;
+    (void)snprintf(line, sizeof line, "SVC %u chrs=%u", (unsigned)s_gatt_svc_index,
+                   (unsigned)count);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(c.y + 4), line, AKN_THEME_ACCENT,
+                   AKN_THEME_BG, true);
+    if (count == 0u) {
+        (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(c.y + 20), "no characteristics",
+                       AKN_THEME_FG, AKN_THEME_BG, true);
+    } else {
+        uint16_t rows = gatt_list_rows(c);
+        for (uint16_t i = 0u; i < rows && s_gatt_chr_top + i < count; i++) {
+            uint16_t rel = (uint16_t)(s_gatt_chr_top + i);
+            const akn_gatt_chr_t *chr =
+                akn_gatt_model_chr(&s_gatt_model, (uint16_t)(svc->chr_first + rel));
+            if (chr == NULL) {
+                break;
+            }
+            bool selected = rel == s_gatt_chr_sel;
+            uint16_t bg = selected ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+            uint16_t fg = selected ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+            int16_t y = (int16_t)(c.y + 16 + (int16_t)i * GATT_ROW_H);
+            if (selected) {
+                gfx_fill(s, (gfx_rect_t){c.x, y, c.w, GATT_ROW_H}, bg);
+            }
+            char uuid[AKN_GATT_UUID_STR];
+            if (akn_gatt_uuid_str(&chr->uuid, uuid, sizeof uuid) != AKN_OK) {
+                (void)snprintf(uuid, sizeof uuid, "-");
+            }
+            fit_ascii(uuid, cols);
+            (void)gfx_text(s, &gfx_font_mono10, x, y, uuid, fg, bg, true);
+            char props[AKN_GATT_PROPS_STR];
+            if (akn_gatt_props_str(chr->properties, props, sizeof props) != AKN_OK) {
+                (void)snprintf(props, sizeof props, "-");
+            }
+            (void)snprintf(line, sizeof line, "h=%04x %s", (unsigned)chr->val_handle, props);
+            fit_ascii(line, cols);
+            (void)gfx_text(s, &gfx_font_mono10, x, (int16_t)(y + 10), line, fg, bg, true);
+        }
+    }
+    gatt_draw_footer(s, c, cols, "OK: detail  BACK: services");
+}
+
+static void gatt_char_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[96];
+    const akn_gatt_chr_t *chr = gatt_selected_chr();
+    (void)gfx_text(s, &gfx_font_mono10, x, y, "CHARACTERISTIC", AKN_THEME_ACCENT, AKN_THEME_BG,
+                   true);
+    y = (int16_t)(y + 12);
+    if (chr == NULL) {
+        (void)gfx_text(s, &gfx_font_mono10, x, y, "not available", AKN_THEME_FG, AKN_THEME_BG,
+                       true);
+        gatt_draw_footer(s, c, cols, "BACK: chars");
+        return;
+    }
+    char uuid[AKN_GATT_UUID_STR];
+    if (akn_gatt_uuid_str(&chr->uuid, uuid, sizeof uuid) != AKN_OK) {
+        (void)snprintf(uuid, sizeof uuid, "-");
+    }
+    (void)snprintf(line, sizeof line, "UUID %s", uuid);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "HANDLE def=%04x val=%04x", (unsigned)chr->def_handle,
+                   (unsigned)chr->val_handle);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    char props[AKN_GATT_PROPS_STR];
+    if (akn_gatt_props_str(chr->properties, props, sizeof props) != AKN_OK) {
+        (void)snprintf(props, sizeof props, "-");
+    }
+    (void)snprintf(line, sizeof line, "PROPS %s", props);
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    if (s_gatt_read_waiting) {
+        (void)gfx_text(s, &gfx_font_mono10, x, y, "READING...", AKN_THEME_ACTIVE, AKN_THEME_BG,
+                       true);
+        y = (int16_t)(y + 12);
+    } else if (s_gatt_read_done && s_gatt_read_handle == chr->val_handle) {
+        if (s_gatt_read_ok) {
+            char val[AKN_GATT_VALUE_STR];
+            if (akn_gatt_format_value(s_gatt_read_data, s_gatt_read_len, val, sizeof val) !=
+                AKN_OK) {
+                (void)snprintf(val, sizeof val, "-");
+            }
+            (void)snprintf(line, sizeof line, "VAL %s", val);
+            fit_ascii(line, cols);
+            (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_ACTIVE, AKN_THEME_BG, true);
+        } else {
+            (void)gfx_text(s, &gfx_font_mono10, x, y, "READ failed", AKN_THEME_ERROR,
+                           AKN_THEME_BG, true);
+        }
+        y = (int16_t)(y + 12);
+    }
+    bool readable = akn_gatt_props_has_read(chr->properties);
+    gatt_draw_footer(s, c, cols, readable ? "OK: read  BACK: chars" : "no READ prop  BACK: chars");
+}
+
+static void gatt_disconnected_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[96];
+    (void)gfx_text(s, &gfx_font_mono10, x, y, "GATT DISCONNECTED", AKN_THEME_ACCENT, AKN_THEME_BG,
+                   true);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "REASON %s", akn_gatt_disconnect_reason_str(s_gatt.reason));
+    fit_ascii(line, cols);
+    (void)gfx_text(s, &gfx_font_mono10, x, y, line, AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    const char *msg;
+    switch (s_gatt.reason) {
+        case AKN_GATT_DISC_USER:
+            msg = "closed by user";
+            break;
+        case AKN_GATT_DISC_TIMEOUT:
+            msg = "timed out";
+            break;
+        case AKN_GATT_DISC_REMOTE:
+            msg = "device disconnected";
+            break;
+        case AKN_GATT_DISC_ERROR:
+            msg = "connection failed";
+            break;
+        case AKN_GATT_DISC_NONE:
+            msg = "-";
+            break;
+        default:
+            msg = "-";
+            break;
+    }
+    uint16_t fg = (s_gatt.reason == AKN_GATT_DISC_ERROR ||
+                   s_gatt.reason == AKN_GATT_DISC_TIMEOUT)
+                      ? AKN_THEME_ERROR
+                      : AKN_THEME_FG;
+    (void)gfx_text(s, &gfx_font_mono10, x, y, msg, fg, AKN_THEME_BG, true);
+    gatt_draw_footer(s, c, cols, "OK/BACK: scanner");
+}
+
+static bool gatt_event(const akn_event_t *e)
+{
+    if (e->type != AKN_EVT_KEY) {
+        return false;
+    }
+    bool press_or_repeat = e->key.action == AKN_KEY_PRESS || e->key.action == AKN_KEY_REPEAT;
+    bool short_press = e->key.action == AKN_KEY_SHORT;
+    akn_key_t key = (akn_key_t)e->key.key;
+
+    switch (s_mode) {
+        case MODE_GATT_CONNECTING:
+        case MODE_GATT_DISCOVERING:
+            if (short_press && key == AKN_KEY_BACK) {
+                gatt_user_disconnect();
+            }
+            return true;
+        case MODE_GATT_SERVICES:
+            if (key == AKN_KEY_UP || key == AKN_KEY_DOWN) {
+                if (press_or_repeat) {
+                    gatt_service_move(key == AKN_KEY_DOWN ? 1 : -1);
+                }
+                return true;
+            }
+            if (short_press && key == AKN_KEY_OK) {
+                gatt_open_chars();
+                return true;
+            }
+            if (short_press && key == AKN_KEY_BACK) {
+                gatt_user_disconnect();
+                return true;
+            }
+            return true;
+        case MODE_GATT_CHARS:
+            if (key == AKN_KEY_UP || key == AKN_KEY_DOWN) {
+                if (press_or_repeat) {
+                    gatt_chr_move(key == AKN_KEY_DOWN ? 1 : -1);
+                }
+                return true;
+            }
+            if (short_press && key == AKN_KEY_OK) {
+                const akn_gatt_chr_t *chr = gatt_selected_chr();
+                if (chr == NULL) {
+                    akn_buzzer_reject();
+                } else {
+                    AKN_LOGI("ble", "gatt char props=%u", (unsigned)chr->properties);
+                    s_mode = MODE_GATT_CHAR;
+                    akn_buzzer_click();
+                    invalidate_all();
+                }
+                return true;
+            }
+            if (short_press && key == AKN_KEY_BACK) {
+                s_gatt_svc_sel = s_gatt_svc_index;
+                s_mode = MODE_GATT_SERVICES;
+                akn_buzzer_click();
+                invalidate_all();
+                return true;
+            }
+            return true;
+        case MODE_GATT_CHAR:
+            if (short_press && key == AKN_KEY_OK) {
+                gatt_ask_read();
+                return true;
+            }
+            if (short_press && key == AKN_KEY_BACK) {
+                s_mode = MODE_GATT_CHARS;
+                akn_buzzer_click();
+                invalidate_all();
+                return true;
+            }
+            return true;
+        case MODE_GATT_DISCONNECTED:
+            if (short_press && (key == AKN_KEY_OK || key == AKN_KEY_BACK)) {
+                gatt_leave_to_scan();
+            }
+            return true;
+        case MODE_SCAN:
+        case MODE_DETAIL:
+        case MODE_SPAM_SETUP:
+        case MODE_RUNNING:
+        case MODE_STOPPED:
+            break;
+    }
+    return false;
 }
 
 /* ---- events ------------------------------------------------------------------------------ */
@@ -858,10 +1581,17 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
             step_run();
             return true;
         }
+        if (s_gatt_active) {
+            gatt_poll((uint32_t)(akn_hal_now_us() / 1000u));
+            return true;
+        }
         return false;
     }
     if (s_mode == MODE_SCAN) {
         return scan_event(e);
+    }
+    if (s_mode >= MODE_GATT_CONNECTING && s_mode <= MODE_GATT_DISCONNECTED) {
+        return gatt_event(e);
     }
     if (e->type != AKN_EVT_KEY) {
         return false;
@@ -870,7 +1600,9 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
     akn_key_t key = (akn_key_t)e->key.key;
 
     if (s_mode == MODE_DETAIL) {
-        if (e->key.action == AKN_KEY_SHORT && (key == AKN_KEY_BACK || key == AKN_KEY_OK)) {
+        if (e->key.action == AKN_KEY_SHORT && key == AKN_KEY_OK) {
+            ask_gatt_connect();
+        } else if (e->key.action == AKN_KEY_SHORT && key == AKN_KEY_BACK) {
             s_mode = MODE_SCAN;
             devices_refresh();
             invalidate_all();
@@ -947,6 +1679,24 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
         case MODE_STOPPED:
             stopped_render(self, s);
             break;
+        case MODE_GATT_CONNECTING:
+            gatt_progress_render(self, s, false);
+            break;
+        case MODE_GATT_DISCOVERING:
+            gatt_progress_render(self, s, true);
+            break;
+        case MODE_GATT_SERVICES:
+            gatt_services_render(self, s);
+            break;
+        case MODE_GATT_CHARS:
+            gatt_chars_render(self, s);
+            break;
+        case MODE_GATT_CHAR:
+            gatt_char_render(self, s);
+            break;
+        case MODE_GATT_DISCONNECTED:
+            gatt_disconnected_render(self, s);
+            break;
     }
 }
 
@@ -958,6 +1708,22 @@ static akn_err_t app_on_start(void **state)
     memset(&s_ble, 0, sizeof s_ble);
     memset(&s_detail, 0, sizeof s_detail);
     memset(&s_pending_cfg, 0, sizeof s_pending_cfg);
+    memset(&s_gatt_target, 0, sizeof s_gatt_target);
+    memset(&s_gatt_model, 0, sizeof s_gatt_model);
+    akn_gatt_ctrl_init(&s_gatt);
+    s_detail_index = 0u;
+    s_gatt_active = false;
+    s_gatt_read_waiting = false;
+    s_gatt_read_done = false;
+    s_gatt_read_ok = false;
+    s_gatt_read_handle = 0u;
+    s_gatt_read_len = 0u;
+    s_gatt_read_seq_seen = 0u;
+    s_gatt_svc_sel = 0u;
+    s_gatt_svc_top = 0u;
+    s_gatt_svc_index = 0u;
+    s_gatt_chr_sel = 0u;
+    s_gatt_chr_top = 0u;
     ble_spam_ctrl_init(&s_ctrl);
     s_screen = (akn_screen_t){
         .name = "BLE Scanner/Spam",
@@ -994,6 +1760,12 @@ static akn_err_t app_on_start(void **state)
 static void app_on_stop(void *state)
 {
     (void)state;
+    if (s_gatt_active) {
+        akn_ble_gatt_port_cancel();
+        ble_spam_ctrl_connect_end(&s_ctrl);
+        s_gatt_active = false;
+        AKN_LOGI("ble", "gatt disconnect reason=user");
+    }
     if (s_running) {
         (void)ble_spam_ctrl_stop_user(&s_ctrl, akn_hal_now_us());
         s_running = false;

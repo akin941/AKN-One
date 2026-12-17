@@ -1591,6 +1591,20 @@ target_link_options(run_ble_spam_ctrl_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR
 target_link_libraries(run_ble_spam_ctrl_tests PRIVATE unity)
 add_test(NAME akn_ble_spam_ctrl_tests COMMAND run_ble_spam_ctrl_tests)
 
+# akn_ble_gatt's pure GATT explorer core (AKN-0012, ADR-0062): UUID/property
+# formatting, service/characteristic model, lines/value format and the
+# connection state machine with connect/discovery timeouts.
+set(BGATT_INCLUDES ${AKN_COMPONENTS}/akn_ble_gatt/include)
+add_executable(run_ble_gatt_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ble_gatt.c
+    ${AKN_COMPONENTS}/akn_ble_gatt/gatt_core.c
+)
+target_include_directories(run_ble_gatt_tests PRIVATE ${BGATT_INCLUDES})
+target_compile_options(run_ble_gatt_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ble_gatt_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ble_gatt_tests PRIVATE unity)
+add_test(NAME akn_ble_gatt_tests COMMAND run_ble_gatt_tests)
+
 # The real BLE Scanner/Spam app on the 240x240 panel (AKN-0011, ADR-0061):
 # scan list/detail (parsed AD fields and beacon detection), spam setup and
 # confirmation, running counters, BACK stop + scan resume, duration end, TX
@@ -1603,12 +1617,14 @@ add_executable(run_ui_ble_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/akn_ble_attack/adv_policy.c
     ${AKN_COMPONENTS}/akn_ble/ble_adv.c
     ${AKN_COMPONENTS}/akn_ble/ble_svc.c
+    ${AKN_COMPONENTS}/akn_ble_gatt/gatt_core.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_ble.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
     ${UI_PORT_SOURCES}
 )
 target_include_directories(run_ui_ble_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
     ${AKN_COMPONENTS}/akn_ble/include ${AKN_COMPONENTS}/akn_ble_attack/include
+    ${AKN_COMPONENTS}/akn_ble_gatt/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ble)
 target_compile_options(run_ui_ble_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_ble_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})

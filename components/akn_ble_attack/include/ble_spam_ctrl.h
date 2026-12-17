@@ -172,7 +172,17 @@ void ble_spam_ctrl_reset(ble_spam_ctrl_t *c);
 akn_err_t ble_spam_ctrl_scan_begin(ble_spam_ctrl_t *c);
 void ble_spam_ctrl_scan_end(ble_spam_ctrl_t *c);
 
-/* Current radio owner (IDLE/SCAN/ADV). */
+/*
+ * Connection-side radio ownership on the same arbiter (AKN-0012, ADR-0062):
+ * refused while scanning/advertising/connected; scan and advertising are
+ * refused while a connection owns the radio. The app releases the scan
+ * before calling connect_begin and releases the connection before resuming
+ * the scan.
+ */
+akn_err_t ble_spam_ctrl_connect_begin(ble_spam_ctrl_t *c);
+void ble_spam_ctrl_connect_end(ble_spam_ctrl_t *c);
+
+/* Current radio owner (IDLE/SCAN/ADV/CONNECT). */
 ble_radio_mode_t ble_spam_ctrl_radio_mode(const ble_spam_ctrl_t *c);
 
 /* Static labels, never NULL: state, stop reason and mode names

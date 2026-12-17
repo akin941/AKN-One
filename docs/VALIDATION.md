@@ -727,6 +727,27 @@ of emitted advertisements with a phone BLE scanner remains the gate and was not 
 emulator scenarios were not run (registry/launcher references in the TOMLs were updated
 best-effort on top of already stale rows).
 
+AKN-0012 (ADR-0062) adds host-verified evidence for the BLE GATT Explorer inside `app_ble`:
+`test_ble_gatt` covers 16/32/128-bit UUID formatting (including little-endian conversion),
+property decoding for zero/single/combined/all bits, bounded model add/validation/lookup,
+service/characteristic/value lines and the connection state machine (connect/discovery
+timeouts at the exact deadline, wrap-safe deadlines, user cancel, remote/error disconnect,
+invalid transitions); `test_ble_adv_policy` covers the new `BLE_RADIO_CONNECT` arbiter
+refusals (scan and advertising refused while connected and vice versa); `test_ui_ble`
+extends the 240×240 suite with the full GATT flow against the fake client port: explicit
+`connect to <addr>` confirm, scan stop/start, CONNECTING/DISCOVERING screens, service and
+characteristic lists with properties, explicit read confirmation and logged result,
+write-only characteristic refusal, BACK/user cancel, connect and discovery timeouts,
+synchronous connect failure, remote disconnect and no device identifiers in logs.
+`scripts/check_radio_policy.py` allows `ble_gap_connect`/`ble_gap_terminate`/`ble_gap_disc*`/
+`ble_gattc_*` only in `akn_ble_gatt/port` and has new unit tests; the receive transports are
+unchanged. The radio emulator image compiles the fake `akn_ble_gatt` seam (fifth
+substitution, `check_emu_image` contract updated) and the new `test/emu/radio/v10-ble-gatt.toml`
+scenario is written; firmware, kit and radio emulator images build. HIL connect/service
+discovery against an owned BLE peripheral remains the gate and was not run; the new emulator
+scenario was not executed (and `check_emu_image.py --image radio` reports a pre-existing
+`SPIFFS_OBJ_NAME_LEN` difference between the committed root sdkconfig and fresh defaults).
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

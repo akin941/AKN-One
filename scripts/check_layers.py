@@ -77,6 +77,9 @@ LAYERS = {
     # L2 pure BLE advertising builders and policy/arbiter + the NimBLE
     # non-connectable advertising port (AKN-0010, ADR-0053).
     "akn_ble_attack": 3,
+    # L2 pure GATT formatting/model/state-machine core + the NimBLE GATT
+    # client port (AKN-0012, ADR-0062).
+    "akn_ble_gatt": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,

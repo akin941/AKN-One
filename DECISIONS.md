@@ -3988,6 +3988,15 @@ the advertising data setters (`ble_gap_adv_set_data`, `ble_gap_adv_rsp_set_data`
 so identity calls outside that port are findings. The receive transport, its passive scan
 check and its receive-only call set are unchanged.
 
+**Amendment (AKN-0012, ADR-0062).** The BLE GATT client port's calls are named in a new
+`GATT_CALLS` set for `components/akn_ble_gatt/port` only: `ble_gap_connect`,
+`ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc`/`ble_gap_disc_cancel`, the client
+discovery/read prefix `ble_gattc_*`, and the host/identity helpers connection setup needs
+(`ble_hs_synced`, `ble_hs_id_infer_auto`, `ble_hs_mbuf_to_flat`, `esp_bt_controller_get_status`).
+Every other place is a finding, including the GATT component's pure core, the receive
+transports and the attack ports. The receive transport's passive scan check and receive-only
+call set are unchanged.
+
 **Revisit trigger.** A component outside the attack directories needs a transmit call, or a V2
 companion radio changes the policy.
 
@@ -4976,3 +4985,87 @@ remain bounded static/PSRAM memory; no identifiers or payloads are logged.
 mismatch, the scanner table needs more than its bounded capacity on real deployments, or
 the app/controller split needs an explicit stop reason for radio eviction when Wi-Fi or
 another BLE service claims the shared radio.
+
+## ADR-0062 — BLE GATT Explorer: pure formatting/model/state core, audited NimBLE client port and confirmed app flow
+
+**Context.** TASKS.md AKN-0012 (feature 7) needs the ESP32-S3 to connect to an owned BLE
+peripheral, enumerate its GATT services and characteristics with UUIDs and decoded
+properties, optionally read one characteristic explicitly, and disconnect cleanly on
+BACK/timeout. The passive scan transport stays receive-only (ADR-0027/0049), advertising TX
+belongs to the attack port (ADR-0053), the 2.4 GHz radio is single-owner, and the scanner
+app already holds the confirmed target list. The emulator models neither the BT controller
+nor RF, so the GATT port needs its own fake seam; HIL against an owned peripheral is a
+separate physical gate.
+
+**Decision.**
+
+1. **New L3 component `components/akn_ble_gatt`.** `gatt_core.c` is a pure, host-tested
+   core: UUID text formatting (`0xXXXX` for 16-bit, `0xXXXXXXXX` for 32-bit, full dashed
+   lowercase for 128-bit; little-endian 128-bit conversion from NimBLE), property bit-mask
+   decoding into `BROADCAST/READ/WRITE_NO_RSP/WRITE/NOTIFY/INDICATE/SIGNED_WRITE/EXTENDED`,
+   a bounded model (12 services, 32 characteristics, flat arrays with per-service ranges),
+   service/characteristic/value line formatting, and the `IDLE→CONNECTING→DISCOVERING→READY→
+   DISCONNECTED` state machine with wrap-safe 10 s connect/discovery deadlines, user cancel
+   and remote/error disconnect reasons. No ESP-IDF header and no radio call. `check_layers.py`
+   and ARCHITECTURE §10 classify it L3.
+2. **NimBLE client port in `port/ble_gatt_port.c`.** Target-only, lazy host bring-up that
+   reuses the observer transport's session when already enabled; connects to the selected
+   address with `ble_gap_connect` (central role, 10 s duration), discovers all primary
+   services (`ble_gattc_disc_all_svcs`) and each service's characteristics
+   (`ble_gattc_disc_all_chrs`), copies the bounded model and status under a short critical
+   section, and disconnects with `ble_gap_conn_cancel`/`ble_gap_terminate`. One optional
+   `ble_gattc_read` is exposed after explicit user confirmation; there is no write,
+   notify-subscribe, pairing or hidden GATT call in the API. `sdkconfig.defaults` adds
+   `CONFIG_BT_NIMBLE_ROLE_CENTRAL=y` and `CONFIG_BT_CTRL_BLE_MASTER=y` (the host still never
+   starts at boot).
+3. **Radio policy and single-radio arbiter.** `scripts/check_radio_policy.py` allows
+   `ble_gap_connect`, `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`,
+   `ble_gattc_*`, `ble_hs_synced`, `ble_hs_id_infer_auto`, `ble_hs_mbuf_to_flat` and
+   `esp_bt_controller_get_status` only under `components/akn_ble_gatt/port`; the receive
+   transports stay unchanged. The shared arbiter in adv_policy.c gains `BLE_RADIO_CONNECT`:
+   scan and advertising are refused while connected, a connection is refused while scanning
+   or advertising, and only `connect_end()` releases it. The app stops and releases the
+   passive scan before connecting and resumes it after disconnect.
+4. **UI inside `app_ble`.** Device detail gains `OK: GATT explore`; it opens an explicit
+   confirmation (`connect to <addr>`, `owned/target device only`, `scan stops while
+   connected`). Screens: CONNECTING / DISCOVERING (timeout countdown, `BACK: cancel`),
+   SERVICES (UUID, handle range, characteristic count), CHARS (UUID, value handle, decoded
+   properties), CHAR detail (`OK: read` only when READ is set; write-only characteristics
+   refuse with an alert; separate read confirmation dialog; `READING...` then `VAL <hex>`),
+   and DISCONNECTED (`REASON user/timeout/remote/error` with message, `OK/BACK: scanner`).
+   BACK steps up and BACK on SERVICES disconnects; app exit cancels an active connection.
+   Console logs carry indices, handles, counts and the explicit read result only — never
+   addresses, names or UUIDs.
+5. **Tests, emulator seam and docs.** `test_ble_gatt` covers UUIDs, properties, model bounds,
+   lines/values and every state-machine transition/timeout boundary; `test_ble_adv_policy`
+   covers connect arbiter refusals; `test_ui_ble` (240×240) covers the full GATT flow,
+   read confirm/result, write-only refusal, user cancel, connect/discovery timeouts,
+   synchronous failure, remote disconnect and the no-identifier log scan. The radio
+   emulator image gets a fifth substitution, `akn_ble_gatt` from
+   `test/emu/radio_image/components/` (fake port with the production pure core), with the
+   `check_emu_image.py` contract/tests updated and scenario `test/emu/radio/v10-ble-gatt.toml`).
+   `docs/ble-format.md`, SECURITY_SCOPE §3.3/§8, README, V1_PLAN, ARCHITECTURE and VALIDATION
+   stay in sync.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Put connect/discovery formatting and state transitions in the app | Pure host-testable core keeps UUID/property/model/timeout behaviour deterministic without UI, NimBLE or a radio. |
+| Give the GATT client its own transport directory or reuse `akn_ble_transport` | The scan transport is receive-only by policy; a separate `akn_ble_gatt` component with its own port and policy allowance keeps the receive-only guarantee intact and is classified as an observation/defence tool rather than an attack port. |
+| Expose GATT write/notify-subscribe or pairing | Out of scope and risky: explicit read is the only operation needed; keeping the port API free of writes prevents hidden side effects and matches SECURITY_SCOPE §3.3. |
+| Allow scanning while connected | The ESP32-S3 has one 2.4 GHz radio; the same arbiter refuses scan during connect and the app stops/releases the scan first. |
+| Compile the GATT port into the production image without a fake seam | The emulator has no BT controller; an explicit fake seam in the radio image keeps the fake path contract-checked and separate from the real port. |
+
+**Consequences.** Feature 7 is host-verified (UUID/property/model/state tests, 240×240 UI
+flow including confirm/read/timeouts/errors, radio/layer policy and emulator-contract tests,
+firmware, kit and radio emulator builds). The new emulator scenario was written but not
+executed; HIL connect/service discovery against an owned BLE peripheral has not been run
+and is not claimed. `check_emu_image.py --image radio` reports a pre-existing
+`SPIFFS_OBJ_NAME_LEN` difference between the committed root sdkconfig and fresh defaults,
+unrelated to this change. Model/status memory is bounded static/PSRAM; no device identity
+is logged.
+
+**Revisit trigger.** HIL shows a real peripheral needs a different connection parameter,
+MTU/notification handling, or a larger service/characteristic table; or the product needs
+authenticated reads/writes, which requires its own ADR and security review.

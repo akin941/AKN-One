@@ -397,6 +397,27 @@ single radio (no scan spam concurrently).
 **Acceptance.** Connect/discover/disconnect flows; services and characteristics listed with
 properties; timeout/stop; errors shown.
 
+**Delivered (AKN-0012, ADR-0062).** New L3 `components/akn_ble_gatt`: pure `gatt_core.c`
+formats 16/32/128-bit UUIDs (`0xXXXX` short, full 128-bit dashed), decodes the 8 property
+bits (`BROADCAST/READ/WRITE_NO_RSP/WRITE/NOTIFY/INDICATE/SIGNED_WRITE/EXTENDED`), keeps a
+bounded 12-service/32-characteristic model, formats list/value lines and runs the
+`IDLE→CONNECTING→DISCOVERING→READY→DISCONNECTED` state machine with 10 s connect and
+discovery timeouts (wrap-safe), user cancel and remote/error disconnect. The NimBLE client
+port in `port/` uses a lazily started host (`CONFIG_BT_NIMBLE_ROLE_CENTRAL=y`,
+`CONFIG_BT_CTRL_BLE_MASTER=y`), connects with `ble_gap_connect`, discovers with
+`ble_gattc_disc_all_svcs`/`ble_gattc_disc_all_chrs`, performs one explicit confirmed
+`ble_gattc_read` (no writes, pairing, notify-subscribe or hidden GATT calls), and disconnects
+with `ble_gap_conn_cancel`/`ble_gap_terminate`. The radio policy allows those calls only in
+`akn_ble_gatt/port`; the shared arbiter gained `BLE_RADIO_CONNECT` so the passive scan stops
+while connected and resumes after disconnect. The `app_ble` scanner detail opens
+`GATT explore` with a `connect to <addr>` confirmation, service list, characteristic list
+with properties, explicit read confirmation and result, timeout/disconnect messages, and no
+device identifiers in logs. Host suites `test_ble_gatt` (UUID/properties/model/lines/state)
+and extended `test_ble_adv_policy`/`test_ui_ble` (240×240 full flow, timeouts, cancel,
+errors, log scan) pass; the radio emulator image substitutes `akn_ble_gatt` with a fake port
+(fifth substitution) and ships `test/emu/radio/v10-ble-gatt.toml`. HIL against an owned BLE
+peripheral remains the gate.
+
 ### Feature 8 — NFC/RFID ISO14443A Toolkit (AKN-0013, AKN-0014)
 
 **Goal.** Identify UID/ATQA/SAK; Type 2 NDEF read/write; MIFARE Classic dictionary auth,

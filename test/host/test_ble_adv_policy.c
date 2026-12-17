@@ -109,6 +109,39 @@ static void test_arbiter_scan_and_adv_are_mutually_exclusive(void)
     TEST_ASSERT_EQUAL(AKN_ERR_STATE, ble_radio_adv_stop(&a, 2000u));
 }
 
+static void test_arbiter_connect_blocks_scan_and_advertising(void)
+{
+    ble_radio_arbiter_t a;
+    ble_radio_arbiter_init(&a);
+    ble_adv_effective_t eff;
+    ble_adv_request_t r = req(200, 5000, 2);
+
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_radio_connect_begin(NULL));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_radio_connect_begin(&a));
+    TEST_ASSERT_EQUAL(BLE_RADIO_CONNECT, ble_radio_mode(&a));
+    /* One radio: scan and advertising are refused while connected. */
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, ble_radio_scan_begin(&a));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, ble_radio_adv_begin(&a, &r, 0u, &eff));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, ble_radio_connect_begin(&a));
+    /* scan_end/adv_stop never release the connection's ownership. */
+    ble_radio_scan_end(&a);
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, ble_radio_adv_stop(&a, 0u));
+    TEST_ASSERT_EQUAL(BLE_RADIO_CONNECT, ble_radio_mode(&a));
+    ble_radio_connect_end(&a);
+    TEST_ASSERT_EQUAL(BLE_RADIO_IDLE, ble_radio_mode(&a));
+    ble_radio_connect_end(&a); /* idempotent */
+
+    /* Connection is refused while scanning or advertising owns the radio. */
+    TEST_ASSERT_EQUAL(AKN_OK, ble_radio_scan_begin(&a));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, ble_radio_connect_begin(&a));
+    ble_radio_scan_end(&a);
+    TEST_ASSERT_EQUAL(AKN_OK, ble_radio_adv_begin(&a, &r, 0u, &eff));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, ble_radio_connect_begin(&a));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_radio_adv_stop(&a, 100u));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_radio_connect_begin(&a));
+    ble_radio_connect_end(&a);
+}
+
 static void test_arbiter_uses_policy_clamped_duration_and_expires(void)
 {
     ble_radio_arbiter_t a;
@@ -189,6 +222,7 @@ int main(void)
     RUN_TEST(test_policy_interval_units_round_up);
     RUN_TEST(test_policy_rejects_null_and_zero);
     RUN_TEST(test_arbiter_scan_and_adv_are_mutually_exclusive);
+    RUN_TEST(test_arbiter_connect_blocks_scan_and_advertising);
     RUN_TEST(test_arbiter_uses_policy_clamped_duration_and_expires);
     RUN_TEST(test_arbiter_burst_budget);
     RUN_TEST(test_arbiter_restart_cool_down_and_rate_window);

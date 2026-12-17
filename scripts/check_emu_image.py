@@ -9,12 +9,12 @@ TASKS.md AKN-0201), the NFC transport (ADR-0020 §3, AKN-0402), the module
 EEPROM transport (ADR-0021 §6, AKN-0502), the Sub-GHz transport (ADR-0022 §3,
 AKN-0601) and the lab transport (ADR-0023 §2, AKN-0701: the fifth and last);
     its partition table is production's plus partitions of its own.
-  radio (build/emu-radio, test/emu/radio_image) — four substitutions: the Wi-Fi
-    and BLE transports (ADR-0032, AKN-1007) and the BLE advertising port
-    (ADR-0053, AKN-0010) from test/emu/radio_image/components/, and the storage
-    medium (ADR-0033, AKN-1008) from the storage image's own directory (one
-    source, two images); its partition table is production's plus the `emufat`
-    row and nothing else.
+  radio (build/emu-radio, test/emu/radio_image) — five substitutions: the Wi-Fi
+    and BLE transports (ADR-0032, AKN-1007), the BLE advertising port
+    (ADR-0053, AKN-0010) and the BLE GATT client port (ADR-0062, AKN-0012) from
+    test/emu/radio_image/components/, and the storage medium (ADR-0033, AKN-1008)
+    from the storage image's own directory (one source, two images); its
+    partition table is production's plus the `emufat` row and nothing else.
   lf (build/emu-lf, test/emu/lf_image) — three substitutions: the LF module transport
     (ADR-0035, AKN-1104) from test/emu/lf_image/components/, and the module EEPROM
     transport and the storage medium from the storage image's own directories; its
@@ -65,8 +65,8 @@ SUBSTITUTE_DIRS = {name: "test/emu/storage_image/components/" + name for name in
 # medium by name (built from the storage image's directory); ADR-0053 added the BLE
 # advertising port's fake seam. Exactly these four.
 RADIO_SUBSTITUTED = ("akn_wifi_transport", "akn_ble_transport", "akn_ble_attack",
-                     "akn_storage_medium")
-RADIO_MAX_SUBSTITUTIONS = 4
+                     "akn_ble_gatt", "akn_storage_medium")
+RADIO_MAX_SUBSTITUTIONS = 5
 RADIO_EXTRA_PARTITIONS = ("emufat",)  # ADR-0033 §2: the medium's volume, nothing else
 # ADR-0035 §3: the LF test image's own allowlist. The LF transport from its own directory; the
 # module EEPROM transport and the storage medium by name from the storage image's directories.
@@ -91,7 +91,8 @@ def contract(image):
     must come from, and whether the partition table may add rows. Read at call time,
     so a contract is never cached apart from its constants."""
     if image == "radio":
-        names, cap, adr = RADIO_SUBSTITUTED, RADIO_MAX_SUBSTITUTIONS, "ADR-0032/ADR-0033/ADR-0053"
+        names, cap, adr = (RADIO_SUBSTITUTED, RADIO_MAX_SUBSTITUTIONS,
+               "ADR-0032/ADR-0033/ADR-0053/ADR-0062")
         extra_names = RADIO_EXTRA_PARTITIONS
     elif image == "lf":
         names, cap, adr = LF_SUBSTITUTED, LF_MAX_SUBSTITUTIONS, "ADR-0035"

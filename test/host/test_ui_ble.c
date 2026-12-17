@@ -16,6 +16,7 @@
 
 #include "akn_app.h"
 #include "akn_ble_attack.h"
+#include "akn_ble_gatt.h"
 #include "akn_display.h"
 #include "akn_event.h"
 #include "akn_hal_host_control.h"
@@ -225,7 +226,9 @@ static void test_scanner_detail_and_spam_run(void)
     ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 128, "BEACON -",
                                AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 144,
-                               "OK/BACK: scanner", AKN_THEME_FG, AKN_THEME_BG);
+                               "OK: GATT explore", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 156,
+                               "BACK: scanner", AKN_THEME_FG, AKN_THEME_BG);
     press(AKN_KEY_BACK); /* detail -> scanner */
 
     /* Device 2: iBeacon detection from manufacturer data 0x004C/0x0215. */
@@ -479,10 +482,275 @@ static void test_duration_end_error_and_exit(void)
     assert_no_identifiers();
 }
 
+
+static void make_gatt_model(akn_gatt_model_t *m)
+{
+    akn_gatt_model_init(m);
+    akn_gatt_uuid_t u;
+    akn_gatt_uuid_from_u16(&u, 0x1800u);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_gatt_model_add_service(m, &u, 0x0001u, 0x0009u));
+    akn_gatt_uuid_from_u16(&u, 0x2A00u);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_gatt_model_add_char(m, 0u, &u, 0x0003u, 0x0004u,
+                                                      AKN_GATT_PROP_READ | AKN_GATT_PROP_WRITE));
+    akn_gatt_uuid_from_u16(&u, 0x2A01u);
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_gatt_model_add_char(m, 0u, &u, 0x0005u, 0x0006u, AKN_GATT_PROP_READ));
+    akn_gatt_uuid_from_u16(&u, 0x2A02u);
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      akn_gatt_model_add_char(m, 0u, &u, 0x0007u, 0x0008u, AKN_GATT_PROP_WRITE));
+    akn_gatt_uuid_from_u16(&u, 0x180Fu);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_gatt_model_add_service(m, &u, 0x000Au, 0x000Fu));
+    akn_gatt_uuid_from_u16(&u, 0x2A19u);
+    TEST_ASSERT_EQUAL(AKN_OK, akn_gatt_model_add_char(
+                                  m, 1u, &u, 0x000Bu, 0x000Cu,
+                                  AKN_GATT_PROP_READ | AKN_GATT_PROP_NOTIFY));
+}
+
+static void gatt_text(const char *screen, int16_t y, const char *text, uint16_t fg)
+{
+    ui_port_narrow_assert_text(screen, &gfx_font_mono10, AKN_THEME_TEXT_X, y, text, fg,
+                               AKN_THEME_BG);
+}
+
+static void test_gatt_explore_read_and_disconnect(void)
+{
+    akn_gatt_model_t model;
+    make_gatt_model(&model);
+    begin();
+    ui_port_ble_gatt_set_model(&model);
+
+    /* Device 1 detail -> explicit GATT connect confirmation naming the target. */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt confirm dev=1 type=1"));
+    ui_port_narrow_assert_dialog(
+        "gatt_confirm", "Connect to BLE device?",
+        "connect to 55:44:33:22:11:00\nowned/target device only\n"
+        "scan stops while connected",
+        "OK: confirm  BACK: cancel");
+    TEST_ASSERT_EQUAL_UINT(0u, ui_port_ble_gatt_connects());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+
+    /* Cancelling the dialog leaves the scanner untouched. */
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_EQUAL_UINT(0u, ui_port_ble_gatt_connects());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+
+    press(AKN_KEY_OK); /* dialog again */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_connects());
+    TEST_ASSERT_EQUAL_INT(1, ui_port_ble_stops());
+    TEST_ASSERT_FALSE(ui_port_ble_running());
+    TEST_ASSERT_TRUE(ui_port_ble_tick_running());
+    TEST_ASSERT_EQUAL_UINT8(1u, ui_port_ble_gatt_last_addr_type());
+    const uint8_t *addr = ui_port_ble_gatt_last_addr();
+    static const uint8_t want_addr[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_addr, addr, 6u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt connect started type=1"));
+
+    ui_port_narrow_assert_inside("connecting", true);
+    gatt_text("connecting", 20, "GATT CONNECT", AKN_THEME_ACCENT);
+    gatt_text("connecting", 32, "ADDR 55:44:33:22:11:00", AKN_THEME_FG);
+    gatt_text("connecting", 44, "TYPE random", AKN_THEME_FG);
+    gatt_text("connecting", 56, "CONNECTING...", AKN_THEME_ACTIVE);
+    gatt_text("connecting", 68, "timeout 10s", AKN_THEME_FG);
+    gatt_text("connecting", 80, "scan off while connected", AKN_THEME_FG);
+    gatt_text("connecting", 228, "BACK: cancel", AKN_THEME_FG);
+
+    ui_port_ble_gatt_step_discovering();
+    publish_tick(3000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt connected"));
+    gatt_text("discovering", 20, "GATT DISCOVER", AKN_THEME_ACCENT);
+    gatt_text("discovering", 56, "DISCOVERING services...", AKN_THEME_ACTIVE);
+
+    ui_port_ble_gatt_step_ready();
+    publish_tick(3000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt ready services=2 chrs=4"));
+    gatt_text("services", 20, "GATT services=2", AKN_THEME_ACCENT);
+    ui_port_narrow_assert_text("services", &gfx_font_mono10, AKN_THEME_TEXT_X, 32, "0x1800",
+                               AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    ui_port_narrow_assert_text("services", &gfx_font_mono10, AKN_THEME_TEXT_X, 42,
+                               "h=0001-0009 n=3", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    gatt_text("services", 56, "0x180f", AKN_THEME_FG);
+    gatt_text("services", 66, "h=000a-000f n=1", AKN_THEME_FG);
+    gatt_text("services", 228, "OK: chars  BACK: disconnect", AKN_THEME_FG);
+
+    /* Service list navigation selects the second service, then back. */
+    press(AKN_KEY_DOWN);
+    ui_port_narrow_assert_text("services2", &gfx_font_mono10, AKN_THEME_TEXT_X, 56, "0x180f",
+                               AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    ui_port_narrow_assert_text("services2", &gfx_font_mono10, AKN_THEME_TEXT_X, 32, "0x1800",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_UP);
+
+    press(AKN_KEY_OK); /* service 0 -> characteristics */
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt service sel=0 chrs=3"));
+    gatt_text("chars", 20, "SVC 0 chrs=3", AKN_THEME_ACCENT);
+    ui_port_narrow_assert_text("chars", &gfx_font_mono10, AKN_THEME_TEXT_X, 32, "0x2a00",
+                               AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    ui_port_narrow_assert_text("chars", &gfx_font_mono10, AKN_THEME_TEXT_X, 42,
+                               "h=0004 READ WRITE", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    gatt_text("chars", 56, "0x2a01", AKN_THEME_FG);
+    gatt_text("chars", 66, "h=0006 READ", AKN_THEME_FG);
+    gatt_text("chars", 80, "0x2a02", AKN_THEME_FG);
+    gatt_text("chars", 90, "h=0008 WRITE", AKN_THEME_FG);
+    gatt_text("chars", 228, "OK: detail  BACK: services", AKN_THEME_FG);
+
+    press(AKN_KEY_OK); /* char detail */
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt char props=10"));
+    gatt_text("char", 20, "CHARACTERISTIC", AKN_THEME_ACCENT);
+    gatt_text("char", 32, "UUID 0x2a00", AKN_THEME_FG);
+    gatt_text("char", 44, "HANDLE def=0003 val=0004", AKN_THEME_FG);
+    gatt_text("char", 56, "PROPS READ WRITE", AKN_THEME_FG);
+    gatt_text("char", 228, "OK: read  BACK: chars", AKN_THEME_FG);
+
+    /* Read is explicit: a confirmation dialog names the handle first. */
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("read_confirm", "Read characteristic?",
+                                 "handle=0x0004\nexplicit read only",
+                                 "OK: confirm  BACK: cancel");
+    TEST_ASSERT_EQUAL_UINT(0u, ui_port_ble_gatt_reads());
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt read confirm handle=4"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt read start handle=4"));
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_reads());
+    TEST_ASSERT_EQUAL_UINT16(0x0004u, ui_port_ble_gatt_last_read_handle());
+    gatt_text("reading", 68, "READING...", AKN_THEME_ACTIVE);
+
+    static const uint8_t ch_value[3] = {0x41u, 0x4Bu, 0x4Eu};
+    ui_port_ble_gatt_step_read(true, 0x0004u, ch_value, sizeof ch_value);
+    publish_tick(3000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt read result ok=1 handle=4 len=3 data=414b4e"));
+    gatt_text("read_done", 68, "VAL 414b4e", AKN_THEME_ACTIVE);
+
+    /* Write-only characteristic: no read started, explicit refusal. */
+    press(AKN_KEY_BACK); /* char -> chars */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK); /* char 2 */
+    gatt_text("char_write", 32, "UUID 0x2a02", AKN_THEME_FG);
+    gatt_text("char_write", 44, "HANDLE def=0007 val=0008", AKN_THEME_FG);
+    gatt_text("char_write", 56, "PROPS WRITE", AKN_THEME_FG);
+    gatt_text("char_write", 228, "no READ prop  BACK: chars", AKN_THEME_FG);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt read refused no-read"));
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_reads());
+    press(AKN_KEY_OK); /* close alert */
+
+    /* BACK disconnects cleanly, then BACK returns to the scanner and scan resumes. */
+    press(AKN_KEY_BACK); /* chars */
+    press(AKN_KEY_BACK); /* services */
+    press(AKN_KEY_BACK); /* disconnect */
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt disconnect reason=user"));
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_cancels());
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    gatt_text("disconnected", 20, "GATT DISCONNECTED", AKN_THEME_ACCENT);
+    gatt_text("disconnected", 32, "REASON user", AKN_THEME_FG);
+    gatt_text("disconnected", 44, "closed by user", AKN_THEME_FG);
+    gatt_text("disconnected", 228, "OK/BACK: scanner", AKN_THEME_FG);
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt closed"));
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    TEST_ASSERT_EQUAL_INT(2, ui_port_ble_starts());
+    assert_no_identifiers();
+}
+
+static void test_gatt_timeout_cancel_and_errors(void)
+{
+    akn_gatt_model_t model;
+    make_gatt_model(&model);
+    begin();
+    ui_port_ble_gatt_set_model(&model);
+
+    /* Synchronous connect failure: alert and scan resume, no tick left running. */
+    ui_port_ble_gatt_fail_connect(AKN_ERR_IO);
+    press(AKN_KEY_OK); /* detail */
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm -> fail */
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_connects());
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt connect failed: I/O error"));
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    press(AKN_KEY_OK); /* close alert */
+
+    /* BACK while CONNECTING cancels immediately. */
+    ui_port_ble_gatt_fail_connect(AKN_OK);
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_EQUAL_UINT(2u, ui_port_ble_gatt_connects());
+    TEST_ASSERT_TRUE(ui_port_ble_tick_running());
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt disconnect reason=user"));
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_gatt_cancels());
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    gatt_text("user_cancel", 20, "GATT DISCONNECTED", AKN_THEME_ACCENT);
+    gatt_text("user_cancel", 32, "REASON user", AKN_THEME_FG);
+    gatt_text("user_cancel", 44, "closed by user", AKN_THEME_FG);
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    TEST_ASSERT_EQUAL_INT(3, ui_port_ble_starts());
+
+    /* Connect timeout after 10 s (10000 ms), not one ms before. */
+    press(AKN_KEY_OK); /* detail */
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_EQUAL_UINT(3u, ui_port_ble_gatt_connects());
+    publish_tick(12999000u);
+    TEST_ASSERT_FALSE(ui_port_log_contains("gatt timeout"));
+    publish_tick(13000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt timeout state=connecting"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt disconnect reason=timeout"));
+    TEST_ASSERT_EQUAL_UINT(2u, ui_port_ble_gatt_cancels());
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    gatt_text("timeout_connecting", 20, "GATT DISCONNECTED", AKN_THEME_ACCENT);
+    gatt_text("timeout_connecting", 32, "REASON timeout", AKN_THEME_FG);
+    gatt_text("timeout_connecting", 44, "timed out", AKN_THEME_ERROR);
+    press(AKN_KEY_OK); /* leave to scanner */
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+
+    /* Discovery timeout after 10 s once connected. */
+    press(AKN_KEY_OK); /* detail */
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_EQUAL_UINT(4u, ui_port_ble_gatt_connects());
+    ui_port_ble_gatt_step_discovering();
+    publish_tick(13000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt connected"));
+    gatt_text("discover_timeout", 20, "GATT DISCOVER", AKN_THEME_ACCENT);
+    gatt_text("discover_timeout", 56, "DISCOVERING services...", AKN_THEME_ACTIVE);
+    publish_tick(23000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt timeout state=discovering"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt disconnect reason=timeout"));
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+
+    /* Remote disconnect while READY is reported and the tick stops. */
+    press(AKN_KEY_OK); /* detail */
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    ui_port_ble_gatt_step_discovering();
+    publish_tick(23000000u);
+    ui_port_ble_gatt_step_ready();
+    publish_tick(23000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt ready services=2 chrs=4"));
+    ui_port_ble_gatt_step_disconnect(AKN_GATT_PORT_REASON_REMOTE);
+    publish_tick(23000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: gatt disconnect reason=remote"));
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    gatt_text("remote", 20, "GATT DISCONNECTED", AKN_THEME_ACCENT);
+    gatt_text("remote", 32, "REASON remote", AKN_THEME_FG);
+    gatt_text("remote", 44, "device disconnected", AKN_THEME_FG);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    assert_no_identifiers();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_scanner_detail_and_spam_run);
     RUN_TEST(test_duration_end_error_and_exit);
+    RUN_TEST(test_gatt_explore_read_and_disconnect);
+    RUN_TEST(test_gatt_timeout_cancel_and_errors);
     return UNITY_END();
 }

@@ -5,6 +5,9 @@
 idf_component_register(
     SRCS
         "ble_attack_port_fake.c"
+        "../../../../../components/akn_ble_attack/adv_build.c"
+        "../../../../../components/akn_ble_attack/adv_policy.c"
+        "../../../../../components/akn_ble_attack/ble_spam_ctrl.c"
     INCLUDE_DIRS
         "../../../../../components/akn_ble_attack/include"
     REQUIRES

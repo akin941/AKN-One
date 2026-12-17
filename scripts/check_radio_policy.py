@@ -15,6 +15,11 @@ every transmit primitive in the tree. The policy is:
     802.11 transmit call (`esp_wifi_80211_tx`) and the BLE advertising/data/identity calls
     (`ble_gap_adv_*`, `ble_hs_*`, ADR-0053) are allowed in those attack ports alone;
     anywhere else they are findings.
+  * The BLE GATT client port (`components/akn_ble_gatt/port/`, AKN-0012, ADR-0062) is the
+    only place allowed to call the connection/GATT-client primitives: `ble_gap_connect`,
+    `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`, `ble_gattc_*` and the
+    identity/host helpers that connection setup needs. The GATT component's pure core and
+    every other component stay free of them; the receive transports stay unchanged.
   * Pure attack cores (an attack component outside its `port/` directory) must stay free of
     ESP-IDF headers and radio calls: they build bytes and nothing else.
   * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
@@ -34,6 +39,8 @@ from pathlib import Path
 WIFI_RX = "components/akn_wifi_transport"
 BLE_RX = "components/akn_ble_transport"
 ATTACK_DIRS = ("components/akn_wifi_attack", "components/akn_ble_attack")
+GATT_DIR = "components/akn_ble_gatt"
+GATT_PORT = GATT_DIR + "/port"
 
 # Receive-side call set: name -> transport directory it may live in.
 RX_CALLS = {
@@ -82,6 +89,28 @@ TX_CALLS = {
     "ble_hs_id_copy_addr": ATTACK_DIRS[1],
     "esp_bt_controller_get_status": ATTACK_DIRS[1],
 }
+
+# Calls shared by the GATT port and another allowed directory (AKN-0012).
+GATT_CALLS = (
+    "ble_gap_connect",
+    "ble_gap_terminate",
+    "ble_gap_conn_cancel",
+    "ble_gap_disc",
+    "ble_gap_disc_cancel",
+    "ble_hs_synced",
+    "ble_hs_id_infer_auto",
+    "ble_hs_mbuf_to_flat",
+    "esp_bt_controller_get_status",
+)
+
+# Client-side GATT calls and discovery-group calls are allowed only in the GATT port;
+# the port's exact list above covers the connect/terminate/identity calls, and any
+# ble_gattc_* / ble_gap_disc* name is permitted in that directory alone (AKN-0012).
+GATT_PREFIXES = ("ble_gattc_", "ble_gap_disc")
+
+
+def is_gatt_call(name):
+    return name.startswith(GATT_PREFIXES)
 
 RADIO_CALL = re.compile(
     r"\b((?:esp_wifi|esp_now|ble_gap|ble_gattc|ble_gatts|ble_hs|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
@@ -171,12 +200,16 @@ def check(root):
                 continue  # already reported above
             ok_rx = name in RX_CALLS and in_dir(rel, RX_CALLS[name])
             ok_tx = name in TX_CALLS and in_dir(rel, TX_CALLS[name])
-            if ok_rx or ok_tx:
+            ok_gatt = (in_dir(rel, GATT_PORT) and
+                       (name in GATT_CALLS or is_gatt_call(name)))
+            if ok_rx or ok_tx or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
             elif name in TX_CALLS:
                 findings.append(f"{where}: transmit call '{name}' outside {TX_CALLS[name]}")
+            elif name in GATT_CALLS or is_gatt_call(name):
+                findings.append(f"{where}: GATT client call '{name}' outside {GATT_PORT}")
             else:
                 findings.append(f"{where}: radio call '{name}' is not on the radio policy list")
 
@@ -218,7 +251,8 @@ def main(argv=None):
             print("  " + f, file=sys.stderr)
         return 1
     print(f"OK: radio policy ({len(RX_CALLS)} receive calls in their transports, "
-          f"{len(TX_CALLS)} transmit calls in the attack ports only).")
+          f"{len(TX_CALLS)} transmit calls in the attack ports only, "
+          f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only).")
     return 0
 
 

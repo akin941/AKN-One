@@ -117,6 +117,45 @@ class CheckRadioPolicy(unittest.TestCase):
                    "void f(void) { ble_gap_adv_set_fields(&fields); }\n")
         self.assertTrue(any("ble_gap_adv_set_fields" in f for f in self.t.findings()))
 
+    def test_gatt_client_port_calls_allowed_only_in_gatt_port(self):
+        self.t.put("components/akn_ble_gatt/port/ble_gatt_port.c",
+                   "void f(void) { ble_gap_connect(0, &a, 0, &p, cb, NULL); "
+                   "ble_gap_terminate(1, 0x13); ble_gap_conn_cancel(); "
+                   "ble_gap_disc(0, 0, &d, cb, NULL); ble_gap_disc_cancel(); "
+                   "ble_gattc_disc_all_svcs(1, cb, NULL); "
+                   "ble_gattc_disc_all_chrs(1, 0, 1, cb, NULL); "
+                   "ble_gattc_read(1, 2, cb, NULL); "
+                   "ble_hs_mbuf_to_flat(m, b, 16, &n); }\n")
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_ble_gatt/gatt_core.c",
+                   "void g(void) { ble_gattc_read(1, 2, cb, NULL); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("ble_gattc_read" in f and
+                            "outside components/akn_ble_gatt/port" in f for f in found))
+        self.t.put("components/akn_ble_attack/port/ble_attack_port.c",
+                   "void h(void) { ble_gattc_read(1, 2, cb, NULL); }\n")
+        self.assertTrue(any("ble_gattc_read" in f and
+                            "outside components/akn_ble_gatt/port" in f
+                            for f in self.t.findings()))
+
+    def test_gatt_connect_refused_in_receive_transport_and_attack_port(self):
+        self.t.put("components/akn_ble_transport/x.c",
+                   "void f(void) { ble_gap_connect(0, &a, 0, &p, cb, NULL); }\n")
+        self.assertTrue(any("ble_gap_connect" in f and "receive-only transport" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_ble_attack/port/ble_attack_port.c",
+                   "void f(void) { ble_gap_connect(0, &a, 0, &p, cb, NULL); }\n")
+        self.assertTrue(any("ble_gap_connect" in f and
+                            "outside components/akn_ble_gatt/port" in f
+                            for f in self.t.findings()))
+
+    def test_gatt_port_cannot_advertise(self):
+        self.t.put("components/akn_ble_gatt/port/ble_gatt_port.c",
+                   "void f(void) { ble_gap_adv_start(0, NULL, 0, &p, cb, NULL); }\n")
+        self.assertTrue(any("ble_gap_adv_start" in f and
+                            "outside components/akn_ble_attack" in f
+                            for f in self.t.findings()))
+
     def test_unlisted_radio_call_refused(self):
         self.t.put("components/akn_wifi_transport/x.c",
                    "void f(void) { esp_wifi_set_max_tx_power(80); }\n")

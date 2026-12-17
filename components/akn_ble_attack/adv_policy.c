@@ -61,8 +61,8 @@ akn_err_t ble_radio_scan_begin(ble_radio_arbiter_t *a)
     if (a == NULL) {
         return AKN_ERR_INVALID_ARG;
     }
-    if (a->mode == BLE_RADIO_ADV) {
-        return AKN_ERR_BUSY; /* one radio: advertising owns it */
+    if (a->mode != BLE_RADIO_IDLE && a->mode != BLE_RADIO_SCAN) {
+        return AKN_ERR_BUSY; /* one radio: advertising or a connection owns it */
     }
     a->mode = BLE_RADIO_SCAN;
     return AKN_OK;
@@ -71,6 +71,25 @@ akn_err_t ble_radio_scan_begin(ble_radio_arbiter_t *a)
 void ble_radio_scan_end(ble_radio_arbiter_t *a)
 {
     if (a != NULL && a->mode == BLE_RADIO_SCAN) {
+        a->mode = BLE_RADIO_IDLE;
+    }
+}
+
+akn_err_t ble_radio_connect_begin(ble_radio_arbiter_t *a)
+{
+    if (a == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (a->mode != BLE_RADIO_IDLE) {
+        return AKN_ERR_BUSY;
+    }
+    a->mode = BLE_RADIO_CONNECT;
+    return AKN_OK;
+}
+
+void ble_radio_connect_end(ble_radio_arbiter_t *a)
+{
+    if (a != NULL && a->mode == BLE_RADIO_CONNECT) {
         a->mode = BLE_RADIO_IDLE;
     }
 }
@@ -84,11 +103,8 @@ akn_err_t ble_radio_adv_begin(ble_radio_arbiter_t *a, const ble_adv_request_t *r
     ble_adv_effective_t eff;
     AKN_CHECK_RET(ble_adv_policy_apply(req, &eff));
 
-    if (a->mode == BLE_RADIO_SCAN) {
-        return AKN_ERR_BUSY; /* passive scan owns the radio */
-    }
-    if (a->mode == BLE_RADIO_ADV) {
-        return AKN_ERR_BUSY; /* already advertising */
+    if (a->mode != BLE_RADIO_IDLE) {
+        return AKN_ERR_BUSY; /* scan, advertising or a connection owns the radio */
     }
     if (a->adv_started_once &&
         (uint32_t)(now_ms - a->adv_last_stop_ms) < AKN_BLE_ADV_MIN_RESTART_GAP_MS) {

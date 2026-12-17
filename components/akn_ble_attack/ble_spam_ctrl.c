@@ -380,6 +380,21 @@ void ble_spam_ctrl_scan_end(ble_spam_ctrl_t *c)
     }
 }
 
+akn_err_t ble_spam_ctrl_connect_begin(ble_spam_ctrl_t *c)
+{
+    if (c == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return ble_radio_connect_begin(&c->radio);
+}
+
+void ble_spam_ctrl_connect_end(ble_spam_ctrl_t *c)
+{
+    if (c != NULL) {
+        ble_radio_connect_end(&c->radio);
+    }
+}
+
 ble_radio_mode_t ble_spam_ctrl_radio_mode(const ble_spam_ctrl_t *c)
 {
     return c == NULL ? BLE_RADIO_IDLE : ble_radio_mode(&c->radio);

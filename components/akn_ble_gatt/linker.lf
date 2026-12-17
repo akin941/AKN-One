@@ -1,0 +1,7 @@
+# The GATT port's discovered model (bounded services/characteristics) lives in
+# PSRAM like the BLE scanner table (ADR-0031); host tests ignore this fragment.
+[mapping:akn_ble_gatt_extram]
+archive: libakn_ble_gatt.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        akn_ble_gatt:s_model (extram_bss)

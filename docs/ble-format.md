@@ -1,13 +1,16 @@
-# BLE advertising payloads and TX limits — AKN-0010
+# BLE advertising payloads, TX limits and GATT explorer — AKN-0010 / AKN-0012
 
-> **Status (AKN ONE V1):** infrastructure (AKN-0010) plus the scanner and spam app (AKN-0011).
-> Pure builders, policy/arbiter and spam controller live in `components/akn_ble_attack/`; the
-> NimBLE non-connectable port is `port/ble_attack_port.c`. Builders are host-tested
+> **Status (AKN ONE V1):** infrastructure (AKN-0010), scanner and spam app (AKN-0011) and
+> GATT explorer (AKN-0012). Pure builders, policy/arbiter and spam controller live in
+> `components/akn_ble_attack/`; the NimBLE non-connectable port is
+> `port/ble_attack_port.c`. The pure GATT core (`gatt_core.c`) and NimBLE GATT client port
+> (`port/ble_gatt_port.c`) live in `components/akn_ble_gatt/`. Builders are host-tested
 > (`test/host/test_ble_adv_build.c`), limits/arbiter in `test/host/test_ble_adv_policy.c`,
-> spam modes/state in `test/host/test_ble_spam_ctrl.c`. Parsed scanner fields live in
-> `components/akn_ble/ble_adv.c` (`test/host/test_ble_adv.c`). ADR-0049 as amended by
-> ADR-0053 governs what may transmit and ADR-0061 the spam app; SECURITY_SCOPE.md §3.3 states
-> the operator boundary.
+> spam modes/state in `test/host/test_ble_spam_ctrl.c`, GATT formatting/model/state in
+> `test/host/test_ble_gatt.c`. Parsed scanner fields live in `components/akn_ble/ble_adv.c`
+> (`test/host/test_ble_adv.c`). ADR-0049 as amended by ADR-0053/ADR-0062 governs what may
+> transmit or connect and ADR-0061/ADR-0062 the apps; SECURITY_SCOPE.md §3.3 states the
+> operator boundary.
 
 ## Legacy advertising payload (`AKN_BLE_ADV_MAX = 31`)
 
@@ -136,3 +139,78 @@ and its arbiter ownership released before TX; changed payloads consume the burst
 via `ble_radio_adv_renew_payload()`, while an unchanged payload (e.g. iBeacon) reuses the
 configuration. On stop/error/done/exit the advertising port and arbiter are released and the
 passive scan resumes.
+
+## GATT explorer (AKN-0012, ADR-0062)
+
+The GATT client lives in `components/akn_ble_gatt/`: `gatt_core.c` is pure C (host-tested,
+no ESP-IDF headers) and `port/ble_gatt_port.c` is the only NimBLE caller in the component.
+The single-radio arbiter in `adv_policy.c` gained `BLE_RADIO_CONNECT`; the app stops and
+releases the passive scan before connecting, the scan is refused while connected, and the
+scan resumes after the connection ends. `sdkconfig.defaults` enables
+`CONFIG_BT_NIMBLE_ROLE_CENTRAL=y` and `CONFIG_BT_CTRL_BLE_MASTER=y`; the host is still
+brought up lazily, never at boot. There is no write, notify-subscribe or pairing call in the
+port API.
+
+### UUID text
+
+UUIDs are stored in the pure model as canonical (printed) byte order, most significant octet
+first, with length 2 (16-bit), 4 (32-bit) or 16 (128-bit bytes). The port converts NimBLE's
+little-endian `u128.value[16]` by reversing it (`akn_gatt_uuid_from_le128()`).
+
+| Length | Text | Example |
+| --- | --- | --- |
+| 2 | `0x` + 4 lowercase hex digits | `0x180d` |
+| 4 | `0x` + 8 lowercase hex digits | `0x00001234` |
+| 16 | canonical dashed lowercase UUID | `00112233-4455-6677-8899-aabbccddeeff` |
+
+### Properties
+
+`akn_gatt_props_str()` decodes the characteristic property bit mask in bit order into
+space-separated tokens, `-` when zero: `BROADCAST` (0x01), `READ` (0x02), `WRITE_NO_RSP`
+(0x04), `WRITE` (0x08), `NOTIFY` (0x10), `INDICATE` (0x20), `SIGNED_WRITE` (0x40),
+`EXTENDED` (0x80). `akn_gatt_props_has_read()` tests `READ`.
+
+### Bounded model and lines
+
+`akn_gatt_model_t` keeps at most 12 services and 32 characteristics in flat arrays with
+per-service `chr_first`/`chr_count` ranges (characteristics append to the most recently
+added service; `AKN_ERR_NO_MEM` once a table is full). Each service stores UUID,
+`start_handle`, `end_handle`; each characteristic stores UUID, `def_handle`, `val_handle`
+and `properties`. List/line helpers:
+
+- `akn_gatt_service_line()` → `S<index> <uuid> h=<start>-<end> n=<chrs>`
+- `akn_gatt_char_line()` → `<uuid> h=<val_handle> <properties>`
+- `akn_gatt_format_value()` → contiguous lowercase hex (`0102ab`), `-` for empty, at most
+  `AKN_GATT_VALUE_MAX = 16` bytes (`AKN_GATT_VALUE_STR = 33`).
+
+### Connection state machine
+
+`akn_gatt_ctrl_t`: `IDLE → CONNECTING → DISCOVERING → READY → DISCONNECTED`; connect and
+discovery each carry a 10,000 ms deadline (`AKN_GATT_CONNECT_TIMEOUT_MS`,
+`AKN_GATT_DISCOVERY_TIMEOUT_MS`), checked wrap-safely with caller-supplied milliseconds.
+`akn_gatt_ctrl_tick()` moves CONNECTING/DISCOVERING to DISCONNECTED with reason `timeout`;
+`akn_gatt_ctrl_cancel()` (BACK) moves any active state to `user`; `akn_gatt_ctrl_disconnected()`
+records `remote`/`error` (`none` becomes `error`); only IDLE/DISCONNECTED accept a new
+`connect`. Labels: states `idle/connecting/discovering/ready/disconnected`; reasons
+`none/user/timeout/remote/error`.
+
+### Port, read and app flow
+
+The port connects with `ble_gap_connect` (10 s duration, central role), discovers all
+primary services with `ble_gattc_disc_all_svcs` and each service's characteristics with
+`ble_gattc_disc_all_chrs`, and snapshots progress/model to the app. One explicit
+`ble_gattc_read` is allowed only after a separate confirmation dialog; its result (ok/fail,
+handle, length, ≤16 bytes) is returned through the status snapshot and logged
+(`gatt read result ok=1 handle=… len=… data=…`). Disconnect is `ble_gap_conn_cancel` while
+connecting or `ble_gap_terminate` once connected, symmetric on BACK/timeout/app exit.
+The `app_ble` flow is: scanner list → device detail (`OK: GATT explore`) → confirm dialog
+(`connect to <addr>`, `owned/target device only`, `scan stops while connected`) → CONNECTING
+→ DISCOVERING → SERVICES (UUID + handle range + count) → CHARS (UUID + value handle +
+properties) → CHAR detail (`OK: read` only when READ is set; non-readable characters refuse
+with an alert) → explicit read confirmation → VALUE shown and logged → BACK steps up, BACK on
+SERVICES disconnects (`REASON user`) → DISCONNECTED screen → BACK/OK returns to the scanner
+and resumes the passive scan. Timeouts show `REASON timeout` and `timed out`; connection
+failure shows an alert and resumes the scan. Device addresses/names and UUIDs are drawn on
+screen only; console logs carry indices, handles, counts and the explicit read result, never
+device identity. The radio emulator image substitutes `akn_ble_gatt` with a fake port
+(connect → discovering → ready with two canned services, read returns `41 4b 4e`).

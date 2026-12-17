@@ -189,6 +189,7 @@ typedef enum {
     BLE_RADIO_IDLE = 0, /* nobody owns the radio */
     BLE_RADIO_SCAN,     /* passive scan owns the radio */
     BLE_RADIO_ADV,      /* our non-connectable advertising owns the radio */
+    BLE_RADIO_CONNECT,  /* a GATT connection owns the radio (AKN-0012) */
 } ble_radio_mode_t;
 
 typedef struct {
@@ -215,6 +216,16 @@ akn_err_t ble_radio_scan_begin(ble_radio_arbiter_t *a);
 
 /* Release the scan's ownership. Ignored while advertising owns the radio. */
 void ble_radio_scan_end(ble_radio_arbiter_t *a);
+
+/*
+ * Take the radio for a GATT connection/discovery (AKN-0012, ADR-0062):
+ * refused with AKN_ERR_BUSY while scanning, advertising or already connected.
+ * The passive scan is stopped and released before a connection begins.
+ */
+akn_err_t ble_radio_connect_begin(ble_radio_arbiter_t *a);
+
+/* Release the connection's ownership (ignored when not connected). */
+void ble_radio_connect_end(ble_radio_arbiter_t *a);
 
 /*
  * Start an advertising run. Refused with AKN_ERR_BUSY while scanning or

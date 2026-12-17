@@ -11,6 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "akn_err.h"
+#include "akn_ble_gatt.h"
+#include "akn_ble_gatt_port.h"
 #include "ble_svc.h"
 
 void ui_port_ble_reset(void);
@@ -30,3 +32,21 @@ const uint8_t *ui_port_ble_adv_last(void);
 uint16_t ui_port_ble_adv_last_itvl_units(void);
 uint32_t ui_port_ble_adv_last_duration_ms(void);
 bool ui_port_ble_tick_running(void);
+
+/* Fake GATT client port (TASKS.md AKN-0012): canned connection progress,
+ * model and read completion so the app's GATT flow runs without NimBLE. */
+void ui_port_ble_gatt_reset(void);
+void ui_port_ble_gatt_set_model(const akn_gatt_model_t *m);
+void ui_port_ble_gatt_fail_connect(akn_err_t err);
+void ui_port_ble_gatt_fail_read(akn_err_t err);
+void ui_port_ble_gatt_step_discovering(void);
+void ui_port_ble_gatt_step_ready(void);
+void ui_port_ble_gatt_step_disconnect(akn_gatt_port_reason_t reason);
+void ui_port_ble_gatt_step_read(bool ok, uint16_t handle, const uint8_t *data, size_t len);
+unsigned ui_port_ble_gatt_connects(void);
+unsigned ui_port_ble_gatt_cancels(void);
+unsigned ui_port_ble_gatt_reads(void);
+uint16_t ui_port_ble_gatt_last_read_handle(void);
+uint8_t ui_port_ble_gatt_last_addr_type(void);
+const uint8_t *ui_port_ble_gatt_last_addr(void);
+akn_gatt_port_state_t ui_port_ble_gatt_state(void);
