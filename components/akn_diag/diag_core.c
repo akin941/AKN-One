@@ -22,3 +22,19 @@ int diag_format(const akn_diag_snapshot_t *s, char *buf, size_t len)
                     (unsigned long)(s->fps_x10 / 10), (unsigned long)(s->fps_x10 % 10),
                     (unsigned long)s->ev_dropped, (unsigned long)s->ui.overruns);
 }
+
+uint32_t diag_cpu_load_pct(uint32_t idle_prev, uint32_t idle_now, uint32_t total_prev,
+                           uint32_t total_now)
+{
+    uint32_t total = total_now - total_prev;
+    if (total == 0u) {
+        return 0u;
+    }
+    uint32_t idle = idle_now - idle_prev;
+    if (idle >= total) {
+        return 0u;
+    }
+    uint32_t idle_pct = (idle > UINT32_MAX / 100u) ? (uint32_t)(((uint64_t)idle * 100u) / total)
+                                                   : (idle * 100u) / total;
+    return 100u - idle_pct;
+}

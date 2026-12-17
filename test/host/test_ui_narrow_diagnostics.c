@@ -1,7 +1,7 @@
 /*
- * test_ui_narrow_diagnostics.c — the Diagnostics screen on a 240x240 panel (TASKS.md
- * AKN-1602), on the fakes of test_ui_diagnostics.c. Its rows are mono10 (37 cells): every row
- * is drawn whole, and an Events row with large counts drops the label's padding, not a digit.
+ * test_ui_narrow_diagnostics.c — the Diagnostics / system monitor screen on
+ * a 240x240 panel (TASKS.md AKN-1602, AKN-0018), on the fakes of
+ * test_ui_diagnostics.c. Every row is mono10 (37 cells) and drawn whole.
  */
 #include <stdio.h>
 #include <string.h>
@@ -43,18 +43,30 @@ static void sample(void)
     akn_ui_tick();
 }
 
-static void test_every_row_whole_and_large_counts_kept(void)
+static void test_every_row_whole_on_a_240_panel(void)
 {
     akn_diag_snapshot_t snap = {
         .heap_free = 314312,
         .heap_min = 300000,
         .heap_largest = 250000,
         .fps_x10 = 305,
-        .ui = {.frames = 1234, .overruns = 2, .render_errors = 0, .join_timeouts = 1},
+        .ui = {.frames = 1234, .overruns = 2, .render_errors = 1, .join_timeouts = 1},
         .ev_published = 500,
-        .ev_dropped = 0,
-        .ev_max_depth = 3,
+        .ev_dropped = 3,
+        .ev_max_depth = 4,
         .uptime_s = 42,
+        .cpu_load_pct = 45,
+        .ram_total = 327680,
+        .psram_free = 8192000,
+        .psram_total = 8388608,
+        .flash_total = 16u * 1024u * 1024u,
+        .flash_app_used = 1536000,
+        .flash_app_slot = 4u * 1024u * 1024u,
+        .task_count = 14,
+        .log_lines = 12,
+        .log_bytes = 1234,
+        .log_cap = 4096,
+        .version = "v1.0-test",
     };
     const akn_diag_task_t tasks[] = {{"akn_ui", 3000}, {"IDLE0", 900}};
     ui_port_diag_set(&snap, tasks, 2);
@@ -68,32 +80,38 @@ static void test_every_row_whole_and_large_counts_kept(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("diagnostics"));
     akn_ui_tick();
     ui_port_narrow_assert_inside("diagnostics", true);
-    row(0, "Heap free   314312 B", AKN_THEME_ACTIVE);
-    row(3, "FPS         30.5", AKN_THEME_ACTIVE);
-    row(8, "Events      500 pub 0 drop 3 peak", AKN_THEME_FG);
-    row(11, "Task         stack free (B)", AKN_THEME_FG);
-    row(12, "akn_ui       3000", AKN_THEME_FG);
+    row(0, "CPU load  45% idle 55%", AKN_THEME_ACTIVE);
+    row(1, "RAM 13/320 kB used", AKN_THEME_FG);
+    row(6, "Flash 16MB app 1500/4096kB", AKN_THEME_FG);
+    row(7, "Uptime     00:00:42", AKN_THEME_FG);
+    row(8, "Tasks 14  Logs 12 lines", AKN_THEME_FG);
+    row(10, "Firmware v1.0-test", AKN_THEME_FG);
+    row(11, "FPS 30.5  Overruns 2", AKN_THEME_ACTIVE);
+    row(12, "Events 500 pub 3 drop", AKN_THEME_FG);
+    row(16, "Refresh 1 s  L/R page 1/2", AKN_THEME_FG);
+    row(17, "CPU 1 s window, ring cap 4096 B", AKN_THEME_FG);
 
-    /* counts a long uptime reaches: the padded row would be 41 cells, the unpadded one fits */
+    /* Large counters still fit (or shorten without losing digits). */
     snap.ev_published = 4000000000u;
-    snap.ev_dropped = 12;
-    snap.ev_max_depth = 32;
-    ui_port_diag_set(&snap, tasks, 2);
-    sample();
-    ui_port_narrow_assert_inside("diagnostics_large", true);
-    row(8, "Events 4000000000 pub 12 drop 32 peak", AKN_THEME_FG);
-
-    /* a flood of drops: the label goes too, every digit stays */
     snap.ev_dropped = 1000000u;
     ui_port_diag_set(&snap, tasks, 2);
     sample();
-    ui_port_narrow_assert_inside("diagnostics_drops", true);
-    row(8, "4000000000 pub 1000000 drop 32 peak", AKN_THEME_FG);
+    ui_port_narrow_assert_inside("diagnostics_large", true);
+    row(12, "Events 4000000000 pub 1000000 drop", AKN_THEME_FG);
+
+    /* Tasks page on the narrow panel. */
+    ui_port_short(AKN_KEY_RIGHT);
+    akn_ui_tick();
+    ui_port_narrow_assert_inside("diagnostics_tasks", true);
+    row(0, "Tasks 14  stack free (B)", AKN_THEME_ACTIVE);
+    row(1, "akn_ui       3000", AKN_THEME_FG);
+    row(2, "IDLE0        900", AKN_THEME_FG);
+    row(16, "Refresh 1 s  L/R page 2/2", AKN_THEME_FG);
 }
 
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_every_row_whole_and_large_counts_kept);
+    RUN_TEST(test_every_row_whole_on_a_240_panel);
     return UNITY_END();
 }

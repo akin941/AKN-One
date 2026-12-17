@@ -15,7 +15,15 @@ typedef struct {
     size_t head;      /* oldest byte */
     size_t len;       /* bytes held */
     uint32_t dropped; /* whole lines lost since the last take */
+    uint32_t dropped_total; /* whole lines lost since init */
 } log_ring_t;
+
+typedef struct {
+    size_t capacity;
+    size_t used;
+    uint32_t lines;   /* complete lines currently held */
+    uint32_t dropped; /* whole lines lost since init */
+} log_ring_info_t;
 
 void log_ring_init(log_ring_t *r, char *buf, size_t cap);
 
@@ -35,3 +43,7 @@ size_t log_ring_take(log_ring_t *r, char *out, size_t max, uint32_t *dropped);
 size_t log_ring_tail(const log_ring_t *r, char *out, size_t max);
 
 size_t log_ring_used(const log_ring_t *r);
+
+/* Capacity, bytes held, complete lines held (newline-terminated) and total
+ * dropped lines since init. */
+void log_ring_info(const log_ring_t *r, log_ring_info_t *out);

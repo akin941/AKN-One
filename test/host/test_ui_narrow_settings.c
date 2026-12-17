@@ -10,10 +10,12 @@
 #include "akn_event.h"
 #include "akn_hal_host_control.h"
 #include "akn_settings.h"
+#include "akn_storage.h"
 #include "akn_theme.h"
 #include "akn_ui.h"
 #include "ui_port.h"
 #include "ui_port_narrow.h"
+#include "ui_port_storage.h"
 #include "unity.h"
 
 extern const akn_app_t app_settings;
@@ -35,6 +37,7 @@ static void test_the_values_and_their_labels(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_display_init());
     TEST_ASSERT_EQUAL(AKN_OK, akn_ui_init());
     TEST_ASSERT_EQUAL(AKN_OK, akn_settings_init());
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 64ull << 20, 48ull << 20);
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, 1));
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("settings"));
     akn_ui_tick();
@@ -45,6 +48,11 @@ static void test_the_values_and_their_labels(void)
     ui_port_narrow_assert_row("settings", 3, X, "Log level", "Info", false, false);
     ui_port_narrow_assert_row("settings", 4, X, "Screen off", "2 min", false, false);
     ui_port_narrow_assert_row("settings", 5, X, "Restore defaults", NULL, false, false);
+    ui_port_narrow_assert_row_in("settings", 6, X, "Storage", "internal 48/64 MB",
+                                 AKN_THEME_DISABLED, AKN_THEME_BG, false);
+    ui_port_narrow_assert_row_in("settings", 7, X, "Log ring", NULL, AKN_THEME_DISABLED,
+                                 AKN_THEME_BG, false);
+    ui_port_narrow_assert_row("settings", 8, X, "Factory reset", NULL, false, false);
 }
 
 int main(void)

@@ -85,3 +85,50 @@ void ui_port_log_clear(void)
 {
     s_count = 0;
 }
+
+/* ---- capture ring surface for apps on the host (AKN-0018) ---------------- */
+
+#define UI_PORT_RING_BYTES 4096u
+
+size_t akn_log_ring_tail(char *buf, size_t max)
+{
+    if (buf == NULL || max == 0u) {
+        return 0u;
+    }
+    size_t need = 0u;
+    size_t first = s_count;
+    for (size_t i = s_count; i > 0u; i--) {
+        size_t len = strlen(s_lines[i - 1u]) + 1u; /* with the newline */
+        if (need + len > max) {
+            break;
+        }
+        need += len;
+        first = i - 1u;
+    }
+    size_t o = 0u;
+    for (size_t i = first; i < s_count; i++) {
+        size_t len = strlen(s_lines[i]);
+        if (o + len + 1u > max) {
+            break;
+        }
+        memcpy(buf + o, s_lines[i], len);
+        o += len;
+        buf[o++] = '\n';
+    }
+    return o;
+}
+
+void akn_log_ring_info(akn_log_ring_info_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->capacity = UI_PORT_RING_BYTES;
+    out->lines = (uint32_t)s_count;
+    size_t used = 0u;
+    for (size_t i = 0; i < s_count; i++) {
+        used += strlen(s_lines[i]) + 1u;
+    }
+    out->used = used;
+    out->dropped = 0u;
+}

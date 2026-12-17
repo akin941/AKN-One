@@ -299,6 +299,7 @@ set(UI_PORT_SOURCES
     ${AKN_COMPONENTS}/akn_ui/ui_statusbar.c
     ${AKN_COMPONENTS}/akn_ui/ui_menu.c
     ${AKN_COMPONENTS}/akn_ui/ui_menu_model.c
+    ${AKN_COMPONENTS}/akn_ui/ui_format.c
     ${AKN_COMPONENTS}/akn_app/app_manager.c
     ${AKN_COMPONENTS}/akn_app/app_catalog.c
     ${AKN_COMPONENTS}/akn_app/app_fault.c
@@ -467,6 +468,20 @@ target_compile_options(run_diag_core_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_diag_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_diag_core_tests PRIVATE unity)
 
+# System monitor pure view model (AKN-0018).
+add_executable(run_sysmon_view_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_sysmon_view.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_diagnostics/sysmon_view.c
+    ${AKN_COMPONENTS}/akn_ui/ui_format.c
+)
+target_include_directories(run_sysmon_view_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_diag/include ${AKN_COMPONENTS}/akn_err/include
+    ${AKN_COMPONENTS}/akn_ui/include ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_diagnostics)
+target_compile_options(run_sysmon_view_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_sysmon_view_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_sysmon_view_tests PRIVATE unity)
+add_test(NAME akn_sysmon_view_tests COMMAND run_sysmon_view_tests)
+
 # akn_storage's pure mount state machine (AKN-0201). Built without
 # ESP-IDF on the include path, which is what keeps storage_core.c pure.
 add_executable(run_storage_core_tests
@@ -512,12 +527,15 @@ add_executable(run_ui_settings_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_settings.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_settings/app_settings.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_settings.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
     ${CMAKE_CURRENT_SOURCE_DIR}/support/fake_nvs.c
     $<TARGET_OBJECTS:settings_core_nocov>
+    $<TARGET_OBJECTS:storage_core_nocov>
     ${UI_PORT_SOURCES}
 )
 target_include_directories(run_ui_settings_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
-    ${AKN_COMPONENTS}/akn_settings ${AKN_COMPONENTS}/akn_settings/include)
+    ${AKN_COMPONENTS}/akn_settings ${AKN_COMPONENTS}/akn_settings/include
+    ${AKN_COMPONENTS}/akn_storage/include ${AKN_COMPONENTS}/akn_storage_medium/include)
 target_compile_options(run_ui_settings_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_settings_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_ui_settings_tests PRIVATE unity)
@@ -864,10 +882,40 @@ target_compile_options(run_storage_log_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_storage_log_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_storage_log_tests PRIVATE unity)
 
+# The Storage app's pure file-manager rules (AKN-0018): sorting, names,
+# size/space formatting, export naming and text-preview rules.
+add_executable(run_storage_files_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_storage_files_core.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage/storage_files_core.c
+)
+target_include_directories(run_storage_files_core_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_storage/include ${AKN_COMPONENTS}/akn_storage_medium/include
+    ${AKN_COMPONENTS}/akn_err/include ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage)
+target_compile_options(run_storage_files_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_storage_files_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_storage_files_core_tests PRIVATE unity)
+add_test(NAME akn_storage_files_core_tests COMMAND run_storage_files_core_tests)
+
+# Crypto app pure vectors (AKN-0018): SHA-256/SHA-512/MD5, Base64, HEX/ASCII
+# and the result view model.
+add_executable(run_crypto_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_crypto_core.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto/crypto_core.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto/crypto_views.c
+)
+target_include_directories(run_crypto_core_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_crypto_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_crypto_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_crypto_core_tests PRIVATE unity)
+add_test(NAME akn_crypto_core_tests COMMAND run_crypto_core_tests)
+
 add_executable(run_ui_storage_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_storage.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage/app_storage.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage/storage_wtest.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage/storage_files.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_storage/storage_files_core.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../main/storage_ui.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
     $<TARGET_OBJECTS:storage_core_nocov>
@@ -1265,6 +1313,7 @@ target_link_libraries(run_ui_ir_tests PRIVATE unity)
 add_executable(run_ui_diagnostics_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_diagnostics.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_diagnostics/app_diagnostics.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_diagnostics/sysmon_view.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_diag.c
     ${UI_PORT_SOURCES}
 )
@@ -1469,6 +1518,24 @@ target_link_options(run_ui_net_toolkit_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OU
 target_link_libraries(run_ui_net_toolkit_tests PRIVATE unity)
 add_test(NAME akn_ui_net_toolkit_tests COMMAND run_ui_net_toolkit_tests)
 
+# The real Crypto app on the host UI test port (AKN-0018): tool list, input
+# editor, SHA-256/512, MD5 (legacy), Base64, HEX/ASCII and random bytes with
+# the deterministic platform-RNG fake.
+add_executable(run_ui_crypto_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_crypto.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto/app_crypto.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto/crypto_core.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto/crypto_views.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_crypto.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_crypto_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_crypto)
+target_compile_options(run_ui_crypto_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_crypto_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_crypto_tests PRIVATE unity)
+add_test(NAME akn_ui_crypto_tests COMMAND run_ui_crypto_tests)
+
 # AKN-1602: the same screens on the breadboard kit's 240x240 panel. A narrow suite links what
 # its 320-px suite links, with its own test file and the narrow checks in place of the first
 # source (the 320-px suite's test file).
@@ -1498,6 +1565,7 @@ akn_narrow_ui_test(ui_narrow_diagnostics run_ui_diagnostics_tests)
 akn_narrow_ui_test(ui_narrow_settings run_ui_settings_tests)
 akn_narrow_ui_test(ui_narrow_ir run_ui_ir_tests)
 akn_narrow_ui_test(ui_narrow_net_toolkit run_ui_net_toolkit_tests)
+akn_narrow_ui_test(ui_narrow_crypto run_ui_crypto_tests)
 
 # The real Wi-Fi/BLE app on the 240x240 panel (AKN-0005): AP list, detail with
 # security findings, history bars, BLE view and the survey save/read-back, with

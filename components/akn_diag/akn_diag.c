@@ -4,10 +4,14 @@
  */
 #include "akn_diag.h"
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 #include "diag_core.h"
 #include "selftest_svc.h"
+#include "esp_app_desc.h"
+#include "esp_flash.h"
 #include "esp_heap_caps.h"
+#include "akn_fwupdate.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -28,6 +32,61 @@ static uint32_t s_prev_frames;
 static uint64_t s_prev_us;
 static uint32_t s_samples;
 static TaskStatus_t s_status[DIAG_MAX_TASKS];
+static TaskStatus_t s_cpu_status[DIAG_MAX_TASKS];
+static uint32_t s_prev_idle;
+static uint32_t s_prev_total;
+static bool s_cpu_prev;
+static uint32_t s_flash_total;
+static uint32_t s_flash_app_used;
+static uint32_t s_flash_app_slot;
+
+static uint32_t le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+/* Length of the running app image, read once from the partition header (same
+ * bounded header walk as the self-test's flash check). */
+static void flash_info_init(void)
+{
+    uint32_t chip = 0;
+    if (esp_flash_get_size(NULL, &chip) == ESP_OK) {
+        s_flash_total = chip;
+    }
+    uint32_t app_off = 0;
+    uint32_t app_size = 0;
+    if (akn_fwupdate_running_slot(&app_off, &app_size) != AKN_OK || app_size == 0u) {
+        return;
+    }
+    s_flash_app_slot = app_size;
+    uint8_t hdr[24];
+    if (esp_flash_read(NULL, hdr, app_off, sizeof hdr) != ESP_OK || hdr[0] != 0xE9u ||
+        hdr[1] == 0u || hdr[1] > 16u) {
+        return;
+    }
+    uint32_t pos = (uint32_t)sizeof hdr;
+    for (uint32_t seg = 0; seg < hdr[1]; seg++) {
+        uint8_t sh[8];
+        if (pos > s_flash_app_slot || s_flash_app_slot - pos < sizeof sh ||
+            esp_flash_read(NULL, sh, app_off + pos, sizeof sh) != ESP_OK) {
+            return;
+        }
+        uint32_t data = le32(sh + 4);
+        pos += (uint32_t)sizeof sh;
+        if (data > s_flash_app_slot - pos) {
+            return;
+        }
+        pos += data;
+    }
+    uint32_t total = (pos | 15u) + 1u;
+    if (hdr[sizeof hdr - 1u] == 1u) {
+        total += 32u;
+    }
+    if (total <= s_flash_app_slot) {
+        s_flash_app_used = total;
+    }
+}
 
 /* The self-test's clock and mutex (AKN-0707); the rest of it is selftest_svc.c. */
 static StaticSemaphore_t s_selftest_lock_buf;
@@ -50,6 +109,36 @@ static void sample(void *arg)
     s.heap_free = (uint32_t)heap_caps_get_free_size(HEAP_CAPS);
     s.heap_min = (uint32_t)heap_caps_get_minimum_free_size(HEAP_CAPS);
     s.heap_largest = (uint32_t)heap_caps_get_largest_free_block(HEAP_CAPS);
+    s.ram_total = (uint32_t)heap_caps_get_total_size(HEAP_CAPS);
+    s.psram_total = (uint32_t)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    s.psram_free = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    s.flash_total = s_flash_total;
+    s.flash_app_used = s_flash_app_used;
+    s.flash_app_slot = s_flash_app_slot;
+    s.task_count = (uint32_t)uxTaskGetNumberOfTasks();
+    const esp_app_desc_t *desc = esp_app_get_description();
+    if (desc != NULL) {
+        (void)snprintf(s.version, sizeof s.version, "%s", desc->version);
+    }
+    akn_log_ring_info_t ring;
+    akn_log_ring_info(&ring);
+    s.log_lines = ring.lines;
+    s.log_bytes = (uint32_t)ring.used;
+    s.log_cap = (uint32_t)ring.capacity;
+    configRUN_TIME_COUNTER_TYPE total = 0;
+    uint32_t idle = 0;
+    UBaseType_t nt = uxTaskGetSystemState(s_cpu_status, DIAG_MAX_TASKS, &total);
+    for (UBaseType_t i = 0; i < nt; i++) {
+        if (strncmp(s_cpu_status[i].pcTaskName, "IDLE", 4) == 0) {
+            idle += (uint32_t)s_cpu_status[i].ulRunTimeCounter;
+        }
+    }
+    uint32_t total32 = (uint32_t)total;
+    s.cpu_load_pct =
+        s_cpu_prev ? diag_cpu_load_pct(s_prev_idle, idle, s_prev_total, total32) : 0u;
+    s_prev_idle = idle;
+    s_prev_total = total32;
+    s_cpu_prev = true;
     akn_event_stats_t ev;
     if (akn_event_stats(&ev) == AKN_OK) {
         s.ev_published = ev.published;
@@ -114,6 +203,8 @@ akn_err_t akn_diag_init(akn_diag_ui_fn ui_source)
     }
     s_ui_source = ui_source;
     s_prev_us = (uint64_t)esp_timer_get_time();
+    s_cpu_prev = false;
+    flash_info_init();
     const esp_timer_create_args_t args = {
         .callback = sample,
         .dispatch_method = ESP_TIMER_TASK,

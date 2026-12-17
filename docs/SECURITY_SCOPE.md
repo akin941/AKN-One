@@ -145,6 +145,12 @@ fixed transmit gate (≤ 1 s signal, ≤ 3 repeats, 30–60 kHz, ≥ 1 s interva
 confirmation that names the signal and `Own devices only`, with a stop path and logged/on
 screen result; UART console, I2C scan, GPIO/PWM/frequency measurement, self-test, file
 manager (internal flash, SD when fitted), log export, system monitor, SHA/Base64/HEX, settings.
+AKN-0018 (ADR-0067) keeps all file operations on the active V1 storage directories, shows
+`storage unavailable`/`storage exported over USB` instead of acting on a missing/exported
+medium, confirms delete and double-confirms Factory reset (naming the deleted directories and
+settings); log export stays local (`logs/export_NNNN.txt`); crypto tools are local utilities
+only (MD5 is labelled legacy/not for security, random bytes come from the platform RNG), with
+no file encryption/compression, key storage or network upload.
 
 ## 4. Explicit Exclusions (Out-of-Scope)
 

@@ -35,6 +35,16 @@ size_t akn_log_ring_take(char *buf, size_t max, uint32_t *dropped);
  */
 size_t akn_log_ring_tail(char *buf, size_t max);
 
+/* Capture-ring statistics (any task): capacity, bytes held, complete lines
+ * held and lines dropped since boot. Zeroed when capture is off. */
+typedef struct {
+    size_t capacity;
+    size_t used;
+    uint32_t lines;
+    uint32_t dropped;
+} akn_log_ring_info_t;
+void akn_log_ring_info(akn_log_ring_info_t *out);
+
 /**
  * Sets the log level for a specific tag.
  * @param tag The log tag (e.g. "board", "ui", "input")

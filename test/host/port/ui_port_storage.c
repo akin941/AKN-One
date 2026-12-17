@@ -54,6 +54,11 @@ akn_err_t akn_storage_init(void)
     return AKN_OK;
 }
 
+const char *akn_storage_medium_name(void)
+{
+    return "flash-fat";
+}
+
 akn_storage_state_t akn_storage_state(void)
 {
     return s_state;

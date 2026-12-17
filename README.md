@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 40
-> reusable components and 28 apps (UI, display, input, event bus, storage, settings, log,
+> reusable components and 29 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -26,7 +26,11 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > calculator, `akn-net 1` result save; AKN-0017, ADR-0066: bounded HTTP GET/HEAD with
 > status/headers/size-limited preview and TLS certificate inspection with subject/issuer/
 > validity/SAN/key/chain and an honest `verify: not verified (inspection)` label, no trust
-> changes).
+> changes); the System/Files/Crypto feature (AKN-0018, ADR-0067: Storage file manager
+> with text viewer/rename/delete and `logs/export_NNNN.txt` log export, Diagnostics
+> system/tasks monitor with CPU/RAM/PSRAM/flash/uptime/log-ring/version and limits,
+> Crypto app for SHA-256/SHA-512/MD5-legacy/Base64/HEX/ASCII and platform-RNG bytes,
+> and Settings Storage/Log-ring info plus double-confirmed Factory reset).
 > V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
 > (AKN-0007), the evil twin + captive portal (AKN-0008, ADR-0059) and PMKID / EAPOL 4-way
 > capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060), BLE scanner /
@@ -79,7 +83,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | App | Actual function |
 | --- | --- |
 | About | Firmware, IDF, chip, flash, board, heap and uptime |
-| Diagnostics | Heap/task table/FPS snapshot, refreshed every second |
+| Diagnostics | System monitor refreshed every second (feature 11, AKN-0018): System page (CPU load/idle from FreeRTOS run-time stats, RAM/heap/PSRAM/flash app size, uptime, task count, log ring lines/bytes, firmware version, FPS/overruns/events/UI counters, on-screen limits and 1 s refresh) and Tasks page (task table with stack high-water marks); LEFT/RIGHT pages, changed rows redraw only |
 | Self-Test | Automated RAM/flash/settings/storage/module/event checks + attested checks and report export |
 | Input Test | Live key state, last action and press counters |
 | Display Test | Colour bars, gradient, grid, font samples and live FPS |
@@ -102,8 +106,9 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
-| Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
-| Settings | Brightness, volume, key repeat, log level, screen-off and restore defaults |
+| Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet); file manager (feature 11, AKN-0018): Browse files on the active storage across captures/logs/apps/config/scripts with free space, sorted sizes, text viewer (first 4 KB, line/page scroll, binary notice), rename editor with validation, confirmed delete and honest unavailable/exported states; Export log writes `logs/export_NNNN.txt` (`akn-log-export 1` header + log-ring tail, `(no log lines)` when empty) |
+| Settings | Brightness, volume, key repeat, log level, screen-off and restore defaults; read-only Storage medium/space and Log ring rows; Factory reset behind two confirmations deletes files in all five storage directories and restores default settings (AKN-0018) |
+| Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 
 ### Planned V1 attack / test apps (priority order)
@@ -120,7 +125,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK + inferred type, Type 2 NDEF capacity/write/error, MIFARE Classic dictionary auth + block R/W + metadata dump with read-back verification; no emulation) — delivered inside the `NFC` app and `akn_nfc` core (AKN-0014, ADR-0063) |
 | 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) — delivered inside the `IR` app with pure `ir_profile` naming core, learn timeout/raw detail, confirmed gated replay with stop and the `.ir` profile manager (AKN-0015, ADR-0064) |
 | 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator — delivered as the `Net: Toolkit` app and `akn_net_toolkit` pure cores/STA+mbedTLS port (AKN-0016, ADR-0065; AKN-0017, ADR-0066) |
-| 11 | System / Files / Crypto: file manager (internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX, settings |
+| 11 | System / Files / Crypto — delivered as the Storage file manager + log export, Diagnostics system/tasks monitor, new `Crypto` app (SHA-256/SHA-512/MD5 legacy/Base64/HEX/ASCII/random bytes) and Settings info + factory reset with pure `storage_files_core`, `sysmon_view`, `crypto_core`/`crypto_views` (AKN-0018, ADR-0067) |
 | 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test |
 
 ## Documents

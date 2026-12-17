@@ -20,6 +20,7 @@ static void drop_line(log_ring_t *r)
     r->head = (r->head + n) % r->cap;
     r->len -= n;
     r->dropped++;
+    r->dropped_total++;
 }
 
 void log_ring_init(log_ring_t *r, char *buf, size_t cap)
@@ -29,6 +30,7 @@ void log_ring_init(log_ring_t *r, char *buf, size_t cap)
     r->head = 0;
     r->len = 0;
     r->dropped = 0;
+    r->dropped_total = 0;
 }
 
 void log_ring_put(log_ring_t *r, const char *s, size_t n)
@@ -104,4 +106,23 @@ size_t log_ring_tail(const log_ring_t *r, char *out, size_t max)
 size_t log_ring_used(const log_ring_t *r)
 {
     return r->len;
+}
+
+void log_ring_info(const log_ring_t *r, log_ring_info_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->capacity = r != NULL ? r->cap : 0u;
+    out->used = r != NULL ? r->len : 0u;
+    out->lines = 0u;
+    out->dropped = r != NULL ? r->dropped_total : 0u;
+    if (r == NULL || r->cap == 0u) {
+        return;
+    }
+    for (size_t i = 0; i < r->len; i++) {
+        if (at(r, i) == '\n') {
+            out->lines++;
+        }
+    }
 }

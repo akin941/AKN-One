@@ -837,6 +837,37 @@ extends its pure-core header lock to mbedTLS/PSA and confines TLS client calls t
 handshake and certificate parsing) remains the physical gate and was not run; no real
 endpoint was contacted.
 
+AKN-0018 (ADR-0067) delivers feature 11 as host-verified evidence. `test_storage_files_core`
+covers entry sorting (case-insensitive with deterministic ties), storage name validation,
+size/space formatting (B/kB/MB boundaries), directory labels, honest unavailable/exported
+wording, export name formatting/parsing (1..9999), and text-preview rules (empty, CR/LF,
+tabs, long-line wrap by column width, control-byte binary detection, 4 KB and 96-line
+truncation caps). `test_crypto_core` covers SHA-256 (empty/abc/multi-block/1M-a), SHA-512
+(empty/abc/multi-block), MD5 (RFC 1321 vectors, labelled legacy), Base64 RFC 4648 vectors
+and invalid input, HEX/ASCII encode/decode and bounds, the tool table, wrapped result lines,
+and the deterministic RNG path. `test_sysmon_view` covers every System/Tasks row and its
+truncation for 36/48-column panels; `test_diag_core` adds `diag_cpu_load_pct` (zero elapsed,
+idle>=total, wrap/overflow-safe math). `test_ui_diagnostics` and
+`test_ui_narrow_diagnostics` assert the System and Tasks pages pixel-for-pixel on 320x240
+and 240x240, page switching on LEFT/RIGHT, partial row redraw on a changed sample, and no
+draw on an unchanged sample. `test_ui_storage` and `test_ui_narrow_storage` exercise Browse
+files (directories with free-space status, sorted list/sizes, text view with scroll, binary
+notice, rename editor and validation, delete cancel/confirm, exported/absent status updates)
+and Export log (`logs/export_0001.txt`/`0002`, header and ring tail, unavailable/exported
+refusals), keeping the existing write-test golden frame. `test_ui_crypto` and
+`test_ui_narrow_crypto` cover every tool, the mask editor and wrapped results, random bytes
+through the host RNG port, and the 240x240 layout. `test_ui_settings` and
+`test_ui_narrow_settings` cover the existing controls, the read-only Storage/Log-ring rows,
+and the double-confirmed Factory reset (cancel at each step, confirmed files wiped in all
+five storage directories, settings restored, exported/unavailable messaging). Host tests:
+169/169. Production and kit Docker builds and `scripts/check.sh` (30/30) pass; the
+`ota-adapter-only` check stays intact because `akn_diag` calls `akn_fwupdate_running_slot`
+instead of including an OTA header (`akn_diag -> akn_fwupdate` added to the layer allowlist).
+New emulator scenario TOMLs (`test/emu/storage/v02-file-manager.toml`,
+`test/emu/v01-system-crypto.toml`) are written for the storage/system/crypto flows but were
+not run (no emulator execution in this environment), and no HIL was run on the physical kit;
+the FAT root is not enumerated by the V1 storage API (the five fixed directories are).
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

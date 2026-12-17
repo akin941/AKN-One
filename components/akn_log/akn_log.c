@@ -76,6 +76,25 @@ size_t akn_log_ring_tail(char *buf, size_t max)
     return n;
 }
 
+void akn_log_ring_info(akn_log_ring_info_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    *out = (akn_log_ring_info_t){0};
+    if (s_console == NULL) {
+        return;
+    }
+    log_ring_info_t info;
+    portENTER_CRITICAL(&s_ring_lock);
+    log_ring_info(&s_ring, &info);
+    portEXIT_CRITICAL(&s_ring_lock);
+    out->capacity = info.capacity;
+    out->used = info.used;
+    out->lines = info.lines;
+    out->dropped = info.dropped;
+}
+
 void akn_log_set_level(const char *tag, int level)
 {
     esp_log_level_set(tag, level);

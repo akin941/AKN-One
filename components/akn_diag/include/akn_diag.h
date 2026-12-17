@@ -32,6 +32,20 @@ typedef struct {
     uint32_t ev_dropped;
     uint32_t ev_max_depth;
     uint32_t uptime_s;
+    /* System monitor (TASKS.md AKN-0018): CPU load over the last 1 s sample
+     * window and the memory, flash, task and log bounds shown on screen. */
+    uint32_t cpu_load_pct;   /* 0..100 all-core load (100 - idle share) */
+    uint32_t ram_total;      /* internal 8-bit-capable heap total, bytes */
+    uint32_t psram_free;     /* free external RAM, bytes (0 without PSRAM) */
+    uint32_t psram_total;    /* external RAM total, bytes */
+    uint32_t flash_total;    /* SPI flash chip size, bytes */
+    uint32_t flash_app_used; /* running app image length, bytes */
+    uint32_t flash_app_slot; /* running app partition size, bytes */
+    uint32_t task_count;
+    uint32_t log_lines;      /* complete log-capture lines held now */
+    uint32_t log_bytes;      /* bytes held in the capture ring */
+    uint32_t log_cap;        /* capture ring capacity, bytes (0: capture off) */
+    char version[32];        /* firmware version string (AKN_FIRMWARE_VERSION) */
 } akn_diag_snapshot_t;
 
 typedef struct {

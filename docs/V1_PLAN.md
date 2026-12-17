@@ -532,8 +532,16 @@ SHA/Base64/HEX utilities and settings.
 **Existing code.** storage/settings/diag/log components, Storage/Settings/Diagnostics apps.
 **Build.** Pure file-manager/crypto cores; apps for files, log export, system monitor,
 crypto utilities; storage-aware unavailable states.
-**Limits.** No card owned in V1; file operations are on active V1 storage; no compression or
-encryption.
+**Delivered (AKN-0018, ADR-0067).** `storage_files_core` + Storage app Browse files
+(directories, sorted sizes, free space, 4 KB text viewer with scrolling/binary notice,
+rename editor, confirmed delete, honest unavailable/exported states) and Export log to
+`logs/export_NNNN.txt`; Diagnostics System/Tasks pages with CPU load/idle, RAM/PSRAM/flash,
+uptime, tasks, log ring, firmware version, 1 s refresh and limits rows; Crypto app with
+pure SHA-256/SHA-512/MD5-legacy/Base64/HEX-ASCII cores and platform RNG; Settings Storage/
+Log-ring info rows and double-confirmed Factory reset.
+**Limits.** No card owned in V1; file operations are on active V1 storage (the five fixed
+storage directories; the FAT root is not enumerated by the V1 storage API); no compression
+or encryption; MD5 is shown as legacy only.
 **Deps.** AKN-0002, AKN-0003.
 **Tests.** HOST hash/encoding/path vectors; EMU storage/image and system flows.
 **Acceptance.** Browse/view/delete/space on active storage; log export and monitor work;

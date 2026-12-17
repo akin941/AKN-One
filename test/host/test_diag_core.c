@@ -64,6 +64,16 @@ static void test_format_truncates_safely(void)
     TEST_ASSERT_TRUE(n > (int)sizeof buf);
 }
 
+static void test_cpu_load(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(50, diag_cpu_load_pct(0, 50, 0, 100));
+    TEST_ASSERT_EQUAL_UINT32(0, diag_cpu_load_pct(0, 100, 0, 100));
+    TEST_ASSERT_EQUAL_UINT32(100, diag_cpu_load_pct(0, 0, 0, 100));
+    TEST_ASSERT_EQUAL_UINT32(0, diag_cpu_load_pct(10, 10, 5, 5)); /* zero elapsed */
+    /* counter wrap: idle and total wrap together (75 of 200 ticks idle -> 37% idle) */
+    TEST_ASSERT_EQUAL_UINT32(63, diag_cpu_load_pct(UINT32_MAX - 24, 50, UINT32_MAX - 99, 100));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -73,5 +83,6 @@ int main(void)
     RUN_TEST(test_fps_saturates);
     RUN_TEST(test_format);
     RUN_TEST(test_format_truncates_safely);
+    RUN_TEST(test_cpu_load);
     return UNITY_END();
 }

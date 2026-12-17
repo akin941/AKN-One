@@ -199,7 +199,7 @@ static void test_storage_app(void)
         printf("storage frame hash 0x%016llx (see ui_storage_mounted.ppm)\n",
                (unsigned long long)h);
     }
-    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x9792a77a207a0db8), h);
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x1467f3bf6c72bfe0), h);
 }
 
 /* AKN-0003: the Storage app's USB export row: request, refusal notice, active
@@ -272,6 +272,188 @@ static void test_storage_app_usb_export(void)
     frame();
 }
 
+/* AKN-0018: the Storage app's file manager (directories, sorted list with
+ * sizes/space, text preview + scroll, binary notice, confirmed delete,
+ * rename via the editor, honest unavailable/exported states) and the
+ * ring-to-file log export. */
+static void test_storage_file_manager_and_log_export(void)
+{
+    (void)akn_ui_pop_to_root();
+    frame();
+    ui_port_worker_inline(true);
+    ui_port_storage_set_text_max(16384);
+    set_state(AKN_STORAGE_MOUNTED);
+    ui_port_storage_clear_files();
+    char longtext[200];
+    longtext[0] = '\0';
+    for (int i = 1; i <= 20; i++) {
+        char line[16];
+        snprintf(line, sizeof line, "line%d\n", i);
+        strncat(longtext, line, sizeof longtext - strlen(longtext) - 1);
+    }
+    ui_port_storage_add_file_in(AKN_DIR_CAPTURES, "b.txt", "hello\nworld");
+    ui_port_storage_add_file_in(AKN_DIR_CAPTURES, "A.txt", longtext);
+    ui_port_storage_add_file_in(AKN_DIR_CAPTURES, "bin.dat", "a\x01" "b");
+    ui_port_storage_add_file_in(AKN_DIR_LOGS, "akn.log", "old\n");
+    ui_port_storage_add_file_in(AKN_DIR_CONFIG, "c.ini", "k=v");
+    ui_port_reset_records();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("storage"));
+    frame();
+    for (int i = 0; i < 4; i++) {
+        ui_port_short(AKN_KEY_DOWN);
+        frame();
+    }
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=5 \"Browse files\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: files open"));
+    /* Dirs screen: captures is the first selectable row. */
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: files list dir=captures n=3"));
+    /* First file in sorted order is A.txt; open the file actions, view text. */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    ui_port_short(AKN_KEY_OK); /* View text on the action screen (row 1) */
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: view read bytes="));
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: view lines=20 binary=0 trunc=0"));
+    /* Scroll the text view and return to the file actions. */
+    for (int i = 0; i < 3; i++) {
+        ui_port_short(AKN_KEY_DOWN);
+        frame();
+    }
+    ui_port_short(AKN_KEY_BACK);
+    frame();
+    /* Rename A.txt -> C.txt: LEFT to the first char, then DOWN twice. */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_DOWN); /* View -> Rename */
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=2 \"Rename...\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: rename prompt"));
+    for (int i = 0; i < 5; i++) {
+        ui_port_short(AKN_KEY_LEFT);
+        frame();
+    }
+    ui_port_short(AKN_KEY_DOWN);
+    frame();
+    ui_port_short(AKN_KEY_DOWN);
+    frame();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: rename ok from=A.txt to=C.txt"));
+    TEST_ASSERT_NULL(ui_port_storage_file_in(AKN_DIR_CAPTURES, "A.txt"));
+    TEST_ASSERT_EQUAL_STRING(longtext, ui_port_storage_file_in(AKN_DIR_CAPTURES, "C.txt"));
+    /* The list reloaded (b.txt, bin.dat, C.txt): select bin.dat (row 2). */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_DOWN);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=2 \"bin.dat\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    ui_port_short(AKN_KEY_OK); /* View text -> binary file notice */
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: view lines=0 binary=1 trunc=0"));
+    ui_port_short(AKN_KEY_BACK); /* text -> file actions */
+    frame();
+    /* Delete bin.dat: cancel first, then confirm. */
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_DOWN); /* Rename */
+    frame();
+    ui_port_short(AKN_KEY_DOWN); /* Delete */
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=3 \"Delete\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Delete file?\""));
+    ui_port_short(AKN_KEY_BACK);
+    frame();
+    TEST_ASSERT_NOT_NULL(ui_port_storage_file_in(AKN_DIR_CAPTURES, "bin.dat"));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: delete ok name=bin.dat"));
+    TEST_ASSERT_NULL(ui_port_storage_file_in(AKN_DIR_CAPTURES, "bin.dat"));
+    /* Honest unavailable/exported states update the list in place. */
+    ui_port_reset_records();
+    ui_port_storage_set(AKN_STORAGE_EXPORTED, 64ull << 20, 48ull << 20);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: files storage exported over USB"));
+    ui_port_reset_records();
+    ui_port_storage_set(AKN_STORAGE_ABSENT, 0, 0);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: files storage unavailable"));
+
+    /* Log export from the root menu: two exports number 0001 then 0002. */
+    (void)akn_ui_pop_to_root();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("app: stop storage"));
+    set_state(AKN_STORAGE_MOUNTED);
+    ui_port_storage_clear_files();
+    ui_port_storage_add_file_in(AKN_DIR_LOGS, "akn.log", "old\n");
+    ui_port_reset_records();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("storage"));
+    frame();
+    for (int i = 0; i < 5; i++) {
+        ui_port_short(AKN_KEY_DOWN);
+        frame();
+    }
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=6 \"Export log\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: log export start"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: log export ok name=logs/export_0001.txt"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Log export\""));
+    const char *exported = ui_port_storage_file_in(AKN_DIR_LOGS, "export_0001.txt");
+    TEST_ASSERT_NOT_NULL(exported);
+    TEST_ASSERT_EQUAL_INT(0, strncmp(exported, "akn-log-export 1\n", 17));
+    TEST_ASSERT_NOT_NULL(strstr(exported, "\napp: start storage\n"));
+    ui_port_short(AKN_KEY_OK); /* dismiss alert */
+    frame();
+    ui_port_short(AKN_KEY_OK); /* second export */
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("logs/export_0002.txt"));
+    TEST_ASSERT_NOT_NULL(ui_port_storage_file_in(AKN_DIR_LOGS, "export_0002.txt"));
+    ui_port_short(AKN_KEY_OK); /* dismiss alert */
+    frame();
+    /* Refusals: unavailable and exported, with no file written. */
+    ui_port_reset_records();
+    ui_port_storage_set(AKN_STORAGE_ABSENT, 0, 0);
+    frame();
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("log export refused: storage unavailable"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Log export\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    ui_port_reset_records();
+    ui_port_storage_set(AKN_STORAGE_EXPORTED, 64ull << 20, 48ull << 20);
+    frame();
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("log export refused: storage exported over USB"));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_NULL(ui_port_storage_file_in(AKN_DIR_LOGS, "export_0003.txt"));
+    (void)akn_ui_pop_to_root();
+    frame();
+    ui_port_worker_inline(false);
+}
+
 static void test_wtest_crc32(void)
 {
     /* The CRC-32/ISO-HDLC check value, and continuation across chunks. */
@@ -287,6 +469,7 @@ int main(void)
     RUN_TEST(test_status_glyph_and_bridge);
     RUN_TEST(test_storage_app);
     RUN_TEST(test_storage_app_usb_export);
+    RUN_TEST(test_storage_file_manager_and_log_export);
     RUN_TEST(test_wtest_crc32);
     return UNITY_END();
 }

@@ -110,6 +110,7 @@ SIDEWAYS = {
     ("akn_input", "akn_event"),  # the input service publishes key events
     ("akn_app", "akn_ui"),  # the launcher is a akn_ui menu
     ("akn_diag", "akn_event"),  # event-drop counters + the sample event (AKN-0109)
+    ("akn_diag", "akn_fwupdate"),  # running app slot for the system monitor (AKN-0018)
     ("akn_storage", "akn_event"),  # state-change events (AKN-0201)
     ("akn_settings", "akn_event"),  # change events (AKN-0204)
     ("akn_ir", "akn_event"),  # capture / transmit events (AKN-0303)

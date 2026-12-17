@@ -21,4 +21,7 @@ idf_component_register(
         esp_timer
         heap
         freertos
+        akn_fwupdate
+        spi_flash
+        esp_app_format
 )

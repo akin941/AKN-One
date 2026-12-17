@@ -12,11 +12,12 @@
 #include "akn_app.h"
 #include "akn_log.h"
 #include "akn_storage.h"
+#include "storage_files.h"
 #include "storage_wtest.h"
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
-enum { ROW_STATUS, ROW_EJECT, ROW_MOUNT, ROW_WTEST, ROW_EXPORT };
+enum { ROW_STATUS, ROW_EJECT, ROW_MOUNT, ROW_WTEST, ROW_EXPORT, ROW_FILES, ROW_LOGEXPORT };
 
 static char s_status[48];
 static char s_wtest[32] = "Write test (100 kB)";
@@ -27,6 +28,8 @@ static ui_menu_item_t s_items[] = {
     [ROW_MOUNT] = {.label = "Mount"},
     [ROW_WTEST] = {.label = s_wtest},
     [ROW_EXPORT] = {.label = s_export},
+    [ROW_FILES] = {.label = "Browse files"},
+    [ROW_LOGEXPORT] = {.label = "Export log"},
 };
 static ui_menu_t s_menu;
 static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
@@ -104,6 +107,11 @@ static void activate(size_t index, void *ctx)
         (void)akn_storage_request_mount();
     } else if (index == ROW_WTEST) {
         storage_wtest_start();
+    } else if (index == ROW_FILES) {
+        AKN_LOGI("storageapp", "files open");
+        storage_files_open();
+    } else if (index == ROW_LOGEXPORT) {
+        storage_log_export_start();
     } else if (index == ROW_EXPORT) {
         if (akn_storage_state() == AKN_STORAGE_EXPORTED) {
             AKN_LOGI("storageapp", "usb export stop requested");
@@ -156,8 +164,12 @@ static bool storage_event(akn_screen_t *self, const akn_event_t *e)
         return true;
     }
     if (e->type == AKN_EVT_APP_REQUEST && e->app.id == AKN_APP_REQ_NOTIFY) {
-        (void)snprintf(s_wtest, sizeof s_wtest, "Write test  %d%%", (int)e->app.arg);
-        akn_ui_invalidate(self, akn_ui_content_rect());
+        if (e->app.arg >= 0 && e->app.arg <= 100) {
+            (void)snprintf(s_wtest, sizeof s_wtest, "Write test  %d%%", (int)e->app.arg);
+            akn_ui_invalidate(self, akn_ui_content_rect());
+        } else {
+            (void)storage_files_root_notify(self, e->app.arg);
+        }
         return true;
     }
     return s_menu_event(self, e);

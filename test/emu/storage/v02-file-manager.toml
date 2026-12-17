@@ -1,0 +1,40 @@
+# AKN-0018 on the storage test image: the Storage app's file manager and log
+# export. Launcher: from About, UP wraps to the new Tools row (Crypto), UP
+# again reaches Net: Toolkit, a third UP reaches Storage (Device). Then
+# Browse files -> captures list, back out, Export log -> logs/export_0001.txt
+# and its alert, then leave the app. Written with the pure/UI host tests as
+# the reference; not executed in this environment (emulator run pending).
+name = "emu-v02-file-manager"
+image = "storage"
+end_ms = 7400
+heap_min = 200000
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # Crypto (new last row)
+    { key = "UP", at_ms = 550, hold_ms = 60 },    # Net: Toolkit
+    { key = "UP", at_ms = 700, hold_ms = 60 },    # Storage
+    { key = "OK", at_ms = 950, hold_ms = 60 },    # open Storage
+    { key = "DOWN", at_ms = 1300, hold_ms = 60 }, # Mount
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 }, # Write test
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 }, # USB export
+    { key = "DOWN", at_ms = 1900, hold_ms = 60 }, # Browse files
+    { key = "OK", at_ms = 2150, hold_ms = 60 },   # open Files
+    { key = "OK", at_ms = 2800, hold_ms = 60 },   # captures (first directory)
+    { key = "BACK", at_ms = 3700, hold_ms = 60 }, # list -> dirs
+    { key = "BACK", at_ms = 4200, hold_ms = 60 }, # dirs -> Storage menu
+    { key = "DOWN", at_ms = 4600, hold_ms = 60 }, # Browse files -> Export log
+    { key = "OK", at_ms = 4900, hold_ms = 60 },   # start export on the worker
+    { key = "OK", at_ms = 6200, hold_ms = 60 },   # dismiss the Log export alert
+    { key = "BACK", at_ms = 6800, hold_ms = 60 }, # leave Storage
+]
+expect = [
+    "storage: mounted emu-flashfat",
+    'menu: sel=34 "Storage"',
+    "app: start storage",
+    "storageapp: files open",
+    "storageapp: files list dir=captures n=",
+    "storageapp: log export start",
+    "storageapp: log export ok name=logs/export_0001.txt bytes=",
+    'dialog: open "Log export"',
+    "app: stop storage",
+]
+forbid = ["panic:", "log export refused", "log export failed", "storage: card removed"]

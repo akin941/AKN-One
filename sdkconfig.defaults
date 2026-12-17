@@ -62,6 +62,10 @@ CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
 # akn_diag (AKN-0109): per-task stack high-water marks via
 # uxTaskGetSystemState() for the Diagnostics app.
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+# System monitor (AKN-0018): per-task run-time counters for the CPU load
+# figure, measured from the IDLE tasks over a 1 s window (esp_timer clock,
+# 32-bit counter: unsigned deltas survive the wrap).
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 
 # akn_storage (AKN-0201): long file names (paths use names up to 32
 # characters, TASKS.md AKN-0203), buffered on the heap only while a call

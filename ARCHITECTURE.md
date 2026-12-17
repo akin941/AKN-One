@@ -750,8 +750,14 @@ size_t      akn_diag_tasks(akn_diag_task_t *out, size_t max);
 
 Heap (free, minimum ever, largest block), FPS × 10 over the last window, the UI's frame
 / overrun / render-error counts and worker join timeouts, event published / dropped /
-peak depth, uptime, and every task's stack high-water mark
-(`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`). L3 cannot read the L4
+peak depth, uptime, every task's stack high-water mark
+(`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`), and since AKN-0018 CPU
+load/idle over the 1 s window from FreeRTOS run-time statistics
+(`CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS`, pure `diag_cpu_load_pct`), RAM/heap/PSRAM
+totals, flash total and running-app size (via `akn_fwupdate_running_slot`, same-layer edge),
+task count, log-ring lines/bytes/capacity (`akn_log_ring_info`) and the firmware version.
+The monitor UI formats these in the pure `sysmon_view.c` (System/Tasks pages, limits/refresh
+rows). L3 cannot read the L4
 counters, so `main` injects a `ui_source` adapter over `akn_ui_stats()` and
 `akn_app_worker_join_timeouts()`. `akn_diag_init()` takes a silent first sample (the
 snapshot is valid at once, but it is taken inside `app_main`, before the main task has
@@ -1604,7 +1610,7 @@ to set differently (ADR-0010).
 
   Same-layer allowlist: `akn_input → akn_event` (the input service publishes key
   events), `akn_app → akn_ui` (the launcher is a `akn_ui` menu) and
-  `akn_diag → akn_event` (event-drop counters and the sample event, AKN-0109) and
+  `akn_diag → akn_event` (event-drop counters and the sample event, AKN-0109), `akn_diag → akn_fwupdate` (the running app slot/size for the system monitor, AKN-0018), and
   `akn_storage → akn_event` (state-change events, AKN-0201) and
   `akn_settings → akn_event` (change events, AKN-0204) and
   `akn_ir → akn_event` (capture and transmit events, AKN-0303) and
