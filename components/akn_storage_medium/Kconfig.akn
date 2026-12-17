@@ -8,3 +8,12 @@ config AKN_STORAGE_SD_KHZ
     help
         Upper bound for the card's clock on the shared SPI2 bus (HARDWARE.md
         §2.3). Card initialisation always starts at 400 kHz.
+
+config AKN_STORAGE_INTERNAL_FLASH
+    bool "Internal flash storage fallback (SPIFFS)"
+    default y
+    help
+        When no microSD card answers at mount (and no card has answered
+        before), mount the "storage" SPIFFS partition in the 16 MB internal
+        flash instead (AKN-0002, ADR-0050). Disable to require a card on a
+        board with an SD slot; a board without one then reports "not fitted".

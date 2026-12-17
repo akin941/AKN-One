@@ -68,13 +68,15 @@ assumes a clean, idle radio.
 
 ### 2.4 Storage (V1)
 
-- No microSD card is owned. V1 persistent storage is a dedicated **LittleFS/SPIFFS "storage"
-  partition** in the ESP32-S3's 16 MB internal flash, behind the existing storage service and
-  medium interface (same directories/API: captures, logs, apps, config, scripts).
+- No microSD card is owned. V1 persistent storage is a 2 MB SPIFFS **"storage" partition**
+  in the ESP32-S3's 16 MB internal flash (`partitions.csv`), behind the existing storage
+  service and medium interface (same directories/API: captures, logs, apps, config, scripts;
+  ADR-0050).
 - USB MSC device mode exposes that storage partition to a PC as a removable drive when armed
   from the UI; it is never active at boot.
-- When HW-203 + a microSD card are fitted later, the same storage abstraction selects the SD
-  medium; apps and file formats do not change.
+- When HW-203 + a microSD card are fitted later, the same storage abstraction mounts the SD
+  card first; with no card answering it selects the internal-flash medium automatically. Apps
+  and file formats do not change.
 - Storage is deterministic and bounded: atomic writes, explicit close, free-space reporting,
   and refusal with a clear message when storage is absent.
 
@@ -109,8 +111,11 @@ and host byte vectors. No attack app lives here.
 
 ### 3.2 Internal-flash storage + USB MSC (AKN-0002, AKN-0003)
 
-Add a flash medium backend (LittleFS/SPIFFS) with a dedicated partition carved from the
-remaining 16 MB flash, keeping existing OTA and firmware-staging partitions intact. Expose it
+Add a flash medium backend (SPIFFS, the built-in IDF component; ADR-0050) with a dedicated
+2 MB `storage` partition carved from the remaining 16 MB flash, keeping existing OTA and
+firmware-staging partitions intact. The medium port tries SD first and falls back to flash
+when no card answers; selection policy is host-tested and the internal backend is exercised on
+the emulator. Expose it
 to a PC through USB MSC device mode only while armed. The SD medium remains selectable when
 hardware is present.
 

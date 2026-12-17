@@ -81,6 +81,7 @@ if [[ "$ENABLE_COVERAGE" == "true" ]]; then
             --filter "$PROJECT_ROOT/components/akn_storage/storage_core" \
             --filter "$PROJECT_ROOT/components/akn_storage/storage_path" \
             --filter "$PROJECT_ROOT/components/akn_storage/storage_file" \
+            --filter "$PROJECT_ROOT/components/akn_storage_medium/medium_select_core" \
             --filter "$PROJECT_ROOT/components/akn_settings/settings_core" \
             --filter "$PROJECT_ROOT/components/akn_log/log_ring" \
             --filter "$PROJECT_ROOT/components/akn_ir/" \

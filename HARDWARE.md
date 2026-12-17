@@ -113,15 +113,17 @@ module output is 3.3 V compatible.
 | LM2596 / HW-131 | Power rails | Power only; verify output voltage before connecting |
 
 **Storage and USB:**
-- V1 persistent storage is a dedicated LittleFS/SPIFFS **storage partition** in the ESP32-S3's
-  16 MB internal flash, exported to a PC by USB MSC device mode (device appears as a drive).
-- When HW-203 + a microSD card are fitted, the same storage abstraction switches to SD.
+- V1 persistent storage is a dedicated **SPIFFS "storage" partition** (2 MB) in the ESP32-S3's
+  16 MB internal flash, behind the storage service and medium port (ADR-0050); USB MSC device
+  mode will export it to a PC as a drive (AKN-0003).
+- When HW-203 + a microSD card are fitted, the same storage abstraction mounts the SD card
+  first; with no card answering, it falls back to internal flash automatically.
 - USB flash-drive **host** mode requires the ESP32-S3 native USB host on GPIO 19/20, 5 V VBUS
   and a USB-A female/OTG adapter. The adapter is not in the inventory → V2 option.
 
-**Flash layout (existing 16 MB dual-OTA table):** `nvs` 24 kB, `phy_init` 4 kB, `otadata` 8 kB,
-`ota_0` 4 MB, `ota_1` 4 MB, `fwstage` 4 MB (≈12 MB used). V1 adds the dedicated internal
-"storage" partition from the remaining space; its exact size is fixed by the storage task.
+**Flash layout (16 MB dual-OTA table):** `nvs` 24 kB, `phy_init` 4 kB, `otadata` 8 kB,
+`ota_0` 4 MB, `ota_1` 4 MB, `fwstage` 4 MB, `storage` 2 MB (≈14.1 MB used, ≈1.9 MB spare;
+`partitions.csv`, validated at build time by `gen_esp32part.py`).
 
 ---
 

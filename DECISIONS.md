@@ -3981,3 +3981,62 @@ policy check.
 
 **Revisit trigger.** A component outside the attack directories needs a transmit call, or a V2
 companion radio changes the policy.
+
+
+## ADR-0050 — Internal-flash storage on SPIFFS with SD-first selection
+
+**Status.** Accepted (AKN-0002). Extends ADR-0018 (the storage medium port) and supersedes the
+"LittleFS/SPIFFS" open choice in docs/V1_PLAN.md §2.4 with SPIFFS.
+
+**Context.** V1 has no microSD card. The storage service already mounts one volume at
+`/sd` through the `akn_storage_medium` port (FAT on microSD). The 16 MB flash has ~3.9 MB free
+after the dual-OTA/fwstage layout, and ESP-IDF v6.1 ships the `spiffs` component in-tree, so an
+offline build needs no managed component download.
+
+**Decision.**
+1. **SPIFFS, built-in component.** The internal-flash backend (`medium_spiffs.c`) mounts the
+   `storage` data partition (subtype `spiffs`) at `AKN_STORAGE_ROOT` through `esp_vfs_spiffs`.
+   The rest of the storage service is unchanged: the same POSIX VFS file calls, paths, five
+   folders, atomic temp+rename, append, list/remove and space API.
+2. **Partition size 2 MB.** `partitions.csv` gains `storage,data,spiffs,,2M,` after `fwstage`
+   (no move of existing partitions). It leaves ~1.9 MB spare in production and, with the 1 MB
+   `emufat` row every emulator image appends, still fits the 16 MB flash. `gen_esp32part.py`
+   validates alignment/overlap/size at build time.
+3. **SD first, flash fallback.** `akn_storage_medium_mount()` tries microSD first (unchanged,
+   never formats); when the card does not answer (`NOT_FOUND` or an SD bring-up `IO` error) and
+   `CONFIG_AKN_STORAGE_INTERNAL_FLASH` is enabled (default y), it mounts internal flash. A card
+   that answers without FAT (`NOT_SUPPORTED`) does not fall back. Once a card has answered in
+   this boot, the selector never silently switches to flash, so removal/reinsertion keeps the
+   existing `card removed` → mounted behaviour. The pure policy is host-tested
+   (`medium_select_core.c`).
+4. **Blank/corrupt internal partition is formatted on mount.** Unlike a user card, the
+   `storage` partition is ours and blank after flashing; `format_if_mount_failed = true`
+   gives a usable first boot and recovers a damaged volume. Mount/format failure is returned as
+   an error (`AKN_ERR_NOT_SUPPORTED` for a missing partition, `AKN_ERR_IO` otherwise), never a
+   crash. Internal flash cannot be pulled: while mounted its probe is always `OK`.
+5. **Names and directory-less layout.** `CONFIG_SPIFFS_OBJ_NAME_LEN=64` fits
+   `/sd/akn/captures/<32>.tmp`. SPIFFS VFS `mkdir` returns `ENOTSUP`; `storage_files_prepare()`
+   treats that as success because the folders exist implicitly in the object path, and
+   `opendir` on an empty virtual folder returns no entries.
+6. **Kconfig.** `CONFIG_AKN_STORAGE_INTERNAL_FLASH` (default y) enables the fallback; a board
+   with an SD slot or the internal-flash fallback is "fitted", and disabling both gives
+   `NOT_FITTED`.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| LittleFS managed component | Needs a registry download; offline build safety (and the built-in component already covers V1 file sizes). |
+| 3 MB storage partition | With emulator images' 1 MB `emufat` row it overflows the 16 MB flash by 128 KB; changing `emufat` breaks the emulator contract. |
+| Format the SD card when mount fails | A user card's data is not ours to destroy (ADR-0018 §6). |
+| Fall back to flash after a card is removed | Hides the removal and stops detecting reinsertion; selection is at init/first mount. |
+| New file system seam for SPIFFS | The VFS already presents POSIX calls; the single tolerated difference is `mkdir`/`ENOTSUP`. |
+
+**Consequences.** V1 persistent storage works without a card: logs, captures, config and scripts
+use the same API and dirs, and free-space reports the SPIFFS data area. The emulator storage
+image keeps its FAT substitute (existing removable-card scenarios unchanged) and the production
+image exercises the real SPIFFS backend with no card modelled. USB MSC export (AKN-0003) can
+target the same `storage` partition.
+
+**Revisit trigger.** A V2 card path needs concurrent SD+flash selection, a larger capture store
+outgrows 2 MB, or USB MSC requires a block-device filesystem rather than SPIFFS.

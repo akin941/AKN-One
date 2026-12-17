@@ -1264,7 +1264,20 @@ add_test(NAME akn_ui_navigation_tests COMMAND run_ui_navigation_tests)
 add_test(NAME akn_app_fault_tests COMMAND run_app_fault_tests)
 add_test(NAME akn_ui_fault_tests COMMAND run_ui_fault_tests)
 add_test(NAME akn_diag_core_tests COMMAND run_diag_core_tests)
+# The automatic medium-selection policy (AKN-0002, ADR-0050): pure.
+add_executable(run_medium_select_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_medium_select.c
+    ${AKN_COMPONENTS}/akn_storage_medium/medium_select_core.c
+)
+target_include_directories(run_medium_select_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_storage_medium ${AKN_COMPONENTS}/akn_storage_medium/include
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_medium_select_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_medium_select_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_medium_select_tests PRIVATE unity)
+
 add_test(NAME akn_storage_core_tests COMMAND run_storage_core_tests)
+add_test(NAME akn_medium_select_tests COMMAND run_medium_select_tests)
 add_test(NAME akn_settings_core_tests COMMAND run_settings_core_tests)
 add_test(NAME akn_buzzer_volume_tests COMMAND run_buzzer_volume_tests)
 add_test(NAME akn_storage_path_tests COMMAND run_storage_path_tests)

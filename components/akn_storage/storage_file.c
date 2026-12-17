@@ -96,7 +96,11 @@ static bool sweep_one(const char *name, uint32_t size, void *ctx)
 
 static akn_err_t make_dir(const char *path)
 {
-    return s_env.io->mkdir(path) == 0 || errno == EEXIST ? AKN_OK : fail();
+    /* NOTE: SPIFFS has no directory entries (VFS mkdir returns ENOTSUP); the
+     * folders exist implicitly in the object paths, so ENOTSUP is success
+     * (ADR-0050). FAT and the host POSIX tests create real directories. */
+    return s_env.io->mkdir(path) == 0 || errno == EEXIST || errno == ENOTSUP ? AKN_OK
+                                                                            : fail();
 }
 
 akn_err_t storage_files_prepare(uint32_t *swept)

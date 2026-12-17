@@ -219,7 +219,7 @@ akn_err_t akn_storage_init(void)
         return AKN_ERR_STATE;
     }
     s_lock = xSemaphoreCreateMutexStatic(&s_lock_buf);
-    bool fitted = akn_board_pins()->sd_cs >= 0;
+    bool fitted = akn_board_pins()->sd_cs >= 0 || CONFIG_AKN_STORAGE_INTERNAL_FLASH != 0;
     storage_timing_t timing = {CONFIG_AKN_STORAGE_RETRY_MS, CONFIG_AKN_STORAGE_PROBE_MS};
     storage_core_init(&s_core, fitted, timing, now_ms());
     const storage_env_t env = {

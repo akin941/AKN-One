@@ -228,7 +228,7 @@ microSD behaviour is never claimed below V1. Per exit criterion:
 | 1. Settings survive reboot | settings core over a fake NVS with every failure switch | set in the app → control-channel reset → loaded and applied | — | power cycle on the breadboard |
 | 2. 100 kB write/read-back while rendering | helpers on real POSIX I/O in a temp dir, streaming, CRC | — (no SD model) | worker streams 100 kB, byte compare + CRC-32, UI renders and handles a key meanwhile | real card on shared SPI2; band-flush stall measured |
 | 3. Removal mid-write degrades | `EIO`/short write/`ENOSPC`/rename/fsync faults at every step | — | medium removed mid-write over GDB → error, alert, no panic, remount, temp swept | real pull and reinsertion; detection latency |
-| 4. Mount failure leaves device usable | every mount result in the state machine | every boot is a no-card boot: all apps usable | unformatted medium → `unusable card` | no card / non-FAT / faulty card |
+| 4. Mount failure leaves device usable | every mount result in the state machine, medium-selection policy (`test_medium_select.c`) | no SD card answers → internal-flash SPIFFS fallback mounts (`storage: mounted spiffs`, ADR-0050): all apps usable, write test works | unformatted medium → `unusable card` | non-FAT / faulty SD card; internal-flash format failure |
 
 **The storage test image** (`test/emu/storage_image/`) builds the repository's `main`,
 apps and components with only `akn_storage_medium` replaced by an internal-flash FAT
@@ -548,8 +548,9 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   the export with and without a card, a second Run all clearing the first, an empty or short table, a worker that cannot start,
   leaving mid-walk; 16 frames pinned after inspection). `selftest_core.c`, `selftest_report.c`, `selftest_svc.c`, `selftest_checks.c`,
   `selftest_export.c`, `selftest_sha256.c`, `selftest_views.c` and `log_ring.c` run at 100 % lines.
-* **Emulator, production image:** `v07-selftest-prod`: Run all on the real services with no card (storage `skip`, `no card`), the
-  injected keys, three answers `attested`, `6 pass  3 attested  0 fail  1 skip`, heap before and after equal. The flash check's size
+* **Emulator, production image:** `v07-selftest-prod`: Run all on the real services with no SD card (storage falls back to the
+  internal-flash SPIFFS volume, AKN-0002/ADR-0050), the
+  injected keys, three answers `attested`, `7 pass  3 attested  0 fail  0 skip`, heap before and after equal. The flash check's size
   comparison and its hashing run against esp-emu's flash (16 MB, header agreeing), so it shows the check's logic, not the chip's.
 * **Emulator, test image:** `storage/v07-selftest` (a card: `7 pass  3 attested  0 fail  0 skip`, `report_0001.txt` and
   `report_0002.txt` written and read back) and `storage/v07-selftest-faults` (`storage fail removed`, `module bus fail probe 0x50

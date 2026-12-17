@@ -32,7 +32,7 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0002 — Internal-flash storage backend
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — 2 MB SPIFFS `storage` partition, medium_spiffs backend, pure SD-first/flash-fallback selection (ADR-0050); build + 136/136 host tests + 30/30 check green. Emulator storage-image run and on-hardware check remain.
 **Goal.** Make V1 persistent storage work without a microSD card: a dedicated LittleFS/SPIFFS "storage" partition in the 16 MB internal flash behind the existing storage abstraction.
 **Files.** existing storage service and storage-medium interface; new internal-flash medium backend; partition table; Kconfig; host/emulator tests.
 **Deps.** none.

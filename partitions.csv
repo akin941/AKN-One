@@ -3,7 +3,10 @@
 # slot is gone: the bootloader now selects the app through `otadata` between two
 # equal OTA slots, and a freshly applied image self-confirms or is rolled back.
 # `fwstage` is the FAT volume the armed USB MSC interface exposes for the staged
-# image (ADR-0040 §4). ~12 MB used; the rest is spare.
+# image (ADR-0040 §4). `storage` is the internal-flash SPIFFS volume behind the
+# storage service when no microSD card answers (ADR-0050, AKN-0002): 2 MB, so a
+# production image keeps ~1.9 MB spare and every emulator image (which appends
+# its own 1 MB `emufat` row, ADR-0037) still fits the 16 MB flash.
 # Offsets are left blank so gen_esp32part.py packs them and aligns the app slots
 # to 64 K. Emulator images append their own `emufat` row (ADR-0037); nothing else.
 #
@@ -14,3 +17,4 @@ otadata,  data, ota,     ,        8K,
 ota_0,    app,  ota_0,   ,        4M,
 ota_1,    app,  ota_1,   ,        4M,
 fwstage,  data, fat,     ,        4M,
+storage,  data, spiffs,  ,        2M,

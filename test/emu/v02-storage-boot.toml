@@ -1,11 +1,11 @@
-# AKN-0201 on the production image. esp-emu models no SD card, so every
-# production-image boot is a no-card boot (ADR-0018): the storage task
-# reports `storage: no card` after the UI is up, keeps retrying silently
-# (one line per state change, never one per attempt), and the device stays
-# fully navigable; the Storage app's write test refuses to run (AKN-0203).
-# ROADMAP V0.2 exit 4, software half.
+# AKN-0002 on the production image: esp-emu models no SD card, so the SD medium
+# does not answer and storage falls back to the internal-flash SPIFFS "storage"
+# partition (ADR-0050). The storage task reports `storage: mounted spiffs ...`
+# after the UI is up, the device stays fully navigable, and the Storage app's
+# write test streams 100 kB through the same file API (atomic write, read-back
+# compare). ROADMAP V0.2 exit 4, software half.
 name = "emu-v02-storage-boot"
-end_ms = 9200
+end_ms = 19000
 heap_min = 200000
 presses = [
     { key = "DOWN", at_ms = 600, hold_ms = 60 },
@@ -20,17 +20,16 @@ presses = [
 ]
 expect = [
     "boot: ui_ready in ",
-    "storage: no card",
+    "storage: mounted spiffs total=",
     'menu: sel=2 "Diagnostics"',
     'menu: sel=1 "About"',
     "app: start about",
     "app: stop about",
-    "storageapp: status no card",
+    "storageapp: status mounted",
     "app: start storage",
     'menu: sel=3 "Write test (100 kB)"',
-    "storageapp: wtest refused: no card",
+    "storageapp: wtest start",
 ]
-forbid = ["storage: mounted", "storageapp: wtest start"]
-# Two retries fall inside end_ms (CONFIG_AKN_STORAGE_RETRY_MS = 3000):
-# neither may log again.
-forbid_after = [{ after = "storage: no card", text = "storage: no card" }]
+expect_re = ['storageapp: wtest ok bytes=102400 crc=f9541b81 frames=[1-9]']
+forbid = ["storage: no card", "storage: unusable", "storage: card removed", "storage: swept",
+          "storageapp: wtest refused", "storageapp: wtest failed"]

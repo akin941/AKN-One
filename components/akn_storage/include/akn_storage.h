@@ -1,10 +1,11 @@
 /*
  * akn_storage.h — L3 storage service (TASKS.md AKN-0201, ADR-0018).
  *
- * Mounts the card's FAT volume at AKN_STORAGE_ROOT in the background,
- * tracks its state and publishes every change as AKN_EVT_SYSTEM /
- * AKN_SYS_STORAGE (system.arg = the new akn_storage_state_t). The
- * medium itself (microSD over SPI2) is the akn_storage_medium port.
+ * Mounts the storage volume at AKN_STORAGE_ROOT in the background, tracks
+ * its state and publishes every change as AKN_EVT_SYSTEM / AKN_SYS_STORAGE
+ * (system.arg = the new akn_storage_state_t). The medium itself (microSD
+ * over SPI2 first, internal-flash SPIFFS "storage" partition when no card
+ * answers; ADR-0050) is the akn_storage_medium port.
  */
 #pragma once
 
@@ -21,9 +22,9 @@
 
 /* Values are stable: they travel in event payloads. */
 typedef enum {
-    AKN_STORAGE_NOT_FITTED = 0, /* the board has no card slot (sd_cs == -1) */
-    AKN_STORAGE_ABSENT,         /* no card answers */
-    AKN_STORAGE_MOUNTED,        /* FAT volume at AKN_STORAGE_ROOT */
+    AKN_STORAGE_NOT_FITTED = 0, /* no card slot and no internal-flash backend */
+    AKN_STORAGE_ABSENT,         /* no medium answers */
+    AKN_STORAGE_MOUNTED,        /* a volume is mounted at AKN_STORAGE_ROOT */
     AKN_STORAGE_UNUSABLE,       /* a card answers but holds no usable FAT volume */
     AKN_STORAGE_REMOVED,        /* the mounted card went away */
     AKN_STORAGE_EJECTED,        /* unmounted on request (AKN-0202) */
@@ -31,8 +32,9 @@ typedef enum {
 
 /*
  * Starts the storage task and returns at once: the first mount attempt runs
- * in that task, so a missing or slow card never delays the boot. On a board
- * without a card slot it logs `storage: not fitted` and starts nothing.
+ * in that task, so a missing or slow card never delays the boot. Only when
+ * neither a card slot nor the internal-flash backend exists (AKN-0002) it
+ * logs `storage: not fitted` and starts nothing.
  * Needs akn_board_init() (SPI2) and akn_event_init(). AKN_ERR_STATE if
  * already started, AKN_ERR_NO_MEM if the task cannot be created.
  */
@@ -46,8 +48,8 @@ akn_err_t akn_storage_init(void);
  * open`) and the unchanged state is published again so the UI can say so.
  * An ejected card is never remounted by itself: pulling it out moves the
  * state to ABSENT, so the next insertion mounts again. Mount tries a mount
- * now instead of at the next retry. AKN_ERR_STATE before init or without
- * a card slot. (AKN-0202)
+ * now instead of at the next retry. AKN_ERR_STATE before init or with no
+ * medium at all. (AKN-0202)
  */
 akn_err_t akn_storage_request_eject(void);
 akn_err_t akn_storage_request_mount(void);
@@ -72,11 +74,11 @@ const char *akn_storage_state_str(akn_storage_state_t state);
  * ".tmp" (reserved): anything else is AKN_ERR_INVALID_ARG, so no path can
  * leave those directories.
  *
- * These calls block on the card: call them from an app worker or the storage
+ * These calls block on the medium: call them from an app worker or the storage
  * task, never from a UI-task callback. Each one holds the storage lock for
- * its own duration only. Errors: AKN_ERR_STATE when no card is mounted,
+ * its own duration only. Errors: AKN_ERR_STATE when nothing is mounted,
  * AKN_ERR_BUSY when all handles are in use, AKN_ERR_NO_SPACE when the
- * card is full, AKN_ERR_NOT_FOUND for a missing file, AKN_ERR_IO for
+ * volume is full, AKN_ERR_NOT_FOUND for a missing file, AKN_ERR_IO for
  * anything else — including every call on a handle whose card was removed
  * or ejected since it was opened (close it to free the slot).
  */

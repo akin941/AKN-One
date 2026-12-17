@@ -429,6 +429,36 @@ static void test_posix_ops_directly(void)
     TEST_ASSERT_EQUAL(-1, storage_io_posix.list("/nonexistent-akn-dir", collect, NULL));
 }
 
+/* SPIFFS (AKN-0002, ADR-0050): mkdir is ENOTSUP (no directory entries) and
+ * opendir on an empty virtual folder succeeds. prepare() must accept both. */
+static int dirless_mkdir(const char *path)
+{
+    (void)path;
+    errno = ENOTSUP;
+    return -1;
+}
+
+static int dirless_list(const char *dir, storage_list_fn fn, void *ctx)
+{
+    int r = storage_io_posix.list(dir, fn, ctx);
+    return r != 0 && errno == ENOENT ? 0 : r;
+}
+
+static void test_prepare_without_directory_entries(void)
+{
+    const storage_io_t dirless = {.mkdir = dirless_mkdir, .list = dirless_list};
+    char root[96];
+    uint32_t swept = 99;
+    snprintf(root, sizeof root, "%s/nodirs", s_root);
+    const storage_env_t e = {&dirless, root, lock, unlock, mounted, io_error, NULL};
+    storage_files_init(&e);
+    lock(NULL);
+    TEST_ASSERT_EQUAL(AKN_OK, storage_files_prepare(&swept));
+    unlock(NULL);
+    TEST_ASSERT_EQUAL_UINT32(0, swept);
+    TEST_ASSERT_EQUAL(0, dirless.list("/does/not/exist", collect, NULL));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -447,5 +477,6 @@ int main(void)
     RUN_TEST(test_read_and_list_failures);
     RUN_TEST(test_rename_and_size);
     RUN_TEST(test_posix_ops_directly);
+    RUN_TEST(test_prepare_without_directory_entries);
     return UNITY_END();
 }

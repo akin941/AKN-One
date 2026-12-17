@@ -1,6 +1,6 @@
 /*
- * medium_sdspi.c — the production storage medium: microSD over the shared
- * SPI2 bus with FATFS (akn_storage_medium.h, ADR-0007/0018).
+ * medium_sdspi.c — the microSD storage backend: microSD over the shared
+ * SPI2 bus with FATFS (medium_backends.h, ADR-0007/0018/0050).
  *
  * akn_board_init() has already initialised SPI2_HOST. The card attaches
  * once, as a second device with its own CS and clock, and stays attached:
@@ -11,7 +11,7 @@
  * do, without its attach/detach of the device on every retry (ADR-0018 §5
  * retries every few seconds while no card is present).
  */
-#include "akn_storage_medium.h"
+#include "medium_backends.h"
 #include <stdbool.h>
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
@@ -78,12 +78,12 @@ static void release(void)
     s_mount_point = NULL;
 }
 
-const char *akn_storage_medium_name(void)
+const char *medium_sd_name(void)
 {
     return "sdspi";
 }
 
-akn_err_t akn_storage_medium_mount(const char *mount_point, size_t max_files)
+akn_err_t medium_sd_mount(const char *mount_point, size_t max_files)
 {
     if (mount_point == NULL || max_files == 0) {
         return AKN_ERR_INVALID_ARG;
@@ -130,14 +130,14 @@ akn_err_t akn_storage_medium_mount(const char *mount_point, size_t max_files)
     return AKN_OK;
 }
 
-void akn_storage_medium_unmount(void)
+void medium_sd_unmount(void)
 {
     if (s_mounted) {
         release();
     }
 }
 
-akn_err_t akn_storage_medium_probe(void)
+akn_err_t medium_sd_probe(void)
 {
     if (!s_mounted) {
         return AKN_ERR_STATE;
@@ -145,7 +145,7 @@ akn_err_t akn_storage_medium_probe(void)
     return sdmmc_get_status(&s_card) == ESP_OK ? AKN_OK : AKN_ERR_NOT_FOUND;
 }
 
-akn_err_t akn_storage_medium_present(void)
+akn_err_t medium_sd_present(void)
 {
     if (s_mounted) {
         return AKN_ERR_STATE;
@@ -159,7 +159,7 @@ akn_err_t akn_storage_medium_present(void)
     return sdmmc_card_init(&host, &s_card) == ESP_OK ? AKN_OK : AKN_ERR_NOT_FOUND;
 }
 
-akn_err_t akn_storage_medium_space(akn_medium_space_t *out)
+akn_err_t medium_sd_space(akn_medium_space_t *out)
 {
     if (out == NULL) {
         return AKN_ERR_INVALID_ARG;
