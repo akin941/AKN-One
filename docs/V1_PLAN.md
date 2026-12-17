@@ -111,7 +111,10 @@ No lock is deleted without a replacement check that still blocks out-of-scope pr
 Existing skeleton: pure `dot11_mgmt_build()` (deauth, disassoc, probe request/response,
 assoc request/response) and a thin port (`esp_wifi_*` init, promiscuous mode, channel, TX via
 `esp_wifi_80211_tx`). Complete with start/stop symmetry, reason-code coverage, policy hooks
-and host byte vectors. No attack app lives here.
+and host byte vectors. Implemented (ADR-0057): pure `deauth_ctrl` (bounded interval/duration,
+state machine, stop reasons, TX callback), port `open/close` symmetry with channel retune,
+promiscuous toggle and TX counters, and bounded per-AP client MACs in the survey. No attack
+app lives here.
 
 ### 3.2 Internal-flash storage + USB MSC (AKN-0002, AKN-0003)
 
@@ -218,6 +221,25 @@ confirm, counters, stop.
 **Tests.** HOST frame/state vectors; HIL on owned test network verifying disconnect and stop.
 **Acceptance.** Correct frames; targeted/broadcast; explicit confirmation naming target;
 bounded duration; immediate stop; counters/status; PMF warning.
+
+**Status (AKN-0006, ADR-0057).** Implemented as a host-verified pure controller + port + app:
+`components/akn_wifi_attack/deauth_ctrl.c` is the deterministic state machine
+(IDLE→CONFIRMED→RUNNING→STOPPED, stop reasons done/user/error/timeout, bounded interval
+50–5000 ms and duration 100–60000 ms) that builds deauth/disassoc frames through
+`dot11_mgmt_build()` and hands them to a TX callback on caller-supplied ticks;
+`port/wifi_attack_port.c` adds lazy open/close symmetry, channel tuning, promiscuous monitor
+toggle and TX ok/error counters (the only `esp_wifi` caller, radio policy unchanged).
+`survey.c` now remembers up to four unicast client MACs per AP for AP+client selection.
+The new `app_wifi_attack` (id `deauth`, title `WiFi: Deauth`, category `WiFi`) selects a
+survey AP, AP+client or channel-wide broadcast, chooses deauth/disassoc, reason, interval
+and bounded duration, shows an explicit confirmation naming target BSSID/MAC and parameters
+plus the WPA3/802.11w PMF warning, and displays sent/elapsed/remaining/channel/mode while
+running; BACK/OK or app exit stops immediately (reason user) and closes the radio, with no
+background tick after stop. Host suites `test_deauth_ctrl` and `test_ui_wifi_attack`
+(240×240) cover state transitions, byte vectors, duration/user/error paths, broadcast on a
+channel and identifier-free logs. HIL observing a real client disconnect on an owned test
+network remains unverified (§6.3); emulator scenarios were not re-run/updated for the new
+launcher row.
 
 ### Feature 3 — Beacon Spam / Probe Request Flood (AKN-0007)
 

@@ -4552,3 +4552,98 @@ and is listed in `docs/VALIDATION.md`/`docs/V1_PLAN.md`.
 **Revisit trigger.** HIL shows RSN/WPS encoding variants (e.g. multiple RSN elements, RSNXE/PMF
 details, WPS attribute sets) the observer must decode, or a later V1 feature needs the AP table
 extended (e.g. client lists for deauth) beyond the 32-entry bound.
+
+## ADR-0057 — Wi-Fi deauth/disassoc: pure bounded controller, symmetric radio port and confirmed app
+
+**Status.** Accepted (AKN-0006 AC 1–5).
+
+**Context.** AKN-0001/0049 already provide pure 802.11 deauth/disassoc frame builders and the
+only permitted Wi-Fi TX call (`esp_wifi_80211_tx`) behind `akn_wifi_attack`'s port. V1 feature 2
+requires a UI-driven attack against an authorised survey target: AP BSSID + client MAC or a
+channel broadcast, deauth or disassoc, reason code, interval and bounded duration; an explicit
+confirmation naming target and parameters; live sent/elapsed/remaining/channel/mode counters;
+an honest WPA3/802.11w PMF warning; immediate stop on BACK/OK or app exit with the radio returned
+to a safe closed state and no hidden background continuation (SECURITY_SCOPE §3.1/§8). The
+existing survey did not record clients per AP, and the port had no open/close lifecycle, channel
+setter or TX counters.
+
+**Decision.**
+1. **Pure `deauth_ctrl` core.** `components/akn_wifi_attack/deauth_ctrl.c/.h` is a
+   target-agnostic state machine (IDLE → CONFIRMED → RUNNING → STOPPED) driven by an external
+   time value (`now_us`, fake clock on host) and a TX callback supplied by the caller. It owns
+   no radio calls and includes no ESP-IDF headers. `confirm()` validates the configuration:
+   kind deauth/disassoc, channel 1–14, reason 1–255, interval 50 ms–5 s, duration 100 ms–60 s,
+   non-zero/non-multicast BSSID and client (broadcast config requires a unicast or broadcast
+   BSSID), client ≠ BSSID. `tick()` builds each due frame through `dot11_mgmt_build` (targeted:
+   addr1/2/3 = client/BSSID/BSSID; broadcast: addr1 = broadcast and addr2/3 = BSSID or all-FF)
+   and passes it to the callback; a TX error moves to STOPPED/ERROR and returns the error.
+   Counters track frames sent, TX calls/errors, elapsed and remaining time. At the deadline the
+   run stops DONE without emitting a frame; a stalled clock past the deadline plus a 1 s grace
+   stops TIMEOUT. `stop_user()` stops immediately; stop reason is reported as a string.
+   `deauth_ctrl.h` defines its own MAC/kind types to avoid the `DOT11_MGMT_*` macro clash with
+   `dot11_frame.h` when the app includes the survey headers.
+2. **Symmetric radio port.** `akn_wifi_attack_port.h` exposes
+   `akn_wifi_attack_open(channel)`, `akn_wifi_attack_close()`,
+   `akn_wifi_attack_set_channel(channel)`, `akn_wifi_attack_tx(frame, len)`,
+   `akn_wifi_attack_monitor(enable)`, `akn_wifi_attack_monitor_exit()` and a stats snapshot
+   (open/monitor/channel/tx_ok/tx_err). `port/wifi_attack_port.c` remains the only caller of
+   `esp_wifi_*` TX/lifecycle calls: open creates the default event loop if needed, initialises
+   Wi-Fi in `WIFI_MODE_NULL` with RAM storage, starts it, disables promiscuous and sets the
+   channel; close disables promiscuous, stops and deinitialises in reverse order, and any failure
+   path tears down what was opened. Monitor enable requires an open port and is idempotent;
+   disabling it is safe when already off. TX validates open state, length 1…2346 and counts
+   successes/errors. No new TX call types were added to `check_radio_policy.py`; the existing
+   allowance for `akn_wifi_attack` port owns them.
+3. **Bounded client discovery in survey.** `wifi_ap_t` gains up to four unicast client MACs
+   (`WIFI_AP_CLIENTS_MAX`), populated from management frames (addr3 BSSID with addr1/addr2 peer)
+   and ToDS/FromDS data frames, ignoring multicast/broadcast/zero/BSSID/duplicates. The entry
+   stays inside the existing 32 KiB `wifi_svc_t` budget (static-asserted), so AP+client targets
+   can be chosen without a new service or unbounded memory.
+4. **App flow and honesty.** `apps/app_wifi_attack` (id `deauth`, title `WiFi: Deauth`, launcher
+   category `WiFi`, registered in `main/app_registry.c`) runs TARGET → SETUP → RUNNING → STOPPED.
+   TARGET lists survey APs (numbered, SSID/channel/BSSID/PMF/clients) plus a channel-broadcast
+   row; SETUP selects target, client (broadcast or a recorded client), channel (broadcast only),
+   mode, reason (1–8, 15), interval (100/250/500/1000 ms) and duration (5/10/30/60 s) with
+   defaults deauth/reason 7/250 ms/5 s. Starting opens a confirmation dialog that spells out
+   target BSSID/client (or broadcast channel), mode, reason, interval, duration and the PMF
+   warning; the dialog is the only path to `start_confirmed()`. Before opening the attack radio
+   the survey service is stopped; the timer (`attack_tick`, a 20 ms esp_timer publishing
+   `AKN_EVT_TICK`) runs only while RUNNING and is cancelled on stop or app exit. RUNNING shows
+   active mode, target class/channel, BSSID/client or broadcast, reason/interval, sent/elapsed/
+   remaining, `BACK stops now` and the PMF warning. BACK/OK during RUNNING stops the run; STOPPED
+   shows stop reason and final counters; app exit (`on_stop`) stops the controller, closes the
+   radio and cancels the timer even if the user holds BACK for the long-exit path. Identifiers
+   are screen-only; logs carry counts, modes and status only.
+5. **Tests.** `test_deauth_ctrl.c` covers validation, state/stop transitions, targeted/broadcast
+   deauth/disassoc and channel-broadcast byte vectors, interval/counter accounting, deadline
+   DONE without extra frame, stalled-clock TIMEOUT, TX error and argument/clock errors.
+   `test_wifi_survey.c` covers bounded client tracking and filtering. `test_ui_wifi_attack.c`
+   drives the real app at 240×240 with fake survey/attack ports and a fake clock: targeted
+   disassoc with client selection, broadcast channel run, duration end, user stop, radio open
+   failure, TX error, long-BACK exit during a run (radio/timer closed) and a no-identifier log
+   scan. Radio policy/layer checks now pass with the new app and pure core.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Put the controller loop inside `app_wifi_attack.c` | State machine, timing, counters and frame emission need host tests without UI; a pure module with an injected clock/TX callback is directly testable. |
+| Let the controller call `esp_wifi_80211_tx` directly | Violates layering/radio policy and breaks host tests; only the port may touch the radio. |
+| Allow AP-only or unbounded continuous deauth | SECURITY_SCOPE §3.1/§8 requires target choice, duration bound and explicit stop; bounds live in the pure core, not only in the UI. |
+| Keep promiscuous monitor on while transmitting | Not needed for TX, costs receive buffers and leaves an extra radio state to tear down; the port enables it only on request and close disables it. |
+| Log target identifiers for debugging | Console logs are not screen-only (SECURITY_SCOPE §2); tests scan logs for identifiers. |
+| Keep a background timer alive when leaving the app | SECURITY_SCOPE §4.1/§8 forbids hidden background continuation; `on_stop` and long-BACK stop the run and close the radio. |
+| Expose a separate client-list API to the app | Keeping the bounded list in the existing AP entry avoids new service memory and keeps survey as the single source for targets. |
+| Add new TX primitives to `check_radio_policy.py` | The existing `esp_wifi_80211_tx`, init/deinit/mode/start/stop/channel/promiscuous allowances in the attack port already cover the feature; no policy widening was needed. |
+
+**Consequences.** The feature is host-verified (controller unit tests, UI tests on 240×240 with
+sanitizers, survey client tracking, firmware Docker and kit builds). Real over-the-air client
+disconnection and behavior against WPA2/WPA3-PMF APs remain hardware/HIL checks and are not
+claimed as verified; the radio emulator image does not yet include a deauth scenario or fake
+attack-port substitution, so emulator TOMLs and launcher row indices for the new app are not
+updated/run. See `docs/VALIDATION.md` and `docs/V1_PLAN.md`.
+
+**Revisit trigger.** HIL shows that a four-client bound misses needed targets, that 20 ms
+tick granularity cannot meet the minimum interval, or that a real AP/client requires extra
+802.11 frame fields (e.g. protected/management variants); or when an emulator deauth scenario
+requires a fake attack-port substitution in the radio test image.

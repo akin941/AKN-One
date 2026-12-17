@@ -295,6 +295,102 @@ static void test_ap_details_and_security(void)
     TEST_ASSERT_EQUAL(WIFI_PHY_11N, (wifi_phy_t)ap2->phy);
 }
 
+static void test_ap_clients_tracked_bounded(void)
+{
+    wifi_survey_t s;
+    survey_init(&s);
+    survey_set_channel(&s, 6);
+    static const uint8_t bssid[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
+    static const uint8_t c1[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+    static const uint8_t c2[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x02};
+    static const uint8_t c3[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x03};
+    static const uint8_t c4[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x04};
+    static const uint8_t c5[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x05};
+    static const uint8_t mc[6] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
+    static const uint8_t bc[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+    dot11_frame_t f;
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_MGMT;
+    f.subtype = DOT11_MGMT_BEACON;
+    f.has_channel = true;
+    f.channel = 6;
+    f.addr1 = bssid;
+    f.addr2 = bssid;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -50));
+
+    /* A management frame from client to AP (addr1 = BSSID, addr2 = client). */
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_MGMT;
+    f.subtype = DOT11_MGMT_ASSOC_REQ;
+    f.addr1 = bssid;
+    f.addr2 = c1;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -55));
+    static const uint8_t c6[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x06};
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_MGMT;
+    f.subtype = DOT11_MGMT_ASSOC_REQ;
+    f.addr1 = bssid;
+    f.addr2 = c1;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -55)); /* duplicate, no new slot */
+    (void)c6;
+
+    const wifi_ap_t *ap = survey_find_ap(&s, bssid);
+    TEST_ASSERT_NOT_NULL(ap);
+    TEST_ASSERT_EQUAL_UINT8(1, ap->client_count);
+    TEST_ASSERT_EQUAL_MEMORY(c1, ap->clients[0], 6);
+
+    /* From the AP to a client (addr2 = BSSID, addr1 = client). */
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_MGMT;
+    f.subtype = DOT11_MGMT_DEAUTH;
+    f.addr1 = c2;
+    f.addr2 = bssid;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -60));
+    TEST_ASSERT_EQUAL_UINT8(2, ap->client_count);
+    TEST_ASSERT_EQUAL_MEMORY(c2, ap->clients[1], 6);
+
+    /* ToDS and FromDS data frames also pair the AP with its client. */
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_DATA;
+    f.to_ds = true;
+    f.addr1 = bssid;
+    f.addr2 = c3;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -62));
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_DATA;
+    f.from_ds = true;
+    f.addr1 = c4;
+    f.addr2 = bssid;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -63));
+    TEST_ASSERT_EQUAL_UINT8(WIFI_AP_CLIENTS_MAX, ap->client_count);
+    TEST_ASSERT_EQUAL_MEMORY(c3, ap->clients[2], 6);
+    TEST_ASSERT_EQUAL_MEMORY(c4, ap->clients[3], 6);
+
+    /* Bounded: a fifth client is dropped; group addresses and the BSSID are ignored. */
+    memset(&f, 0, sizeof f);
+    f.type = DOT11_TYPE_MGMT;
+    f.subtype = DOT11_MGMT_ASSOC_REQ;
+    f.addr1 = bssid;
+    f.addr2 = c5;
+    f.addr3 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -64));
+    TEST_ASSERT_EQUAL_UINT8(WIFI_AP_CLIENTS_MAX, ap->client_count);
+    f.addr2 = mc;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -64));
+    f.addr2 = bc;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -64));
+    f.addr2 = bssid;
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add(&s, &f, -64));
+    TEST_ASSERT_EQUAL_UINT8(WIFI_AP_CLIENTS_MAX, ap->client_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -306,5 +402,6 @@ int main(void)
     RUN_TEST(test_log_line_extremes);
     RUN_TEST(test_capture_latest);
     RUN_TEST(test_ap_details_and_security);
+    RUN_TEST(test_ap_clients_tracked_bounded);
     return UNITY_END();
 }

@@ -151,7 +151,7 @@ device, bench measurement, report export on internal FAT). ADR-0055.
 
 ### AKN-0006 — Wi-Fi Deauth/Dissoc attack
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — feature 2 delivered (ADR-0057): pure `deauth_ctrl` core (target BSSID + client/ broadcast, channel, reason code, bounded interval/duration, caller-supplied time/TX callback; IDLE→CONFIRMED→RUNNING→STOPPED with done/user/error/timeout stop reasons and frames-sent/elapsed/remaining counters); `akn_wifi_attack` port adds lazy `open(channel)`/`close()`, channel retune, symmetric promiscuous monitor toggle, TX ok/error counters and safe close; `survey` remembers a bounded 4-client MAC list per AP for target selection; new `app_wifi_attack` (id `deauth`, title `WiFi: Deauth`, category `WiFi`) selects AP/AP+client or channel broadcast, mode/reason/interval/duration, confirms with BSSID/MAC + parameters + WPA3/802.11w PMF warning, shows sent/elapsed/remaining/channel/mode and stops on BACK/OK/app exit (radio closed, no background tick). Verified: firmware + kit builds, 146/146 host tests (`test_deauth_ctrl` state/byte vectors, `test_wifi_survey` clients, `test_ui_wifi_attack` 240×240 incl. stop/error/duration/exit and no-identifier logs), `scripts/check.sh`; NOT run: HIL client disconnect on an owned network, radio emulator scenarios/TOML launcher-row updates (new app adds a launcher row).
 **Goal.** Deliver feature 2: targeted/broadcast deauth and disassociation against authorised APs/clients, with reason code, duration limit and stop.
 **Files.** `wifi_attack` pure deauth/dissoc controller loop; frame builder extensions if needed; new app UI; host tests; HIL checklist.
 **Deps.** AKN-0001, AKN-0004, AKN-0005 (target selection).

@@ -8,8 +8,8 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 38
-> reusable components and 22 apps (UI, display, input, event bus, storage, settings, log,
-> diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, etc.), plus the `wifi_attack`
+> reusable components and 23 apps (UI, display, input, event bus, storage, settings, log,
+> diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
 > buffer with channel/RSSI history and PCAP writer core (AKN-0004, ADR-0052), BLE advertising
@@ -17,7 +17,8 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > the TX-capable radio policy (ADR-0049) and the RC522 MIFARE Classic MFAuthent/dictionary
 > dump and gated block-write driver with MIFARE app tools (AKN-0013, ADR-0054; Crypto1 in
 > the chip, no card emulation).
-> V1 attack features (BLE spam app, raw L2, survey/deauth apps) are still to be built.
+> V1 Wi-Fi survey (AKN-0005) and deauth/dissoc (AKN-0006) are delivered as host-verified apps;
+> BLE spam app, beacon/probe, evil twin, PMKID and raw L2 are still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -82,6 +83,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | IR | Receive/decode, raw capture, save and replay of own captures |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
 | WiFi/BLE | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
+| WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
@@ -92,7 +94,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | # | App / feature |
 | --- | --- |
 | 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) — delivered as the WiFi/BLE app's V1 analyzer (AKN-0005, ADR-0056) |
-| 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) |
+| 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) — delivered as the `WiFi: Deauth` app and pure controller/port (AKN-0006, ADR-0057) |
 | 3 | Beacon Spam / Probe Request Flood |
 | 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) |
 | 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export |

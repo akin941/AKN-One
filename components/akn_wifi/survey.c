@@ -54,6 +54,47 @@ static wifi_ap_t *survey_find_or_add_ap(wifi_survey_t *s, const uint8_t *bssid)
     return ap;
 }
 
+static wifi_ap_t *survey_lookup_ap(wifi_survey_t *s, const uint8_t *bssid)
+{
+    for (uint16_t i = 0; i < s->ap_count; i++) {
+        if (memcmp(s->aps[i].bssid, bssid, 6) == 0) {
+            return &s->aps[i];
+        }
+    }
+    return NULL;
+}
+
+static bool survey_client_unicast(const uint8_t *mac)
+{
+    if (mac == NULL || (mac[0] & 0x01u) != 0u) {
+        return false; /* broadcast or multicast is not a client address */
+    }
+    for (size_t i = 0; i < 6; i++) {
+        if (mac[i] != 0u) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Remember one client MAC for an AP; bounded, no duplicates, the AP's own
+ * BSSID and group/zero addresses are ignored. */
+static void survey_note_client(wifi_ap_t *ap, const uint8_t *client)
+{
+    if (ap == NULL || !survey_client_unicast(client) || memcmp(ap->bssid, client, 6) == 0) {
+        return;
+    }
+    for (uint8_t i = 0; i < ap->client_count; i++) {
+        if (memcmp(ap->clients[i], client, 6) == 0) {
+            return;
+        }
+    }
+    if (ap->client_count < WIFI_AP_CLIENTS_MAX) {
+        memcpy(ap->clients[ap->client_count], client, 6);
+        ap->client_count++;
+    }
+}
+
 /* Supported-rate octets (bit 7 = basic) whose rate is OFDM (6, 9, 12, 18, 24, 36, 48, 54 Mbps). */
 static bool rates_have_ofdm(const uint8_t *rates, uint8_t len)
 {
@@ -160,6 +201,32 @@ akn_err_t survey_add_at(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi,
             wifi_ap_t *ap = survey_find_or_add_ap(s, f->addr3);
             if (ap != NULL) {
                 survey_update_ap(ap, f, ch, rssi, timestamp_us);
+            }
+            /* Client MACs paired with this AP (AKN-0006). */
+            if (ap != NULL) {
+                if (f->type == DOT11_TYPE_MGMT) {
+                    if (f->addr1 != NULL && f->addr2 != NULL) {
+                        if (memcmp(f->addr1, ap->bssid, 6) == 0) {
+                            survey_note_client(ap, f->addr2);
+                        } else if (memcmp(f->addr2, ap->bssid, 6) == 0) {
+                            survey_note_client(ap, f->addr1);
+                        }
+                    }
+                } else if (f->type == DOT11_TYPE_DATA) {
+                    const uint8_t *ap_mac = NULL;
+                    const uint8_t *client = NULL;
+                    if (f->to_ds && !f->from_ds) {
+                        ap_mac = f->addr1;
+                        client = f->addr2;
+                    } else if (!f->to_ds && f->from_ds) {
+                        ap_mac = f->addr2;
+                        client = f->addr1;
+                    }
+                    if (ap_mac != NULL && client != NULL) {
+                        wifi_ap_t *data_ap = survey_lookup_ap(s, ap_mac);
+                        survey_note_client(data_ap, client);
+                    }
+                }
             }
         }
     }

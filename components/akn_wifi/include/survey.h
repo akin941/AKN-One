@@ -21,6 +21,7 @@
 #define WIFI_SURVEY_MAX_BSSIDS 32u /* distinct BSSIDs tracked (bounded) */
 #define WIFI_SURVEY_MAX_AP     32u /* AP table entries tracked (bounded) */
 #define WIFI_AP_SSID_MAX       32u /* SSID copy bound (802.11 maximum) */
+#define WIFI_AP_CLIENTS_MAX    4u  /* client MACs remembered per AP (AKN-0006) */
 #define WIFI_CAPTURE_RING      64u /* capture summaries kept, oldest overwritten */
 #define WIFI_CAPTURE_LINE      72u /* bytes a formatted log line needs incl. NUL */
 
@@ -69,6 +70,8 @@ typedef struct {
     bool has_aps_fields; /* a beacon / probe response has filled SSID/PHY/sec */
     bool sec_valid;      /* sec holds a parsed beacon / probe-response audit */
     sec_audit_t sec;
+    uint8_t clients[WIFI_AP_CLIENTS_MAX][6]; /* observed client MACs, bounded (AKN-0006) */
+    uint8_t client_count;                    /* 0..WIFI_AP_CLIENTS_MAX */
 } wifi_ap_t;
 
 typedef struct {
@@ -106,7 +109,10 @@ void survey_set_channel(wifi_survey_t *s, uint8_t channel);
  * Fold one dissected frame at `rssi` into the survey. The channel is the
  * frame's DS channel when it carries one, else the current channel. Updates the
  * channel's frame count and RSSI min/max/last, and records a distinct BSSID
- * (the frame's addr3) while the bounded table has room. AKN_ERR_INVALID_ARG,
+ * (the frame's addr3) while the bounded table has room. For an AP already in
+ * the table, a unicast client MAC observed in a management frame (addr1/addr2
+ * paired with the BSSID in addr3) or in a ToDS/FromDS data frame is remembered
+ * in the AP's bounded client list (AKN-0006). AKN_ERR_INVALID_ARG,
  * writing nothing, when the resolved channel is out of 1..14 (e.g. a frame with
  * no DS channel while cur_channel is unset). s and f must be non-NULL.
  */

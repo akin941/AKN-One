@@ -642,6 +642,17 @@ history bars, BLE views, save/read-back, no identifiers in logs). The radio test
 now carry RSN/WPS elements for the emulator detail scene; real-AP survey, panel and timing evidence
 remains the HIL gate.
 
+AKN-0006 (ADR-0057) adds host-verified evidence for Wi-Fi deauth/disassoc: `test_deauth_ctrl`
+(state transitions, deadline/timeout/user stop/TX error, targeted and broadcast byte vectors,
+counters), `test_wifi_survey` bounded client tracking, and `test_ui_wifi_attack` driving the
+real `WiFi: Deauth` app on 240×240 with fake survey/attack ports and fake clock (targeted and
+broadcast confirmation dialogs, PMF warning, live counters, duration end, user stop, radio open
+and TX failures, long-BACK exit during a run closing radio/timer, no identifiers in logs).
+Radio policy and layer checks cover the pure `deauth_ctrl` core and the port-only TX calls. Real
+over-the-air client disconnection, WPA3/802.11w behavior and true TX timing remain the HIL gate;
+the radio emulator image has no deauth scenario or fake attack-port substitution yet, so emulator
+TOMLs and launcher row indices are not updated.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

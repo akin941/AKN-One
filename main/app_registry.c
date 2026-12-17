@@ -27,6 +27,7 @@ const akn_app_t *const akn_apps[] = {
     &app_ir,
     &app_subghz,
     &app_wifi,
+    &app_wifi_attack,
     &app_lf,
     &app_modules,
     &app_storage,

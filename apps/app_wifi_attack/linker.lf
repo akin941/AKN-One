@@ -1,0 +1,9 @@
+# The deauth app's survey snapshot and bounded target table (UI task only)
+# live in PSRAM: the snapshot carries the full AP/security table from akn_wifi
+# (ADR-0056), too large for internal BSS. Host tests ignore this fragment.
+[mapping:app_wifi_attack_extram]
+archive: libapp_wifi_attack.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_wifi_attack:s_survey (extram_bss)
+        app_wifi_attack:s_targets (extram_bss)

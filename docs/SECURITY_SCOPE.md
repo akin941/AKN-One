@@ -23,7 +23,13 @@ shown on the device screen and written to the operator's own storage; console lo
 - Survey and security audit (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF inspection;
   findings are observations of advertised IEs — "open", "WEP", "PMF absent", "WPS enabled" — and
   never exploit claims, ADR-0056)
-- Targeted/broadcast deauthentication and disassociation (reason code, duration limit, stop)
+- Targeted/broadcast deauthentication and disassociation (AKN-0006, ADR-0057): selected from
+  the survey AP list (AP, AP+client) or as a channel-wide broadcast; deauth/disassoc mode,
+  reason code, interval (50 ms–5 s) and bounded duration (≤60 s). The UI requires an explicit
+  confirmation naming the target BSSID/client MAC (or broadcast channel) and parameters, shows
+  frames sent / elapsed / remaining / channel / active mode, warns that WPA3/802.11w PMF
+  prevents deauth, and stops immediately on BACK/OK or app exit, closing the radio (no hidden
+  background run).
 - Beacon spam and probe request flood; evil twin + captive portal (AP + HTTP + DNS redirect)
 - PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export
 - V1.1: WPS PIN brute force, probe/beacon variants
@@ -144,6 +150,10 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
 5. **Capture storage**: captures are saved on device (internal flash, SD when fitted).
 6. **No side effects**: never permanently alter a target unless that is the attack's purpose.
 7. **Honest capability UI**: unsupported or absent hardware shows unavailable, never faked.
+8. **Bounded transmit**: radio attacks such as Wi-Fi deauth/dissoc (ADR-0057) open the radio
+   only for the confirmed run, enforce fixed interval/duration limits in the pure controller,
+   label their active mode and PMF limitation on screen, and close the radio on stop or app
+   exit — never at boot and never continuing in the background.
 
 ## 9. Relationship to Other Documents
 
