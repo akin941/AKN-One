@@ -1,0 +1,428 @@
+# AKN ONE — V1 User Guide (flows, limits, unsupported capabilities)
+
+Scope: the 12 V1 features delivered for the **Existing Hardware Edition** and the V1 support
+apps. This guide is the operator-facing companion to
+[SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
+[TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
+
+> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 169/169, repository checks 30/30).
+> Emulator scenarios were written/remapped but were **not executed in this environment**
+> (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
+> [VALIDATION.md](VALIDATION.md) §3.17.
+
+All testing is for hardware and networks the operator owns, lab environments, CTF systems or
+targets with explicit written permission. Every attack is started from the UI, names its
+target, has a duration limit and a visible stop path. See
+[SECURITY_SCOPE.md](SECURITY_SCOPE.md) §2.
+
+## 1. Navigation and the in-app scope text
+
+The launcher groups the 29 apps in this fixed order:
+
+**WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools → Developer**
+
+Developer last holds the test/example apps (App Test, Buzzer Test, Display Test, Hello, Input
+Test). The installed hardware in V1 is the breadboard kit described in
+[HARDWARE.md](../HARDWARE.md): ESP32-S3-DevKitC-1 N16R8, GMT130 1.3" 240×240 ST7789, six keys
+(UP/DOWN/LEFT/RIGHT/OK/BACK), passive buzzer, heartbeat LED, MFRC522/RC522 set with test
+cards, 38 kHz IR receiver module + IR LED/BC337-40 driver, ESP32-C3 Super Mini, HW-131 USB
+power board and CP2102 USB-UART. **There is no microSD card and no battery in V1**; neither is
+required.
+
+Common controls:
+
+| Key | Action |
+| --- | --- |
+| UP / DOWN | Move the selection, scroll a list, or change a value/character in an editor |
+| LEFT / RIGHT | Change the selected value, switch pages, move an editor cursor or step a toggle |
+| OK | Open/select, confirm a dialog, start an action, or terminate a running action where the screen states `OK/BACK stops` |
+| BACK | Return to the previous screen, cancel a dialog, or stop a running action; on the app root it closes the app |
+| Short OK / BACK on a results screen | Return to setup (labels such as `OK/BACK: setup`) |
+
+Text editors (SSID, password, URL, host, IR profile name) use LEFT/RIGHT to move the cursor,
+UP/DOWN to change the character, OK to add/delete and BACK to save (the exact hint lines are
+shown on the editor screen). Setup screens repeat their scope limits on screen, and every
+running screen shows the stop affordance and live counters.
+
+Storage is the 2 MB wear-levelled FAT **internal-flash** `storage` partition with five fixed
+directories (`captures/`, `logs/`, `apps/`, `config/`, `scripts/`). The Storage app can export
+that partition to a PC over the **native USB port** as a removable drive. If the HW-203 module
+and a microSD card are fitted later, the same abstraction prefers the SD card; with no card
+answering it uses internal flash automatically.
+
+## 2. Common V1 limits and unsupported capabilities
+
+These apply across features and are stated on the relevant screens:
+
+- **WPA3 / 802.11w PMF blocks deauth** (reason 7 or otherwise): the deauth app, PMKID trigger
+  and UI warn `WPA3/802.11w PMF blocks deauth`. PMF is not bypassed.
+- **Single radio (ESP32-S3).** 2.4 GHz Wi-Fi and BLE share one radio. Wi-Fi monitor/promiscuous,
+  AP and STA are mutually exclusive; Wi-Fi attack apps cannot run together with the Network
+  Toolkit's STA mode, evil twin AP, or PMKID capture AP-free role; BLE scan and advertising TX
+  cannot run simultaneously (`TX while scanning is not possible`). No hidden background run.
+- **No MFRC522 card emulation or UID spoofing.** The RC522 driver authenticates and reads/writes
+  blocks only; screens show `No card emulation (MFRC522)`.
+- **No BLE in-connection sniffing/eavesdropping** and **no BLE connection flood** (V1.1).
+  BLE is passive scanning, non-connectable advertising TX, and confirmed GATT connect/discover/
+  read only.
+- **No continuous 2.4 GHz RF jamming.** Beacon/probe is valid 802.11 frame-level flood /
+  channel congestion, labelled `frame-level spam — not continuous RF jamming`; there is no SDR,
+  no raw RF and no PA.
+- **No 5 GHz Wi-Fi.** 2.4 GHz only; no true radiotap monitor (full-frame promiscuous RX up to
+  2346 octets, larger frames flagged truncated).
+- **No on-device cracking.** PMKID/handshake files are for a PC (`hashcat -m 22000`); MIFARE
+  nested/hardnested key recovery also runs offline on a PC (`Nested/hardnested: PC only`).
+- **No WPS attack in V1.** The survey only reports advertised WPS presence/state as an
+  observation; WPS PIN brute force is a V1.1 item.
+- **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
+  need raw 802.11 L2 and are V1.1; the Network Toolkit only reads the ARP table and sends
+  ordinary IP traffic.
+- **No microSD card and no battery in V1.** SD storage is blocked (card absent; internal FAT
+  storage is used); the device is USB powered, so battery/charger/fuel-gauge tests do not apply.
+  Neither SD card nor battery gates V1.
+- **No PN532, CC1101, nRF/SDR, LF 125 kHz, module bus, USB flash host or 2.8" ILI9341 support**
+  on this kit. Dormant apps (Sub-GHz, RFID/1-Wire, HID Keyboard, Update firmware, Modules) show
+  their unavailable state and are outside V1.
+- **Attack scope:** targeted/broadcast deauth and beacon/probe are bounded and stoppable; no
+  autorun, scheduling, invisible operation or third-party mass targeting.
+
+## 3. Feature 1 — Wi-Fi Survey & Security Analyzer
+
+**App / menu path:** Launcher → **WiFi** → **WiFi/BLE**. The app starts a passive Wi-Fi survey
+and a passive BLE scan on entry. Home rows: `Wi-Fi`, `APs`, `Frames`, `BLE`, `Devices`,
+`Save to card`, `History`.
+
+1. Wait while the channel-hopping survey fills the AP table (status shows radio state/counters).
+2. Select **APs** → OK. The numbered AP list shows SSID/BSSID/channel/RSSI. UP/DOWN moves,
+   OK opens the **AP detail** screen: SSID, BSSID, channel, RSSI/PHY, first/last seen, RSN/WPA
+   cipher/AKM, PMF state, WPS state/locked/configured and observation-only findings (open, WEP,
+   `PMF absent`, `WPS enabled`). BACK returns to the list.
+3. Select **History** → OK for the channel/RSSI bar graph and oldest/newest channel + dwell.
+4. Select **BLE** / **Devices** → OK for the passive BLE device list and parsed advertisement
+   detail (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection).
+5. Select **Save to card** → OK, confirm **Save survey**; the v2 survey is written to
+   `logs/` on active storage and read back for verification. BACK on the home menu stops both
+   radios and leaves the app.
+
+**Limits:** receive-only/passive; 2.4 GHz only; no active probing or client injection; findings
+are observations of advertised IEs, not exploit claims; identifiers stay on screen/storage and
+do not enter console logs. **Unsupported:** WPS attack, PMF/PMKID bypass, 5 GHz, monitor-mode
+radiotap headers.
+
+## 4. Feature 2 — Wi-Fi Deauth/Dissoc
+
+**App / menu path:** Launcher → **WiFi** → **WiFi: Deauth**.
+
+1. The **target screen** lists the survey APs plus a `Channel broadcast` entry. UP/DOWN selects;
+   LEFT/RIGHT changes the channel on the broadcast entry; OK opens setup.
+2. **Setup rows:** `Target`, `Client`, `Channel`, `Mode` (Deauth/Disassoc), `Reason`,
+   `Interval`, `Duration`, `Start attack`. Use UP/DOWN to move and LEFT/RIGHT or OK to change.
+   For a non-broadcast target, `Client` selects `Client broadcast` or one of the up-to-4 unicast
+   client MACs seen in the survey; for broadcast, `Channel` is 1–14.
+3. On **Start attack**, the confirmation dialog names the target BSSID/client MAC (or broadcast
+   channel), mode, reason, interval and duration, and carries the
+   `WPA3/802.11w PMF blocks deauth` warning. OK starts; BACK cancels.
+4. **Running screen** shows mode, target, channel, frames sent, elapsed/remaining, and
+   `BACK stops now`. BACK or OK stops immediately; the radio and timer close and the stop
+   summary remains until OK/BACK returns to setup. Leaving the app during a run stops it.
+
+**Limits:** interval 50 ms–5 s; bounded duration up to 60 s; explicit target confirmation;
+immediate stop; valid 802.11 management frames only (`esp_wifi_80211_tx`); normal survey radio
+yields before the attack opens. **Unsupported:** deauth against PMF/802.11w or WPA3; 5 GHz;
+continuous RF jamming; unattended/background operation.
+
+## 5. Feature 3 — Beacon Spam / Probe Request Flood
+
+**App / menu path:** Launcher → **WiFi** → **WiFi: Beacon/Probe**.
+
+1. **Setup rows:** `Mode` (`Beacon fixed`, `Beacon random`, `Probe wildcard`, `Probe list`),
+   `SSIDs` (preset list count), `Channel` (1–14, `hop 1,6,11`, `hop 1-13`), `Rate`,
+   `Duration`, `Start flood`. LEFT/RIGHT changes values.
+2. **Start flood** opens a confirmation naming mode, channel/hop, rate and duration. OK starts.
+3. The **running screen** shows the active mode, current channel/hop and sent/elapsed/remaining
+   counters plus the always-visible honest line `frame-level spam — not continuous RF jamming`.
+   BACK or OK stops immediately, closes the radio and shows the stop summary; leaving the app
+   stops it too.
+
+**Limits:** fixed preset SSID list or generated random SSID/BSSID; wildcard or fixed-SSID probe
+list; rate 10 ms–1 s; duration ≤60 s; single channel or hopping; single radio.
+**Unsupported:** raw RF/continuous jamming, SDR, 5 GHz, hidden background flood, real-brand
+name spoofing (generated names are neutral/lab presets).
+
+## 6. Feature 4 — Evil Twin + Captive Portal
+
+**App / menu path:** Launcher → **WiFi** → **WiFi: Evil Twin**.
+
+1. **Setup rows:** `SSID` (survey AP entry or manual SSID), `Channel` (1–14), `Security`
+   (open or WPA2-PSK), `Password` (8–63 printable chars when WPA2), `Template`
+   (`Wi-Fi login` or `router update`), `Start portal`.
+2. **Start portal** opens a confirmation naming the SSID, channel, security and template; it
+   states that captures are saved to storage and that the same radio cannot run the evil twin
+   AP and deauth/monitor together. OK starts; BACK cancels.
+3. The running screen shows connected clients, captures, save errors and
+   `BACK stops now`. Connect a test phone to the rogue AP: the built-in DNS responder answers
+   A queries with `192.168.4.1` (other types NOERROR-empty), the HTTP portal serves the chosen
+   template, and a bounded POST `/submit` (≤2048-byte body/field limits) is written to
+   `captures/portal_NNNN.txt` with timestamp, client address and field names/values.
+4. BACK/OK stops; AP, HTTP server, DNS responder and tick close together and the stop summary
+   remains; leaving the app also closes them.
+
+**Limits:** open or WPA2-PSK; explicit portal form submissions only; captures on device
+storage; single radio AP role; no background operation. **Unsupported:** HTTPS interception,
+transparent credential capture, auto-run/clickjacking beyond the two templates, simultaneous
+deauth/monitor/PMKID capture, 5 GHz.
+
+## 7. Feature 5 — PMKID / EAPOL 4-Way Capture
+
+**App / menu path:** Launcher → **WiFi** → **WiFi: PMKID/Handshake**.
+
+1. Run the Wi-Fi survey first (the app alerts `No target AP` / `Run the survey first.` if none
+   is known).
+2. **Setup rows:** `Target` (survey AP), `Channel` (follows target, adjustable 1–14), `Mode`
+   (`Passive` or `Trigger`), `Trigger` duration (when Trigger is selected), `Start capture`.
+3. **Start capture** confirmation names the target SSID/BSSID/channel/mode and states
+   `single radio: no AP mode`, the PMF warning for trigger mode and `cracking is a PC task`.
+4. **Passive** listens on the pinned channel for EAPOL-Key M1–M4 and PMKID KDEs from full
+   802.11 data frames. **Trigger** sends a short bounded deauth burst (reason 7, 100–1000 ms
+   interval, 0.5–3 s duration) and then listens. WPA3/SAE, protected and non-EAPOL frames are
+   skipped.
+5. On capture the app writes and reads back/validates both
+   `captures/<ssid>_<bssid4>_<pmkid|hs>_NNNN.22000` (hashcat mode 22000 `WPA*...` line) and
+   the matching `captures/<ssid>_<bssid4>_<pmkid|hs>_NNNN.pcap` (`LINKTYPE_IEEE802_11`). The
+   running screen shows capture type and path; BACK stops and shows the stop summary.
+
+**PC verification (offline, outside the device):** copy the exported files via USB export and
+run `hashcat -m 22000 <file>.22000` against a dictionary/wordlist on a PC, and verify the
+`.pcap` in `tcpdump`/Wireshark (802.11 link type, EAPOL frames visible). **Limits:** capture is
+on one channel/target; trigger is bounded and stoppable; no AP mode at the same time; no 5 GHz.
+**Unsupported:** on-device cracking, hashcat execution on ESP32, WPA3/SAE capture,
+nested/hardnested recovery on device (PC only), PMF bypass.
+
+## 8. Feature 6 — BLE Scanner + Advertising Spam
+
+**App / menu path:** Launcher → **Bluetooth** → **BLE: Scanner/Spam**. The passive scanner
+starts on entry.
+
+1. The scanner list shows devices (name, address/type, RSSI, last seen, seen count); UP/DOWN
+   moves, OK opens the device detail (parsed advertisement fields: flags, UUIDs, service data,
+   manufacturer data, iBeacon/Eddystone detection). BACK returns to the scanner.
+2. Select the last row **Advertising spam** → OK to open setup. **Setup rows:** `Mode`
+   (`ADV FLOOD`, `UUID SPAM`, `NAME SPOOF`, `IBEACON`, `EDDYSTONE`), `Preset`, `Interval`,
+   `Duration`, `Burst`, `Start spam`. Reset/limits are shown in the values.
+3. **Start spam** confirmation names mode, rate, burst and duration and states
+   `TX while scanning is not possible`. OK stops the passive scan, starts bounded
+   non-connectable advertising and shows sent/elapsed/remaining counters. BACK/OK stops TX and
+   resumes the passive scan; leaving the app stops TX.
+
+**Limits:** interval 100 ms–10.24 s, duration ≤60 s, burst ≤32 payloads, start-rate ≤8/60 s,
+1 s cool-down; neutral example names only; passive scan resumes after stop.
+**Unsupported:** BLE in-connection sniffing/eavesdropping, connection flood (V1.1), real brand
+name impersonation, hidden/background advertising, simultaneous scan + TX.
+
+## 9. Feature 7 — BLE GATT Explorer
+
+**App / menu path:** Launcher → **Bluetooth** → **BLE: Scanner/Spam** → select a device →
+**OK** → device detail → **OK: GATT explore**.
+
+1. On the detail screen, OK asks `connect to <addr>` for the selected device (`owned/target
+   device only`). The passive scan stops and is released before the connection starts.
+2. The connecting/discovering screens show progress; connect and discovery each time out after
+   10 s. BACK cancels/disconnects at any point.
+3. **Services** are listed with UUIDs; OK opens the service's **characteristics** (UUID +
+   decoded properties); OK on a characteristic opens detail. If it has the READ property, a
+   separate confirmation performs **one explicit read**, and the result is shown and logged.
+   BACK walks back (chars → services), and BACK on services disconnects.
+4. After disconnect the screen shows `GATT DISCONNECTED`; OK/BACK returns to the scanner, which
+   resumes passive scanning.
+
+**Limits:** connect/discover/read only; explicit target confirmation; no hidden GATT calls;
+timeouts and clean BACK disconnect; device identifiers stay off the console log.
+**Unsupported:** writes, notify/indicate subscribe, pairing/bonding, BLE sniffing, hidden
+scanning while connected, connection flood.
+
+## 10. Feature 8 — NFC/RFID ISO14443A Toolkit
+
+**App / menu path:** Launcher → **NFC/RFID** → **NFC**.
+
+1. With no reader/module fitted or a card removed, the screen shows `No NFC module` (or
+   `NFC module lost`, `retrying`) — it never crashes and retries safely.
+2. Hold a card near the RC522: the tag view shows UID (with length), ATQA, SAK and the inferred
+   type (`MIFARE Classic 1K/4K/Mini`, `NTAG213/215/216`, `Ultralight`, generic `Type 2`,
+   `unknown` or `unsupported (ISO-DEP)`). Type-specific actions are offered only for the
+   inferred type; an unknown/unsupported card gets **no action rows**.
+3. **Type 2 NDEF:** the view shows NDEF capacity; **Write URI** offers fixed lab payloads,
+   confirms naming the tag/content, and reports `write: ok`, `too big`, `protected`,
+   `verify failed`, `tag gone` or `tag changed`; **Save dump** saves the tag dump after
+   confirmation and read-back verification.
+4. **MIFARE Classic tools:** **MIFARE tools** (RC522 only) opens **Dump sectors** (13-key
+   documented dictionary auth, full dump saved to `captures/mf_NNNN.mfd` with UID/ATQA/SAK/type,
+   timestamp, found keys and per-sector results, then read back and verified), per-block
+   **Read block n** and **Write block n** rows (writes are confirmed naming UID/block/bytes;
+   sector-trailer writes require an additional explicit `ARM trailer write` confirmation), and
+   the permanent notices `No card emulation (MFRC522)` / `Nested/hardnested: PC only`.
+
+**Limits:** ISO14443A (MFRC522), 13.56 MHz; Crypto1/MFAuthent is performed by the MFRC522
+hardware; operations abort on card removal/timeout; dumps are verified before being reported
+saved. **Unsupported:** card emulation, UID changing/spoofing, on-device nested/hardnested
+recovery (offline PC from captured data), LF 125 kHz, DESFire, PN532 emulation.
+
+## 11. Feature 9 — IR Learn/Replay + Profile Manager
+
+**App / menu path:** Launcher → **Infrared** → **IR**.
+
+Rows: `Learn` (changes to `Stop learn` while listening), `Save last`, `Save as...`,
+`Browse saved`, recent captures with protocol/carrier/duration summary, and honest hardware
+rows: `IR receiver not detected`, `IR transmitter not detected`, `IR HW optional`,
+`Flying Fish not IR RX`.
+
+1. **Learn** starts listening on the 38 kHz receiver (IR_RX 48). An idle session times out
+   after 15 s; **Stop learn** cancels. Captures decode NEC/NECX/RC5/RC6/SIRC or `unknown (raw)`
+   with protocol/address/command, carrier and duration count.
+2. OK on a capture opens detail: `Protocol`, `Address`, `Command`, `Carrier`, `Durations`,
+   the scrollable **Raw timings** mark/space list, and actions `Send`, `Save`, `Save as...`.
+3. **Send** asks confirmation naming the signal and `Own devices only`; the fixed transmit gate
+   allows ≤1 s signal, ≤3 repeats, 30–60 kHz and ≥1 s between sends. `TX status` shows
+   idle/sending/sent/stopped/failed/busy/no transmitter; **Stop TX** aborts within 20 ms.
+4. **Save last / Save as...** opens the profile name editor (1–29 chars `[A-Za-z0-9._-]`, no
+   leading dot, conflict check). **Browse saved** lists `captures/<base>.ir` (documented
+   [ir-format.md](ir-format.md)), lets you **Send** (same confirmation/gate), **Stop TX**,
+   **Rename** or **Delete** (confirmed); invalid files are shown `(invalid)` and never sent.
+   Export/busy storage shows `storage busy: exported over USB`.
+
+**Limits:** receiver and transmitter are optional per direction; TX guard and confirmation are
+always enforced; IR profile storage is local. **Unsupported:** unknown-protocol inference
+without a reference decode, Flying Fish obstacle sensors as IR receivers, carrier/optical
+claims beyond baseband, remote replay not owned by the operator, background TX.
+
+## 12. Feature 10 — Network Toolkit (STA)
+
+**App / menu path:** Launcher → **Network** → **Net: Toolkit**.
+
+1. **Connect screen:** `SSID`, `Password`, `Connect`. OK on Connect opens a confirmation naming
+   the SSID and stating
+   `single radio: STA only - Wi-Fi attack apps cannot run at the same time`. OK opens the
+   station; the screen shows connecting/connected state, IP and clear errors (wrong password,
+   no AP, timeout, disconnect). BACK away while editing cancels.
+2. **Tools** (scrollable list): `Status`, `Ping sweep`, `ARP table`, `Port scan`, `DNS lookup`,
+   `HTTP GET/HEAD`, `TLS inspect`, `Subnet calc`, `Save results`, `Disconnect`. The STA-only
+   note stays visible.
+   - **Ping sweep:** `Subnet` (CIDR) and `Start sweep`; bounded to a `/24` (254 hosts), 45 s
+     cap, live host list, BACK/OK stops now.
+   - **ARP table:** snapshot of IP/MAC pairs from lwIP (scrollable; no poisoning/spoofing).
+   - **Port scan:** `Target IP`, `Ports` range (1–1024 ports), `Start scan`; 300 ms connect
+     timeout, 60 s cap, open-port list with service hints, BACK/OK stops.
+   - **DNS lookup:** `Name`, `Type` (A/AAAA/PTR), `Lookup` over UDP/53 with 3 s timeout.
+   - **HTTP GET/HEAD:** `URL / host`, `Method` (GET/HEAD), `Request`; confirmation states
+     `authorised endpoints only`; 5 s connect/read timeouts, status/headers/size-limited
+     512-byte preview, long/binary/chunked markings, BACK stops.
+   - **TLS inspect:** `Host:port`, `Inspect`; confirmation, SNI handshake in inspection
+     posture, shows subject/issuer/validity/SAN/key/chain and
+     `verify: not verified (inspection)`; BACK stops.
+   - **Subnet calc:** `Address` and `Mask`/prefix → network/broadcast/range/host count (pure
+     local math).
+   - **Save results:** confirmation writes `captures/net_NNNN.txt` in
+     [net-format.md](net-format.md) `akn-net 1` format.
+3. **Disconnect** (or leaving the app) closes the station and returns the radio to idle.
+
+**Limits:** STA only; one operator network; fixed host/port/timeout/duration bounds; stop paths
+on every tool; SSID/password/IP/MAC/DNS names/results never enter console logs.
+**Unsupported:** concurrent Wi-Fi attack/monitor/AP, 5 GHz, ARP/DNS/DHCP attacks (V1.1), web
+vulnerability scanning or exploit payloads, HTTP POST/body upload, TLS trust-store writes or
+certificate installation, UDP port scanning beyond the bounded design.
+
+## 13. Feature 11 — System / Files / Crypto
+
+Apps: **System** → **Storage**, **Diagnostics**, **Settings**; **Tools** → **Crypto**.
+
+- **Storage** (`Storage`): shows state (`Mounted`, `No card`, `Card removed`, `Ejected - safe
+  to remove`, `USB export - PC has disk`, `No card slot`). Actions: `Eject`/`Mount`, `Write
+  test (100 kB)`, `USB export`/`Stop USB export`, `Browse files`, `Export log`.
+  - **Browse files** lists the five storage directories with free space and sorted sizes;
+    OK views text (first 4 KB preview, line/page scroll, binary notice), `Rename` validates
+    the name and conflicts, `Delete` requires confirmation, and unavailable/exported storage is
+    reported honestly.
+  - **Export log** writes `logs/export_NNNN.txt` (`akn-log-export 1` header + log-ring tail,
+    `(no log lines)` when empty) after confirmation.
+  - **USB export** is armed only from this app (never at boot). While exported the storage is
+    detached, app file calls show `storage busy: exported over USB` / `Busy`, and **Stop USB
+    export** or leaving the app releases the drive and remounts storage. Use the **native USB
+    port** (GPIO 19/20) for the PC drive, not the CP2102 UART.
+- **Diagnostics** (`Diagnostics`): `System` and `Tasks` pages switched with LEFT/RIGHT and
+  refreshed every second; System shows CPU load/idle, RAM/heap/PSRAM, flash app size, uptime,
+  task count, log-ring lines/bytes, version and UI counters with on-screen limits; Tasks shows
+  each task's stack high-water mark.
+- **Crypto** (`Crypto`): local tool list (SHA-256, SHA-512, `MD5 (legacy)`, Base64
+  encode/decode, HEX encode/decode + ASCII, random bytes from the platform RNG). Select a
+  tool, edit the masked input (`L/R move U/D char`, hold OK delete), OK runs and shows wrapped
+  result lines; BACK cancels. MD5 is labelled legacy and is not for security.
+- **Settings** (`Settings`): brightness, volume, key repeat, log level and screen-off
+  (LEFT/RIGHT or OK steps and applies at once), read-only Storage medium/space and Log-ring
+  rows, `Restore defaults`, and `Factory reset` behind two confirmations (the first names the
+  five directories and settings; the second is `Confirm erase?`). Factory reset deletes files
+  in `captures/`, `logs/`, `apps/`, `config/`, `scripts/` and restores all settings. Changes
+  commit to NVS on exit.
+
+**Limits:** V1 storage is internal flash (no microSD card owned); all outputs stay on device;
+file operations refuse a missing or USB-exported medium cleanly.
+**Unsupported:** SD card (blocked: no card owned), file compression/encryption, key storage,
+cloud/network upload, battery/power management, SHA-3/CRC or arbitrary crypto suites beyond the
+listed tools.
+
+## 14. Feature 12 — Hardware Lab & Diagnostics
+
+Apps: **Tools** → **GPIO**, **I2C**, **SPI**, **UART**; **System** → **Self-Test**,
+**Diagnostics**, **Modules**.
+
+- **GPIO** (`GPIO`): only pins offered by the board map are listed (kit: lab pins 38/39; RC522
+  pins 40/41 are never offered). Select a pin for read/drive/pulse/PWM output or frequency/duty
+  measurement; pin actions confirm and always release to hi-Z on exit/withdraw. Any contention
+  is alerted.
+- **I2C** (`I2C`): `Scan`, `Speed`, then device rows (`Read`, `Dump`, `Write`); the kit bus
+  (SDA 1 / SCL 2) has no module EEPROM, so an empty scan is normal. Writes require a
+  confirmation naming address/register/bytes (`Own hardware only`).
+- **SPI** (`SPI`): `Slot 0` / `Slot 1`; one bounded transaction on an uncontested module slot,
+  confirmed (`Own hardware only`). The kit has no module connector, so `No probe`/no-module
+  states are expected.
+- **UART** (`UART`): monitor, send, loopback, auto-baud and logging on the lab UART pins 38/39
+  (3.3 V TTL only). A 5 V setting is refused (`pins not offered, 3.3 V only`). Use CP2102 with
+  TX↔RX cross-connect and 3.3 V TTL (series 330 Ω recommended); never connect 5 V.
+- **Self-Test** (`Self-Test`): runs automated checks (RAM/flash/settings/storage/module/event
+  and attested checks) and exports a report to `logs/report_NNNN.txt`; missing storage shows
+  `No storage`, exported storage `Storage exported`.
+- **Modules** (`Modules`): module-slot/ID-EEPROM inventory; the kit has no connector/EEPROMs,
+  so it shows the absent state.
+- **Diagnostics** (`Diagnostics`): see feature 11.
+
+**Limits:** 3.3 V logic only (not 5 V tolerant); only offered pins reachable; kit lab UART is
+declared 3.3 V; no module bus on the kit; no oscilloscope-level features; self-test reads flash
+and never writes/erases it. **Unsupported:** module bus/ID EEPROMs, 5 V TTL adapters, raw pin
+access outside the board map, Sub-GHz (CC1101 absent), LF 125 kHz, over-the-air lab tools.
+
+## 15. Capture files and formats
+
+| Output | Path | Format |
+| --- | --- | --- |
+| Wi-Fi/BLE survey | `logs/` (survey v2) | [wifi-format.md](wifi-format.md) |
+| Evil-twin portal submission | `captures/portal_NNNN.txt` | [wifi-format.md](wifi-format.md) |
+| PMKID / handshake hash | `captures/<ssid>_<bssid4>_<pmkid\|hs>_NNNN.22000` | hashcat mode 22000 (`WPA*...`) |
+| Matching 802.11 capture | `captures/<ssid>_<bssid4>_<pmkid\|hs>_NNNN.pcap` | `LINKTYPE_IEEE802_11` |
+| MIFARE Classic dump | `captures/mf_NNNN.mfd` | [nfc-format.md](nfc-format.md) (`akn-mifare 2`) |
+| IR profiles | `captures/<base>.ir` | [ir-format.md](ir-format.md) |
+| Network result report | `captures/net_NNNN.txt` | [net-format.md](net-format.md) (`akn-net 1`) |
+| Log export | `logs/export_NNNN.txt` | `akn-log-export 1` + log-ring tail |
+| Self-test report | `logs/report_NNNN.txt` | self-test report |
+
+Use **Storage → USB export** on the native USB port to copy files to a PC. Always confirm the
+exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
+
+## 16. Verification and physical bring-up
+
+- Host tests: **169/169** (`scripts/test_host.sh`).
+- Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
+- Apps in the registry/launcher: **29**; reusable components: **40**.
+- Firmware and kit builds: clean (per AKN-0020 handoff evidence; see
+  [VALIDATION.md](VALIDATION.md) §3.17).
+- Emulator: scenarios written/remapped for the 37-row category layout and V1 smoke; **not
+  executed in this environment** (`EMU` pending).
+- Physical: **HIL_OPEN** — follow [HIL_CHECKLIST.md](HIL_CHECKLIST.md) on the real kit. No
+  physical check is claimed by host tests, builds or documentation review.

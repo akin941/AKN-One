@@ -10,16 +10,22 @@ Verification labels per feature: `PLANNED`, `IMPLEMENTED`, `HOST_VERIFIED`, `SIM
 
 ## V1 — Existing Hardware Edition
 
-**Entry:** existing breadboard kit (ESP32-S3 N16R8, 1.3" ST7789, 6 keys, buzzer, LED) and the
-22 baseline apps / 37 reusable components in the tree; AKN-0001 skeleton committed.
-**Rule:** no acceptance criterion may require buying new hardware.
+**Entry:** existing breadboard kit (ESP32-S3 DevKitC-1 N16R8, GMT130 1.3" ST7789, 6 keys,
+passive buzzer, heartbeat LED, RC522, 38 kHz IR RX + IR LED/BC337-40, ESP32-C3 Super Mini,
+HW-131 USB power, CP2102; **no microSD card, no battery**) and the 29 apps / 40 reusable
+components in the tree.
+**Rule:** no acceptance criterion may require buying new hardware; SD card and battery are not
+required in V1.
+**Status:** AKN-0001…0021 are `HOST_VERIFIED`; emulator scenarios are written/remapped but
+were not executed in the current environment; **physical HIL is `HIL_OPEN`** — run
+[docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md).
 
 ### V1 foundation tasks
 
 | Task | Scope |
 | --- | --- |
 | AKN-0001 | Wi-Fi attack infrastructure (pure frame builder + radio/TX port) |
-| AKN-0002 | Internal-flash LittleFS/SPIFFS "storage" partition backend |
+| AKN-0002 | Internal-flash wear-levelled FAT "storage" partition backend |
 | AKN-0003 | USB MSC storage export mode (files visible as a drive on a PC) |
 | AKN-0004 | Full-frame promiscuous RX buffer + channel/RSSI history |
 | AKN-0010 | BLE TX / advertising infrastructure |
@@ -55,7 +61,8 @@ Verification labels per feature: `PLANNED`, `IMPLEMENTED`, `HOST_VERIFIED`, `SIM
    5 GHz, online cracking).
 5. Storage works on internal flash and exports over USB MSC; SD path is tested as far as the
    hardware allows (no card owned).
-6. HIL gates below verified or explicitly recorded `BLOCKED` with evidence.
+6. HIL gates below verified or explicitly recorded `BLOCKED` with evidence
+   ([docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md); SD card `BLOCKED` — no card; no battery in V1).
 
 ---
 

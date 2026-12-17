@@ -1,16 +1,21 @@
 # Validation — tiers, the free emulator, and the coverage matrix
 
-> **Scope note (AKN ONE V1).** This document describes the V0.x infrastructure period and
-> remains valid for infrastructure (UI/event/storage/board) verification. The attack-oriented
-> direction and the 12-feature V1 scope are in [README.md](../README.md), [PROJECT.md](../PROJECT.md),
-> [TASKS.md](../TASKS.md) and [V1_PLAN.md](V1_PLAN.md). Archived bring-up checklists now live
-> under `docs/archive/legacy-bringup/` and are not current requirements.
+> **Scope note (AKN ONE V1).** Sections 1–2 and 3.1–3.15 record the infrastructure period
+> (UI/event/storage/board) and remain valid for that infrastructure. The attack-oriented
+> direction, the 12-feature V1 scope and operator flows are in [README.md](../README.md),
+> [PROJECT.md](../PROJECT.md), [TASKS.md](../TASKS.md), [V1_PLAN.md](V1_PLAN.md) and
+> [V1_USER_GUIDE.md](V1_USER_GUIDE.md). The **current physical checklist** is
+> [HIL_CHECKLIST.md](HIL_CHECKLIST.md); archived checklists under `docs/archive/legacy-bringup/`
+> are historical and not current requirements. The AKN-0001…0020 evidence matrix is §3.17.
 
-**Status labels (AKN-0020).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass), `EMU_VERIFIED` (emulator scenario provided and run
-where stated), and `HIL_OPEN` (physical hardware check not yet run; listed in the HIL
-checklists under `docs/archive/legacy-bringup/`). Historical **V0.x** sections below
-record software-level verification of their milestone scope only — they are **not**
+**Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
+`HOST_VERIFIED` (host tests pass — current snapshot **169/169**, `scripts/check.sh` **30/30**,
+**29** apps in the launcher, **40** components), `EMU` (emulator scenarios written/remapped for
+the 37-row category layout — **not executed in this environment**; where an earlier task
+recorded an emulator run, that historical result is named in the task status and is not
+re-claimed here), and `HIL_OPEN` (physical hardware check not yet run; execute
+[HIL_CHECKLIST.md](HIL_CHECKLIST.md), all result boxes blank). Historical **V0.x** sections
+below record software-level verification of their milestone scope only — they are **not**
 V1 completion claims, and every physical row remains **HIL_OPEN** until HIL is run.
 
 **Owner decision (final): AKN ONE never depends on a paid Wokwi plan.** Every
@@ -994,6 +999,46 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 * **HIL checklist.** Physical checks (panel, buttons, buzzer, RC522 tags, IR
   receiver/transmitter, SD card, radio on-air, USB) remain **HIL_OPEN** and were not
   run for this task.
+
+### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0021
+
+**Snapshot:** host tests **169/169**, repository checks **30/30**, **29** apps (launcher
+registry), **40** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
+the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
+written or remapped (37-row category layout + V1 smoke) but **were not executed in this
+environment** — `EMU` below means written/remapped, not a fresh pass; earlier recorded runs
+remain as described in each TASKS status. **HIL:** no physical check has been run for any task;
+all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
+
+| Task | Scope | HOST_VERIFIED | EMU (written/remapped, not run here) | HIL_OPEN |
+| --- | --- | --- | --- | --- |
+| AKN-0001 | Wi-Fi frame builder + radio/TX port | ✅ frame byte vectors, radio policy check | none (infrastructure) | HIL_OPEN (on-air via AKN-0006/HIL-09/10) |
+| AKN-0002 | Internal-flash FAT storage backend + SD fallback | ✅ medium selection, storage state | `v02-*` storage scenarios (not run here) | HIL_OPEN (HIL-23/25) |
+| AKN-0003 | USB MSC storage export | ✅ export state/refusal, USB policy | usb image contract + scenarios (not run here) | HIL_OPEN (HIL-24) |
+| AKN-0004 | Full-frame promiscuous RX + history + PCAP core | ✅ capture/history/pcap vectors | radio `v10-radio-*` scenarios (written/remapped; not run here) | HIL_OPEN (HIL-08/12) |
+| AKN-0010 | BLE TX / advertising infrastructure | ✅ adv builders + policy/arbiter | radio fake seam, no new scenario | HIL_OPEN (via AKN-0011/HIL-13) |
+| AKN-0013 | RC522 Crypto1/MFAuthent + block R/W + dump | ✅ MIFARE vectors + fake RC522 | storage `v04-dump` / `v1-smoke-nfc-subghz` (not run here) | HIL_OPEN (HIL-16) |
+| AKN-0019 | Hardware Lab & Diagnostics completion | ✅ kit pins/I2C/UART/GPIO/self-test UI tests | `v07-*` storage/production + `v1-smoke-core` (not run here) | HIL_OPEN (HIL-30/31/32/27) |
+| AKN-0020 | UI integration, launcher categories, V1 acceptance | ✅ catalog/layout 240×240 goldens, flow audit | `v1-smoke-core`, `v1-smoke-nfc-subghz`, `v1-smoke-lf` + remapped TOMLs (not run here) | HIL_OPEN (all rows) |
+| AKN-0005 | Feature 1 — Wi-Fi Survey & Security Analyzer | ✅ `test_sec_audit`, `test_wifi_log`, `test_wifi_survey`, `test_ui_wifi` | radio `v10-radio-scan/detail`, smoke (not run here) | HIL_OPEN (HIL-08) |
+| AKN-0006 | Feature 2 — Wi-Fi Deauth/Dissoc | ✅ `test_deauth_ctrl`, `test_ui_wifi_attack` | smoke launch only (no dedicated attack scenario) | HIL_OPEN (HIL-09) |
+| AKN-0007 | Feature 3 — Beacon/Probe flood | ✅ `test_dot11_mgmt`, `test_flood_ctrl`, `test_ui_wifi_beacon` | smoke launch only | HIL_OPEN (HIL-10) |
+| AKN-0008 | Feature 4 — Evil Twin + Captive Portal | ✅ `test_portal_core/dns/ctrl`, `test_ui_wifi_evil_twin` | smoke launch only | HIL_OPEN (HIL-11) |
+| AKN-0009 | Feature 5 — PMKID / EAPOL capture + export | ✅ `test_eapol_core`, `test_wpa22000`, `test_trigger_ctrl`, `test_ui_wifi_pmkid` | smoke launch only | HIL_OPEN (HIL-12) |
+| AKN-0011 | Feature 6 — BLE Scanner + Advertising Spam | ✅ `test_ble_adv`, `test_ble_spam_ctrl`, UI suites | smoke launch only | HIL_OPEN (HIL-13) |
+| AKN-0012 | Feature 7 — BLE GATT Explorer | ✅ `test_ble_gatt`, UI suites | radio `v10-ble-gatt` (not run here) | HIL_OPEN (HIL-14) |
+| AKN-0014 | Feature 8 — NFC/RFID ISO14443A Toolkit | ✅ NFC identify/NDEF/MIFARE/UI host suites | storage `v04-*` + `v1-smoke-nfc-subghz` (not run here) | HIL_OPEN (HIL-15/16/17) |
+| AKN-0015 | Feature 9 — IR Learn/Replay + profile manager | ✅ `test_ir_profile`, `test_ui_ir`, narrow UI | storage `v03-*` IR scenarios (not run here) | HIL_OPEN (HIL-18/19) |
+| AKN-0016 | Feature 10 core — STA toolkit | ✅ `test_net_toolkit`, UI suites | smoke launch only (no dedicated socket scenario) | HIL_OPEN (HIL-20/21) |
+| AKN-0017 | Feature 10 — HTTP client + TLS inspection | ✅ `test_net_http_tls`, UI suites | radio `v10-net-http-tls` (not run here) | HIL_OPEN (HIL-22) |
+| AKN-0018 | Feature 11 — System / Files / Crypto | ✅ `test_storage_files_core`, `test_crypto_core`, `test_sysmon_view`, UI suites | storage `v02-file-manager`, `v01-system-crypto` (not run here) | HIL_OPEN (HIL-23/26/27/28/29) |
+| AKN-0021 | V1 documentation and HIL checklist review (this task) | ✅ DOC review: relative links checked, counts/labels aligned; host 169/169 and check 30/30 re-verified | n/a (docs) | HIL_OPEN (checklist delivered, not executed) |
+
+**Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
+buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
+LED, CP2102 UART, native USB export, factory reset) is blank/unverified in
+[HIL_CHECKLIST.md](HIL_CHECKLIST.md) until the owner runs it. The SD card row there is
+`BLOCKED` (no card owned, not a V1 blocker) and battery is N/A (no battery in V1).
 
 ---
 

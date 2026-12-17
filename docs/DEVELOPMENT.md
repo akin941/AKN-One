@@ -122,7 +122,9 @@ cd build/kit && python3 -m esptool --chip esp32s3 -p PORT -b 460800 write_flash 
 `PORT` is the DevKitC-1's serial port (`/dev/cu.usbserial-*` or `/dev/cu.usbmodem*` on macOS).
 CI (`firmware-kit`) builds the kit with zero warnings and uploads these files as
 `akn-one-kit-firmware`. The emulator never runs this image (esp-emu models an ILI9341
-only): its hardware behaviour is unverified until bring-up.
+only): its hardware behaviour is unverified until bring-up. For the full physical sequence
+(kit build, esptool venv `erase_flash` + `write_flash @flash_args`, first boot and every
+V1 check) use [HIL_CHECKLIST.md](HIL_CHECKLIST.md); HIL has not been run yet.
 
 ### 3.4 Build Output
 
@@ -277,7 +279,7 @@ N16R8 module. However, the firmware builds with `CONFIG_SPIRAM` **off** (ADR-001
 This proves V0 runs on the production SKU without using PSRAM.
 `psramType` is set but **not confirmed** in Wokwi's public docs — if the simulator
 ignores or rejects it, the attribute will be dropped and the result recorded in
-[WOKWI.md §4](WOKWI.md).
+[WOKWI.md §4](../WOKWI.md).
 
 ### 6.6 Production vs. akn-one-lab
 

@@ -62,4 +62,4 @@ expect_anywhere = [
     "emu-ble-gatt: read handle=4 len=3",
     "emu-ble-gatt: disconnect reason=user",
 ]
-forbid = ["55:44:33", "Stark", "task_wdt", "did not come up"]
+forbid = ["55:44:33", "LabAP", "task_wdt", "did not come up"]

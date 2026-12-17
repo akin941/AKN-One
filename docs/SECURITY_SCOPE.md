@@ -152,6 +152,44 @@ settings); log export stays local (`logs/export_NNNN.txt`); crypto tools are loc
 only (MD5 is labelled legacy/not for security, random bytes come from the platform RNG), with
 no file encryption/compression, key storage or network upload.
 
+### 3.7 Platform, storage and V1 hardware limits (in-scope behaviour)
+
+AKN ONE V1 runs on the existing breadboard inventory only (ESP32-S3-DevKitC-1 N16R8, GMT130
+1.3" 240×240 ST7789, six keys, passive buzzer, heartbeat LED, MFRC522/RC522 set, 38 kHz IR
+receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 USB-UART).
+
+- **Single radio, 2.4 GHz only:** one ESP32-S3 radio is shared by Wi-Fi and BLE; Wi-Fi monitor/
+  promiscuous, AP and STA roles are mutually exclusive and BLE scan cannot run while advertising
+  TX is active. The UI states the relevant limit on each tool (`single radio: STA only`,
+  `single radio: no AP mode`, `single radio: AP only`, `TX while scanning is not possible`).
+  There is no 5 GHz support.
+- **No microSD card and no battery in V1:** storage is the internal-flash wear-levelled FAT
+  `storage` partition with USB MSC export via the native USB port (armed only from the Storage
+  app, never at boot); SD card is a future optional medium when a card is owned and is **not
+  required** in V1. The board is USB powered (HW-131/DevKit USB); battery/charger/fuel gauge are
+  V4 and **not required** in V1. HIL records the SD card item `BLOCKED` (no card).
+- **No on-device cracking or key recovery:** PMKID/handshake export is for a PC (`hashcat -m
+  22000`); MIFARE nested/hardnested recovery runs offline on a PC from captured data. The device
+  never runs a cracking engine.
+- **No WPS attack in V1:** the survey only observes advertised WPS presence/state (and RSN/WPA
+  cipher/AKM/PMF/open/WEP as observations); WPS PIN brute force is V1.1.
+- **No raw-L2 network attacks in V1:** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
+  require raw 802.11 L2 and are V1.1; the Network Toolkit is bounded STA-only diagnostics
+  (ping sweep, ARP table snapshot, TCP port scan, DNS A/AAAA/PTR, HTTP GET/HEAD, TLS inspection
+  without trust changes, subnet calculator).
+- **System/files/crypto:** file operations, log export, system monitor, hashes/Base64/HEX, RNG
+  and double-confirmed factory reset stay local to the active V1 storage; there is no file
+  encryption/compression/key storage/cloud upload or network exfiltration. MD5 is legacy-only.
+- **Hardware lab:** 3.3 V logic only; only board-offered pins (38/39 lab on the kit; RC522 40/41
+  never offered); CP2102 is 3.3 V TTL only and 5 V is refused; no module bus/ID EEPROMs on kit;
+  self-test reads flash and never writes/erases it.
+
+Operator-facing step-by-step flows, limits and unsupported notes are in
+[V1_USER_GUIDE.md](V1_USER_GUIDE.md); the physical checklist is
+[HIL_CHECKLIST.md](HIL_CHECKLIST.md).
+
+---
+
 ## 4. Explicit Exclusions (Out-of-Scope)
 
 The following are **not** features of AKN ONE, regardless of technical feasibility:
@@ -173,7 +211,14 @@ relies on protocol weaknesses, not crypto-breaking. WPA3/SAE is out of scope.
 No IMSI catching / Stingray, SMS interception, cellular jamming, satellite interference or long-range RF beyond handheld range (~10 m Wi-Fi, ~1 m NFC).
 
 ### 4.5 Unsupported Hardware Capabilities
-No MFRC522 card emulation, no 5 GHz Wi-Fi, no BLE in-connection sniffing, no true continuous 2.4 GHz RF jamming in V1 (frame flood only).
+No MFRC522 card emulation or UID spoofing, no 5 GHz Wi-Fi, no BLE in-connection sniffing/
+eavesdropping, no BLE connection flood (V1.1), no true continuous 2.4 GHz RF jamming in V1
+(802.11 frame flood / channel congestion only, labelled as such), no WPS PIN brute force
+(V1.1), no on-device WPA cracking or MIFARE nested/hardnested recovery (PC only), no raw-L2
+ARP/DNS/DHCP attacks (V1.1), no microSD card storage requirement (no card owned; internal FAT
+storage), no battery operation (no battery in V1; USB powered), and no PN532, CC1101, nRF/SDR,
+LF 125 kHz, module bus, USB flash host or 2.8" ILI9341 support on this kit. WPA3/802.11w PMF
+blocks deauth and is not bypassed; WPA3/SAE is not captured.
 
 ### 4.6 Data and Privacy
 Captures/card data stay on the operator's device/storage; no covert exfiltration, telemetry upload or third-party credential harvesting.

@@ -7,8 +7,8 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Repository: https://github.com/akin941/AKN-One
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
-> **Status: V1 development in progress.** V0.x infrastructure and the V1 skeleton exist: 40
-> reusable components and 29 apps (UI, display, input, event bus, storage, settings, log,
+> **Status: V1 delivered as HOST_VERIFIED; physical HIL is open.** Reusable infrastructure and
+> the V1 apps exist: 40 reusable components and 29 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -37,12 +37,16 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > advertising spam (AKN-0011, ADR-0061) and the BLE GATT explorer (AKN-0012, ADR-0062) are
 > delivered as host-verified apps; raw L2 is still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
-> new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
+> new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
+> [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass; `EMU_VERIFIED` = emulator
-> scenario provided/passing where run; `HIL_OPEN` = physical hardware check not yet run.
-> V1 apps are host-verified and emulator scenarios are provided; no physical HIL check is
-> claimed here (see [docs/VALIDATION.md](docs/VALIDATION.md)).
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (169/169, repository checks
+> 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
+> `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
+> scenarios are provided; **no physical HIL check has been run** — execute
+> [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) on the kit (see
+> [docs/VALIDATION.md](docs/VALIDATION.md) §3.17). Feature flows, limits and unsupported
+> capabilities are in [docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md).
 
 ## Hardware inventory (single source: Baslangıc.md §3)
 
@@ -63,13 +67,19 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 | LM2596, HW-131 (power only, not storage), BC337-40, resistors, capacitors | – | Power and bench spares |
 | Breadboard, jumpers, perfboards | – | Prototype assembly |
 
-**On the breadboard now:** ESP32-S3 N16R8, 1.3" ST7789 display, six buttons, buzzer and
-heartbeat LED. Others (RC522, IR receiver/transmitter, HW-203, ESP32-C3, ESP32-U, CP2102,
-LM2596...) are added next.
+**On the breadboard / owned for V1:** ESP32-S3-DevKitC-1 N16R8, GMT130 1.3" 240×240 ST7789
+display, six buttons (UP/DOWN/LEFT/RIGHT/OK/BACK), passive buzzer, heartbeat LED,
+MFRC522/RC522 set with RFID test cards, 38 kHz IR receiver module + IR LED/BC337-40 driver,
+ESP32-C3 Super Mini, HW-131 USB power board and CP2102 USB-UART. RC522 wiring: SPI2
+CS 40/RST 41, 3.3 V; IR TX 47 / RX 48; ST7789 on SPI3; CP2102 on lab UART 38/39, 3.3 V TTL
+only ([HARDWARE.md](HARDWARE.md)).
 
-**Not owned / not a V1 acceptance criterion:** microSD card, battery/charger/fuel gauge,
-PN532/PN7160, nRF24, CC1101, SX1276, SDR dongle, USB OTG adapter/USB flash, logic
-analyser/oscilloscope, module-bus connector, 2.8" ILI9341 display.
+**Storage, power and absent parts:** **there is no microSD card and no battery in V1.** Storage
+uses the internal-flash FAT `storage` partition (SD card is optional, blocked in HIL until a card
+is owned); the board is USB powered (HW-131/DevKit USB; battery is V4); **neither SD card nor
+battery is required for V1**. Not owned / not a V1 acceptance criterion: microSD card,
+battery/charger/fuel gauge, PN532/PN7160, nRF24, CC1101, SX1276, SDR dongle, USB OTG
+adapter/USB flash, logic analyser/oscilloscope, module-bus connector, 2.8" ILI9341 display.
 
 ## Build and test
 
@@ -142,6 +152,36 @@ checks remain **HIL_OPEN** and are listed in the HIL checklists.
 | 11 | System / Files / Crypto — delivered as the Storage file manager + log export, Diagnostics system/tasks monitor, new `Crypto` app (SHA-256/SHA-512/MD5 legacy/Base64/HEX/ASCII/random bytes) and Settings info + factory reset with pure `storage_files_core`, `sysmon_view`, `crypto_core`/`crypto_views` (AKN-0018, ADR-0067) |
 | 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test — delivered as the GPIO/I2C/SPI/UART, Self-Test, Diagnostics and Modules apps (AKN-0019, ADR-0055) |
 
+## Feature guide
+
+Full per-feature user flows (step-by-step launcher paths), limits and unsupported
+capabilities are in **[docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md)**. In-app, each setup/run
+screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
+`frame-level spam — not continuous RF jamming`, `single radio: STA only`, `No card emulation
+(MFRC522)`, `Nested/hardnested: PC only`, `Own devices only`, `IR HW optional`,
+`Flying Fish not IR RX`, `verify: not verified (inspection)`).
+
+| Feature | Where | Key flow (details in the user guide) | Honestly unsupported in V1 |
+| --- | --- | --- | --- |
+| 1 Wi-Fi Survey | WiFi → WiFi/BLE | Passive scan → APs/detail, History, BLE Devices, Save to card | WPS attack, active probing, 5 GHz, PMF bypass |
+| 2 Deauth/Dissoc | WiFi → WiFi: Deauth | Select target/client/broadcast → configure → confirm (PMF warning) → run/stop | PMF/WPA3 deauth, 5 GHz, jamming |
+| 3 Beacon/Probe | WiFi → WiFi: Beacon/Probe | Choose mode/channel/rate/duration → confirm → run/stop | Continuous RF jamming, SDR, 5 GHz |
+| 4 Evil Twin | WiFi → WiFi: Evil Twin | SSID/channel/security/template → confirm → phone portal POST → `captures/portal_NNNN.txt` | HTTPS interception, transparent capture, simultaneous AP + deauth/monitor |
+| 5 PMKID/Handshake | WiFi → WiFi: PMKID/Handshake | Survey → target/mode → confirm → capture → `.22000` + `.pcap` → PC `hashcat -m 22000` | On-device cracking, WPA3/SAE, concurrent AP |
+| 6 BLE Scanner/Spam | Bluetooth → BLE: Scanner/Spam | Passive scan/detail → spam setup/confirm → run/stop (scan resumes) | BLE sniffing, connection flood, scan + TX together |
+| 7 BLE GATT Explorer | Bluetooth → BLE: Scanner/Spam → device → OK | Confirm connect (`owned/target device only`) → services/chars → confirmed read → BACK disconnect | Writes, pairing, notify subscribe, sniffing |
+| 8 NFC/RFID | NFC/RFID → NFC | Hold tag → identify → Type 2 NDEF write/dump or MIFARE dictionary/read/write/dump | Card emulation, UID spoofing, on-device nested/hardnested (PC only), LF/DESFire |
+| 9 IR Learn/Replay | Infrared → IR | Learn/capture → detail → Save `.ir` → Send (Own devices only, gate) / Stop TX; Browse/rename/delete | Unknown-protocol inference, Flying Fish as IR RX, background TX |
+| 10 Network Toolkit | Network → Net: Toolkit | Confirm STA SSID → ping/ARP/port/DNS/HTTP/TLS/subnet → Save → Disconnect | Concurrent Wi-Fi attack/AP, ARP/DNS/DHCP attacks (V1.1), TLS trust changes, web exploits, 5 GHz |
+| 11 System/Files/Crypto | System → Storage/Diagnostics/Settings; Tools → Crypto | File manager/export log, USB export, 1 s monitor, hashes/encodings/RNG, settings + double-confirmed factory reset | SD card (no card owned), file encryption/compression/cloud, battery |
+| 12 Lab & Diagnostics | Tools → GPIO/I2C/SPI/UART; System → Self-Test/Diagnostics/Modules | Offered pins only, CP2102 3.3 V UART, I2C scan, bounded SPI probe, self-test report | Module bus/ID EEPROMs, 5 V TTL, CC1101, oscilloscope features |
+
+**Physical verification:** follow **[docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md)** in order
+(flash erase + `write_flash @flash_args`, first boot, buttons/display/buzzer/LED, Wi-Fi
+survey/deauth/beacon/evil twin/PMKID, BLE scanner/spam/GATT, RC522, IR, Net Toolkit, storage/USB
+export, system/crypto/settings/factory reset, CP2102 lab). HIL has **not** been run; SD card is
+recorded `BLOCKED` (no card) and there is **no battery** in V1.
+
 ## Documents
 
 | Document | Purpose |
@@ -149,7 +189,9 @@ checks remain **HIL_OPEN** and are listed in the HIL checklists.
 | [Baslangıc.md](Baslangıc.md) | Project directive, V1 scope and physical inventory (authoritative) |
 | [PROJECT.md](PROJECT.md) / [HARDWARE.md](HARDWARE.md) | Product definition, V1–V4 model, scope, users, constraints; inventory, kit pin map, later parts, absent hardware |
 | [TASKS.md](TASKS.md) | AKN-0001… backlog, dependencies, acceptance criteria |
-| [docs/V1_PLAN.md](docs/V1_PLAN.md) | V1 architecture, 12 feature plans, limits, tests, risks |
+| [docs/V1_PLAN.md](docs/V1_PLAN.md) | V1 architecture, 12 feature plans, user flows, limits, tests, risks |
+| [docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md) | Operator flows (menu paths), limits and unsupported capabilities for all 12 V1 features |
+| [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) | Current physical HIL checklist for the real breadboard kit (not yet run; status boxes blank) |
 | [ROADMAP.md](ROADMAP.md) | V1 → V1.1 → V2 → V3 → V4 roadmap and HIL gates |
 | [HANDOFF.md](HANDOFF.md) | Implementation handoff, read order, sequence, checklists |
 | [AGENTS.md](AGENTS.md) / [ARCHITECTURE.md](ARCHITECTURE.md) / [DECISIONS.md](DECISIONS.md) | Agent agreement; firmware layering and APIs; ADRs |

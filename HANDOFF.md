@@ -3,7 +3,7 @@
 **To:** Implementation agent
 **From:** Planning / architecture
 **Date:** December 17, 2026
-**Status:** Ready for V1 implementation
+**Status:** V1 delivered as HOST_VERIFIED; physical HIL open (run docs/HIL_CHECKLIST.md)
 
 ## 1. What is being delivered
 
@@ -12,8 +12,8 @@ AKN ONE is an attack-oriented cyberdeck built on an ESP32-S3 N16R8 breadboard ki
 priority-ordered features in [Baslangıc.md](Baslangıc.md) §4/§8 and
 [docs/V1_PLAN.md](docs/V1_PLAN.md), using **only the existing hardware**.
 
-The tree already has reusable V0.x infrastructure (37 components, 22 apps) and the AKN-0001
-`wifi_attack` skeleton (`dot11_mgmt.c`, `port/wifi_attack_port.c`). Legacy/dormant work is
+The tree has reusable infrastructure (40 components, 29 apps) and the V1 `wifi_attack`
+components (`dot11_mgmt.c`, `port/wifi_attack_port.c` and the V1 apps). Legacy/dormant work is
 archived under `docs/archive/`; dormant components outside V1 (Sub-GHz, LF, HID, module bus,
 fwupdate, power) stay untouched. Repository: https://github.com/akin941/AKN-One.
 Stack: ESP-IDF v6.1, C11, FreeRTOS, CMake.
@@ -28,8 +28,10 @@ Stack: ESP-IDF v6.1, C11, FreeRTOS, CMake.
 6. **docs/V1_PLAN.md** — per-feature architecture, limits, tests, risks
 7. **HARDWARE.md** — board kit pin map and inventory
 8. **docs/SECURITY_SCOPE.md** — attack boundaries and unsupported capabilities
-9. **DECISIONS.md** — decisions already made; propose ADRs for deviations
-10. **docs/DEVELOPMENT.md** — build, flash and emulator commands
+9. **docs/V1_USER_GUIDE.md** — operator flows, limits and unsupported capabilities
+10. **docs/HIL_CHECKLIST.md** — physical HIL checklist (not yet run; status boxes blank)
+11. **DECISIONS.md** — decisions already made; propose ADRs for deviations
+12. **docs/DEVELOPMENT.md** — build, flash and emulator commands
 
 ## 3. Key principles
 
@@ -62,7 +64,7 @@ Existing components carry a historical name prefix; refer to them by role and fo
 ## 4. V1 task sequence (matches TASKS.md)
 
 **Foundation:** AKN-0001 Wi-Fi attack infrastructure (skeleton; complete radio/TX API) ·
-AKN-0002 internal-flash LittleFS/SPIFFS storage backend · AKN-0003 USB MSC storage export ·
+AKN-0002 internal-flash wear-levelled FAT storage backend · AKN-0003 USB MSC storage export ·
 AKN-0004 full-frame promiscuous RX + channel/RSSI history.
 
 **Wi-Fi (features 1–5):** AKN-0005 Survey & Security Analyzer · AKN-0006 Deauth/Dissoc ·

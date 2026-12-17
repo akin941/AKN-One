@@ -59,12 +59,15 @@ call it a jammer); 5 GHz; GSM/IMSI; online WPA cracking (offline hash only).
 no true radiotap monitor (promiscuous RX with full-frame capture up to 2346 octets and
 truncation flags, ADR-0052; no 5 GHz and no raw RF sampling);
 valid 802.11 frames via `esp_wifi_80211_tx`; lwIP lacks raw L2 (ARP/DNS/DHCP need raw 802.11);
-WPA3/802.11w PMF blocks deauth; MFRC522 supports Crypto1/MFAuthent but the current driver is
-deliberately read-only (new offensive driver required), cannot emulate cards, nested/hardnested
-recovery is offline on a PC. V1 storage is a dedicated LittleFS/SPIFFS "storage" partition in
-the 16 MB internal flash + USB MSC device mode for PC access; HW-203 + microSD (not owned)
-switches the same abstraction to SD. USB flash host needs GPIO19/20, 5 V VBUS and an OTG
-adapter (not owned: V2).
+WPA3/802.11w PMF blocks deauth and is not bypassed; the RC522 driver performs hardware Crypto1/
+MFAuthent and block read/write/dump (no card emulation, no UID spoofing), and nested/hardnested
+recovery is offline on a PC (`Nested/hardnested: PC only`). V1 storage is a dedicated
+wear-levelled FAT "storage" partition in the 16 MB internal flash + USB MSC device mode for PC
+access; no microSD card is owned (SD card is not required in V1; HW-203 + microSD would switch
+the same abstraction), and there is no battery in V1 (USB powered; battery is V4). No WPS PIN
+attack, no raw-L2 ARP/DNS/DHCP attacks, no on-device WPA cracking (PC hashcat only) in V1.
+USB flash host needs GPIO19/20, 5 V VBUS and an OTG adapter (not owned: V2). See
+[docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md) and [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md).
 
 ## 5. Users and use cases
 
@@ -83,7 +86,8 @@ owned or explicitly authorised systems.
 ## 6. Constraints
 
 - ESP-IDF v6.1 pinned; C11; CMake; FreeRTOS; modular components; host-side unit testing.
-- Existing hardware only for V1; no mandatory purchase.
+- Existing hardware only for V1; no mandatory purchase (no microSD card and no battery owned;
+  neither is required in V1).
 - Single 2.4 GHz radio shared between Wi-Fi and BLE; Wi-Fi mode is exclusive.
 - 240×240 display, 6-key input, no touch; no battery in V1 (USB powered).
 - No secrets in the repository. Attack features follow [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md).

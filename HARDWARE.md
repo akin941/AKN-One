@@ -1,57 +1,78 @@
 # HARDWARE — AKN ONE
 
-Scope: the existing hardware inventory, the breadboard kit pin map, the parts to be added next,
-and what is explicitly not owned. The physical inventory is owned by
+Scope: the owner's V1 hardware inventory, the breadboard kit pin map, wiring notes for the
+kit and what is explicitly absent. The physical inventory is owned by
 [Baslangıc.md](Baslangıc.md) §3; **GPIO numbers live only in the board component**
 (`board_devkitc1_kit.c` and its siblings). This document quotes that source and HARDWARE.md
-never overrides it.
+never overrides it. Physical bring-up order: [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md).
 
 ---
 
-## 1. Physical inventory (current, single source: Baslangıc.md §3)
+## 1. V1 hardware inventory (owner inventory, single source: Baslangıc.md §3)
+
+### 1.1 Owned and used for V1
 
 | Item | Qty | Notes / role |
 | --- | --- | --- |
-| ESP32-S3 N16R8 | 1 + 1 spare | 16 MB flash, 8 MB PSRAM; main board; spare for lab/swap |
-| GMT130-V1.0 1.3" 240×240 ST7789 SPI TFT | 1 | Colour TFT (not OLED); CS tied low on module |
-| 4-way + OK + BACK buttons | 6 | UP, DOWN, LEFT, RIGHT, OK, BACK |
-| Passive buzzer | 1 | UI/audio feedback |
-| Heartbeat LED | 1 | Status LED, 1 Hz blink |
-| External-antenna ESP32-U | 1 | Auxiliary board; V2 ESP-NOW node candidate |
-| ESP32-C3 Super Mini | 2 | Auxiliary boards; V2 ESP-NOW node candidates |
-| MFRC522 / RC522 RFID reader | 1 | 13.56 MHz ISO14443A; SPI2; Type 2 NDEF + MIFARE Classic dictionary read/write/dump (no emulation; AKN-0013/0014) |
-| RFID test cards / keyfobs | – | Card type must be verified before claiming coverage |
-| HW-203 SPI SD-card module | 1 | SPI2; **microSD card is not owned yet** |
-| IR remote receiver module | 1 | 38 kHz demodulating receiver; added next step |
-| IR LED / transmitter | 1 | Driven through BC337-40; added next step |
-| Flying Fish IR obstacle sensor | 2 | Obstacle sensor — **not** an IR remote receiver |
-| CP2102 USB-TTL | 1 | Lab UART adapter; 3.3 V TTL only |
+| ESP32-S3-DevKitC-1 N16R8 | 1 | 16 MB flash, 8 MB PSRAM; main board on breadboard (also 1 spare N16R8) |
+| GMT130-V1.0 1.3" 240×240 ST7789 SPI TFT | 1 | Colour TFT (not OLED); SPI3, CS tied low on module; SPI mode 3 |
+| 6 keys: UP / DOWN / LEFT / RIGHT / OK / BACK | 6 | Active-low switches to GND with internal pull-ups; wired |
+| Passive buzzer | 1 | UI/audio feedback on GPIO 17 (LEDC) |
+| Heartbeat LED | 1 | Status LED on GPIO 18, 1 Hz blink |
+| MFRC522 / RC522 RFID reader set | 1 | 13.56 MHz ISO14443A on SPI2 (CS 40, RST 41, 3.3 V); **no card emulation**; Type 2 NDEF + MIFARE Classic dictionary read/write/dump (AKN-0013/0014) |
+| RFID test cards / keyfobs | – | Owned test cards; card types/UIDs recorded during HIL |
+| IR remote receiver module (38 kHz demodulating) | 1 | IR_RX GPIO 48; receiver model/silkscreen recorded in HIL notes; Flying Fish obstacle sensors are **not** IR remote receivers |
+| IR LED / transmitter + BC337-40 driver | 1 | IR_TX GPIO 47 via BC337-40 base resistor; RMT TX |
+| ESP32-C3 Super Mini | 2 | Auxiliary boards; V2 ESP-NOW helper candidates, not V1-required |
+| HW-131 USB power board | 1 | USB power distribution only; **not storage and not a battery** |
+| CP2102 USB-UART | 1 | Lab UART adapter; **3.3 V TTL only** on LAB_UART 38/39 |
 | Digital multimeter | 1 | Bench measurement |
-| LM2596 power module | – | Voltage regulator/buck for bench power |
-| HW-131 breadboard power module | – | Power distribution only; **not storage** |
-| BC337-40 transistor | – | IR LED driver and bench switching |
-| Resistors, capacitors | – | Decoupling, LED/driver, pull-ups |
-| Breadboard, jumper wires, perfboards | – | Prototype assembly |
+| LM2596 power module, BC337-40, resistors, capacitors | — | Bench power/spares |
+| Breadboard, jumper wires, perfboards | — | Prototype assembly |
+
+### 1.2 Explicitly absent / not owned (none required by V1)
+
+| Item | Status | Consequence for V1 |
+| --- | --- | --- |
+| **microSD card** | **NONE** (HW-203 module may be on hand, no card) | **SD card is not required in V1.** No card → internal-flash FAT `storage` partition (2 MB) is used; SD path stays selectable when a card is fitted later. HIL item is recorded `BLOCKED` (no card). |
+| **Battery / charger / fuel gauge** | **NONE** | **No battery in V1; not required.** The board is USB powered (HW-131 / DevKit USB); battery operation is V4. |
+| CC1101 Sub-GHz module | NONE | Sub-GHz app is dormant/absent state; not a V1 feature. |
+| PN532 / PN7160 | NONE | No PN532; RC522 is the V1 reader and cannot emulate cards. |
+| HW-203 SPI SD module | module only, **no card** | Same storage abstraction; no card answering falls back to internal flash. |
+| Flying Fish IR obstacle sensors | 2 | Obstacle sensors only — **never** used as IR remote receivers. |
+| External-antenna ESP32-U; spare ESP32-S3 N16R8 | auxiliary | V2 ESP-NOW/lab candidates; not required for V1. |
+| nRF24, SX1276, SDR dongle, USB OTG adapter/flash, logic analyser/oscilloscope, module-bus connector/ID EEPROMs, 2.8" ILI9341 | NONE | Must not gate V1 acceptance, UI availability or HIL exit. |
+
+> **Honest storage/power lines:** **there is no SD card → internal FAT storage is used; there is
+> no battery → V1 is USB powered. Neither SD card nor battery is required in V1.** The HW-131
+> is a USB power board, not storage and not a battery.
 
 ---
 
-## 2. Current breadboard state
+## 2. Current breadboard state and wiring notes
 
-**Wired now (verified working prototype):**
-- ESP32-S3 N16R8
-- GMT130-V1.0 1.3" 240×240 ST7789 on its own SPI3 bus
-- Four direction keys + OK + BACK (6 keys)
-- Passive buzzer
-- Heartbeat LED
+**Wired / verified prototype:** ESP32-S3 N16R8, GMT130-V1.0 1.3" 240×240 ST7789 on its own SPI3
+bus, six keys (UP/DOWN/LEFT/RIGHT/OK/BACK), passive buzzer and heartbeat LED.
 
-**Added next step (not wired yet):** MFRC522/RC522, IR receiver module, IR LED/transmitter with
-BC337-40 driver, HW-203 SD module (no card), ESP32-C3 boards, ESP32-U, CP2102 on lab UART,
-power modules (LM2596/HW-131), and the remaining passive parts.
+**To wire/verify for V1 HIL (3.3 V logic only):**
+
+- **RC522/MFRC522:** SPI2 SCLK/MOSI/MISO = 12/11/13, **CS 40**, **RST 41**, 3.3 V supply;
+  4 MHz SPI; RST active-low held high to run. Never 5 V. (HW-203 SD module shares SPI2, CS 8,
+  no card fitted.)
+- **IR receiver (38 kHz):** output to **IR_RX 48**; 3.3 V compatible; record the actual module
+  model/silkscreen. Flying Fish obstacle sensors are not IR receivers.
+- **IR LED/transmitter:** **IR_TX 47** → base resistor → **BC337-40** → IR LED with
+  current-limiting resistor; own-device replay only.
+- **Display:** GMT130 ST7789 on SPI3 SCLK/MOSI 10/3, DC 9, RST 14, BL 21, CS tied low (-1),
+  SPI mode 3, 20 MHz breadboard clock; 240×240 RGB565, RGB order, colour inversion on.
+- **CP2102 USB-UART:** 3.3 V TTL only to LAB_UART_TX 38 / RX 39, TX↔RX cross-connect, common
+  GND, 330 Ω series recommended; never 5 V. Use the **native USB port** (GPIO 19/20) for USB
+  MSC storage export and USB-Serial/JTAG, not CP2102.
+- **HW-131 USB power board:** power rails only; verify 3.3 V/5 V rails with the multimeter
+  before connecting the board. No battery is fitted or required.
 
 > Do not invent pin connections for parts whose model/pinout is unverified. Verify with a
-> multimeter and module silkscreen before powering.
-
----
+> multimeter and module silkscreen before powering. GPIO numbers live only in the board source.
 
 ## 3. Board kit pin map (normative, quoted from board_devkitc1_kit.c)
 
@@ -109,18 +130,20 @@ and are never offered.
 
 ---
 
-## 4. Later parts wiring (next step and beyond)
+## 4. Wiring summary and storage/USB notes (HIL reference)
 
 | Part | Connection | Notes |
 | --- | --- | --- |
 | RC522 | SPI2 CS 40, RST 41 (SCK/MOSI/MISO 12/11/13) | 4 MHz SPI; 3.3 V; hardware Crypto1 MFAuthent + dictionary auth/block R/W/dump (no emulation) |
-| HW-203 SD module | SPI2 CS 8 (SCK/MOSI/MISO 12/11/13) | **No microSD card yet**; storage uses internal flash until a card is fitted |
+| HW-203 SD module | SPI2 CS 8 (SCK/MOSI/MISO 12/11/13) | **No microSD card owned: blocked for HIL; V1 uses internal FAT storage; not required in V1** |
 | IR receiver module | IR_RX 48 | 38 kHz demodulating receiver; Flying Fish obstacle sensors cannot replace it |
 | IR LED / transmitter | IR_TX 47 via BC337-40 | RMT TX; current-limited driver; own-device replay only |
 | CP2102 USB-TTL | LAB_UART_TX 38 / RX 39 | 3.3 V TTL only; TX↔RX cross-connect; series 330 Ω recommended on breadboard |
-| LM2596 / HW-131 | Power rails | Power only; verify output voltage before connecting |
+| LM2596 / HW-131 | Power rails | **USB power only, no battery in V1**; verify output voltage before connecting |
 
-**Storage and USB:**
+**Storage, SD and battery (explicit):**
+- **No microSD card → internal FAT storage; no battery → USB powered. Neither SD card nor
+  battery is mandatory in V1.**
 - V1 persistent storage is a dedicated **wear-levelled FAT "storage" partition** (2 MB) in the
   ESP32-S3's 16 MB internal flash, behind the storage service and medium port (ADR-0050,
   ADR-0051). The Storage app's **USB export** action hands that partition to a PC as one
@@ -141,8 +164,9 @@ and are never offered.
 ## 5. Not owned / not a V1 acceptance criterion
 
 The following must not gate V1 acceptance, UI availability or HIL exit:
-- microSD card (module exists, card does not)
-- battery, charger, fuel gauge
+- microSD card (module exists, **card not owned**; internal FAT storage is the V1 path; HIL
+  item recorded `BLOCKED`, not a V1 blocker)
+- battery, charger, fuel gauge (**no battery in V1**; USB powered; battery is V4)
 - PN532 / PN7160
 - nRF24, CC1101, SX1276
 - SDR dongle
@@ -152,7 +176,10 @@ The following must not gate V1 acceptance, UI availability or HIL exit:
 - 2.8" ILI9341 display
 
 Dormant components for these (Sub-GHz, LF, HID, module bus, fwupdate, power) remain in the
-tree but are outside V1.
+tree but are outside V1. The physical checklist ([docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md))
+records the owner inventory, wiring (RC522 SPI2 CS 40/RST 41 3.3 V, IR TX 47 / RX 48, ST7789,
+CP2102 3.3 V, native USB export), the blocked SD card, no battery and every result box blank
+until HIL is actually run.
 
 ---
 

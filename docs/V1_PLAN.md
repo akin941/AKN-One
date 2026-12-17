@@ -580,6 +580,28 @@ EMU; HIL CP2102 loopback, I2C device, GPIO/PWM/frequency, self-test — checklis
 **Acceptance.** UART/I2C/GPIO/PWM/frequency/selftest work on the kit; refusal and safe hi-Z
 release behaviour holds.
 
+### 4.1 V1 user flows, limits and unsupported notes
+
+Operator-facing step-by-step menu paths are in **[V1_USER_GUIDE.md](V1_USER_GUIDE.md)**.
+Summary of the flow, limits and honest boundaries for every V1 feature (menu paths use the
+launcher categories WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools →
+Developer):
+
+| # | Feature / app path | User flow | Limits | Unsupported in V1 |
+| --- | --- | --- | --- | --- |
+| 1 | Wi-Fi Survey — WiFi → WiFi/BLE | Passive scan starts → APs/detail (RSN/WPS/cipher/PMF) → History → BLE Devices → Save to card → BACK stops radios | Receive-only; 2.4 GHz; 32-entry AP table; findings are observations of advertised IEs | WPS attack, active probing, 5 GHz, PMF/PMKID bypass, true radiotap monitor |
+| 2 | Deauth/Dissoc — WiFi → WiFi: Deauth | Target (AP/AP+client/broadcast) → configure mode/reason/interval/duration → confirm naming target + PMF warning → run counters → BACK/OK stop → summary | Interval 50 ms–5 s; duration ≤60 s; ≤4 tracked client MACs per AP; stops/radio close immediate | PMF/WPA3 deauth (PMF blocks it), 5 GHz, continuous RF jamming, background run |
+| 3 | Beacon/Probe — WiFi → WiFi: Beacon/Probe | Choose mode (beacon fixed/random, probe wildcard/list), SSIDs, channel/hop, rate, duration → confirm → run/stop summary | Rate 10 ms–1 s; duration ≤60 s; fixed presets or generated neutral SSIDs; channel 1–14 or hop 1/6/11 or 1–13 | Continuous RF jamming/SDR (frame-level spam only), 5 GHz, real brand-name spoofing (generated names are neutral/lab presets), hidden background flood |
+| 4 | Evil Twin — WiFi → WiFi: Evil Twin | SSID/channel/security/password/template → confirm (storage + single-radio warnings) → phone joins, DNS A→192.168.4.1, portal POST → captures/portal_NNNN.txt → BACK stops AP/HTTP/DNS | Open or WPA2-PSK (8–63 printable); channel 1–14; two built-in templates; POST body/fields bounded (≤2048 bytes) | HTTPS interception, transparent credential capture, simultaneous AP + deauth/monitor, 5 GHz, auto-run |
+| 5 | PMKID/Handshake — WiFi → WiFi: PMKID/Handshake | Survey first → target/channel/mode (passive or trigger) → confirm (PMF/no-AP/PC-cracking warnings) → capture → export `.22000` + `.pcap` read back → PC hashcat -m 22000 / pcap verify | Passive pinned-channel EAPOL/PMKID parse; trigger reason 7, 100–1000 ms, 0.5–3 s; no AP mode; WPA3/SAE/protected skipped; stop immediate | On-device cracking, WPA3/SAE capture, concurrent AP, 5 GHz, nested/hardnested on device (PC only), PMF bypass |
+| 6 | BLE Scanner/Spam — Bluetooth → BLE: Scanner/Spam | Passive scanner list/detail → last row Advertising spam → mode/preset/interval/duration/burst → confirm (`TX while scanning is not possible`) → run counters → stop and scan resumes | Interval 100 ms–10.24 s; duration ≤60 s; burst ≤32; start-rate ≤8/60 s; 1 s cool-down; neutral names only | BLE in-connection sniffing/eavesdropping, connection flood (V1.1), scan + TX simultaneously, real brand names |
+| 7 | BLE GATT Explorer — Bluetooth → BLE: Scanner/Spam → device → OK: GATT explore | Select device → confirm `connect to <addr>` (`owned/target device only`) → services → characteristics (UUID+properties) → confirmed single READ → BACK disconnect → scan resumes | Scan stops while connected; connect/discovery 10 s timeouts; read only; identifiers kept off console logs | Writes, notify/indicate subscribe, pairing/bonding, BLE sniffing, connection flood, hidden GATT calls |
+| 8 | NFC/RFID — NFC/RFID → NFC | Hold tag → UID/ATQA/SAK/inferred type → Type 2 NDEF write/dump or MIFARE tools (dictionary dump `mf_NNNN.mfd`, block read/write, double-confirmed trailer arm) → unknown card gets no actions | RC522 ISO14443A only; hardware Crypto1/MFAuthent; abort on removal/timeout; dump read-back verified; RC522 only for MIFARE | Card emulation, UID changing/spoofing, on-device nested/hardnested (PC only), LF 125 kHz, DESFire, PN532 |
+| 9 | IR Learn/Replay — Infrared → IR | Learn/Stop learn → capture detail (protocol/address/command/carrier/raw timing list) → Save/Save as `.ir` → Send (Own devices only, gate) / Stop TX; Browse saved send/rename/delete | 15 s idle learn timeout; TX gate ≤1 s, ≤3 repeats, 30–60 kHz, ≥1 s interval; profile names 1–29 chars; RX/TX optional per direction | Unknown-protocol inference without reference, Flying Fish obstacle sensors as IR RX, background TX, non-owned remotes |
+| 10 | Network Toolkit — Network → Net: Toolkit | Confirm STA SSID (single-radio STA-only warning) → ping sweep, ARP table, port scan, DNS, HTTP GET/HEAD, TLS inspect, subnet calc → Save results `captures/net_NNNN.txt` → Disconnect | STA only; ping ≤/24 (254 hosts, 45 s); ports 1–1024 (300 ms, 60 s); DNS 3 s; HTTP/TLS 5 s connect/read, 512 B preview; identifiers off logs | Concurrent Wi-Fi attack/monitor/AP, 5 GHz, ARP/DNS/DHCP attacks (V1.1), HTTP POST, TLS trust changes/cert install, web vuln scanning, UDP scan |
+| 11 | System/Files/Crypto — System → Storage/Diagnostics/Settings; Tools → Crypto | Browse files/view/rename/delete, Export log, USB export (native USB, armed only from app), Diagnostics System/Tasks 1 s monitor, Crypto hashes/Base64/HEX/RNG, Settings + double-confirmed Factory reset | Internal FAT storage (5 directories, 4 KB preview); USB export detaches storage and refuses app file calls; MD5 legacy; local-only crypto; settings commit on exit | SD card (no card owned; HIL blocked), file compression/encryption/key storage/cloud upload, battery/power management, hash suites beyond listed |
+| 12 | Hardware Lab — Tools → GPIO/I2C/SPI/UART; System → Self-Test/Diagnostics/Modules | Offered pins only (38/39 kit); pin read/drive/pulse/PWM/measure with confirmation + hi-Z release; I2C scan/read/dump/confirmed write; bounded SPI probe; CP2102 3.3 V TTL UART monitor/send/loopback/auto-baud/log; self-test report | 3.3 V logic only (5 V refused `pins not offered, 3.3 V only`); 40/41 owned by RC522 and never offered; kit has no module connector/EEPROMs; self-test reads flash never writes/erases | Module bus/ID EEPROMs, 5 V TTL adapters, raw pins outside board map, CC1101 Sub-GHz, LF 125 kHz, oscilloscope-level features |
+
 ---
 
 ## 5. Ordering and dependencies
@@ -672,13 +694,21 @@ V1 is successful when, with **existing hardware**:
 
 ## 9. Explicitly unsupported in V1
 
-- MFRC522 card emulation / UID spoofing (V2 PN532/PN7160)
-- BLE in-connection sniffing or eavesdropping (V2 nRF/Ubertooth)
-- Real continuous 2.4 GHz RF jamming (frame flood / channel congestion only; V3 SDR/PA)
-- 5 GHz Wi-Fi
+- MFRC522 card emulation / UID spoofing (V2 PN532/PN7160); RC522 can only authenticate/read/write
+- BLE in-connection sniffing or eavesdropping (V2 nRF/Ubertooth) and BLE connection flood (V1.1)
+- Real continuous 2.4 GHz RF jamming (802.11 frame flood / channel congestion only, never called
+  a jammer; V3 SDR/PA)
+- 5 GHz Wi-Fi; true radiotap monitor (promiscuous RX up to 2346 octets, truncated frames flagged)
+- WPA3/802.11w PMF bypass (PMF blocks deauth; no SAE capture)
+- WPS PIN brute force / WPS attack (V1.1; V1 survey only observes advertised WPS state)
+- Raw-L2 network attacks (ARP spoofing/poisoning, DNS spoofing, DHCP starvation) — V1.1
+- On-device WPA cracking (offline hash export only for PC hashcat -m 22000) and on-device MIFARE
+  nested/hardnested key recovery (PC only, from captured data)
+- Single radio cannot run two Wi-Fi roles (AP/monitor/STA) or BLE scan + TX simultaneously
 - GSM/IMSI capture or cellular interference
-- Online WPA cracking (offline hash export only; nested/hardnested on PC)
-- Battery operation, custom PCB, enclosure (V4)
-- microSD storage (module present, card not owned; internal flash + USB MSC in V1)
+- microSD storage (no card owned; internal FAT storage + USB MSC in V1, SD card not required)
+- Battery operation, charger, fuel gauge, custom PCB, enclosure (V4; USB powered in V1)
 - USB host/flash-drive mode (V2)
 - Module bus, PN532, CC1101, nRF, SDR, logic analyser, oscilloscope, 2.8" ILI9341
+- HTTPS interception/transparent credential capture, HTTP POST/upload, TLS trust changes or
+  certificate installation, file encryption/compression/cloud upload, web vulnerability scanning
