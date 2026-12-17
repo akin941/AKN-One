@@ -1,0 +1,11 @@
+# The evil-twin app's survey snapshot, filtered SSID list and capture queue
+# (UI task/HTTP task/worker) live in PSRAM: the 32-entry survey table and the
+# bounded capture ring are too large for internal BSS. Host tests ignore this
+# fragment.
+[mapping:app_wifi_evil_twin_extram]
+archive: libapp_wifi_evil_twin.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_wifi_evil_twin:s_survey (extram_bss)
+        app_wifi_evil_twin:s_ssids (extram_bss)
+        portal_store:s_queue (extram_bss)

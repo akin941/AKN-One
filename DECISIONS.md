@@ -4727,3 +4727,84 @@ scenarios were not run and pre-existing UP-walk TOMLs remain stale from AKN-0006
 extended rates), the 10 ms tick cannot meet the minimum interval on target, or the app needs
 operator-entered custom SSIDs/channels; or when an emulator beacon/probe scenario requires a
 fake attack-port substitution in the radio test image.
+
+## ADR-0059 — Evil twin + captive portal: pure portal/DNS/controller cores, one AP/HTTP/DNS port and a confirmed single-radio app
+
+**Context.** TASKS.md AKN-0008 (feature 4) needs a rogue softAP that serves a built-in captive
+portal, redirects DNS to the device portal address and stores explicitly submitted forms on V1
+storage, while keeping the radio policy (receive transports stay receive-only, attack code in
+`akn_wifi_attack`) and the device's strict layer/no-IDF rules for pure cores. The same radio
+cannot host the AP and run deauth/monitor at once, the board has one 240×240 panel, and no
+captures may be silently lost or misreported when storage is exported or busy.
+
+**Decision.**
+
+1. **Pure cores in `components/akn_wifi_attack`.** `portal_core` embeds two short templates
+   (`Wi-Fi login`, `router update`, POST `/submit` fields `username` and `password`, sized for
+   the panel and self-contained), parses bounded `application/x-www-form-urlencoded` bodies
+   (≤2048 bytes, ≤8 fields, names ≤24 `[A-Za-z0-9_.-]`, values ≤64, `+` and `%XX`, invalid
+   escapes/NUL/empty segments rejected, output zeroed on error), escapes HTML, and formats the
+   capture line with timestamp/client and escaped field values (`\"`, `\\`, `\xNN`).
+   `captive_dns_core` parses a single uncompressed question (QR=0, opcode 0, qdcount=1,
+   bounds-checked labels) and answers A/IN with the portal IP 192.168.4.1 (TTL 0, pointer
+   answer, RD copied) and non-A queries NOERROR with no answers, tolerating trailing bytes.
+   `portal_ctrl` is the IDLE→AP_STARTING→AP_UP→STOPPED state machine with config validation
+   (SSID 1–32, channel 1–14, template id, open ignores password, WPA2 PSK 8–63 printable
+   chars with NUL inside 64), client/capture counters, user/error stop reasons and
+   caller-supplied timestamps (elapsed saturates rather than wrapping).
+2. **One target-only port for AP, HTTP and DNS.** `components/akn_wifi_attack/port/wifi_ap_port.c`
+   validates the config, starts the softAP (open or WPA2-PSK, `WIFI_MODE_AP`, RAM storage),
+   `esp_http_server` (GET wildcard renders the template, POST `/submit` enforces the body
+   bound, rejects malformed forms, gets the client IP from `getpeername` and invokes the
+   capture callback) and a lwIP UDP/53 socket bound to the AP address. Partial failures unwind
+   through one teardown path; `akn_wifi_ap_close()` is idempotent and stops DNS, HTTP, Wi-Fi
+   and the netif together. Nothing runs before `akn_wifi_ap_open()` — never at boot.
+   `esp_wifi_set_config` and `esp_wifi_ap_get_sta_list` were added to the radio-policy
+   transmit allowlist for the Wi-Fi attack port with unit tests; no receive transport gained
+   new calls.
+3. **Capture store and app.** `portal_store` (in `apps/app_wifi_evil_twin`) carries captures over
+   a bounded single-producer/single-consumer queue with atomics from the HTTP task to a worker
+   started via `akn_app_worker_start`. The worker requires MOUNTED storage (exported maps to
+   Busy, others to an error), picks the next free `portal_NNNN.txt` by scanning the captures
+   directory, writes atomically via `akn_storage_open` and logs only the file name or error.
+   `app_wifi_evil_twin` (id `eviltwin`, title `WiFi: Evil Twin`, category `WiFi`) selects a
+   survey SSID or a manual SSID (bounded alphabet editor), channel 1–14, open/WPA2 with
+   password editor, and template. The confirmation names SSID/channel/security/template, says
+   captures are saved to storage and warns that the same radio cannot run the evil twin AP and
+   deauth/monitor together; it stops the survey service before opening the AP. The running
+   screen shows AP state/channel/security, SSID, portal `192.168.4.1`, clients, captures and
+   saved count, a save-error line, and `BACK stops now`; a 500 ms tick refreshes it and starts
+   the store worker while captures are pending. BACK/OK or `on_stop` stops the tick, closes
+   AP/HTTP/DNS and flushes pending captures, with no background continuation. Logs never carry
+   SSIDs, passwords or captured values.
+4. **Tests and configuration.** `CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y` is set in
+   `sdkconfig.defaults` for both production and emulator images; `esp_http_server`, `esp_netif`,
+   `lwip` and `esp_timer` are IDF components of the port's `PRIV_REQUIRES`. Host tests add
+   `test_portal_core`, `test_captive_dns_core`, `test_portal_ctrl` and `test_ui_wifi_evil_twin`
+   (240×240 with a fake AP/tick port, in-memory storage, confirmation line-fit, capture naming,
+   busy error, WPA2 and exit-while-running); the radio-policy unit tests cover the two new
+   allowlist entries. Explicit launcher-row references in five emulator TOMLs were shifted for
+   the new app row (Settings 29, Storage 30).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Serve templates from a filesystem or long HTML strings in the app | Two short embedded templates keep the portal inside the 2 KB buffer, fit the 240×240 device scope, and are host-testable without storage or lwIP. |
+| Put HTTP/DNS/AP logic in the app or the pure cores | The radio policy and layer rules require all radio and network startup in the attack port; pure cores stay ESP-IDF-free for byte-level host tests. |
+| Use `INADDR_ANY` for the DNS socket | Binding to the AP address keeps the responder on the AP interface and avoids answering on other interfaces. |
+| Use a spinlock shared with the HTTP task for the capture queue | A worker flushing while the HTTP task queues under a spinlock risks priority inversion on the single core; a bounded SPSC atomic ring keeps the HTTP path wait-free and explicitly counts drops. |
+| Trust the cumulative store counters as per-run captures | Store counters span the app session; the app snapshots the baseline at run start so a second run shows its own captures. |
+| Auto-start the AP on app open or keep it after BACK | Explicit confirmation and stop/no-background rules in SECURITY_SCOPE §8 require confirmation before AP start and full teardown on stop or app exit. |
+
+**Consequences.** Feature 4 is host-verified (pure cores, byte-level DNS vectors, UI on 240×240
+with sanitizers, firmware and kit Docker builds, 152 host tests, 30/30 checks). HIL verification
+of real phone association, captive DNS redirect and a portal POST on an owned network has not
+been run and is not claimed; the radio emulator image has no fake AP/HTTP/DNS substitution, so
+emulator scenarios were not run. The portal is plain HTTP by design (no HTTPS interception),
+and WPA2-PSK passwords are held only in the app configuration and never logged.
+
+**Revisit trigger.** HIL shows phone captive-portal detection needs additional DNS/probe
+responses or redirects, storage throughput/queue limits are too small for bursty submissions,
+or V1.1 wants user-stored portal templates, a client list view, or an emulator test image with
+a fake AP/HTTP/DNS port.

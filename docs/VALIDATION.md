@@ -668,6 +668,26 @@ HIL observation of frames on a second device and real TX timing remain the HIL g
 emulator image has no beacon/probe scenario or fake attack-port substitution, so emulator
 TOMLs with explicit launcher-row references were updated for the new row but not re-run.
 
+AKN-0008 (ADR-0059) adds host-verified evidence for the evil twin + captive portal:
+`test_portal_core` covers both embedded templates, bounded form parsing (percent/plus
+decoding, duplicates, max 8 fields/24-char names/64-char values, rejection of empty, trailing,
+malformed-escape, NUL, oversized and bad-name bodies), HTML escaping and capture-line formatting
+with `\"`/`\\`/`\xNN` escaping; `test_captive_dns_core` checks byte vectors for an A query
+answered with 192.168.4.1 (ID/RD copy, pointer answer, TTL 0), RD=0/root queries, non-A
+NOERROR-empty answers, trailing bytes and malformed/uncompressed queries; `test_portal_ctrl`
+covers configuration validation (SSID/channel/template/open-or-WPA2 8–63 printable password),
+state transitions, guards, counters, stop reasons and elapsed saturation. `test_ui_wifi_evil_twin`
+drives the real `WiFi: Evil Twin` app on 240×240 with the fake AP port and clock: setup rows and
+SSID/channel/security/template cycling, manual SSID and password editors, confirmation text
+line-fit with the storage and single-radio warnings, running screen with clients and captures,
+`captures/portal_NNNN.txt` naming and exact line content, malformed POST rejection, storage
+busy error display, BACK/user stop, WPA2 router-template run and long-BACK exit closing the
+AP/tick, AP open failure staying in setup and a no-secret log scan. Radio policy tests cover
+the two added softAP port calls and the layer/policy checks pass. Firmware and kit Docker
+builds pass; HIL real phone association and portal submission remain the HIL gate (the radio
+emulator image has no AP/HTTP/DNS fake substitution, so emulator scenarios were not run;
+explicit launcher-row references in five TOMLs were shifted for the added app row).
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

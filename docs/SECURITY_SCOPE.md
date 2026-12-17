@@ -37,7 +37,17 @@ shown on the device screen and written to the operator's own storage; console lo
   duration, labels the tool "frame-level spam — not continuous RF jamming" (§3.5), shows the
   active mode, current channel/hop and sent/elapsed/remaining counters, and stops immediately
   on BACK/OK or app exit, closing the radio (no hidden background run).
-- Evil twin + captive portal (AP + HTTP + DNS redirect)
+- Evil twin + captive portal (AKN-0008, ADR-0059): softAP on the survey/manual SSID, channel
+  1–14, open or WPA2-PSK (8–63 printable chars), serving two built-in portal templates
+  (`Wi-Fi login`, `router update`) over `esp_http_server` and a captive UDP/53 DNS responder
+  bound to the AP address 192.168.4.1 that answers A queries with that address and other
+  types NOERROR-empty. The UI requires explicit confirmation naming SSID/channel/security/
+  template, states that captures are saved to storage, and warns that the same radio cannot
+  run the evil twin AP and deauth/monitor together. Only explicit portal form submissions
+  (≤2048-byte bodies, bounded fields) are saved as `captures/portal_NNNN.txt` with timestamp,
+  client address and field names/values; there is no HTTPS interception, no transparent
+  credential capture and no auto-run. The running screen shows clients/captures/save errors
+  and stops on BACK/OK or app exit, closing tick, AP, HTTP and DNS with no background run.
 - PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export
 - V1.1: WPS PIN brute force, probe/beacon variants
 - Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
@@ -161,7 +171,10 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    beacon spam / probe flood (ADR-0058) open the radio only for the confirmed run, enforce
    fixed rate/duration/channel limits in the pure controller, label their active mode and
    limitations on screen (PMF; frame-level spam, not RF jamming), and close the radio on stop
-   or app exit — never at boot and never continuing in the background.
+   or app exit — never at boot and never continuing in the background. The evil twin and
+   captive portal (ADR-0059) likewise start only after an explicit confirmation naming
+   SSID/channel/security/template, refuse malformed/oversized form posts, and tear down the
+   softAP, HTTP server and DNS responder together on stop, failure or app exit.
 
 ## 9. Relationship to Other Documents
 

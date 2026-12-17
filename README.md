@@ -17,9 +17,9 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > the TX-capable radio policy (ADR-0049) and the RC522 MIFARE Classic MFAuthent/dictionary
 > dump and gated block-write driver with MIFARE app tools (AKN-0013, ADR-0054; Crypto1 in
 > the chip, no card emulation).
-> V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006) and beacon spam / probe request flood
-> (AKN-0007) are delivered as host-verified apps; BLE spam app, evil twin, PMKID and raw L2
-> are still to be built.
+> V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
+> (AKN-0007) and the evil twin + captive portal (AKN-0008, ADR-0059) are delivered as
+> host-verified apps; BLE spam app, PMKID and raw L2 are still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
 
@@ -86,6 +86,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | WiFi/BLE | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
 | WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007) |
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
+| WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
@@ -98,7 +99,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) — delivered as the WiFi/BLE app's V1 analyzer (AKN-0005, ADR-0056) |
 | 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) — delivered as the `WiFi: Deauth` app and pure controller/port (AKN-0006, ADR-0057) |
 | 3 | Beacon Spam / Probe Request Flood — delivered as the `WiFi: Beacon/Probe` app with pure builders and controller (AKN-0007, ADR-0058) |
-| 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) |
+| 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) — delivered as the `WiFi: Evil Twin` app with pure portal/DNS/controller cores and the AP/HTTP/DNS port (AKN-0008, ADR-0059) |
 | 5 | PMKID / EAPOL 4-way capture + trigger + hashcat 22000 / pcap export |
 | 6 | BLE Scanner + Advertising Spam (adv/UUID/device spoofing, iBeacon/Eddystone) |
 | 7 | BLE GATT Explorer (connect, service/characteristic discovery) |

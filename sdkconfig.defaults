@@ -125,6 +125,11 @@ CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
 # CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
 CONFIG_ESP_WIFI_MGMT_SBUF_NUM=8
 
+# Evil Twin captive portal (AKN-0008, ADR-0059): softAP support compiled in,
+# started only by the evil-twin app port. esp_http_server and lwIP UDP/sockets
+# (CONFIG_LWIP_MAX_SOCKETS default) are always compiled with their defaults.
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
+
 # USB-HID (ADR-0036, AKN-1204): esp_tinyusb with one HID interface and no other class; the
 # stack's own log lines off. Nothing installs it at boot.
 CONFIG_TINYUSB_HID_COUNT=1

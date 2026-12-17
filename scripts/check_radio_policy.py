@@ -65,6 +65,10 @@ TX_CALLS = {
     "esp_wifi_set_promiscuous": ATTACK_DIRS[0],
     "esp_wifi_set_promiscuous_rx_cb": ATTACK_DIRS[0],
     "esp_wifi_set_promiscuous_filter": ATTACK_DIRS[0],
+    # SoftAP control for the evil-twin port (AKN-0008, ADR-0059): AP config
+    # selection and the station list read back for the running screen.
+    "esp_wifi_set_config": ATTACK_DIRS[0],
+    "esp_wifi_ap_get_sta_list": ATTACK_DIRS[0],
     # BLE attack port (AKN-0010, ADR-0053)
     "ble_gap_adv_start": ATTACK_DIRS[1],
     "ble_gap_adv_stop": ATTACK_DIRS[1],

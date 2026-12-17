@@ -89,6 +89,20 @@ class CheckRadioPolicy(unittest.TestCase):
                    "void f(void) { ble_gap_adv_start(0, NULL, 0, &p, cb, NULL); }\n")
         self.assertEqual(self.t.findings(), [])
 
+    def test_softap_control_allowed_only_in_wifi_attack_port(self):
+        self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
+                   "void ap(void) { esp_wifi_set_config(WIFI_IF_AP, &wc); "
+                   "esp_wifi_ap_get_sta_list(&list); }\n")
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_wifi_transport/x.c",
+                   "void ap(void) { esp_wifi_set_config(WIFI_IF_AP, &wc); }\n")
+        self.assertTrue(any("esp_wifi_set_config" in f and
+                            "outside components/akn_wifi_attack" in f for f in self.t.findings()))
+        self.t.put("components/akn_wifi_attack/portal_ctrl.c",
+                   "void ap(void) { esp_wifi_ap_get_sta_list(&list); }\n")
+        self.assertTrue(any("esp_wifi_ap_get_sta_list" in f and
+                            "pure attack core" in f for f in self.t.findings()))
+
     def test_ble_adv_data_and_identity_calls_allowed_only_in_ble_attack_port(self):
         self.t.put("components/akn_ble_attack/port/ble_attack_port.c",
                    "void f(void) { ble_gap_adv_set_data(b, 3); ble_hs_id_infer_auto(0, &t); }\n")

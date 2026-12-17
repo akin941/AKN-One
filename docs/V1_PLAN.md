@@ -291,6 +291,27 @@ association + portal submission on owned test network.
 **Acceptance.** Rogue AP starts/stops cleanly; portal served; DNS redirect works; captures
 shown and saved to V1 storage; single-radio limit stated.
 
+**Delivered (AKN-0008, ADR-0059).** `components/akn_wifi_attack` holds the pure
+`portal_core` (two embedded templates with POST `/submit` `username`/`password`, bounded
+urlencoded form parsing, HTML escaping, capture-line formatting), `captive_dns_core` (uncompressed
+question parser; A queries answered with the portal IP at TTL 0, other types NOERROR-empty)
+and `portal_ctrl` state machine, plus the target-only `port/wifi_ap_port.c` that starts the
+softAP (open or WPA2-PSK), `esp_http_server` portal and a lwIP UDP/53 responder bound to the
+AP address, and tears all of them down symmetrically on close or failure. The new
+`app_wifi_evil_twin` (id `eviltwin`, title `WiFi: Evil Twin`, category `WiFi`) lets the user
+pick a survey or manually typed SSID, channel 1–14, open/WPA2 with a password editor and one
+of the two templates; a confirmation naming SSID/channel/security/template states that
+captures are saved to storage and that the same radio cannot run the evil twin AP and
+deauth/monitor together. The running screen shows AP state/channel/security, SSID, portal
+address `192.168.4.1`, connected clients, captures and saved count, a save-error line when
+storage is busy/exported, and `BACK stops now`; BACK/OK or app exit stops the timer, AP, HTTP
+and DNS with no background continuation. Submitted forms are written by `portal_store` as
+`captures/portal_NNNN.txt` with timestamp, client IP and escaped field names/values through
+the storage API. Radio-policy allowlist adds `esp_wifi_set_config` and
+`esp_wifi_ap_get_sta_list` with unit tests. Host tests cover the pure cores, byte-level DNS
+vectors, controller state and the real app on 240×240; real phone association and portal
+submission on hardware remain the HIL gate.
+
 ### Feature 5 — PMKID / EAPOL 4-Way Capture + Trigger (AKN-0009)
 
 **Goal.** Capture PMKID and EAPOL 4-way handshake, optionally trigger, export hashcat 22000
