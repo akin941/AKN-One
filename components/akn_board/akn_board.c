@@ -21,6 +21,12 @@ akn_err_t akn_board_validate(const akn_board_pins_t *pins)
     if (pins->tft_cs == -1 && pins->tft_sclk == -1) {
         return AKN_ERR_INVALID_ARG;
     }
+    /* The lab pins are 3.3 V TTL only (HARDWARE.md §2.4): a map that wires them
+     * at any other level (5 V) is refused rather than driven. */
+    if ((pins->lab_uart_tx != -1 || pins->lab_uart_rx != -1) &&
+        pins->lab_uart_level_mv != AKN_BOARD_LAB_UART_LEVEL_3V3) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
 
     int assigned[7 + 4 + AKN_KEY_COUNT + 9 + 4 * AKN_BOARD_MODULE_SLOTS];
     int count = 0;

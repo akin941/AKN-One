@@ -4398,3 +4398,72 @@ arming on verified test cards) remains to be run.
 **Revisit trigger.** HIL shows a clone's MFAuthent failure leaves a different tag state than
 re-selection handles, a V1.1 task needs on-device key recovery (new ADR), or the PN532 path
 gains a MIFARE implementation (extend the service and this ADR).
+
+## ADR-0055 — Kit-accurate lab guards: board-driven 3.3 V level, no module EEPROMs and RC522 on SPI
+
+**Status.** Accepted (AKN-0019 AC 1–5). Extends ADR-0045's kit pin map; lab rules of ADR-0023
+are unchanged for the default board.
+
+**Context.** AKN-0019 accepts V1's hardware lab on the breadboard kit. The lab rules were
+written against the default DevKitC-1 map: the PN532 at 0x24 is refused while NFC is confirmed,
+module ID EEPROMs at 0x50/0x51 are never written, and a 3.3 V lab UART was only documented.
+On the kit the NFC reader is an RC522 on SPI (not on I2C), there is no module connector and no
+ID EEPROMs, and the CP2102 adapter must be 3.3 V TTL. A board-agnostic guard would refuse a
+real 0x24 device or 0x50 EEPROM on the kit's empty I2C bus, and the firmware had no machine-
+readable way to reject a 5 V level. The kit map also still named the default board's EEPROM
+addresses and caused the module task to probe address 0.
+
+**Decision.**
+1. **3.3 V is a board fact, checked twice.** `akn_board_pins_t` gains
+   `int lab_uart_level_mv`, set to `AKN_BOARD_LAB_UART_LEVEL_3V3` (3300) on both board maps.
+   `akn_board_validate()` returns `AKN_ERR_NOT_SUPPORTED` when a board wires a lab UART at any
+   other level; the transport's shared inline guard `akn_lab_uart_pins_ok()` (used by the
+   hardware transport, the host shim and the emulator fake) also requires
+   `akn_lab_uart_level_ok()`. The UART app renders `AKN_ERR_NOT_SUPPORTED` as
+   `pins not offered, 3.3 V only`. A board with no lab pins (`-1`) has no level to restrict.
+2. **Kit has no module ID EEPROMs.** `board_devkitc1_kit.c` sets both slots'
+   `eeprom_addr = 0`; `akn_board_module_has_eeprom()` (inline in `akn_board.h`) treats 0 as
+   absent. `module_core_tick()` does not call the bus probe when a slot's wire address is 0,
+   and the lab I2C core/transport (`akn_lab_i2c_is_module_eeprom()`, refusal table) refuse a
+   write only when the address belongs to a slot with an EEPROM. On the kit a foreign device
+   at 0x50/0x51 is ordinary I2C: readable, and writable after the usual arm/confirm.
+3. **PN532 refusal follows the NFC transport.** `akn_board_nfc_on_i2c()` (inline) is true only
+   when the board has I2C pins and no RC522 on SPI (`nfc_spi_cs < 0`). The lab I2C core caches
+   this at init (`nfc_i2c`) and the transport guard calls it on every transaction. On the kit
+   0x24 is just an address and is not refused while `AKN_CAP_NFC` is set; on the default board
+   the PN532 rule is unchanged. Both helpers are pure header inlines so host suites that stub
+   `akn_board_pins()` need not link `akn_board.c`.
+4. **Self-test export distinguishes busy from absent.** `selftest_export_run()` returns
+   `AKN_ERR_BUSY` while the active storage volume is `EXPORTED` over USB MSC and
+   `AKN_ERR_STATE` when no storage is mounted. The Self-Test app shows `No storage` /
+   `Storage exported` dialogs and logs `export skipped (no storage)` /
+   `export skipped (storage exported)`; the flash-readonly rule is untouched (no flash,
+   partition or NVS write in the self-test files).
+5. **Tests and HIL honesty.** Existing host suites gain kit-map cases: board validation and
+   facts, kit I2C (empty bus, no EEPROM/NFC refusals, armed write to a foreign EEPROM), kit
+   UART service (monitor/send/loopback/auto-baud on 38/39, 5 V refused with nothing held) and
+   UI, kit GPIO/PWM/measure (only 38/39 offered, 40/41/42 refused, hi-Z on release), and
+   selftest export EXPORTED/absent UI. `scripts/check_pins.py` and `gpio-centralized` stay
+   green: no GPIO number is added outside the board sources. Physical kit checks remain open
+   in `docs/VALIDATION.md` §3.10a and `docs/V1_PLAN.md` §6.3.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Special-case the kit inside `akn_lab`/`akn_lab_transport` with `CONFIG_AKN_BOARD_*` | The board component is the one source of wiring; lab tools should read the map, not the Kconfig symbol. |
+| Keep kit `eeprom_addr` at 0x50/0x51 and only hide the refusal in the UI | The module task would still probe nonexistent EEPROMs and the service/transport would still refuse a real 0x50 device. |
+| Drop the 0x24 PN532 refusal on every board | The default board's PN532 belongs to the NFC driver while confirmed; refusing it there is a safety rule. |
+| Return `AKN_ERR_STATE` for exported storage too | Hides an actionable state (stop USB export and retry) behind "no storage". |
+| Enforce 3.3 V only in documentation/UI text | A wrong board map or caller must be refused in firmware, not merely labelled. |
+
+**Consequences.** The lab tools obey the kit's real wiring with no kit-specific branches in
+their rules: I2C 1/2 is an ordinary bus, the RC522's 40/41 are never offered as GPIO, the lab
+UART is pinned to 3.3 V TTL, and report export tells "no storage" apart from "exported". The
+default board behaviour is unchanged. HIL on the kit (CP2102 at 3.3 V, a real I2C device, bench
+frequency measurement, self-test report on internal FAT storage) remains to be run and is
+listed honestly in the validation checklist.
+
+**Revisit trigger.** The kit gains a PN532 on I2C (then the device map, not a hard rule, must
+say which address belongs to the driver), or a board variant wires a 5 V-tolerant lab UART
+level shifter (add a new level constant and its own guard).

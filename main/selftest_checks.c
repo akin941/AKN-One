@@ -396,9 +396,10 @@ akn_selftest_result_t selftest_check_storage(char *evidence, size_t cap)
     const selftest_env_t *e = s_env;
     akn_storage_state_t state = e->storage_state();
     if (state != AKN_STORAGE_MOUNTED) {
-        /* NOTE: no card, a board without a slot and a card the user ejected are not faults: skip,
-         * with the state. A card that was mounted and went away (REMOVED), or one that answers and
-         * holds no usable volume (UNUSABLE), is what the status bar shows as an error, so it fails.
+        /* NOTE: no mounted volume (card absent, not fitted, ejected, or exported over USB MSC)
+         * is not a storage fault: skip, with the state. A card that was mounted and went away
+         * (REMOVED), or one that answers and holds no usable volume (UNUSABLE), is what the status
+         * bar shows as an error, so it fails.
          */
         EVIDENCE("%s", e->storage_state_text(state));
         return state == AKN_STORAGE_REMOVED || state == AKN_STORAGE_UNUSABLE ? ST_FAIL

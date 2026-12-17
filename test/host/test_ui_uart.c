@@ -298,6 +298,57 @@ static void test_leaving_the_app_from_the_monitor_closes_everything(void)
     assert_nothing_held_nothing_installed();
 }
 
+/* ---- the breadboard kit: 38/39 at 3.3 V TTL, a 5 V map refused --------------------------------- */
+
+static void test_the_kit_map_runs_the_monitor_on_38_39_and_leaves_them_hi_z(void)
+{
+    static const akn_board_pins_t kit = {
+        .lab_uart_tx = 38,
+        .lab_uart_rx = 39,
+        .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = 40,
+        .nfc_spi_rst = 41,
+        .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+                   {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+    };
+    ui_port_uart_reset_with(&kit);
+    fake_lab_uart_peer(FAKE_LAB_UART_TEXT, 115200, 0);
+    start();
+    open_monitor(10);
+    TEST_ASSERT_TRUE(ui_port_log_contains("lab: uart open 115200 8N1"));
+    TEST_ASSERT_TRUE(ui_port_uart_held(38));
+    TEST_ASSERT_TRUE(ui_port_uart_held(39));
+    press(AKN_KEY_BACK);
+    assert_nothing_held_nothing_installed();
+    press(AKN_KEY_BACK);
+}
+
+static void test_a_5v_lab_uart_is_refused_with_a_clear_message(void)
+{
+    static const akn_board_pins_t five_v = {
+        .lab_uart_tx = 38,
+        .lab_uart_rx = 39,
+        .lab_uart_level_mv = 5000,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = 40,
+        .nfc_spi_rst = 41,
+        .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+                   {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+    };
+    ui_port_uart_reset_with(&five_v);
+    start();
+    press(AKN_KEY_OK); /* Monitor: the transport guard refuses before a driver is opened */
+    TEST_ASSERT_TRUE(ui_port_log_contains("uartapp: not opened: Not supported"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"UART\""));
+    TEST_ASSERT_EQUAL_UINT(0, ui_port_uart_opens());
+    assert_nothing_held_nothing_installed();
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
+}
+
 /* ---- the log -----------------------------------------------------------------------------------
  */
 
@@ -662,6 +713,8 @@ int main(void)
     RUN(test_a_monitor_refuses_when_the_pins_are_not_free);
     RUN(test_a_failing_driver_ends_the_monitor_with_an_alert_and_frees_the_pins);
     RUN(test_leaving_the_app_from_the_monitor_closes_everything);
+    RUN(test_the_kit_map_runs_the_monitor_on_38_39_and_leaves_them_hi_z);
+    RUN(test_a_5v_lab_uart_is_refused_with_a_clear_message);
     RUN(test_the_log_needs_a_card_and_says_so);
     RUN(test_a_logged_monitor_writes_the_scene_whose_crc_the_generator_knows);
     RUN(test_a_card_that_goes_away_mid_log_stops_the_log_and_the_monitor_goes_on);

@@ -228,7 +228,8 @@ static void test_the_status_line(void)
 static void test_failure_texts(void)
 {
     TEST_ASSERT_EQUAL_STRING("pins in use", uartview_error_text(AKN_ERR_BUSY));
-    TEST_ASSERT_EQUAL_STRING("pins not offered", uartview_error_text(AKN_ERR_NOT_SUPPORTED));
+    TEST_ASSERT_EQUAL_STRING("pins not offered, 3.3 V only",
+                              uartview_error_text(AKN_ERR_NOT_SUPPORTED));
     TEST_ASSERT_EQUAL_STRING("no memory", uartview_error_text(AKN_ERR_NO_MEM));
     TEST_ASSERT_EQUAL_STRING("not ready", uartview_error_text(AKN_ERR_STATE));
     TEST_ASSERT_EQUAL_STRING("failed", uartview_error_text(AKN_ERR_IO));

@@ -16,6 +16,11 @@
 static const akn_board_pins_t k_map = {
     .lab_uart_tx = 38,
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+    .i2c_sda = 1,
+    .i2c_scl = 2,
+    .nfc_spi_cs = -1,
+    .nfc_spi_rst = -1,
     .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
 };

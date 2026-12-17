@@ -349,11 +349,16 @@ SHA-256/512, Base64, HEX/ASCII correct; settings persist.
 **Existing code.** lab/diag/selftest services and GPIO/I2C/SPI/UART/Self-Test apps.
 **Build.** Complete kit board-lab integration: pin classification for the kit, CP2102 UART
 flow, frequency/duty measurement and self-test report on V1 storage; honest unavailable
-states for absent module slots.
+states for absent module slots (landed, ADR-0055: `lab_uart_level_mv` refusal, no kit module
+EEPROM refusals, RC522 not treated as a PN532, only 38/39 offered to GPIO/PWM/measure,
+absent-vs-exported storage distinguished on export).
 **Limits.** 3.3 V logic only; no module connector on kit; no oscilloscope-level features;
 source-level pins only in board component.
 **Deps.** none (storage optional for report).
-**Tests.** HOST pin/view logic; EMU; HIL CP2102 loopback, I2C device, GPIO/PWM/frequency, self-test.
+**Tests.** HOST pin/view logic (kit maps in `test_board`, `test_board_pins`, `test_lab_i2c`,
+`test_lab_pins`, `test_lab_uart_svc`, `test_ui_gpio`, `test_ui_uart`, `test_ui_selftest`);
+EMU; HIL CP2102 loopback, I2C device, GPIO/PWM/frequency, self-test — checklist in
+`docs/VALIDATION.md` §3.10a (not yet run).
 **Acceptance.** UART/I2C/GPIO/PWM/frequency/selftest work on the kit; refusal and safe hi-Z
 release behaviour holds.
 
@@ -396,7 +401,12 @@ release behaviour holds.
   deauth, PMKID and evil twin portal.
 - RC522: verified cards, auth/read/write/dump.
 - IR: real receiver module model + IR LED driver.
-- Lab: CP2102 loopback/UART, I2C device, GPIO/PWM/frequency with multimeter.
+- Lab (AKN-0019 checklist in `docs/VALIDATION.md` §3.10a, not yet run): CP2102 at 3.3 V TTL
+  on 38/39 (monitor, send, loopback, auto-baud; 5 V adapter refused); a real I2C device and
+  an empty bus on 1/2; GPIO/PWM output and frequency/duty measurement on 38/39 with a
+  multimeter/generator and hi-Z release; self-test automated + operator-attested checks and
+  report export/read-back on the internal FAT V1 storage (no SD card fitted), clear refusal
+  while exported or with no storage.
 - Display/input/buzzer/LED: panel orientation/colours and controls on the real board.
 - SD card gate is blocked until a card is owned; report as `BLOCKED`, never faked.
 - No battery in V1.

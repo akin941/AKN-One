@@ -99,6 +99,14 @@ software debounce.
 must be avoided when the ESP32 is off. IR LED driver: BC337-40 with base resistor; IR receiver
 module output is 3.3 V compatible.
 
+**Kit lab rules (AKN-0019, ADR-0055):** the lab UART pins are declared `lab_uart_level_mv =
+3300` in `board_devkitc1_kit.c`; a map naming any other level (5 V TTL) is refused by
+`akn_board_validate()` and by the UART transport, and the UART app shows `pins not offered,
+3.3 V only`. The kit has no module connector and no module ID EEPROMs (`eeprom_addr = 0`), so
+nothing at 0x50/0x51 is reserved on the I2C bus, and 0x24 is not the PN532 (the RC522 is on
+SPI2). Only 38/39 are offered to the GPIO/PWM/measurement tools; 40/41 belong to the RC522
+and are never offered.
+
 ---
 
 ## 4. Later parts wiring (next step and beyond)

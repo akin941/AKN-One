@@ -145,7 +145,9 @@ akn_err_t selftest_export_run(const selftest_env_t *env, char *name, size_t cap,
     }
     akn_storage_state_t state = env->storage_state();
     if (state != AKN_STORAGE_MOUNTED) {
-        return AKN_ERR_STATE;
+        /* A volume exported over USB MSC is busy, not missing: the operator can stop the
+         * export and retry. Anything else is "no storage" (STATE). */
+        return state == AKN_STORAGE_EXPORTED ? AKN_ERR_BUSY : AKN_ERR_STATE;
     }
     scan_t scan = {0};
     akn_err_t err = env->storage_list(REPORT_DIR, scan_name, &scan);

@@ -19,10 +19,24 @@
 static const akn_board_pins_t k_map = {
     .lab_uart_tx = 38,
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
     .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = A0},
                {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = A1}},
 };
 static const module_wiring_t k_wires[] = {{A0, 40, 41, 42}, {A1, -1, -1, -1}};
+/* The breadboard kit: no module slot at all, its RC522 on SPI 40/41, no module ID EEPROMs. */
+static const akn_board_pins_t k_kit = {
+    .lab_uart_tx = 38,
+    .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+    .i2c_sda = 1,
+    .i2c_scl = 2,
+    .nfc_spi_cs = 40,
+    .nfc_spi_rst = 41,
+    .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+               {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+};
+static const module_wiring_t k_kit_wires[] = {{0, -1, -1, -1}, {0, -1, -1, -1}};
 
 static module_core_t s_mod;
 static lab_pins_t s_lab;
@@ -170,7 +184,7 @@ static void io_log(void *ctx, lab_log_t what, int a, int b)
     }
 }
 
-static void build(void)
+static void build_with(const akn_board_pins_t *map)
 {
     const lab_io_t io = {.list = io_list,
                          .pad_in = io_pad_in,
@@ -184,7 +198,12 @@ static void build(void)
                          .tick_hz = io_tick_hz,
                          .delay_us = io_delay_us,
                          .log = io_log};
-    lab_pins_init(&s_lab, &io, &k_map);
+    lab_pins_init(&s_lab, &io, map);
+}
+
+static void build(void)
+{
+    build_with(&k_map);
 }
 
 static void ticks(int n)
@@ -1216,6 +1235,62 @@ static void test_a_hotplug_withdraws_a_pin_that_is_being_measured_on(void)
     TEST_ASSERT_EQUAL_UINT8(0, fake_lab_pull(40));
 }
 
+static void test_the_kit_map_offers_only_38_and_39_and_output_pwm_and_measure_work_on_them(void)
+{
+    module_core_init(&s_mod, &k_mio, k_kit_wires, 2);
+    ticks(2);
+    build_with(&k_kit);
+
+    /* only the two lab UART pins are offered; the RC522's 40/41 and unused 42 are not */
+    akn_lab_pin_t list[8];
+    TEST_ASSERT_EQUAL_UINT(2, lab_pins_list(&s_lab, list, 8));
+    TEST_ASSERT_EQUAL(38, list[0].pin);
+    TEST_ASSERT_EQUAL_STRING("LAB_UART_TX", list[0].name);
+    TEST_ASSERT_EQUAL(AKN_PIN_LAB, list[0].cls);
+    TEST_ASSERT_TRUE(list[0].offered);
+    TEST_ASSERT_EQUAL(39, list[1].pin);
+    TEST_ASSERT_EQUAL_STRING("LAB_UART_RX", list[1].name);
+    TEST_ASSERT_EQUAL(AKN_PIN_LAB, list[1].cls);
+    TEST_ASSERT_TRUE(list[1].offered);
+    TEST_ASSERT_EQUAL_HEX32(0x3, mask());
+    for (int pin = 40; pin <= 42; pin++) {
+        TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, lab_pins_acquire(&s_lab, pin, "gpio"));
+        TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, lab_pins_pwm_start(&s_lab, pin, 1000, 50));
+        TEST_ASSERT_EQUAL_UINT32(0, s_rec.pwm_starts);
+    }
+
+    /* GPIO output on 38: drive high, read it back, release to hi-Z */
+    hold_armed(38);
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_write(&s_lab, 38, true));
+    akn_lab_info_t info;
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_info(&s_lab, 38, &info));
+    TEST_ASSERT_EQUAL(AKN_LAB_MODE_OUT, info.mode);
+    TEST_ASSERT_TRUE(info.level);
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_write(&s_lab, 38, false));
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_hiz(&s_lab, 38));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(38));
+    lab_pins_release(&s_lab, 38);
+
+    /* PWM on 38 measured on 39: 1 kHz at 25 % */
+    hold_armed(38);
+    fake_lab_wire(38, 39);
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_pwm_start(&s_lab, 38, 1000, 25));
+    hold_input(39, AKN_LAB_PULL_NONE);
+    lab_meas_t r;
+    TEST_ASSERT_EQUAL(AKN_OK, lab_pins_measure(&s_lab, 39, s_ring, 1024, &r));
+    TEST_ASSERT_EQUAL(AKN_LAB_MEAS_OK, r.status);
+    TEST_ASSERT_TRUE(abs_diff(r.hz_x100, 100000u) * 1000u <= 100000u * 5u);
+    TEST_ASSERT_TRUE(abs_diff(r.duty_x10, 250u) <= 20u);
+    TEST_ASSERT_EQUAL_UINT(2, s_rec.edge_calls);
+
+    /* every exit path stops the PWM and returns both pins to hi-Z */
+    lab_pins_release_all(&s_lab);
+    TEST_ASSERT_EQUAL_UINT(1, s_rec.pwm_stops);
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(38));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(39));
+    TEST_ASSERT_FALSE(fake_lab_uart_is_open());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1264,5 +1339,6 @@ int main(void)
     RUN_TEST(test_a_transport_failure_ends_in_hiz_and_disarms);
     RUN_TEST(test_the_pad_models_own_faults_through_the_service);
     RUN_TEST(test_a_hotplug_withdraws_a_pin_that_is_being_measured_on);
+    RUN_TEST(test_the_kit_map_offers_only_38_and_39_and_output_pwm_and_measure_work_on_them);
     return UNITY_END();
 }

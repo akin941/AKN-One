@@ -18,13 +18,15 @@
 static const akn_board_pins_t k_map = {
     .lab_uart_tx = 38,
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
     .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
 };
+static akn_board_pins_t s_map;
 
 const akn_board_pins_t *akn_board_pins(void)
 {
-    return &k_map;
+    return &s_map;
 }
 
 static lab_pins_t s_pins;
@@ -208,6 +210,12 @@ static void uio_note(void *ctx, lab_uart_note_t what)
 
 void ui_port_uart_reset(void)
 {
+    ui_port_uart_reset_with(&k_map);
+}
+
+void ui_port_uart_reset_with(const akn_board_pins_t *map)
+{
+    s_map = map != NULL ? *map : k_map;
     fake_lab_reset();
     lab_uart_host_reset();
     s_cancel = false;
@@ -220,7 +228,7 @@ void ui_port_uart_reset(void)
                           .pad_hiz = pio_pad_hiz,
                           .delay_us = pio_delay,
                           .log = pio_log};
-    lab_pins_init(&s_pins, &pio, &k_map);
+    lab_pins_init(&s_pins, &pio, &s_map);
     const lab_uart_io_t uio = {.pin_acquire = uio_pin_acquire,
                                .pin_release = uio_pin_release,
                                .pin_arm = uio_pin_arm,
@@ -236,8 +244,8 @@ void ui_port_uart_reset(void)
                                .cancelled = uio_cancelled,
                                .log = uio_log,
                                .note = uio_note};
-    lab_uartsvc_init(&s_ses, &uio, &k_map);
-    fake_lab_uart_pins(k_map.lab_uart_tx, k_map.lab_uart_rx);
+    lab_uartsvc_init(&s_ses, &uio, &s_map);
+    fake_lab_uart_pins(s_map.lab_uart_tx, s_map.lab_uart_rx);
 }
 
 bool ui_port_uart_held(int pin)

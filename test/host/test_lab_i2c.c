@@ -80,6 +80,11 @@ void setUp(void)
     s_map = (akn_board_pins_t){
         .lab_uart_tx = 38,
         .lab_uart_rx = 39,
+        .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = -1,
+        .nfc_spi_rst = -1,
         .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                    {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
     };
@@ -101,6 +106,66 @@ static void put_eeprom(uint8_t addr)
     uint8_t image[256];
     memset(image, 0xA5, sizeof image);
     fake_24c02_put(addr, image, sizeof image);
+}
+
+static void init_core(void)
+{
+    const lab_i2c_io_t io = {
+        .probe = io_probe, .xfer = io_xfer, .nfc_confirmed = io_nfc, .now_ms = io_now};
+    lab_i2c_init(&s_c, &io, &s_map);
+}
+
+/* ---- the breadboard kit: I2C 1/2 with no module ID EEPROMs and an SPI RC522 ------------------ */
+
+static void test_the_kit_map_refuses_neither_a_foreign_eeprom_nor_0x24_and_scans_an_empty_bus(void)
+{
+    s_map = (akn_board_pins_t){
+        .lab_uart_tx = 38,
+        .lab_uart_rx = 39,
+        .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = 40,
+        .nfc_spi_rst = 41,
+        .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+                   {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+    };
+    init_core();
+    s_caps = AKN_CAP_NFC; /* the kit's NFC is the RC522 on SPI: 0x24 is not its PN532 */
+    fake_lab_i2c_devices(0);
+    fake_24c02_reset();
+
+    /* AC 2: an empty bus is reported cleanly, not as an error */
+    akn_lab_scan_t out;
+    TEST_ASSERT_EQUAL(AKN_OK, lab_i2c_scan(&s_c, &out));
+    TEST_ASSERT_EQUAL_UINT(0, out.n);
+    TEST_ASSERT_EQUAL(AKN_OK, out.status);
+    TEST_ASSERT_EQUAL_UINT(0, out.errors);
+    TEST_ASSERT_EQUAL_UINT(112, fake_lab_i2c_calls());
+
+    /* no module EEPROM on the kit, and NFC is not on I2C: nothing is refused */
+    TEST_ASSERT_FALSE(akn_lab_i2c_is_module_eeprom(&s_map, 0x50));
+    TEST_ASSERT_FALSE(akn_lab_i2c_is_module_eeprom(&s_map, 0x51));
+    const uint8_t v[2] = {0x12, 0x34};
+    TEST_ASSERT_EQUAL(LAB_I2C_REFUSE_NONE, lab_i2c_refusal(&s_c, 0x50, 2, 0));
+    TEST_ASSERT_EQUAL(LAB_I2C_REFUSE_NONE, lab_i2c_refusal(&s_c, 0x51, 2, 0));
+    TEST_ASSERT_EQUAL(LAB_I2C_REFUSE_NONE, lab_i2c_refusal(&s_c, 0x24, 1, 2));
+    TEST_ASSERT_TRUE(akn_lab_i2c_allowed(&s_map, true, 0x50, 2, 0));
+    TEST_ASSERT_TRUE(akn_lab_i2c_allowed(&s_map, true, 0x24, 1, 2));
+
+    /* a foreign EEPROM at 0x50 may be read and, once confirmed, written */
+    put_eeprom(0x50);
+    uint8_t b[2] = {0};
+    TEST_ASSERT_EQUAL(AKN_OK, lab_i2c_read(&s_c, 0x50, 0, false, b, 2, AKN_LAB_I2C_HZ_STD));
+    TEST_ASSERT_EQUAL_HEX8(0xA5, b[0]);
+    lab_i2c_arm(&s_c, lab_i2c_fp_write(0x50, 0, false, v, 2));
+    TEST_ASSERT_EQUAL(AKN_OK, lab_i2c_write(&s_c, 0x50, 0, false, v, 2, AKN_LAB_I2C_HZ_STD));
+    TEST_ASSERT_EQUAL(AKN_OK, lab_i2c_read(&s_c, 0x50, 0, false, b, 2, AKN_LAB_I2C_HZ_STD));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(v, b, 2);
+
+    /* 0x24 is not refused while NFC is "confirmed", but nobody answers it on this model */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_FOUND,
+                      lab_i2c_read(&s_c, 0x24, 0, false, b, 1, AKN_LAB_I2C_HZ_STD));
 }
 
 /* ---- the sweep over the vectors ------------------------------------------------------------ */
@@ -823,6 +888,7 @@ int main(void)
     RUN_TEST(test_a_write_to_a_module_eeprom_is_refused_with_no_traffic);
     RUN_TEST(test_the_transport_refuses_what_the_core_would_if_it_were_bypassed);
     RUN_TEST(test_the_pn532_is_refused_by_the_core_while_nfc_is_confirmed);
+    RUN_TEST(test_the_kit_map_refuses_neither_a_foreign_eeprom_nor_0x24_and_scans_an_empty_bus);
     RUN_TEST(test_a_16_bit_read_of_a_module_eeprom_is_a_write_and_refused);
     RUN_TEST(test_a_write_needs_its_arm_and_one_arm_buys_one_write);
     RUN_TEST(test_a_different_payload_is_not_what_was_confirmed);

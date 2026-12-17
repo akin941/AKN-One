@@ -578,6 +578,38 @@ measurements, the restated budget and the V1 checklist). **V0.7 is complete as s
   attested check really observed. The plan's "PWM on `LAB_UART_TX` wired into `LAB_UART_RX`" needs two live pins, which the one-pin
   GPIO app cannot hold, so it is restated there as independent references on each side (ADR-0023, 0708 addendum).
 
+### 3.10a V1 kit acceptance — hardware lab (AKN-0019, ADR-0055)
+
+**Status: host-verified; kit HIL NOT run.** The breadboard kit's map (`board_devkitc1_kit.c`:
+lab UART 38/39, I2C 1/2, RC522 on 40/41, no module slot/EEPROM, internal-flash FAT storage)
+is exercised on the host by kit-map cases in `test_board` (`lab_uart_level_mv` refusal + board
+facts), `test_board_pins` (only 38/39 offered), `test_lab_i2c` (empty bus scan clean, no EEPROM
+or PN532 refusal, armed write to a foreign 0x50), `test_lab_pins` (output, PWM, 1 kHz/25 %
+measurement on 38/39, 40–42 refused, hi-Z release), `test_lab_uart_svc` (monitor/send/loopback/
+auto-baud on 38/39; 5 V refused with no driver opened or pin held), `test_ui_gpio`,
+`test_ui_uart` (5 V shows `pins not offered, 3.3 V only`) and `test_ui_selftest` (absent vs
+USB-exported storage). These prove the rules and view logic over the model, not a signal on a
+pad. The following kit checks stay unchecked until run on the real hardware:
+
+- [ ] CP2102 USB-TTL at **3.3 V TTL** wired TX↔RX to 38/39: Monitor shows a peer stream,
+      Send transmits, Loopback reports 64/64 ok, Auto-baud names the baud; leaving each view
+      releases both pins to hi-Z (GPIO app can then open 38/39).
+- [ ] A 5 V TTL adapter (or a map declaring 5 V) is refused with `pins not offered, 3.3 V only`
+      and no pad is driven/held.
+- [ ] I2C scan on pins 1/2 with no device fitted: `found` list empty, no errors; with a real
+      I2C device (e.g. a 24Cxx or sensor) fitted: address reported, register read works.
+- [ ] GPIO app on the kit: home lists only 38 39; 40/41 (RC522) and 42 cannot be selected;
+      Output asks the confirmation, drives, toggles and releases to hi-Z; PWM starts/stops.
+- [ ] Measure row with an external generator on 39: 1 kHz / 25 % within the documented
+      tolerance; steady/too-fast/no-signal states shown honestly; pin hi-Z after.
+- [ ] Self-Test runs all automated checks and the four operator-attested steps on the kit;
+      Export report writes `logs/report_NNNN.txt` to the internal FAT storage (no SD card),
+      reads it back, and lists it; with the volume USB-exported it says `Storage exported`
+      and writes nothing; with no mounted storage it says `No storage`; re-flash/partition
+      hashes are unchanged (flash-readonly rule).
+- [ ] `scripts/check_pins.py` and `scripts/check.sh` `gpio-centralized` remain green on the
+      final tree (no GPIO number outside `akn_board`).
+
 ### 3.11 V2 — Wi-Fi/BLE analysis (ADR-0027 … ADR-0033)
 
 The onboard radios run in neither emulator nor host: esp-emu 0.44.0 models the N16R8's **octal PSRAM**

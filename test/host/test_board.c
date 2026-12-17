@@ -31,6 +31,7 @@ static akn_board_pins_t good_map(void)
         .ir_rx = 48,
         .lab_uart_tx = 38,
         .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
         .tft_spi_hz = 20000000,
         .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                    {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
@@ -144,6 +145,47 @@ void test_akn_board_validate_checks_panel_bus(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_board_validate(&p));
 }
 
+void test_akn_board_validate_requires_a_3v3_lab_uart(void)
+{
+    akn_board_pins_t p = good_map();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_board_validate(&p));
+    p.lab_uart_level_mv = 5000; /* 5 V TTL: the pins are not 5 V tolerant */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, akn_board_validate(&p));
+    p = kit_map();
+    p.lab_uart_level_mv = 5000;
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, akn_board_validate(&p));
+    p = good_map();
+    p.lab_uart_level_mv = 0; /* unspecified level is refused as well */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, akn_board_validate(&p));
+    p.lab_uart_tx = -1;
+    p.lab_uart_rx = -1; /* a board with no lab pins has no level to name */
+    TEST_ASSERT_EQUAL(AKN_OK, akn_board_validate(&p));
+}
+
+/* The board facts the lab guards read: ID EEPROMs (none on the kit) and whether NFC is on I2C
+ * (the PN532 on the default board) or on SPI (the kit's RC522). */
+void test_akn_board_lab_facts_follow_the_map(void)
+{
+    akn_board_pins_t p = good_map();
+    TEST_ASSERT_TRUE(akn_board_module_has_eeprom(&p, 0));
+    TEST_ASSERT_TRUE(akn_board_module_has_eeprom(&p, 1));
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&p, 2));
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&p, -1));
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(NULL, 0));
+    TEST_ASSERT_TRUE(akn_board_nfc_on_i2c(&p)); /* PN532 on the shared bus */
+
+    p = kit_map();
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&p, 0));
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&p, 1));
+    TEST_ASSERT_FALSE(akn_board_nfc_on_i2c(&p)); /* RC522 on SPI2, not a PN532 on I2C */
+    p.nfc_spi_cs = -1;
+    p.nfc_spi_rst = -1;
+    TEST_ASSERT_TRUE(akn_board_nfc_on_i2c(&p)); /* no RC522: the PN532 path is on I2C */
+    p.i2c_sda = -1;
+    TEST_ASSERT_FALSE(akn_board_nfc_on_i2c(&p)); /* no I2C bus at all */
+    TEST_ASSERT_FALSE(akn_board_nfc_on_i2c(NULL));
+}
+
 void test_akn_board_validate_rejects_null(void)
 {
     TEST_ASSERT_NOT_EQUAL(AKN_OK, akn_board_validate(NULL));
@@ -167,6 +209,8 @@ int main(void)
     RUN_TEST(test_akn_board_validate_accepts_kit_map);
     RUN_TEST(test_akn_board_validate_checks_kit_pins);
     RUN_TEST(test_akn_board_validate_checks_panel_bus);
+    RUN_TEST(test_akn_board_validate_requires_a_3v3_lab_uart);
+    RUN_TEST(test_akn_board_lab_facts_follow_the_map);
     RUN_TEST(test_akn_board_validate_rejects_null);
     return UNITY_END();
 }

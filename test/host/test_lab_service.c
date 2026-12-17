@@ -44,6 +44,7 @@ void setUp(void)
     s_map = (akn_board_pins_t){
         .lab_uart_tx = 38,
         .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
         .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                    {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
     };

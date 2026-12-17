@@ -152,6 +152,50 @@ static void test_a_module_in_slot_0_takes_the_slot_pins_off_the_list(void)
     pin("home_five_again", UINT64_C(0x8c56d08526a3fbb1));
 }
 
+/* AC 3: on the breadboard kit only 38/39 exist; the RC522's 40/41 and unused 42 are not rows. */
+static void test_the_kit_map_offers_only_38_and_39_and_drives_then_releases_38(void)
+{
+    static const akn_board_pins_t kit = {
+        .lab_uart_tx = 38,
+        .lab_uart_rx = 39,
+        .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = 40,
+        .nfc_spi_rst = 41,
+        .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+                   {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+    };
+    ui_port_gpio_reset_with(&kit);
+    start();
+    TEST_ASSERT_TRUE(ui_port_log_contains("gpioapp: home 38 39"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("gpioapp: home 38 39 40"));
+    /* only two rows: DOWN twice wraps back to 38, so 40/41/42 cannot be selected */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("gpioapp: open pin 38 LAB_UART_TX"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("open pin 39"));
+    /* Output: confirm, arm, drive low, toggle high, then release on exit */
+    mode_to(2);
+    presses(AKN_KEY_DOWN, 2);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Drive pin 38?\""));
+    answer_ok();
+    TEST_ASSERT_TRUE(ui_port_log_contains("lab: armed pin 38"));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_OUT, fake_lab_mode(38));
+    press(AKN_KEY_DOWN); /* Toggle */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(fake_lab_out_level(38));
+    TEST_ASSERT_TRUE(ui_port_log_contains("gpioapp: pin 38 OUT H"));
+    leave_by_back();
+    assert_every_pad_hiz();
+    for (int p = 40; p <= 42; p++) {
+        TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(p));
+    }
+    ui_port_gpio_reset();
+}
+
 static void test_no_pin_offered(void)
 {
     static const akn_board_pins_t none = {
@@ -727,6 +771,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_home_lists_the_offered_pins);
     RUN_TEST(test_a_module_in_slot_0_takes_the_slot_pins_off_the_list);
+    RUN_TEST(test_the_kit_map_offers_only_38_and_39_and_drives_then_releases_38);
     RUN_TEST(test_no_pin_offered);
     RUN_TEST(test_a_pin_held_by_another_owner_is_not_opened);
     RUN_TEST(test_input_with_a_pull_reads_the_pad);

@@ -152,6 +152,19 @@ static void test_without_a_card_nothing_is_written(void)
     TEST_ASSERT_EQUAL_CHAR('x', name[0]); /* the name is untouched */
 }
 
+/* Exported over USB MSC is a distinct, recoverable state: BUSY, not "no storage". */
+static void test_storage_exported_over_usb_is_busy_and_nothing_is_written(void)
+{
+    fenv.state = AKN_STORAGE_EXPORTED;
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, export_now(NULL));
+    TEST_ASSERT_EQUAL_UINT(0, fenv.opens);
+    TEST_ASSERT_EQUAL_UINT(0, fenv.lists);
+    TEST_ASSERT_EQUAL_UINT(0, fenv_file_count());
+    TEST_ASSERT_EQUAL_CHAR('x', name[0]);
+    fenv.state = AKN_STORAGE_MOUNTED;
+    TEST_ASSERT_EQUAL(AKN_OK, export_now(NULL));
+}
+
 static void test_a_card_that_fails_at_any_write_leaves_no_partial_file(void)
 {
     TEST_ASSERT_EQUAL(AKN_OK, export_now(NULL));
@@ -264,6 +277,7 @@ int main(void)
     RUN_TEST(test_the_next_name_is_one_past_the_highest_and_other_files_are_ignored);
     RUN_TEST(test_there_is_no_report_after_9999);
     RUN_TEST(test_without_a_card_nothing_is_written);
+    RUN_TEST(test_storage_exported_over_usb_is_busy_and_nothing_is_written);
     RUN_TEST(test_a_card_that_fails_at_any_write_leaves_no_partial_file);
     RUN_TEST(test_a_card_that_fails_at_open_close_or_listing_leaves_no_file);
     RUN_TEST(test_a_report_that_reads_back_differently_is_removed_and_not_reported_good);

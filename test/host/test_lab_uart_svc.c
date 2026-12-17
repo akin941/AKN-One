@@ -16,13 +16,16 @@
 #include "lab_uart_svc.h"
 #include "unity.h"
 
-/* HARDWARE.md §2's map: lab pins 38, 39 and slot 0's 40, 41, 42. */
-static const akn_board_pins_t k_map = {
+/* HARDWARE.md §2's map: lab pins 38, 39 and slot 0's 40, 41, 42. Tests may swap in the kit map
+ * (no module slot, RC522 on SPI) or a wrong level; setUp restores this one. */
+static const akn_board_pins_t k_default = {
     .lab_uart_tx = 38,
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
     .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
 };
+static akn_board_pins_t k_map;
 
 const akn_board_pins_t *akn_board_pins(void)
 {
@@ -267,12 +270,8 @@ static lab_uart_io_t make_io(void)
                            .note = uio_note};
 }
 
-void setUp(void)
+static void build(const akn_board_pins_t *map)
 {
-    memset(&t, 0, sizeof t);
-    t.cancel_after = -1;
-    fake_lab_reset();
-    lab_uart_host_reset();
     const lab_io_t pio = {.list = pio_list,
                           .pad_in = pio_pad_in,
                           .pad_out = pio_pad_out,
@@ -280,9 +279,19 @@ void setUp(void)
                           .pad_hiz = pio_pad_hiz,
                           .delay_us = pio_delay,
                           .log = pio_log};
-    lab_pins_init(&s_pins, &pio, &k_map);
+    lab_pins_init(&s_pins, &pio, map);
     const lab_uart_io_t uio = make_io();
-    lab_uartsvc_init(&s_ses, &uio, &k_map);
+    lab_uartsvc_init(&s_ses, &uio, map);
+}
+
+void setUp(void)
+{
+    memset(&t, 0, sizeof t);
+    t.cancel_after = -1;
+    k_map = k_default;
+    fake_lab_reset();
+    lab_uart_host_reset();
+    build(&k_map);
 }
 
 /* Every test ends with nothing installed and nothing held, and the data lock balanced. */
@@ -1040,6 +1049,90 @@ static void test_autobaud_refuses_what_it_cannot_do_and_gives_the_pin_back(void)
     TEST_ASSERT_EQUAL_UINT32(38400, r.baud);
 }
 
+/* ---- the breadboard kit: 38/39 from the CP2102 at 3.3 V TTL, and 5 V refused ------------------- */
+
+static void test_the_kit_map_runs_monitor_send_loopback_and_autobaud_on_38_39(void)
+{
+    k_map = (akn_board_pins_t){
+        .lab_uart_tx = 38,
+        .lab_uart_rx = 39,
+        .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
+        .i2c_sda = 1,
+        .i2c_scl = 2,
+        .nfc_spi_cs = 40,
+        .nfc_spi_rst = 41,
+        .module = {{.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+                   {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0}},
+    };
+    build(&k_map);
+
+    /* monitor: the pins are held and RX is passive */
+    fake_lab_uart_pins(38, 39);
+    fake_lab_uart_peer(FAKE_LAB_UART_TEXT, 115200, F8N1);
+    open_ok(B115200, F8N1);
+    TEST_ASSERT_TRUE(held(38));
+    TEST_ASSERT_TRUE(held(39));
+    TEST_ASSERT_FALSE(fake_lab_uart_tx());
+    akn_lab_uart_stats_t st;
+    lab_uartsvc_stats(&s_ses, &st);
+    TEST_ASSERT_TRUE(st.open);
+    lab_uartsvc_close(&s_ses);
+
+    /* send on the same kit pins, TX armed only after the confirmation */
+    fake_lab_reset();
+    lab_uart_host_reset();
+    t.n_logs = 0;
+    fake_lab_uart_pins(38, 39);
+    fake_lab_uart_peer(FAKE_LAB_UART_SILENT, 0, 0);
+    open_tx(B115200, F8N1);
+    const uint8_t msg[] = "AT";
+    TEST_ASSERT_EQUAL(AKN_OK, lab_uartsvc_send(&s_ses, msg, sizeof msg - 1u));
+    lab_uartsvc_close(&s_ses);
+
+    /* loopback on the kit pins */
+    fake_lab_reset();
+    lab_uart_host_reset();
+    t.n_logs = 0;
+    fake_lab_uart_pins(38, 39);
+    fake_lab_uart_peer(FAKE_LAB_UART_ECHO, 115200, F8N1);
+    open_tx(B115200, F8N1);
+    akn_lab_loop_t r;
+    TEST_ASSERT_EQUAL(AKN_OK, lab_uartsvc_loop_test(&s_ses, &r));
+    TEST_ASSERT_EQUAL_UINT(AKN_LAB_LOOP_OK, (unsigned)r.status);
+    lab_uartsvc_close(&s_ses);
+
+    /* auto-baud on RX only, pin released and hi-Z afterwards */
+    fake_lab_reset();
+    lab_uart_host_reset();
+    t.n_logs = 0;
+    fake_lab_uart_pins(38, 39);
+    fake_lab_uart_peer(FAKE_LAB_UART_TEXT, 38400, F8N1);
+    akn_lab_autobaud_t a;
+    TEST_ASSERT_EQUAL(AKN_OK, lab_uartsvc_autobaud(&s_ses, &a));
+    TEST_ASSERT_EQUAL_UINT(AKN_LAB_BAUD_OK, (unsigned)a.status);
+    TEST_ASSERT_EQUAL_UINT32(38400, a.baud);
+    TEST_ASSERT_FALSE(held(38));
+    TEST_ASSERT_FALSE(held(39));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(38));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(39));
+}
+
+static void test_a_5v_lab_uart_is_refused_before_anything_is_held_or_opened(void)
+{
+    k_map.lab_uart_level_mv = 5000;
+    build(&k_map);
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, lab_uartsvc_open(&s_ses, B115200, F8N1));
+    TEST_ASSERT_EQUAL_UINT(0, lab_uart_host_opens());
+    TEST_ASSERT_FALSE(fake_lab_uart_is_open());
+    TEST_ASSERT_FALSE(held(38));
+    TEST_ASSERT_FALSE(held(39));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(38));
+    TEST_ASSERT_EQUAL(FAKE_LAB_PAD_HIZ, fake_lab_mode(39));
+    akn_lab_uart_stats_t st;
+    lab_uartsvc_stats(&s_ses, &st);
+    TEST_ASSERT_FALSE(st.open);
+}
+
 /* ---- the transport's guard --------------------------------------------------------------------
  */
 
@@ -1106,6 +1199,8 @@ int main(void)
     RUN_TEST(test_autobaud_names_the_peer_at_every_baud_and_format);
     RUN_TEST(test_autobaud_says_unknown_when_nothing_fits);
     RUN_TEST(test_autobaud_refuses_what_it_cannot_do_and_gives_the_pin_back);
+    RUN_TEST(test_the_kit_map_runs_monitor_send_loopback_and_autobaud_on_38_39);
+    RUN_TEST(test_a_5v_lab_uart_is_refused_before_anything_is_held_or_opened);
     RUN_TEST(test_the_shim_refuses_what_the_hardware_transport_refuses);
     return UNITY_END();
 }

@@ -218,7 +218,9 @@ static inline bool akn_lab_i2c_args_ok(uint8_t addr, size_t wn, size_t rn, uint3
 /*
  * The shared I2C guard as a pure rule: `nfc_confirmed` is akn_module_caps() & AKN_CAP_NFC.
  * A write to a module ID EEPROM (rn == 0, or more than a one-byte pointer before a read) and any
- * transaction with the PN532 while NFC is confirmed are refused.
+ * transaction with the PN532 while NFC is confirmed are refused. Both rules are board-driven:
+ * a board with no ID EEPROM (the kit: eeprom_addr 0) refuses nothing at 0x50/0x51, and a board
+ * whose NFC reader is on SPI (the kit's RC522: nfc_spi_cs wired) refuses nothing at 0x24.
  */
 static inline bool akn_lab_i2c_allowed(const akn_board_pins_t *pins, bool nfc_confirmed,
                                          uint8_t addr, size_t wn, size_t rn)
@@ -228,7 +230,7 @@ static inline bool akn_lab_i2c_allowed(const akn_board_pins_t *pins, bool nfc_co
     if (akn_lab_i2c_is_module_eeprom(pins, addr) && (rn == 0u || wn > 1u)) {
         return false;
     }
-    return !(addr == AKN_LAB_I2C_PN532 && nfc_confirmed);
+    return !(addr == AKN_LAB_I2C_PN532 && nfc_confirmed && akn_board_nfc_on_i2c(pins));
 }
 
 /* ---- the lab UART (AKN-0705, ADR-0023 §7) ----------------------------------------------------
@@ -266,14 +268,22 @@ static inline bool akn_lab_uart_args_ok(uint32_t baud, uint8_t fmt, size_t rx_bu
            rx_buf <= AKN_LAB_UART_RXBUF_MAX;
 }
 
+/* True when the board's lab UART level is the only supported one: 3.3 V TTL (HARDWARE.md §2.4). */
+static inline bool akn_lab_uart_level_ok(const akn_board_pins_t *pins)
+{
+    return pins != NULL && pins->lab_uart_level_mv == AKN_BOARD_LAB_UART_LEVEL_3V3;
+}
+
 /*
  * The guard of the UART group, shared by the hardware transport, the test image's and the host
- * shim: the board names both UART pins and akn_board classifies both as LAB pins (always offered;
- * a SLOT pin or a reserved one is never the UART's).
+ * shim: the board names both UART pins, akn_board classifies both as LAB pins (always offered;
+ * a SLOT pin or a reserved one is never the UART's), and the board level is 3.3 V TTL (5 V or an
+ * unspecified level is refused before any pin or driver is touched).
  */
 static inline bool akn_lab_uart_pins_ok(const akn_board_pins_t *pins)
 {
-    return pins->lab_uart_tx >= 0 && pins->lab_uart_rx >= 0 &&
+    return pins != NULL && pins->lab_uart_tx >= 0 && pins->lab_uart_rx >= 0 &&
+           pins->lab_uart_tx != pins->lab_uart_rx && akn_lab_uart_level_ok(pins) &&
            akn_board_pin_class(pins->lab_uart_tx, NULL) == AKN_PIN_LAB &&
            akn_board_pin_class(pins->lab_uart_rx, NULL) == AKN_PIN_LAB;
 }

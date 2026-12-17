@@ -188,6 +188,7 @@ typedef struct {
     int      i2c_sda, i2c_scl;          /* -1 when absent */
     int      ir_tx, ir_rx;              /* RMT TX -> IR LED, RX <- demodulator (V0.3); -1 when absent */
     int      lab_uart_tx, lab_uart_rx;  /* the lab UART pins, always offered to the lab tools (V0.7); -1 */
+    int      lab_uart_level_mv;         /* 3300 (AKN_BOARD_LAB_UART_LEVEL_3V3) only: never 5 V (ADR-0055) */
     uint32_t tft_spi_hz;
     akn_board_module_slot_t module[AKN_BOARD_MODULE_SLOTS]; /* cs, irq0, irq1, en, eeprom_addr */
 } akn_board_pins_t;
@@ -202,6 +203,8 @@ struct i2c_master_bus_t  *akn_board_i2c_bus(void); /* I2C_NUM_0 on I2C_SDA/SCL; 
 typedef enum { AKN_PIN_RESERVED, AKN_PIN_LAB, AKN_PIN_SLOT } akn_pin_class_t;
 akn_pin_class_t akn_board_pin_class(int gpio, int *slot);   /* RESERVED for every number not offered */
 size_t            akn_board_lab_pins(akn_board_lab_pin_t *out, size_t max); /* the offer table, <= 8 */
+bool akn_board_module_has_eeprom(const akn_board_pins_t *pins, int slot); /* 0: no ID EEPROM (kit) */
+bool akn_board_nfc_on_i2c(const akn_board_pins_t *pins); /* PN532 on I2C vs RC522 on SPI */
 ```
 
 **Pin classes (AKN-0701).** `akn_board` is also the one place that says which GPIOs a lab
@@ -213,6 +216,16 @@ built from the struct on every call (a changed pin moves its class and nothing e
 is written twice; `akn_board_pin_class_of()` and `akn_board_lab_pins_of()` take a map so the host
 tests can change it. `akn_board_validate()` counts the two lab pins for collisions and range.
 Names are board-neutral (`LAB_UART_TX`, `MOD0_CS`, `MOD0_IRQ0`, …).
+
+**Board facts for the lab guards (AKN-0019, ADR-0055).** `akn_board_validate()` rejects a map
+whose `lab_uart_level_mv` is not `AKN_BOARD_LAB_UART_LEVEL_3V3` with `AKN_ERR_NOT_SUPPORTED`
+(the pads are not 5 V tolerant), and the transport's `akn_lab_uart_pins_ok()` repeats the
+level check. Two inline helpers, derived from the same map, let lab rules follow the board
+without a kit branch: `akn_board_module_has_eeprom()` (false where `eeprom_addr == 0`: the kit
+has no module connector, so 0x50/0x51 are ordinary devices) and `akn_board_nfc_on_i2c()` (true
+only when I2C pins exist and `nfc_spi_cs < 0`: the default board's PN532; false on the kit,
+whose RC522 is on SPI, so 0x24 is not refused). `module_core_tick()` skips probing a slot
+wired to address 0.
 
 A board *capability* structure (`has_sdcard`, `has_ir`, `has_nfc`, …) is deliberately
 **absent in V0**: nothing would read it. It is introduced by the first milestone that
@@ -1387,6 +1400,16 @@ Sub-GHz; no capability required): home lists both slots with the module's name o
 Clock, Mode, three presets (JEDEC ID, Read status, Dummy read) and a byte editor of rows, Send asks the confirmation and shows
 MISO as hex and ASCII; rows and texts are `spi_views.c` (pure, 100 % lines). The module catalogue gains entry 34, the SPI
 breakout (`0x0B01`, `0x00000008`).
+**Kit acceptance (AKN-0019, ADR-0055).** The same services run unchanged on the breadboard
+kit's map: `akn_board_lab_pins()` offers only 38/39 (the RC522's 40/41 and unwired 42 are
+`RESERVED`, so no lab tool can acquire, drive, measure or probe them), the UART guard requires
+the 3.3 V level and refuses a 5 V map with `AKN_ERR_NOT_SUPPORTED` before opening a driver,
+and the I2C guard refuses neither 0x50/0x51 (kit slots have `eeprom_addr 0`) nor 0x24 (the
+kit's NFC is an RC522 on SPI; `akn_board_nfc_on_i2c()` is false). The self-test export writes
+`logs/report_NNNN.txt` to the active V1 storage volume (card or internal FAT; AKN-0002/0003),
+returning `AKN_ERR_BUSY` while the volume is exported over USB MSC and `AKN_ERR_STATE` when no
+storage is mounted; the Self-Test app names those cases in its dialog and log, and the
+`selftest-flash-readonly` check still forbids any flash write in the self-test files.
 
 ### 6.9 Deferred components (contracts only, no V0 code)
 

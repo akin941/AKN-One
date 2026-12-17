@@ -14,6 +14,7 @@ void lab_i2c_init(lab_i2c_t *c, const lab_i2c_io_t *io, const akn_board_pins_t *
     for (size_t i = 0; i < AKN_BOARD_MODULE_SLOTS; i++) {
         c->eeprom[i] = pins->module[i].eeprom_addr;
     }
+    c->nfc_i2c = akn_board_nfc_on_i2c(pins);
 }
 
 akn_err_t lab_i2c_scan(lab_i2c_t *c, akn_lab_scan_t *out)
@@ -45,7 +46,7 @@ lab_i2c_refusal_t lab_i2c_refusal(const lab_i2c_t *c, uint8_t addr, size_t wn, s
             return LAB_I2C_REFUSE_EEPROM;
         }
     }
-    if (addr == AKN_LAB_I2C_PN532 && c->io.nfc_confirmed(c->io.ctx)) {
+    if (c->nfc_i2c && addr == AKN_LAB_I2C_PN532 && c->io.nfc_confirmed(c->io.ctx)) {
         return LAB_I2C_REFUSE_NFC;
     }
     return LAB_I2C_REFUSE_NONE;

@@ -13,9 +13,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "akn_err.h"
+#include "akn_board.h"
 
 /* Power-on: nothing open, no pin held, the peer silent, the clock at zero. */
 void ui_port_uart_reset(void);
+
+/* The same with another pin map (NULL: the board's): the kit offers only 38/39, and a map whose
+ * lab UART level is not 3.3 V is refused by the transport guard. */
+void ui_port_uart_reset_with(const akn_board_pins_t *map);
 
 /* True while the UART tool (or anything) holds this lab pin. */
 bool ui_port_uart_held(int pin);

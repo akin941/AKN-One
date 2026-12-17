@@ -31,14 +31,16 @@ static const akn_board_pins_t s_pins = {
     .i2c_scl = 2,
     .ir_tx = 47,
     .ir_rx = 48,
-    .lab_uart_tx = 38,
+    .lab_uart_tx = 38, /* 3.3 V TTL only: the CP2102 adapter is level-checked */
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
     .tft_spi_hz = CONFIG_AKN_DISPLAY_SPI_HZ,
-    /* No module connector and no ID EEPROMs on the kit. */
+    /* No module connector and no ID EEPROMs on the kit: eeprom_addr 0 means none,
+     * so nothing on the shared I2C bus is refused as a module descriptor. */
     .module =
         {
-            {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x50},
-            {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51},
+            {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
+            {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0},
         },
 };
 

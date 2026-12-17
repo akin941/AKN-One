@@ -107,7 +107,18 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0019 — Hardware Lab & Diagnostics completion
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — kit acceptance wiring (ADR-0055): `lab_uart_level_mv` board fact
+validated (`akn_board_validate` + shared `akn_lab_uart_pins_ok()`), 5 V refused before any pin
+is held/driver opened and shown as `pins not offered, 3.3 V only`; kit map has no module ID
+EEPROMs (0x50/0x51 ordinary I2C) and its RC522 is on SPI (`akn_board_nfc_on_i2c()` false → 0x24
+not refused); empty I2C 1/2 scan reports cleanly; only 38/39 offered as GPIO/PWM/measure pins
+(40/41/42 refused as RC522-owned/unwired), confirmation + hi-Z release unchanged; self-test
+export distinguishes absent storage (`AKN_ERR_STATE`, `No storage`) from USB-exported storage
+(`AKN_ERR_BUSY`, `Storage exported`) on V1 FAT storage, flash-readonly rule preserved; host
+suites extended for kit pin classification/I2C/UART/GPIO and export UI; firmware + kit builds,
+142/142 host tests and 30/30 checks green; `check_pins.py` green; kit HIL checklist recorded
+(not run) in `docs/VALIDATION.md` §3.10a. NOT run: kit HIL (CP2102 loopback/auto-baud, real I2C
+device, bench measurement, report export on internal FAT). ADR-0055.
 **Goal.** Bring the existing lab/diagnostics components to V1 acceptance on the breadboard kit: UART console, I2C scan, GPIO/PWM/frequency measurement and self-test, with honest pin availability.
 **Files.** existing lab/diagnostic/board components and apps (GPIO, I2C, SPI, UART, Self-Test); board classification/kit fixups; host tests; HIL checklist.
 **Deps.** none (AKN-0002 optional for report export).

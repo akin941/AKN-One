@@ -31,6 +31,7 @@ static const akn_board_pins_t s_pins = {
     .ir_rx = 48,       /* also the DevKitC-1 v1.0 RGB LED: cosmetic flicker only */
     .lab_uart_tx = 38, /* HARDWARE.md §2.2, §2.4; AKN-0701: a lab pin, always offered */
     .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3, /* 3.3 V TTL only */
     .tft_spi_hz = CONFIG_AKN_DISPLAY_SPI_HZ,
     /* HARDWARE.md §6, ADR-0021 §5: slot 1 is identification only, and MOD_EN has
      * no GPIO, until the V1 board allocates them. */

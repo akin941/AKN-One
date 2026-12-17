@@ -49,6 +49,7 @@ typedef struct {
 typedef struct {
     lab_i2c_io_t io;
     uint8_t eeprom[AKN_BOARD_MODULE_SLOTS]; /* the board's module ID EEPROM addresses */
+    bool nfc_i2c; /* the board's NFC reader is a PN532 on I2C (not the kit's SPI RC522) */
     bool armed;
     uint32_t fp;
     uint32_t armed_at_ms;
@@ -67,9 +68,10 @@ akn_err_t lab_i2c_scan(lab_i2c_t *c, akn_lab_scan_t *out);
 
 /*
  * Whether a transaction of `wn` bytes written and `rn` read is refused for this address, and why:
- * a module ID EEPROM takes a one-byte pointer and a read only (a write, or more than a pointer,
- * is refused); the PN532 takes nothing while NFC is confirmed. The same rule as the transport's
- * guard (akn_lab_i2c_allowed()), with the reason.
+ * a module ID EEPROM (only on a board that wires one) takes a one-byte pointer and a read only
+ * (a write, or more than a pointer, is refused); the PN532 takes nothing while NFC is confirmed
+ * on a board whose NFC reader is on I2C. The same rule as the transport's guard
+ * (akn_lab_i2c_allowed()), with the reason.
  */
 lab_i2c_refusal_t lab_i2c_refusal(const lab_i2c_t *c, uint8_t addr, size_t wn, size_t rn);
 

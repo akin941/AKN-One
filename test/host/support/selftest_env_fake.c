@@ -147,8 +147,8 @@ static akn_storage_state_t f_storage_state(void)
 
 static const char *f_storage_state_text(akn_storage_state_t s)
 {
-    static const char *const k_text[] = {"not fitted", "no card", "mounted",
-                                         "unusable",   "removed", "ejected"};
+    static const char *const k_text[] = {"not fitted", "no card", "mounted", "unusable",
+                                         "removed",    "ejected", "exported"};
     return (unsigned)s < sizeof k_text / sizeof k_text[0] ? k_text[s] : "?";
 }
 

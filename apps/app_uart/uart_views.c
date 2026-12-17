@@ -211,7 +211,7 @@ const char *uartview_error_text(akn_err_t err)
         case AKN_ERR_BUSY:
             return "pins in use";
         case AKN_ERR_NOT_SUPPORTED:
-            return "pins not offered";
+            return "pins not offered, 3.3 V only";
         case AKN_ERR_NO_MEM:
             return "no memory";
         case AKN_ERR_STATE:

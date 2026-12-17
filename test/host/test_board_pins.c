@@ -38,6 +38,7 @@ static akn_board_pins_t board_map(void)
         .ir_rx = 48,
         .lab_uart_tx = 38,
         .lab_uart_rx = 39,
+    .lab_uart_level_mv = AKN_BOARD_LAB_UART_LEVEL_3V3,
         .tft_spi_hz = 20000000,
         .module = {{.cs = 40, .irq0 = 41, .irq1 = 42, .en = -1, .eeprom_addr = 0x50},
                    {.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0x51}},
@@ -185,6 +186,9 @@ static void test_validate_counts_the_lab_pins(void)
     s_map.lab_uart_rx = 30; /* flash/PSRAM */
     TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, akn_board_validate(&s_map));
     s_map = board_map();
+    s_map.lab_uart_level_mv = 5000; /* 5 V TTL is refused */
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED, akn_board_validate(&s_map));
+    s_map = board_map();
     s_map.lab_uart_tx = -1;
     s_map.lab_uart_rx = -1; /* a board without lab pins */
     TEST_ASSERT_EQUAL(AKN_OK, akn_board_validate(&s_map));
@@ -200,7 +204,10 @@ static void test_kit_map_offers_only_the_lab_pins(void)
     s_map.tft_mosi = 3;
     s_map.nfc_spi_cs = 40;
     s_map.nfc_spi_rst = 41;
-    s_map.module[0] = (akn_board_module_slot_t){.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1};
+    s_map.module[0] =
+        (akn_board_module_slot_t){.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0};
+    s_map.module[1] =
+        (akn_board_module_slot_t){.cs = -1, .irq0 = -1, .irq1 = -1, .en = -1, .eeprom_addr = 0};
     TEST_ASSERT_EQUAL(AKN_OK, akn_board_validate(&s_map));
     TEST_ASSERT_EQUAL_UINT(2, akn_board_lab_pins_of(&s_map, NULL, 0));
     const int owned[] = {s_map.tft_sclk, s_map.tft_mosi, s_map.nfc_spi_cs, s_map.nfc_spi_rst, 42};
@@ -208,6 +215,17 @@ static void test_kit_map_offers_only_the_lab_pins(void)
         TEST_ASSERT_FALSE(offered_number(owned[i]));
     }
     TEST_ASSERT_EQUAL(AKN_PIN_LAB, akn_board_pin_class_of(&s_map, 38, NULL));
+    /* the kit has no module ID EEPROMs and its NFC reader is on SPI, so the lab guard refuses
+     * neither 0x50/0x51 nor 0x24 */
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&s_map, 0));
+    TEST_ASSERT_FALSE(akn_board_module_has_eeprom(&s_map, 1));
+    TEST_ASSERT_FALSE(akn_board_nfc_on_i2c(&s_map));
+    akn_board_lab_pin_t tab[2];
+    TEST_ASSERT_EQUAL_UINT(2, akn_board_lab_pins_of(&s_map, tab, 2));
+    TEST_ASSERT_EQUAL(38, tab[0].gpio);
+    TEST_ASSERT_EQUAL_STRING("LAB_UART_TX", tab[0].name);
+    TEST_ASSERT_EQUAL(39, tab[1].gpio);
+    TEST_ASSERT_EQUAL_STRING("LAB_UART_RX", tab[1].name);
 }
 
 int main(void)

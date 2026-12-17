@@ -320,9 +320,20 @@ static void test_export_without_a_card_says_so_and_logs_it(void)
     press(AKN_KEY_UP); /* wraps to the last row: Export report */
     press(AKN_KEY_OK);
     TEST_ASSERT_TRUE(ui_port_log_contains("selftestapp: export"));
-    TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export skipped (no card)"));
-    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"No card\""));
-    pin("alert_no_card", 0x74fdcc4210e07e68ULL);
+    TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export skipped (no storage)"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"No storage\""));
+    pin("alert_no_storage", 0x97a1760186820b84ULL);
+    TEST_ASSERT_EQUAL_UINT(1, s_exports);
+}
+
+static void test_export_while_storage_is_exported_over_usb_says_so(void)
+{
+    s_export_err = AKN_ERR_BUSY;
+    start();
+    press(AKN_KEY_UP); /* wraps to the last row: Export report */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("selftest: export skipped (storage exported)"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Storage exported\""));
     TEST_ASSERT_EQUAL_UINT(1, s_exports);
 }
 
@@ -456,6 +467,7 @@ int main(void)
     RUN_TEST(test_ok_on_a_row_shows_its_result_and_evidence);
     RUN_TEST(test_a_row_that_was_not_run_says_so);
     RUN_TEST(test_export_without_a_card_says_so_and_logs_it);
+    RUN_TEST(test_export_while_storage_is_exported_over_usb_says_so);
     RUN_TEST(test_export_writes_the_report_and_names_it);
     RUN_TEST(test_export_that_fails_names_the_error);
     RUN_TEST(test_a_second_run_clears_the_first_silently);

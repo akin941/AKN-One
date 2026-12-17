@@ -482,6 +482,7 @@ static void test_storage_skips_without_a_card_fails_for_a_lost_one_and_says_what
     } k[] = {{AKN_STORAGE_NOT_FITTED, ST_SKIP, "not fitted"},
              {AKN_STORAGE_ABSENT, ST_SKIP, "no card"},
              {AKN_STORAGE_EJECTED, ST_SKIP, "ejected"},
+             {AKN_STORAGE_EXPORTED, ST_SKIP, "exported"},
              /* a card that was mounted and went away, or answers and holds no volume, is a fault */
              {AKN_STORAGE_UNUSABLE, ST_FAIL, "unusable"},
              {AKN_STORAGE_REMOVED, ST_FAIL, "removed"}};

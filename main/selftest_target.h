@@ -1,7 +1,7 @@
 /*
  * selftest_target.h — the composition root's self-test wiring (TASKS.md AKN-0707): fills the
  * environment of selftest_env.h from the real services, registers the ten checks with
- * akn_diag and installs the report export. Target-only; the logic it wires is host-tested in
+ * akn_diag and installs the report export (to the active storage volume: card or internal-flash FAT). Target-only; the logic it wires is host-tested in
  * selftest_checks.c and selftest_export.c.
  */
 #pragma once

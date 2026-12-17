@@ -184,7 +184,11 @@ uint32_t module_core_tick(module_core_t *c)
         module_slot_t *s = &c->slot[i];
         uint8_t raw[MODULE_DESC_SIZE];
         akn_err_t read = AKN_ERR_STATE;
-        akn_err_t probe = c->io.probe(c->io.ctx, s->wire.addr);
+        /* addr 0 means the board wires no ID EEPROM for this slot (the kit): no bus
+         * traffic at all, the slot simply stays ABSENT. */
+        akn_err_t probe = s->wire.addr != 0u
+                              ? c->io.probe(c->io.ctx, s->wire.addr)
+                              : AKN_ERR_NOT_FOUND;
         if (probe == AKN_OK) {
             read = c->io.read(c->io.ctx, s->wire.addr, 0, raw, sizeof raw);
         }

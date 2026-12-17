@@ -6,8 +6,11 @@
  * Buttons (the input service's own key events are the observation), Display, Buzzer and Status
  * LED; BACK on a question records `fail` and ends the walk, the rest stays `not run`. What the
  * operator confirms is `attested`, never `pass`. OK on a check row shows its evidence. Export
- * report writes logs/report_NNNN.txt through the root (the worker blocks on the card); without a
- * card it says so and logs `selftest: export skipped (no card)`. Everything stays on the device.
+ * report writes logs/report_NNNN.txt through the root to the active V1 storage volume (the card
+ * when fitted, else internal-flash FAT; AKN-0002/0003; the worker blocks on the media). With no
+ * mounted storage it says so (`selftest: export skipped (no storage)`); while the volume is
+ * exported over USB MSC it says that instead (`selftest: export skipped (storage exported)`).
+ * Everything stays on the device.
  *
  * The checks and the table are the composition root's (main/selftest_checks.c); akn_diag runs
  * them and keeps the results. This file binds them to the worker and the screens; the rows and the
@@ -349,8 +352,11 @@ static void export_done(void)
         AKN_LOGI("selftest", "export %s %lu B", s_export.name, (unsigned long)s_export.bytes);
         alert("Report saved", s_export.name);
     } else if (s_export.err == AKN_ERR_STATE) {
-        AKN_LOGI("selftest", "export skipped (no card)");
-        alert("No card", "Insert a card to save the report.");
+        AKN_LOGI("selftest", "export skipped (no storage)");
+        alert("No storage", "No storage is mounted to save the report.");
+    } else if (s_export.err == AKN_ERR_BUSY) {
+        AKN_LOGI("selftest", "export skipped (storage exported)");
+        alert("Storage exported", "Stop USB export to save the report.");
     } else {
         AKN_LOGW("selftest", "export failed: %s", akn_err_str(s_export.err));
         alert("Export failed", akn_err_str(s_export.err));

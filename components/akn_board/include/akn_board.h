@@ -23,6 +23,10 @@
 
 #define AKN_BOARD_MODULE_SLOTS 2
 
+/* The lab UART's logic level: 3.3 V TTL only. The lab pins are not 5 V tolerant
+ * (HARDWARE.md §2.4); a pin map that names any other level is refused. */
+#define AKN_BOARD_LAB_UART_LEVEL_3V3 3300
+
 /* One module slot (HARDWARE.md §6); a line the board does not wire is -1. */
 typedef struct {
     int cs, irq0, irq1, en;
@@ -40,6 +44,7 @@ typedef struct {
     int i2c_sda, i2c_scl; /* -1 when absent */
     int ir_tx, ir_rx; /* RMT TX -> IR LED driver, RMT RX <- 38 kHz demodulator; -1 when absent */
     int lab_uart_tx, lab_uart_rx; /* the lab UART pins, the lab's always-offered pins (§2.4); -1 */
+    int lab_uart_level_mv;        /* AKN_BOARD_LAB_UART_LEVEL_3V3: 3.3 V TTL only, never 5 V */
     uint32_t tft_spi_hz;
     akn_board_module_slot_t module[AKN_BOARD_MODULE_SLOTS];
 } akn_board_pins_t;
@@ -99,7 +104,9 @@ void akn_board_led_busy(bool on);
  * + two strapping pins) — TASKS.md AKN-0006. Also AKN_ERR_INVALID_ARG
  * when only one of tft_sclk/tft_mosi is assigned, or when tft_cs is -1 on
  * a panel that shares SPI2 (a CS-less panel needs its own bus, ADR-0045).
- * No ESP-IDF dependency — host-testable.
+ * A lab UART wired to anything other than 3.3 V TTL (lab_uart_level_mv !=
+ * AKN_BOARD_LAB_UART_LEVEL_3V3) returns AKN_ERR_NOT_SUPPORTED: the pads are
+ * not 5 V tolerant (ADR-0055). No ESP-IDF dependency — host-testable.
  */
 akn_err_t akn_board_validate(const akn_board_pins_t *pins);
 
@@ -143,3 +150,37 @@ size_t akn_board_lab_pins_of(const akn_board_pins_t *pins, akn_board_lab_pin_t *
 /* The same for the active board's map (akn_board_pins()). */
 akn_pin_class_t akn_board_pin_class(int gpio, int *slot);
 size_t akn_board_lab_pins(akn_board_lab_pin_t *out, size_t max);
+
+/* ---- Board facts used by the lab tools' guards (AKN-0019) -------------------
+ *
+ * Both are derived from the pin map alone, so a kit and the default board need no
+ * special case in a lab tool's rules. Pure: host-testable.
+ */
+
+/*
+ * True when module slot `slot` wires an ID EEPROM on the shared I2C bus. The kit
+ * has no module connector and no ID EEPROMs (eeprom_addr is 0), so a foreign
+ * device at 0x50/0x51 is never mistaken for one of its descriptors.
+ */
+static inline bool akn_board_module_has_eeprom(const akn_board_pins_t *pins, int slot)
+{
+    if (pins == NULL || slot < 0 || slot >= AKN_BOARD_MODULE_SLOTS) {
+        return false;
+    }
+    return pins->module[slot].eeprom_addr != 0u;
+}
+
+/*
+ * True when the board's NFC reader is a PN532 sharing the I2C bus (the default
+ * board). False on the kit, whose RC522 is on SPI2: address 0x24 there is just
+ * another device on the lab bus and is not refused as the NFC driver's.
+ */
+static inline bool akn_board_nfc_on_i2c(const akn_board_pins_t *pins)
+{
+    if (pins == NULL) {
+        return false;
+    }
+    /* A board with an RC522 on SPI2 (nfc_spi_cs wired) has no I2C NFC reader; the
+     * default board's PN532 is on the shared I2C bus (nfc_spi_cs is -1). */
+    return pins->i2c_sda >= 0 && pins->i2c_scl >= 0 && pins->nfc_spi_cs < 0;
+}
