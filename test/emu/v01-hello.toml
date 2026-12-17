@@ -22,7 +22,7 @@ presses = [
     { key = "BACK", at_ms = 4200, hold_ms = 60 },
 ]
 expect = [
-    "app: registry n=22 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,lf,modules,storage,settings",
+    "app: registry n=27 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,wifi_attack,wifi_beacon,wifi_evil_twin,wifi_pmkid,ble,lf,modules,storage,settings",
     'menu: sel=10 "Hello"',
     "hello: uptime=00:00:02",    # on_start (launched ~2 s in), before the launch is logged
     "app: start hello",

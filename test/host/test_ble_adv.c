@@ -136,6 +136,74 @@ static void test_truncation_at_every_byte(void)
     parse_every_truncation(k_scan_rsp, sizeof k_scan_rsp);
 }
 
+/* ADV_NONCONN_IND: Flags, Complete 128-bit UUID, Eddystone-URL service data. */
+static const uint8_t k_adv128_eddy[] = {
+    0x02, 0x23,                              /* header: ADV_NONCONN_IND; length 35 */
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55,      /* AdvA */
+    0x02, 0x01, 0x06,                        /* Flags */
+    0x11, 0x07, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, /* UUID128 complete */
+    0x07, 0x16, 0xAA, 0xFE, 0x10, 0xEC, 0x03, 0x78, /* FEAA URL, tx -20, https:// + 'x' */
+};
+
+/* Full iBeacon payload as an ADV_NONCONN_IND PDU. */
+static const uint8_t k_adv_ibeacon[] = {
+    0x02, 0x24,                              /* header: ADV_NONCONN_IND; length 36 */
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55,      /* AdvA */
+    0x02, 0x01, 0x06,                        /* Flags */
+    0x1A, 0xFF, 0x4C, 0x00, 0x02, 0x15,      /* iBeacon header */
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
+    0x12, 0x34, 0x56, 0x78, 0xC5,            /* major, minor, tx */
+};
+
+static void test_uuid128_service_data_and_eddystone(void)
+{
+    ble_adv_t a;
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse(k_adv128_eddy, sizeof k_adv128_eddy, &a));
+    TEST_ASSERT_TRUE(a.uuid128_complete);
+    TEST_ASSERT_EQUAL_UINT8(16, a.uuid128_len);
+    TEST_ASSERT_EQUAL_HEX8(0x00, a.uuid128[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x0F, a.uuid128[15]);
+    TEST_ASSERT_EQUAL_UINT8(6, a.svc_data16_len);
+    TEST_ASSERT_EQUAL_HEX8(0xAA, a.svc_data16[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFE, a.svc_data16[1]);
+    TEST_ASSERT_EQUAL(BLE_BEACON_EDDYSTONE_URL, a.beacon);
+    TEST_ASSERT_EQUAL_STRING("eddystone-url", ble_beacon_str(a.beacon));
+
+    /* A non-URL Eddystone frame type is still identified as Eddystone. */
+    static const uint8_t uid_svc[] = {0x07, 0x16, 0xAA, 0xFE, 0x00, 0xF0, 0x00, 0x00};
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse_ad(uid_svc, sizeof uid_svc, &a));
+    TEST_ASSERT_EQUAL(BLE_BEACON_EDDYSTONE_UID, a.beacon);
+    TEST_ASSERT_EQUAL_STRING("none", ble_beacon_str(BLE_BEACON_NONE));
+}
+
+static void test_ibeacon_detection_and_parse_ad(void)
+{
+    ble_adv_t a;
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse(k_adv_ibeacon, sizeof k_adv_ibeacon, &a));
+    TEST_ASSERT_TRUE(a.has_flags);
+    TEST_ASSERT_EQUAL_UINT8(25, a.mfg_len);
+    TEST_ASSERT_EQUAL(BLE_BEACON_IBEACON, a.beacon);
+    TEST_ASSERT_EQUAL_STRING("iBeacon", ble_beacon_str(a.beacon));
+
+    /* Direct AD-section parse sees the same fields. */
+    static const uint8_t ad[] = {0x02, 0x01, 0x06, 0x04, 0x16, 0xAA, 0xFE, 0x20,
+                                 0x05, 0xFF, 0x34, 0x12, 0x01, 0x02};
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse_ad(ad, sizeof ad, &a));
+    TEST_ASSERT_TRUE(a.has_flags);
+    TEST_ASSERT_EQUAL_HEX8(0x06, a.flags);
+    TEST_ASSERT_EQUAL_UINT8(3, a.svc_data16_len);
+    TEST_ASSERT_EQUAL(BLE_BEACON_EDDYSTONE_OTHER, a.beacon);
+    TEST_ASSERT_EQUAL_UINT8(4, a.mfg_len);
+    TEST_ASSERT_EQUAL_HEX8(0x34, a.mfg[0]);
+
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse_ad(ad, sizeof ad, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_adv_parse_ad(NULL, 3, &a));
+    TEST_ASSERT_EQUAL(AKN_OK, ble_adv_parse_ad(NULL, 0, &a));
+    TEST_ASSERT_EQUAL(BLE_BEACON_NONE, a.beacon);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -145,5 +213,7 @@ int main(void)
     RUN_TEST(test_ad_walker_bounds);
     RUN_TEST(test_malformed);
     RUN_TEST(test_truncation_at_every_byte);
+    RUN_TEST(test_uuid128_service_data_and_eddystone);
+    RUN_TEST(test_ibeacon_detection_and_parse_ad);
     return UNITY_END();
 }

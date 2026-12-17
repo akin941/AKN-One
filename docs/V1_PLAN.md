@@ -153,7 +153,8 @@ and explicit refusal of advertising while the passive scan owns the shared radio
 NimBLE port starts/stops non-connectable, non-discoverable advertising lazily, never at
 boot; the passive scanner stays receive-only and untouched. Implemented in
 `components/akn_ble_attack/` (ADR-0053, `docs/ble-format.md`); FAKE port in the radio
-emulator image. The spam app UI/presets remain AKN-0011.
+emulator image. The spam app UI/presets and scanner view were delivered by AKN-0011
+(ADR-0061).
 
 ### 3.5 RC522 Crypto1/MFAuthent driver (AKN-0013)
 
@@ -362,6 +363,25 @@ when Wi-Fi needs the radio.
 **Tests.** HOST payload/policy vectors; EMU fake seam; HIL phone BLE scanner observation.
 **Acceptance.** Scanner fields correct; spam modes work with bounded rate/duration; explicit
 confirm/stop; honest single-radio behavior.
+
+**Delivered (AKN-0010, AKN-0011, ADR-0061).** `ble_adv` parses flags, 16/128-bit UUID lists
+and Service Data, exposes `ble_adv_parse_ad()` and detects iBeacon (`4C 00 02 15`) and
+Eddystone-UID/URL/other (`AA FE` + frame type); the passive scan table keeps `last_seen_ms`,
+`seen_count` and the latest raw AD (≤31 octets). New pure `ble_spam_ctrl` in
+`akn_ble_attack` implements the five modes (`adv_flood`, `uuid_spam`, neutral-name
+`name_spoof`, `ibeacon`, `eddystone`), defaults and two presets, builds payloads with
+`adv_build`, applies the AKN-0010 limits through the scan↔adv arbiter, uses caller-supplied
+time, counts sent/elapsed/remaining and exposes the TX callback; changed payloads consume
+burst, while an unchanged iBeacon payload reuses the configuration. New `app_ble` (id `ble`,
+title `BLE: Scanner/Spam`, category `Bluetooth`) shows the scanner list/detail, spam setup
+(mode, preset, interval, duration, burst, start), explicit confirmation with
+`TX while scanning is not possible`, a running screen with sent/elapsed/remaining and
+`BACK stops now`, and a stopped screen; BACK/OK or app exit stops TX/tick, releases the
+radio and resumes the passive scan; the app never starts at boot. Scan is stopped and
+released before TX and TX is refused while scan owns the radio. Host suites
+`test_ble_spam_ctrl` and `test_ui_ble` (240×240) plus extended `test_ble_adv`/`test_ble_svc`
+cover payload/preset/policy/state, scanner fields, flow, scan stop/resume, stop reasons and
+no-identifier logs. HIL observation with a phone BLE scanner remains the gate.
 
 ### Feature 7 — BLE GATT Explorer (AKN-0012)
 

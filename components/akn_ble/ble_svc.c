@@ -46,8 +46,8 @@ static void read_name(ble_device_t *d, const uint8_t *ad, size_t ad_len)
     d->name_len = val_len;
 }
 
-akn_err_t ble_svc_on_report(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_type, int8_t rssi,
-                              const uint8_t *ad, size_t ad_len)
+akn_err_t ble_svc_on_report_at(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_type,
+                                int8_t rssi, const uint8_t *ad, size_t ad_len, uint32_t now_ms)
 {
     if (s == NULL || addr == NULL || (ad == NULL && ad_len != 0u)) {
         return AKN_ERR_INVALID_ARG;
@@ -66,10 +66,23 @@ akn_err_t ble_svc_on_report(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_ty
         s->count++;
     }
     d->rssi_last = rssi;
+    d->last_seen_ms = now_ms;
+    d->seen_count++;
+    if (ad_len > 0u) {
+        size_t keep = ad_len > BLE_SVC_AD_MAX ? BLE_SVC_AD_MAX : ad_len;
+        memcpy(d->ad, ad, keep);
+        d->ad_len = (uint8_t)keep;
+    }
     if (d->name_len == 0u && ad_len > 0u) {
         read_name(d, ad, ad_len);
     }
     return AKN_OK;
+}
+
+akn_err_t ble_svc_on_report(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_type, int8_t rssi,
+                              const uint8_t *ad, size_t ad_len)
+{
+    return ble_svc_on_report_at(s, addr, addr_type, rssi, ad, ad_len, 0u);
 }
 
 void ble_svc_addr_str(const uint8_t addr[6], char *out, size_t n)

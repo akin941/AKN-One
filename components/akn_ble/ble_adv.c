@@ -68,6 +68,65 @@ static void ble_adv_parse_addata(const uint8_t *ad, size_t ad_len, ble_adv_t *ou
         out->mfg = val;
         out->mfg_len = val_len;
     }
+    if (ble_adv_find_ad(ad, ad_len, BLE_AD_UUID128_COMPLETE, &val, &val_len) && val_len > 0u) {
+        out->uuid128 = val;
+        out->uuid128_len = val_len;
+        out->uuid128_complete = true;
+    } else if (ble_adv_find_ad(ad, ad_len, BLE_AD_UUID128_INCOMPLETE, &val, &val_len) &&
+               val_len > 0u) {
+        out->uuid128 = val;
+        out->uuid128_len = val_len;
+        out->uuid128_complete = false;
+    }
+    if (ble_adv_find_ad(ad, ad_len, BLE_AD_SERVICE_DATA16, &val, &val_len) && val_len > 0u) {
+        out->svc_data16 = val;
+        out->svc_data16_len = val_len;
+    }
+
+    /* Beacon detection: iBeacon manufacturer header or Eddystone service data. */
+    if (out->mfg_len >= 25u && out->mfg[0] == 0x4Cu && out->mfg[1] == 0x00u &&
+        out->mfg[2] == 0x02u && out->mfg[3] == 0x15u) {
+        out->beacon = BLE_BEACON_IBEACON;
+    } else if (out->svc_data16_len >= 3u && out->svc_data16[0] == 0xAAu &&
+               out->svc_data16[1] == 0xFEu) {
+        uint8_t frame = out->svc_data16[2];
+        if (frame == 0x00u) {
+            out->beacon = BLE_BEACON_EDDYSTONE_UID;
+        } else if (frame == 0x10u) {
+            out->beacon = BLE_BEACON_EDDYSTONE_URL;
+        } else {
+            out->beacon = BLE_BEACON_EDDYSTONE_OTHER;
+        }
+    }
+}
+
+akn_err_t ble_adv_parse_ad(const uint8_t *ad, size_t ad_len, ble_adv_t *out)
+{
+    if (out == NULL || (ad == NULL && ad_len != 0u)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (ad_len > 0u) {
+        ble_adv_parse_addata(ad, ad_len, out);
+    }
+    return AKN_OK;
+}
+
+const char *ble_beacon_str(ble_beacon_t beacon)
+{
+    switch (beacon) {
+        case BLE_BEACON_NONE:
+            return "none";
+        case BLE_BEACON_IBEACON:
+            return "iBeacon";
+        case BLE_BEACON_EDDYSTONE_UID:
+            return "eddystone-uid";
+        case BLE_BEACON_EDDYSTONE_URL:
+            return "eddystone-url";
+        case BLE_BEACON_EDDYSTONE_OTHER:
+            return "eddystone";
+    }
+    return "none";
 }
 
 akn_err_t ble_adv_parse(const uint8_t *buf, size_t len, ble_adv_t *out)

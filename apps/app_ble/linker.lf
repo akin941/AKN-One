@@ -1,0 +1,9 @@
+# The BLE app's device-list snapshot and detail copy (UI task only) live in
+# PSRAM: a 32-entry table with the latest 31-octet advisory payload per device
+# is too large for internal BSS. Host tests ignore this fragment.
+[mapping:app_ble_extram]
+archive: libapp_ble.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_ble:s_ble (extram_bss)
+        app_ble:s_detail (extram_bss)

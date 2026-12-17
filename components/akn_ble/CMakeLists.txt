@@ -15,6 +15,7 @@ idf_component_register(
         akn_err
     PRIV_REQUIRES
         akn_event
+        akn_hal
         akn_log
         akn_ble_transport
         freertos

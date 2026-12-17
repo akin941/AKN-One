@@ -4896,3 +4896,83 @@ is never logged; offline cracking remains a PC task.
 larger/PPS-aware queue or a dedicated callback into the capture store), the 20 ms tick cannot
 service trigger sends promptly, hashcat rejects a field variation from real-world M1–M4
 frames, or the emulator gains a fake attack-port RX substitution to script the capture path.
+
+## ADR-0061 — BLE Scanner + Advertising Spam: parsed advertisements, pure spam controller and single-radio app
+
+**Context.** TASKS.md AKN-0011 (feature 6) needs a passive BLE scanner that exposes the
+advertisement contents beyond address/name/RSSI, and an advertising-spam app that drives the
+AKN-0010 builders and policy/arbiter through explicit confirmation, bounded parameters and
+visible counters. The single 2.4 GHz radio cannot scan and advertise at the same time, the
+passive scan transport must stay receive-only, and spoofed device names must stay neutral
+rather than impersonating real brands.
+
+**Decision.**
+
+1. **Scanner AD parsing in `components/akn_ble`.** `ble_adv` now parses 16-bit and 128-bit
+   UUID lists (complete/incomplete), Service Data `0x16` and exposes
+   `ble_adv_parse_ad()` for a raw AD section; `ble_adv_t` carries the 128-bit UUID list,
+   service-data bytes and a `ble_beacon_t` detection (iBeacon manufacturer `0x004C` with
+   `02 15` header, Eddystone `0xFEAA` service data split into UID frame `0x00`, URL frame
+   `0x10` or other) with `ble_beacon_str()`. `ble_svc_on_report_at()` adds `last_seen_ms`,
+   `seen_count` and the latest raw AD (clamped to 31 octets) to each bounded scan-table
+   entry; the L3 service passes `akn_hal_now_us()/1000` and the old callback wraps it with
+   `now_ms = 0`. The scan path stays passive/receive-only.
+2. **Pure spam controller in `akn_ble_attack`.** `ble_spam_ctrl` owns the five modes
+   (`ADV_FLOOD`, `UUID_SPAM`, `NAME_SPOOF`, `IBEACON`, `EDDYSTONE`), default parameters and
+   two presets (iBeacon UUID/major/minor/TX and Eddystone URL/TX overrides), and composes
+   every payload through the existing `adv_build` builders. `NAME_SPOOF` uses only neutral
+   example names (bench/demo/sensor labels), never real brand names. `confirm()` validates
+   the mode, applies the AKN-0010 policy and builds the first payload; `start()` calls
+   `ble_radio_adv_begin()`; `tick(now_us, tx, ctx)` uses caller-supplied time, sends on the
+   effective interval, renews the burst allowance via `ble_radio_adv_renew_payload()` only
+   when the payload changes (an unchanged iBeacon payload reuses the configuration), counts
+   sent advertisements and elapsed/remaining time, and transitions
+   `IDLE → CONFIRMED → RUNNING → STOPPED` with `NONE/DONE/USER/ERROR/BURST` stop reasons;
+   every stop releases the arbiter. `scan_begin()`/`scan_end()` forward to the shared
+   arbiter so TX is refused while the scan owns the radio.
+3. **Single-radio hand-off in `app_ble`.** On entry the app starts the passive scan and
+   claims scan ownership. A confirmed spam start stops the scan, releases scan ownership and
+   only then begins advertising; a refused/failed start restores the scan. Stopping by
+   BACK/OK, duration end, burst/error or app exit stops the tick, closes the advertising
+   port and releases the arbiter, then resumes the scan when returning to the scanner; the
+   app never starts scanning or TX at boot.
+4. **New app and UI.** `app_ble` (id `ble`, title `BLE: Scanner/Spam`, category `Bluetooth`,
+   launcher list row) has scanner list (address/type/name/RSSI/last seen/seen count, final
+   spam row), device detail (address, type/RSSI, name, last seen/seen count, flags, UUID16,
+   UUID128, manufacturer data, service data, beacon label), spam setup (mode, preset,
+   interval, duration, burst, start), an explicit confirm dialog naming mode/rate/burst/
+   duration and `TX while scanning is not possible`, a running screen (mode, rate/burst, sent,
+   elapsed/remaining in tenths, `scan off: TX owns radio`, `BACK stops now`) and a stopped
+   screen (stop reason, counters, scan resumed/off). Device names, addresses and payload
+   bytes never enter console logs.
+5. **Tests and docs.** `test_ble_adv` adds 128-bit UUID/Service Data/Eddystone and iBeacon/
+   `parse_ad` vectors; `test_ble_svc` covers timestamp/count/latest-AD; new
+   `test_ble_spam_ctrl` covers presets, all payload modes, confirm/arbiter refusal, tick
+   schedule/stop reasons, burst budget, error and restart policy; new `test_ui_ble` (240×240
+   with fake scan/attack/tick ports) covers scanner/detail, setup/confirm, running counters,
+   stop/done/error/exit, scan stop/resume and no-identifier logs. `docs/ble-format.md`,
+   `SECURITY_SCOPE.md` §3.3/§8, README, V1_PLAN, ARCHITECTURE and VALIDATION stay in sync;
+   emulator TOML registry/launcher references are updated best-effort. No radio-policy
+   allowlist change (the attack port's NimBLE calls are unchanged).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Put spam modes/payload selection in the app | Pure host-testable controller keeps every mode vector and policy interaction deterministic without UI or NimBLE. |
+| Use real consumer brand names for name spoofing | SECURITY_SCOPE §3.3 boundary and safer behaviour: neutral example names demonstrate the mode without impersonating real devices. |
+| Let the app start advertising without releasing the scan arbiter | The shared radio and AKN-0010 arbiter must refuse TX while scanning; explicit hand-off keeps the refusal host-testable and prevents hidden corruption. |
+| Renew the burst allowance on every tick | An iBeacon payload is constant; renewing per tick would burn the 32-payload budget in seconds without changing the advertisement. |
+| Extend the scan transport with active scanning or TX | The BLE scan transport is receive-only by policy; only `akn_ble_attack/port` may advertise. |
+
+**Consequences.** Feature 6 is host-verified (158/158 host tests, including the new spam
+controller and 240×240 UI suites, firmware and kit Docker builds, 30/30 checks, radio/layer
+policy green). HIL observation of the emitted advertisements with a phone BLE scanner has
+not been run and is not claimed; emulator scenarios were not run (launcher TOMLs were
+already stale for earlier added apps and only best-effort updated). Scanner and spam state
+remain bounded static/PSRAM memory; no identifiers or payloads are logged.
+
+**Revisit trigger.** HIL shows a phone cannot observe a mode due to payload/interval
+mismatch, the scanner table needs more than its bounded capacity on real deployments, or
+the app/controller split needs an explicit stop reason for radio eviction when Wi-Fi or
+another BLE service claims the shared radio.

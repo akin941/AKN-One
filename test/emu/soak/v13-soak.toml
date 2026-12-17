@@ -52,7 +52,7 @@ presses = [
     { key = "BACK", at_ms = 252350, hold_ms = 60 },  # leave: the worker is joined, its hold released
     { key = "OK", at_ms = 314350, hold_ms = 60 },  # wake: consumed
 ]
-expect = [ 'menu: sel=30 "Settings"' ]
+expect = [ 'menu: sel=33 "Settings"' ]
 expect_re = [
     'settings: scroff=1',
     'power: screen off after 1 min',

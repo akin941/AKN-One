@@ -6,6 +6,7 @@ idf_component_register(
     SRCS
         "adv_build.c"
         "adv_policy.c"
+        "ble_spam_ctrl.c"
         "port/ble_attack_port.c"
     INCLUDE_DIRS
         "include"

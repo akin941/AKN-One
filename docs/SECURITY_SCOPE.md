@@ -79,6 +79,11 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   burst (≤32 payloads), start-rate (≤8 runs/60 s) and cool-down (1 s) limits, and refused while the
   passive scanner owns the radio. Only the pure builders and the audited `akn_ble_attack` port may
   advertise; the scan transport stays passive.
+- BLE Scanner/Spam (AKN-0011, ADR-0061) keeps scanning passive only and shows address, type,
+  name, RSSI, last seen/seen count and parsed advertisement fields; spam starts only after an
+  explicit confirmation naming mode, rate, burst and duration with `TX while scanning is not
+  possible`, stops the passive scan before TX and resumes it after stop; BACK/OK or app exit
+  stops TX. `name_spoof` uses neutral example names only, never real brand names.
 
 ### 3.4 RFID/NFC Attacks (In-Scope, MFRC522 / ISO14443A)
 - UID / ATQA / SAK identification and tag-type detection
@@ -192,6 +197,9 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    handshake capture (ADR-0060) is passive by default; its trigger mode wraps the AKN-0006
    deauth controller with a shorter 0.5–3 s duration limit, sends only after confirmation with
    the PMF warning, and stops the burst and closes the radio immediately on stop or app exit.
+   BLE advertising spam (ADR-0061) likewise requires a confirmed run, uses neutral spoof
+   names, stops the passive BLE scan before TX, shows sent/elapsed/remaining counters, and
+   stops TX/tick and resumes the scan on stop or app exit — never at boot.
 
 ## 9. Relationship to Other Documents
 

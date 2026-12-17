@@ -24,7 +24,7 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=31 "Storage"',
+    'menu: sel=34 "Storage"',
     "storageapp: status mounted",  # built with the screen, before the launch is logged
     "app: start storage",
     'dialog: open "Eject card?"',

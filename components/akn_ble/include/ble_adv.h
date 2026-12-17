@@ -29,11 +29,23 @@
 
 /* AD structure types (Bluetooth Assigned Numbers) we surface. */
 #define BLE_AD_FLAGS             0x01u
-#define BLE_AD_UUID16_INCOMPLETE 0x02u
-#define BLE_AD_UUID16_COMPLETE   0x03u
-#define BLE_AD_NAME_SHORT        0x08u
-#define BLE_AD_NAME_COMPLETE     0x09u
-#define BLE_AD_MANUFACTURER      0xFFu
+#define BLE_AD_UUID16_INCOMPLETE  0x02u
+#define BLE_AD_UUID16_COMPLETE    0x03u
+#define BLE_AD_UUID128_INCOMPLETE 0x06u
+#define BLE_AD_UUID128_COMPLETE   0x07u
+#define BLE_AD_NAME_SHORT         0x08u
+#define BLE_AD_NAME_COMPLETE      0x09u
+#define BLE_AD_SERVICE_DATA16     0x16u
+#define BLE_AD_MANUFACTURER       0xFFu
+
+/* Well-known beacon frames detected from the parsed AD structures. */
+typedef enum {
+    BLE_BEACON_NONE = 0,
+    BLE_BEACON_IBEACON,       /* Apple 0x004C, type 0x02, length 0x15 */
+    BLE_BEACON_EDDYSTONE_UID, /* service data 0xFEAA, frame 0x00 */
+    BLE_BEACON_EDDYSTONE_URL, /* service data 0xFEAA, frame 0x10 */
+    BLE_BEACON_EDDYSTONE_OTHER, /* service data 0xFEAA, another frame type */
+} ble_beacon_t;
 
 #define BLE_ADDR_LEN             6u
 
@@ -66,6 +78,15 @@ typedef struct {
 
     const uint8_t *mfg; /* manufacturer-specific data, view (company id first, LE) */
     uint8_t mfg_len;    /* octets; 0 if absent */
+
+    const uint8_t *uuid128; /* 128-bit service UUID list, view (16 octets each) */
+    uint8_t uuid128_len;    /* octets (16 per UUID); 0 if absent */
+    bool uuid128_complete;  /* true: complete list (0x07); false: incomplete (0x06) */
+
+    const uint8_t *svc_data16; /* 16-bit service data, view (UUID LE + data) */
+    uint8_t svc_data16_len;    /* octets; 0 if absent */
+
+    ble_beacon_t beacon; /* iBeacon / Eddystone detection from the fields above */
 } ble_adv_t;
 
 /*
@@ -77,6 +98,18 @@ typedef struct {
  * non-NULL.
  */
 akn_err_t ble_adv_parse(const uint8_t *buf, size_t len, ble_adv_t *out);
+
+/*
+ * Parse an AdvData AD-structure section (no PDU header/addresses) into out,
+ * filling the same fields as ble_adv_parse() and detecting iBeacon/Eddystone.
+ * out is zeroed first; ad may be NULL only when ad_len is 0. AKN_ERR_INVALID_ARG
+ * for NULL out or a NULL section with a non-zero length.
+ */
+akn_err_t ble_adv_parse_ad(const uint8_t *ad, size_t ad_len, ble_adv_t *out);
+
+/* Static label for a beacon detection: "none"/"iBeacon"/"eddystone-uid"/
+ * "eddystone-url"/"eddystone". Never NULL. */
+const char *ble_beacon_str(ble_beacon_t beacon);
 
 /*
  * Walk an AD-structure section buf[0..len) and return the first structure whose

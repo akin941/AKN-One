@@ -16,6 +16,7 @@
 #include "sdkconfig.h"
 #include "akn_ble_transport.h"
 #include "akn_event.h"
+#include "akn_hal.h"
 #include "akn_log.h"
 
 #define BLE_CORE 0 /* the UI task runs on core 1 */
@@ -53,7 +54,8 @@ static void ble_task(void *arg)
         if (akn_ble_transport_rx(ad, sizeof ad, &n, addr, &addr_type, &rssi,
                                    CONFIG_AKN_BLE_POLL_MS)) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
-            (void)ble_svc_on_report(&s_svc, addr, addr_type, rssi, ad, n);
+            (void)ble_svc_on_report_at(&s_svc, addr, addr_type, rssi, ad, n,
+                                        (uint32_t)(akn_hal_now_us() / 1000u));
             xSemaphoreGive(s_lock);
         }
     }

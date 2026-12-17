@@ -710,6 +710,23 @@ the exported 22000 file and independent pcap parsing remain the HIL gate; emulat
 were not run (no fake attack-port RX substitution in the radio image), and the explicit
 launcher-row references in the emulator TOMLs were shifted for the added app row.
 
+AKN-0011 (ADR-0061) adds host-verified evidence for the BLE Scanner + Advertising Spam app:
+`test_ble_adv` extends the parser vectors with 128-bit UUID/Service Data/Eddystone and
+iBeacon/`parse_ad` detection; `test_ble_svc` covers `ble_svc_on_report_at()` timestamp,
+report count and latest-AD copy/clamp; new `test_ble_spam_ctrl` covers preset defaults,
+`adv_flood`/`uuid_spam`/`name_spoof`/`iBeacon`/`Eddystone` payload vectors, confirm/scan
+arbiter refusal, tick schedule and duration-end, changed vs unchanged payload burst budget,
+TX error, policy clamping and restart cool-down/start-rate limits; new `test_ui_ble` drives
+the real `BLE: Scanner/Spam` app on 240×240 with fake passive-scan, advertising-port and tick
+ports (scanner list/detail fields for flags/UUIDs/manufacturer/service data/iBeacon/
+Eddystone, spam setup cycling and preset selection, confirmation text, running counters,
+BACK stop and scan resume, duration-end done, TX-error recovery, exit while running and a
+no-identifier log scan). Radio policy and layer checks pass unchanged (new pure
+`ble_spam_ctrl.c` has no radio calls); firmware and kit Docker builds pass. HIL observation
+of emitted advertisements with a phone BLE scanner remains the gate and was not run;
+emulator scenarios were not run (registry/launcher references in the TOMLs were updated
+best-effort on top of already stale rows).
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

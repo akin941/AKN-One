@@ -19,6 +19,7 @@
 #define BLE_SVC_NAME_MAX    29u /* a legacy-adv local name fits in 29 octets */
 #define BLE_SVC_LINE        80u /* bytes a ble_svc_line() line needs incl. NUL */
 #define BLE_SVC_ADDR_STR    18u /* "aa:bb:cc:dd:ee:ff" + NUL */
+#define BLE_SVC_AD_MAX      31u /* latest AD payload kept per device */
 
 typedef struct {
     uint8_t addr[6];
@@ -26,6 +27,10 @@ typedef struct {
     int8_t rssi_last;
     uint8_t name[BLE_SVC_NAME_MAX];
     uint8_t name_len; /* 0 when no local name has been seen */
+    uint32_t last_seen_ms; /* timestamp supplied by the caller (0 if none) */
+    uint32_t seen_count;   /* reports folded for this address */
+    uint8_t ad[BLE_SVC_AD_MAX]; /* latest AD payload, re-parsed for the detail view */
+    uint8_t ad_len;
 } ble_device_t;
 
 typedef struct {
@@ -47,6 +52,14 @@ void ble_svc_init(ble_svc_t *s);
  */
 akn_err_t ble_svc_on_report(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_type, int8_t rssi,
                               const uint8_t *ad, size_t ad_len);
+
+/*
+ * As ble_svc_on_report(), with the report's timestamp (ms) recorded as the
+ * device's last_seen_ms and the report count incremented. Keeps the latest AD
+ * payload (up to BLE_SVC_AD_MAX octets) so the scanner detail can parse it.
+ */
+akn_err_t ble_svc_on_report_at(ble_svc_t *s, const uint8_t addr[6], uint8_t addr_type,
+                                int8_t rssi, const uint8_t *ad, size_t ad_len, uint32_t now_ms);
 
 /*
  * The BLE half of the survey file (TASKS.md AKN-1008, docs/wifi-format.md): the

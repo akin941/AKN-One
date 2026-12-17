@@ -31,6 +31,7 @@ const akn_app_t *const akn_apps[] = {
     &app_wifi_beacon,
     &app_wifi_evil_twin,
     &app_wifi_pmkid,
+    &app_ble,
     &app_lf,
     &app_modules,
     &app_storage,

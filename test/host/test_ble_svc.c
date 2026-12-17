@@ -148,6 +148,38 @@ static void test_line_rejects_bad_input(void)
     TEST_ASSERT_EQUAL_UINT32(0, cursor);
 }
 
+/* Timestamped reports keep last-seen, count and the latest AD payload. */
+static void test_report_at_keeps_time_count_and_ad(void)
+{
+    ble_svc_t s;
+    ble_svc_init(&s);
+    TEST_ASSERT_EQUAL(AKN_OK, ble_svc_on_report_at(&s, k_addr_a, 1, -55, k_ad_akn,
+                                                   sizeof k_ad_akn, 1500u));
+    TEST_ASSERT_EQUAL_UINT32(1500u, s.dev[0].last_seen_ms);
+    TEST_ASSERT_EQUAL_UINT32(1u, s.dev[0].seen_count);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)sizeof k_ad_akn, s.dev[0].ad_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_ad_akn, s.dev[0].ad, sizeof k_ad_akn);
+
+    TEST_ASSERT_EQUAL(AKN_OK,
+                      ble_svc_on_report_at(&s, k_addr_a, 1, -61, NULL, 0u, 4200u));
+    TEST_ASSERT_EQUAL_UINT32(4200u, s.dev[0].last_seen_ms);
+    TEST_ASSERT_EQUAL_UINT32(2u, s.dev[0].seen_count);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)sizeof k_ad_akn, s.dev[0].ad_len);
+    TEST_ASSERT_EQUAL_INT8(-61, s.dev[0].rssi_last);
+
+    /* An oversized payload is clamped, never overflowing the device record. */
+    uint8_t big[48];
+    memset(big, 0xAB, sizeof big);
+    TEST_ASSERT_EQUAL(AKN_OK, ble_svc_on_report_at(&s, k_addr_b, 0, -70, big, sizeof big, 5000u));
+    TEST_ASSERT_EQUAL_UINT8(BLE_SVC_AD_MAX, s.dev[1].ad_len);
+    TEST_ASSERT_EQUAL_UINT32(5000u, s.dev[1].last_seen_ms);
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      ble_svc_on_report_at(&s, NULL, 0, 0, NULL, 0, 0u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG,
+                      ble_svc_on_report_at(&s, k_addr_a, 0, 0, NULL, 4, 0u));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, ble_svc_on_report_at(NULL, k_addr_a, 0, 0, NULL, 0, 0u));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -157,5 +189,6 @@ int main(void)
     RUN_TEST(test_counts_a_device);
     RUN_TEST(test_bounded_table);
     RUN_TEST(test_rejects_bad_input);
+    RUN_TEST(test_report_at_keeps_time_count_and_ad);
     return UNITY_END();
 }
