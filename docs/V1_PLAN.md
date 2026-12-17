@@ -482,6 +482,20 @@ profiles persist and round-trip; absence UI is honest.
 
 ### Feature 10 — Network Toolkit (STA) (AKN-0016, AKN-0017)
 
+**Delivered core (AKN-0016, ADR-0065).** `akn_net_toolkit` provides pure IPv4 subnet math,
+bounded sweep/port-scan plans, a DNS A/AAAA/PTR codec, STA connection and operation state
+machines, formatting and the `akn-net 1` report; `port/net_toolkit_port.c` is the only
+ESP-IDF/lwIP caller (station only, lazy open, radio idle on close). The `Net: Toolkit` app
+connects to an operator SSID/password after explicit confirmation naming the SSID and the
+single-radio STA-only limit, shows state/errors/IP, offers ping sweep (≤ /24, 254 hosts,
+45 s cap), ARP table view, TCP port scan (≤ 1024 ports, 300 ms connect timeout, 60 s cap),
+DNS A/AAAA/PTR (3 s) and a subnet calculator, and saves `captures/net_NNNN.txt` in the
+documented format (`docs/net-format.md`). Operations have counters and a stop path; leaving
+the app or disconnecting returns the radio to idle. Host tests cover the cores and the UI
+(including 240×240); the radio emulator image has a fake station/socket seam. HIL on an
+owned lab AP/subnet remains the gate and was not run; HTTP client and TLS inspection are
+AKN-0017.
+
 **Goal.** Station-mode connect plus ping sweep, ARP table, TCP port scan, DNS lookup, HTTP
 client, TLS certificate inspection and subnet calculator.
 **Hardware.** ESP32-S3 Wi-Fi (STA); display.

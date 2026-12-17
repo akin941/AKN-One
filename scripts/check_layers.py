@@ -80,6 +80,10 @@ LAYERS = {
     # L2 pure GATT formatting/model/state-machine core + the NimBLE GATT
     # client port (AKN-0012, ADR-0062).
     "akn_ble_gatt": 3,
+    # L2 pure network cores (subnet/sweep/port-scan, DNS codec, connection and
+    # operation state machines, formatting, report) + the L3 station/lwIP port
+    # (AKN-0016, ADR-0065).
+    "akn_net_toolkit": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,

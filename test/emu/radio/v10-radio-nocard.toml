@@ -18,11 +18,17 @@ pokes = [
 ]
 presses = [
     { key = "OK", at_ms = 2500, hold_ms = 60 },   # close "SD card removed"
-    { key = "UP", at_ms = 2800, hold_ms = 60 },   # Storage
-    { key = "UP", at_ms = 2950, hold_ms = 60 },   # Settings
-    { key = "UP", at_ms = 3100, hold_ms = 60 },   # Modules
-    { key = "UP", at_ms = 3250, hold_ms = 60 },   # WiFi/BLE
-    { key = "OK", at_ms = 3500, hold_ms = 60 },   # open the app
+    { key = "UP", at_ms = 2800, hold_ms = 60 },
+    { key = "UP", at_ms = 2900, hold_ms = 60 },
+    { key = "UP", at_ms = 3000, hold_ms = 60 },
+    { key = "UP", at_ms = 3100, hold_ms = 60 },
+    { key = "UP", at_ms = 3200, hold_ms = 60 },
+    { key = "UP", at_ms = 3300, hold_ms = 60 },
+    { key = "UP", at_ms = 3400, hold_ms = 60 },
+    { key = "UP", at_ms = 3500, hold_ms = 60 },
+    { key = "UP", at_ms = 3600, hold_ms = 60 },
+    { key = "UP", at_ms = 3700, hold_ms = 60 },
+    { key = "OK", at_ms = 3900, hold_ms = 60 },   # open the app (10 UP from About -> WiFi/BLE)
     { key = "DOWN", at_ms = 4500, hold_ms = 60 }, # APs
     { key = "DOWN", at_ms = 4650, hold_ms = 60 }, # Frames
     { key = "DOWN", at_ms = 4800, hold_ms = 60 }, # BLE

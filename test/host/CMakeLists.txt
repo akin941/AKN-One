@@ -1404,6 +1404,53 @@ add_test(NAME akn_ui_modules_tests COMMAND run_ui_modules_tests)
 add_test(NAME akn_ui_diagnostics_tests COMMAND run_ui_diagnostics_tests)
 add_test(NAME akn_ui_format_tests COMMAND run_ui_format_tests)
 
+# akn_net_toolkit pure cores (AKN-0016, ADR-0065): IPv4 subnet math, sweep
+# and port-scan plans, DNS A/AAAA/PTR codec, connection and operation state
+# machines, formatting and the `akn-net 1` report.
+set(NET_TOOLKIT_INCLUDES ${AKN_COMPONENTS}/akn_net_toolkit/include)
+set(NET_TOOLKIT_CORES
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_subnet.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_portscan.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_dns_codec.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_conn.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_op.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_fmt.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_report.c)
+add_executable(run_net_toolkit_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_net_toolkit.c
+    ${NET_TOOLKIT_CORES}
+    ${AKN_COMPONENTS}/akn_err/akn_err.c
+)
+target_include_directories(run_net_toolkit_tests PRIVATE ${NET_TOOLKIT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_net_toolkit_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_net_toolkit_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_net_toolkit_tests PRIVATE unity)
+add_test(NAME akn_net_toolkit_tests COMMAND run_net_toolkit_tests)
+
+# The real Network Toolkit app on the host UI test port (AKN-0016): the fake
+# lwIP/esp_wifi port drives connect/errors/ping/ARP/TCP/DNS/subnet and the
+# in-memory card holds the saved report.
+add_executable(run_ui_net_toolkit_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_net_toolkit.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_toolkit/app_net_toolkit.c
+    ${NET_TOOLKIT_CORES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_net_toolkit.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
+    $<TARGET_OBJECTS:storage_core_nocov>
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_net_toolkit_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${NET_TOOLKIT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_storage/include
+    ${AKN_COMPONENTS}/akn_storage_medium/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_toolkit)
+target_compile_options(run_ui_net_toolkit_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_net_toolkit_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_net_toolkit_tests PRIVATE unity)
+add_test(NAME akn_ui_net_toolkit_tests COMMAND run_ui_net_toolkit_tests)
+
 # AKN-1602: the same screens on the breadboard kit's 240x240 panel. A narrow suite links what
 # its 320-px suite links, with its own test file and the narrow checks in place of the first
 # source (the 320-px suite's test file).
@@ -1432,6 +1479,7 @@ akn_narrow_ui_test(ui_narrow_modules run_ui_modules_tests)
 akn_narrow_ui_test(ui_narrow_diagnostics run_ui_diagnostics_tests)
 akn_narrow_ui_test(ui_narrow_settings run_ui_settings_tests)
 akn_narrow_ui_test(ui_narrow_ir run_ui_ir_tests)
+akn_narrow_ui_test(ui_narrow_net_toolkit run_ui_net_toolkit_tests)
 
 # The real Wi-Fi/BLE app on the 240x240 panel (AKN-0005): AP list, detail with
 # security findings, history bars, BLE view and the survey save/read-back, with

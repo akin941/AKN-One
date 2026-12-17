@@ -67,6 +67,18 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
 ### 3.2 Network Attacks (In-Scope, station mode)
 - V1: ping sweep, ARP table, TCP port scan, DNS lookup, HTTP client, TLS certificate
   inspection, subnet calculator on local authorised networks
+- AKN-0016 (ADR-0065) core: station mode only (`WIFI_MODE_STA`), one operator-configured
+  SSID/password confirmed by a dialog naming the SSID; the UI states the single-radio limit
+  (`single radio: STA only - Wi-Fi attack apps cannot run at the same time`). All tools are
+  bounded and stoppable: ping sweep at most a `/24` (254 hosts, 200 ms/host, 45 s cap),
+  TCP connect scan at most 1024 ports (300 ms/port, 60 s cap), DNS A/AAAA/PTR over UDP/53
+  with a 3 s timeout, ARP table snapshot from lwIP (no ARP spoofing/poisoning), subnet
+  calculator pure. Closing the app or disconnecting returns the radio to idle; SSID,
+  password, IP/MAC addresses, DNS names and results are never written to console logs
+  (screen and user storage only, `captures/net_NNNN.txt`, `docs/net-format.md`). The port
+  is the only `esp_wifi`/`esp_netif`/lwIP caller for the toolkit (`check_radio_policy.py`);
+  receive transports stay receive-only and `WIFI_MODE_NULL`, attack ports stay unchanged.
+  No HTTP/TLS yet (AKN-0017).
 - V1.1 (raw L2 over 802.11): ARP spoofing/poisoning, DNS spoofing, DHCP starvation
 
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
@@ -225,7 +237,11 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    explorer (ADR-0062) connects only after selecting and confirming an explicit target,
    stops the scan while connected, enforces connect and discovery timeouts with immediate
    BACK/app-exit disconnect, performs reads only through a separate confirmation and logs
-   results without device identifiers, and exposes no write or pairing path.
+   results without device identifiers, and exposes no write or pairing path. The Network
+   Toolkit core (ADR-0065) opens the station only for a confirmed operator network, enforces
+   the fixed host/port/timeout/duration bounds and stop paths on every tool, names its
+   single-radio STA-only limit on screen, returns the radio to idle on disconnect/app exit,
+   and keeps SSID/password/IP/MAC/DNS-name/results off the console log.
 
 ## 9. Relationship to Other Documents
 

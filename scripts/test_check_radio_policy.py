@@ -34,6 +34,20 @@ WIFI_ATTACK_CORE_OK = """
 #include <stdint.h>
 size_t dot11_mgmt_build(void) { return 24u; }
 """
+WIFI_STA_OK = """
+static void sta(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA);
+    (void)esp_wifi_set_config(WIFI_IF_STA, &wc);
+    (void)esp_wifi_start();
+    (void)esp_wifi_connect();
+    (void)esp_wifi_disconnect();
+    (void)esp_netif_init();
+    (void)esp_netif_create_default_wifi_sta();
+    (void)esp_ping_new_session(&c, &cb, &h);
+}
+"""
 
 
 class Tree:
@@ -44,6 +58,7 @@ class Tree:
         self.put("components/akn_ble_transport/ble_transport.c", BLE_OK)
         self.put("components/akn_wifi_attack/port/wifi_attack_port.c", WIFI_ATTACK_OK)
         self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
+        self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
 
     def put(self, rel, text):
         p = self.root / rel
@@ -155,6 +170,60 @@ class CheckRadioPolicy(unittest.TestCase):
         self.assertTrue(any("ble_gap_adv_start" in f and
                             "outside components/akn_ble_attack" in f
                             for f in self.t.findings()))
+
+    def test_sta_calls_allowed_only_in_net_toolkit_port(self):
+        self.t.put("components/akn_net_toolkit/port/net_toolkit_port.c",
+                   WIFI_STA_OK.replace("WIFI_MODE_STA", "WIFI_MODE_STA") +
+                   "void f(void) { esp_wifi_scan_start(&c, true); "
+                   "esp_netif_get_ip_info(n, &i); esp_ping_start(h); }\n")
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_wifi/x.c",
+                   "void f(void) { esp_wifi_connect(); }\n")
+        self.assertTrue(any("esp_wifi_connect" in f and
+                            "outside components/akn_net_toolkit/port" in f
+                            for f in self.t.findings()))
+        self.t.put("apps/app_x/app.c",
+                   "void f(void) { esp_netif_get_ip_info(n, &i); }\n")
+        self.assertTrue(any("esp_netif_get_ip_info" in f and
+                            "outside components/akn_net_toolkit/port" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_toolkit/net_fmt.c",
+                   "void f(void) { esp_ping_new_session(&c, &cb, &h); }\n")
+        self.assertTrue(any("esp_ping_new_session" in f and
+                            "pure net toolkit core" in f for f in self.t.findings()))
+
+    def test_net_toolkit_port_must_be_station_mode(self):
+        self.t.put("components/akn_net_toolkit/port/net_toolkit_port.c",
+                   WIFI_STA_OK.replace("WIFI_MODE_STA", "WIFI_MODE_NULL"))
+        found = self.t.findings()
+        self.assertTrue(any("WIFI_MODE_STA only" in f for f in found))
+        self.t.put("components/akn_net_toolkit/port/net_toolkit_port.c",
+                   "void f(void) { esp_wifi_start(); }\n")
+        self.assertTrue(any("esp_wifi_set_mode must be WIFI_MODE_STA only" in f
+                            for f in self.t.findings()))
+
+    def test_net_toolkit_pure_core_must_not_include_esp_or_lwip_headers(self):
+        self.t.put("components/akn_net_toolkit/net_subnet.c",
+                   '#include "lwip/sockets.h"\nvoid f(void) {}\n')
+        self.assertTrue(any("pure net toolkit core includes an ESP-IDF/lwIP header" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_toolkit/net_subnet.c",
+                   "void f(void) { esp_wifi_connect(); }\n")
+        self.assertTrue(any("pure net toolkit core calls radio API" in f
+                            for f in self.t.findings()))
+
+    def test_receive_transports_and_attack_ports_unchanged(self):
+        self.t.put("components/akn_wifi_transport/wifi_transport.c",
+                   WIFI_OK.replace("WIFI_MODE_NULL", "WIFI_MODE_STA"))
+        found = self.t.findings()
+        self.assertTrue(any("WIFI_MODE_STA" in f and "receive-only transport" in f
+                            for f in found))
+        self.assertTrue(any("WIFI_MODE_NULL only" in f for f in found))
+        self.t.put("components/akn_wifi_transport/wifi_transport.c", WIFI_OK)
+        self.t.put("components/akn_wifi_attack/port/wifi_ap_port.c",
+                   "void ap(void) { esp_netif_init(); esp_netif_create_default_wifi_ap(); "
+                   "esp_wifi_set_config(WIFI_IF_AP, &wc); }\n")
+        self.assertEqual(self.t.findings(), [])
 
     def test_unlisted_radio_call_refused(self):
         self.t.put("components/akn_wifi_transport/x.c",

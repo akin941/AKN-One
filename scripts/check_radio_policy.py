@@ -20,6 +20,12 @@ every transmit primitive in the tree. The policy is:
     `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`, `ble_gattc_*` and the
     identity/host helpers that connection setup needs. The GATT component's pure core and
     every other component stay free of them; the receive transports stay unchanged.
+  * The Network Toolkit station port (`components/akn_net_toolkit/port/`, AKN-0016,
+    ADR-0065) is the only place allowed to call the station/connection primitives:
+    `esp_wifi_connect`/`esp_wifi_disconnect`/`esp_wifi_scan_start`, the shared Wi-Fi start
+    and config calls in `WIFI_MODE_STA` only, `esp_netif_*` station/netif calls and
+    `esp_ping_*` ICMP echo. The component's pure cores carry no ESP-IDF/lwIP header and no
+    radio call; the receive transports, `WIFI_MODE_NULL` rule and attack ports are unchanged.
   * Pure attack cores (an attack component outside its `port/` directory) must stay free of
     ESP-IDF headers and radio calls: they build bytes and nothing else.
   * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
@@ -41,6 +47,8 @@ BLE_RX = "components/akn_ble_transport"
 ATTACK_DIRS = ("components/akn_wifi_attack", "components/akn_ble_attack")
 GATT_DIR = "components/akn_ble_gatt"
 GATT_PORT = GATT_DIR + "/port"
+NET_TOOLKIT_DIR = "components/akn_net_toolkit"
+NET_TOOLKIT_PORT = NET_TOOLKIT_DIR + "/port"
 
 # Receive-side call set: name -> transport directory it may live in.
 RX_CALLS = {
@@ -76,6 +84,11 @@ TX_CALLS = {
     # selection and the station list read back for the running screen.
     "esp_wifi_set_config": ATTACK_DIRS[0],
     "esp_wifi_ap_get_sta_list": ATTACK_DIRS[0],
+    # esp_netif calls the evil-twin softAP port already makes (unchanged,
+    # ADR-0059); the station netif calls live in STA_CALLS below.
+    "esp_netif_destroy": ATTACK_DIRS[0],
+    "esp_netif_init": ATTACK_DIRS[0],
+    "esp_netif_create_default_wifi_ap": ATTACK_DIRS[0],
     # BLE attack port (AKN-0010, ADR-0053)
     "ble_gap_adv_start": ATTACK_DIRS[1],
     "ble_gap_adv_stop": ATTACK_DIRS[1],
@@ -103,6 +116,32 @@ GATT_CALLS = (
     "esp_bt_controller_get_status",
 )
 
+# Station-mode network toolkit port (AKN-0016, ADR-0065): STA connect/config and the
+# esp_netif/esp_ping calls used by the bounded discovery tools. Only that port directory
+# may call them; the receive transports stay WIFI_MODE_NULL and the attack ports unchanged.
+STA_CALLS = {
+    "esp_wifi_init": NET_TOOLKIT_PORT,
+    "esp_wifi_deinit": NET_TOOLKIT_PORT,
+    "esp_wifi_set_storage": NET_TOOLKIT_PORT,
+    "esp_wifi_set_mode": NET_TOOLKIT_PORT,  # WIFI_MODE_STA only (checked below)
+    "esp_wifi_start": NET_TOOLKIT_PORT,
+    "esp_wifi_stop": NET_TOOLKIT_PORT,
+    "esp_wifi_connect": NET_TOOLKIT_PORT,
+    "esp_wifi_disconnect": NET_TOOLKIT_PORT,
+    "esp_wifi_set_config": NET_TOOLKIT_PORT,
+    "esp_wifi_scan_start": NET_TOOLKIT_PORT,
+    "esp_netif_init": NET_TOOLKIT_PORT,
+    "esp_netif_create_default_wifi_sta": NET_TOOLKIT_PORT,
+    "esp_netif_destroy_default_wifi": NET_TOOLKIT_PORT,
+    "esp_netif_get_ip_info": NET_TOOLKIT_PORT,
+    "esp_netif_get_dns_info": NET_TOOLKIT_PORT,
+    "esp_ping_new_session": NET_TOOLKIT_PORT,
+    "esp_ping_delete_session": NET_TOOLKIT_PORT,
+    "esp_ping_start": NET_TOOLKIT_PORT,
+    "esp_ping_stop": NET_TOOLKIT_PORT,
+    "esp_ping_get_profile": NET_TOOLKIT_PORT,
+}
+
 # Client-side GATT calls and discovery-group calls are allowed only in the GATT port;
 # the port's exact list above covers the connect/terminate/identity calls, and any
 # ble_gattc_* / ble_gap_disc* name is permitted in that directory alone (AKN-0012).
@@ -113,7 +152,7 @@ def is_gatt_call(name):
     return name.startswith(GATT_PREFIXES)
 
 RADIO_CALL = re.compile(
-    r"\b((?:esp_wifi|esp_now|ble_gap|ble_gattc|ble_gatts|ble_hs|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
+    r"\b((?:esp_wifi|esp_now|esp_netif|esp_ping|ble_gap|ble_gattc|ble_gatts|ble_hs|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
 )
 
 # Primitives that must never appear in a receive transport.
@@ -127,7 +166,7 @@ RX_FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 
-ESP_HEADER = re.compile(r"^\s*#\s*include\s*[<\"](?:esp_|freertos/|driver/|soc/|hal/|nvs|rom/)")
+ESP_HEADER = re.compile(r"^\s*#\s*include\s*[<\"](?:esp_|freertos/|driver/|soc/|hal/|nvs|rom/|lwip/)")
 
 KEY_MATERIAL = re.compile(
     r"\b[A-Za-z0-9_]*(?:eapol|pmkid|wpa_psk|passphrase|password)[A-Za-z0-9_]*\b", re.IGNORECASE
@@ -167,6 +206,10 @@ def is_attack_core(rel):
     return any(in_dir(rel, d) and "/port/" not in rel for d in ATTACK_DIRS)
 
 
+def is_net_toolkit_core(rel):
+    return in_dir(rel, NET_TOOLKIT_DIR) and "/port/" not in rel
+
+
 def check(root):
     """Return a list of findings (strings); empty means the tree follows the radio policy."""
     findings = []
@@ -193,6 +236,14 @@ def check(root):
                     findings.append(f"{rel}:{line_of(code, m.start())}: frame builder names key "
                                     f"material '{m.group(0)}'")
 
+        if is_net_toolkit_core(rel):
+            for m in ESP_HEADER.finditer(raw):
+                findings.append(f"{rel}:{line_of(raw, m.start())}: pure net toolkit core includes "
+                                f"an ESP-IDF/lwIP header")
+            for m in RADIO_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure net toolkit core calls "
+                                f"radio API '{m.group(1)}' (calls belong in port/)")
+
         for m in RADIO_CALL.finditer(code):
             name = m.group(1)
             where = f"{rel}:{line_of(code, m.start())}"
@@ -200,14 +251,17 @@ def check(root):
                 continue  # already reported above
             ok_rx = name in RX_CALLS and in_dir(rel, RX_CALLS[name])
             ok_tx = name in TX_CALLS and in_dir(rel, TX_CALLS[name])
+            ok_sta = name in STA_CALLS and in_dir(rel, STA_CALLS[name])
             ok_gatt = (in_dir(rel, GATT_PORT) and
                        (name in GATT_CALLS or is_gatt_call(name)))
-            if ok_rx or ok_tx or ok_gatt:
+            if ok_rx or ok_tx or ok_sta or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
             elif name in TX_CALLS:
                 findings.append(f"{where}: transmit call '{name}' outside {TX_CALLS[name]}")
+            elif name in STA_CALLS:
+                findings.append(f"{where}: station call '{name}' outside {STA_CALLS[name]}")
             elif name in GATT_CALLS or is_gatt_call(name):
                 findings.append(f"{where}: GATT client call '{name}' outside {GATT_PORT}")
             else:
@@ -237,6 +291,13 @@ def check(root):
             findings.append(f"{BLE_RX}/ble_transport.c: an active discovery (passive = 0)")
     else:
         findings.append(f"{BLE_RX}/ble_transport.c: missing")
+    net_port = root / NET_TOOLKIT_PORT / "net_toolkit_port.c"
+    if net_port.is_file():
+        code = strip(net_port.read_text(encoding="utf-8"))
+        modes = re.findall(r"esp_wifi_set_mode\s*\(\s*([A-Za-z0-9_]+)\s*\)", code)
+        if not modes or any(m != "WIFI_MODE_STA" for m in modes):
+            findings.append(f"{NET_TOOLKIT_PORT}/net_toolkit_port.c: esp_wifi_set_mode must be "
+                            f"WIFI_MODE_STA only (found {modes or 'none'})")
     return findings
 
 
@@ -252,6 +313,7 @@ def main(argv=None):
         return 1
     print(f"OK: radio policy ({len(RX_CALLS)} receive calls in their transports, "
           f"{len(TX_CALLS)} transmit calls in the attack ports only, "
+          f"{len(STA_CALLS)} station calls in the net toolkit port only, "
           f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only).")
     return 0
 

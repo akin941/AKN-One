@@ -790,6 +790,30 @@ receiver or LED cannot be electrically sensed when its GPIOs exist, so an unwire
 shows as no captures and is never claimed as present. The emulator v03 scenarios follow
 the new profile action screen but were not re-run.
 
+AKN-0016 (ADR-0065) delivers the Network Toolkit core as host-verified evidence:
+`test_net_toolkit` covers IPv4 parse/format, subnet CIDR/mask/range/host-count math
+(/24, /30, /31, /32), `/24`-bounded sweep plans and live-host list capping, port-range
+parsing/plans (1024-port and timeout bounds, max-ports clamp), DNS A/AAAA/PTR query vectors
+and response parsing with compression pointers (A, AAAA, PTR, NXDOMAIN, wrong ID,
+truncation), service-hint/RTT/ARP/DNS formatting, connection validation and reason mapping
+(wrong password/no AP/timeout), the operation state machine (send/reply callbacks, per-target
+timeout, overall duration cap, send failure, stop) and the `akn-net 1` report formatter and
+`net_NNNN.txt` naming. `test_ui_net_toolkit` covers the SSID/password editors, connect dialog
+cancel/confirm, connecting/cancel, connected, remote loss, wrong-password and open failures,
+password validation, disconnect and app-exit radio close, `/23` ping refusal, a 254-host
+sweep with live hosts, the worker stop path, ARP view, port scan 1–1024 with open ports,
+DNS A/AAAA/PTR (reverse name from IPv4) and timeout, subnet calculator with an invalid mask
+and restore, the saved report content, storage exported/absent refusals and a
+no-identifier log scan. `test_ui_narrow_net_toolkit` (240×240) asserts the connect/editor/
+dialog/connecting/tools/ping/ARP/port/DNS/subnet screens whole on the panel. The radio
+emulator image adds a sixth substitution, `akn_net_toolkit` (a fake station/socket port
+with canned connect/ping/ARP/TCP/DNS results, ADR-0065), and the `check_emu_image` contract
+plus unit tests are updated; the radio emulator image builds, and `check_emu_image.py --image radio` reports only the pre-existing `SPIFFS_OBJ_NAME_LEN` difference between the committed root sdkconfig and fresh defaults. No emulator scenario for this app was executed. Production and
+kit Docker builds and `scripts/check.sh` pass (163/163 host tests); `scripts/check_radio_policy.py`
+and `scripts/check_layers.py` have new unit tests for the station call set and the L3
+classification. HIL on an owned lab AP/subnet (connect, ping sweep, ARP, port scan, DNS
+against real hosts) remains the physical gate and was not run; HTTP/TLS are AKN-0017.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)
@@ -894,7 +918,7 @@ scripts/test_emu.sh --image storage                # every test/emu/storage/*.to
 scripts/test_emu.sh --image storage $(python3 scripts/emu_shards.py --image storage --shards 4 --index 0)   # one CI shard
 python3 scripts/emu_shards.py --image storage --shards 4 --check   # every scenario in exactly one shard
 scripts/build.sh --docker --emu-radio              # the radio test image (ADR-0032/0033)
-python3 scripts/check_emu_image.py --image radio   # ... differs only in its three substitutions
+python3 scripts/check_emu_image.py --image radio   # ... differs only in its six substitutions
 scripts/test_emu.sh --image radio                  # every test/emu/radio/*.toml
 ```
 

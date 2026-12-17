@@ -20,8 +20,14 @@ presses = [
     { key = "UP", at_ms = 400, hold_ms = 60 },
     { key = "UP", at_ms = 550, hold_ms = 60 },
     { key = "UP", at_ms = 700, hold_ms = 60 },
-    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
-    { key = "OK", at_ms = 1100, hold_ms = 60 },   # enter: Wi-Fi fails
+    { key = "UP", at_ms = 850, hold_ms = 60 },
+    { key = "UP", at_ms = 1000, hold_ms = 60 },
+    { key = "UP", at_ms = 1150, hold_ms = 60 },
+    { key = "UP", at_ms = 1300, hold_ms = 60 },
+    { key = "UP", at_ms = 1450, hold_ms = 60 },
+    { key = "UP", at_ms = 1600, hold_ms = 60 },
+    { key = "UP", at_ms = 1750, hold_ms = 60 },   # WiFi/BLE (10 UP from About)
+    { key = "OK", at_ms = 2000, hold_ms = 60 },   # enter: Wi-Fi fails
     { key = "BACK", at_ms = 3200, hold_ms = 60 },
     { key = "OK", at_ms = 4400, hold_ms = 60 },   # enter again: BLE fails
     { key = "BACK", at_ms = 6800, hold_ms = 60 },

@@ -5229,3 +5229,89 @@ screen and were not re-run for this change.
 tolerance, a real remote needs repeat-frame replay beyond the guard limits (which requires
 a security review and new ADR), or profile metadata (labels/notes) is wanted in the file
 format (would bump `akn-ir`).
+
+---
+
+## ADR-0065 — Network Toolkit core: station connect, bounded discovery and `akn-net 1`
+
+**Status.** Accepted (AKN-0016 AC 1–5). Extends ADR-0049's radio policy with a station-only
+call set; uses ADR-0002 storage for the result report.
+
+**Context.** V1 feature 10 needs station-mode network discovery on local authorised
+networks while the Wi-Fi receive transport stays receive-only (`WIFI_MODE_NULL`) and the
+attack ports remain unchanged. The ESP32-S3 has one radio: STA cannot run with monitor, AP
+or the Wi-Fi attack apps. The core must be host-testable with no ESP-IDF/lwIP headers, and
+every network operation must be bounded, stoppable and honest about failures.
+
+**Decision.**
+1. **Component and layering.** New L3 component `akn_net_toolkit`: pure cores
+   `net_subnet.c` (IPv4 parse/format, CIDR/mask math, sweep plan), `net_portscan.c`
+   (range parse, bounded plan/results), `net_dns_codec.c` (A/AAAA/PTR query and response
+   parser with compression safety), `net_conn.c` (STA state machine, credential validation,
+   reason-code mapping), `net_op.c` (operation state machine with external `now_us` and
+   send/reply callbacks), `net_fmt.c` and `net_report.c`; `port/net_toolkit_port.c` is the
+   only file that calls `esp_wifi`, `esp_netif` or lwIP. The port brings the station up
+   lazily on a confirmed connect in `WIFI_MODE_STA`, learns the IPv4/prefix/gateway/DNS from
+   DHCP, uses `esp_ping` for bounded ICMP echo, lwIP `etharp_get_entry()` for the ARP
+   snapshot, a non-blocking TCP connect with `select` timeout, and the component's own
+   UDP/53 query/response codec (A, AAAA and PTR; lwIP `dns_gethostbyname` supports only A).
+   Successive port calls are bounded (ICMP timeout, TCP timeout, DNS timeout); disconnect
+   or app exit unregisters handlers, stops/deinitialises Wi-Fi, destroys the netif and
+   resets the state to idle. No HTTP/TLS here (AKN-0017).
+2. **Radio policy amendment.** `scripts/check_radio_policy.py` adds a `STA_CALLS` set for
+   `components/akn_net_toolkit/port` only: the Wi-Fi init/mode/config/start/connect/
+   disconnect calls (`esp_wifi_scan_start` listed for the same station path), `esp_netif_*`
+   station/netif calls and `esp_ping_*`. The radio-call pattern includes `esp_netif_` and
+   `esp_ping_`; the evil-twin port's existing `esp_netif_*` calls are listed in its
+   unchanged attack-port set. A mode check requires the toolkit port's `esp_wifi_set_mode`
+   to be `WIFI_MODE_STA` only; the component's pure cores are checked to contain no
+   ESP-IDF/lwIP header and no radio call. The receive transports, the `WIFI_MODE_NULL`
+   rule and the attack ports are unchanged. Unit tests cover all of these.
+3. **Bounded operations and stop paths.** Ping sweep accepts at most a `/24` (254 targets),
+   a 200 ms per-host timeout and a 45 s overall cap; TCP connect scan accepts at most 1024
+   ports, a 300 ms per-port timeout and a 60 s cap; DNS lookup has a 3 s timeout and stores
+   at most 8 answers; ARP stores at most 16 entries. Scans run on the app worker with
+   atomic progress counters and stop on BACK/OK (or worker stop); the pure `net_op`
+   machine and bounded plans are host-tested for the same limits.
+4. **App.** `apps/app_net_toolkit` (`id = nettool`, title `Net: Toolkit`, category
+   `Network`, `caps_required = 0`): SSID/password editors with sample defaults, a confirm
+   dialog whose message names the SSID and states `single radio: STA only - Wi-Fi attack
+   apps cannot run at the same time`, connecting/connected/error (wrong password, no AP,
+   timeout) states with the learned IP, tools (ping sweep with subnet entry, ARP table,
+   TCP port scan with target/range, DNS A/AAAA/PTR, subnet calculator with address and
+   mask/prefix, save results, disconnect), and honest empty/error screens. Back on the
+   tools screen or disconnect closes the station. Console logs carry counts, types and
+   state labels only; SSID, password, IP/MAC addresses, DNS names and results stay on
+   screen and in the user's storage.
+5. **Result format.** `Save results` writes the next free `captures/net_NNNN.txt`
+   atomically through `akn_storage`: the documented `akn-net 1` text format
+   (`docs/net-format.md`, 4096-byte bound, optional `local`/`subnet`/`ping`/`arp`/
+   `portscan`/`dns` sections); storage absent/exported-over-USB is refused with a clear log.
+6. **Emulator seam and tests.** The radio test image adds a sixth substitution,
+   `akn_net_toolkit`, whose `components/akn_net_toolkit` builds the production pure cores
+   plus a fake station/socket port (canned connected IP, ping/ARP/TCP/DNS answers) and logs
+   open/close; `check_emu_image.py` and its contract tests allow exactly six radio-image
+   substitutions. Host tests: `test_net_toolkit` (pure cores), `test_ui_net_toolkit` and
+   `test_ui_narrow_net_toolkit` (240×240); `check_radio_policy.py` and `check_layers.py`
+   unit tests are extended (the component is L3).
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Pick the SSID from the Wi-Fi survey (starting the promiscuous receiver) | Would need two Wi-Fi roles on one radio and tie the connect screen to the receive-only survey; manual entry with sample defaults keeps STA exclusive and works without a prior scan. |
+| lwIP `dns_gethostbyname` | Resolves A only; the feature requires A, AAAA and PTR, so the component owns a minimal UDP/53 codec shared with host tests. |
+| Blocking socket probes on the UI task | A 1024-port scan or 254-host sweep would freeze the UI and leave no stop path; probes run on the app worker with bounded timeouts and counters. |
+| Reuse `akn_wifi_transport` or the attack port for STA | The transport is receive-only by policy and the attack ports are TX/monitor/AP paths; a separate station-only port keeps both guarantees intact. |
+| Log connection parameters/results for debugging | Identifiers and credentials belong on screen/storage only (SECURITY_SCOPE §2); tests assert no SSID/IP/MAC/DNS name reaches the console log. |
+
+**Consequences.** AKN-0016 is host-verified end to end (163/163 host tests, production and
+kit firmware builds, repository checks); the radio policy now has an explicit station-call
+allowlist and its pure-core lock. HIL on an owned lab AP/subnet (connect, ping sweep, ARP,
+port scan, DNS against real hosts) remains the physical gate and was not run; HTTP client
+and TLS inspection stay in AKN-0017. The emulator fake seam is written and the image
+contract updated and the radio image built (the image check reports only the pre-existing `SPIFFS_OBJ_NAME_LEN` root-sdkconfig difference), but no emulator scenario for the app was executed in this change.
+
+**Revisit trigger.** HIL shows a probe/DNS timeout or ARP API mismatch, a tool needs
+IPv6/ICMPv6 or UDP scanning (new bounds and ADR), or AKN-0017 adds HTTP/TLS to the same
+station port.

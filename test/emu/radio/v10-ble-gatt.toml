@@ -7,7 +7,7 @@
 # confirmation, then resumes the passive scan. No address or device name is
 # printed on the console.
 # NOTE: this scenario is written for the current launcher layout (sorted
-# categories/titles -> BLE: Scanner/Spam at row 30, four UP from About); it
+# categories/titles -> BLE: Scanner/Spam at row 30, five UP from About (Net: Toolkit added at the end)); it
 # was not executed in this environment (see TASKS.md AKN-0012 status).
 name = "emu-v10-ble-gatt"
 image = "radio"
@@ -22,7 +22,8 @@ presses = [
     { key = "UP", at_ms = 550, hold_ms = 60 },
     { key = "UP", at_ms = 700, hold_ms = 60 },
     { key = "UP", at_ms = 850, hold_ms = 60 },
-    { key = "OK", at_ms = 1100, hold_ms = 60 },   # open BLE: Scanner/Spam
+    { key = "UP", at_ms = 1000, hold_ms = 60 },   # Net: Toolkit, Storage, Settings, Modules, BLE
+    { key = "OK", at_ms = 1200, hold_ms = 60 },   # open BLE: Scanner/Spam
     { key = "OK", at_ms = 2300, hold_ms = 60 },   # device 1 detail
     { key = "OK", at_ms = 2600, hold_ms = 60 },   # GATT connect confirm dialog
     { key = "OK", at_ms = 2900, hold_ms = 60 },   # confirm connect

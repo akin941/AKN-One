@@ -36,6 +36,7 @@ extern const akn_app_t app_fwupdate;
 extern const akn_app_t app_modules;
 extern const akn_app_t app_storage;
 extern const akn_app_t app_settings;
+extern const akn_app_t app_net_toolkit;
 
 /* The registry, in registry order, and its length (for akn_app_init()). */
 extern const akn_app_t *const akn_apps[];
