@@ -5315,3 +5315,99 @@ contract updated and the radio image built (the image check reports only the pre
 **Revisit trigger.** HIL shows a probe/DNS timeout or ARP API mismatch, a tool needs
 IPv6/ICMPv6 or UDP scanning (new bounds and ADR), or AKN-0017 adds HTTP/TLS to the same
 station port.
+
+## ADR-0066 — Network Toolkit HTTP client and TLS certificate inspection
+
+**Status.** Accepted (AKN-0017 AC 1–4). Extends ADR-0065's station port with the HTTP/TLS
+call set; uses ADR-0002 storage only indirectly (HTTP/TLS results are screen-only).
+
+**Context.** Feature 10's remainder adds a bounded HTTP GET/HEAD client and a TLS certificate
+inspector for authorised endpoints on the already-confirmed station connection. The device
+has one radio and a 4 kB app-worker stack, no synced wall clock in general, and a security
+scope that forbids web vulnerability scanning, exploit payloads and certificate installation.
+The HTTP parser and TLS metadata formatting must stay host-testable with no ESP-IDF, lwIP or
+mbedTLS headers in the pure cores, and every network/TLS call must stay inside the toolkit
+port.
+
+**Decision.**
+1. **Pure HTTP core (`net_http.c`, `net_http.h`).** Parses an operator URL or bare host
+   (`http://`/`https://`, default 80/443, default path `/`, no whitespace/control/IPv6, bad
+   labels and ports refused), builds bounded GET/HEAD requests with
+   `Host: host[:port]`, `User-Agent: AKN-ONE/1`, `Accept: */*` and `Connection: close`
+   (CR/LF injection refused), and parses a bounded response: status line and HTTP/1.0 or
+   1.1, up to 12 stored header lines (truncation flagged), Content-Length, simple chunked
+   decoding with a `chunked (preview only)` flag when the body is incomplete or larger than
+   the 512-byte preview, binary-body detection (control bytes other than TAB/CR/LF), and
+   honest `body N/M B (incomplete)`, `body N B (preview M B)` and `binary body` summaries.
+   Errors classify into none, dns, connect, timeout, tls, http malformed, stopped, not
+   connected and i/o. Parsing rejects malformed status/headers/chunk lines and bounds all
+   copies; host tests run every prefix of a valid response and a deterministic fuzz loop.
+2. **Pure TLS metadata core (`net_tls_fmt.c`, `net_tls_fmt.h`).** The port fills plain fields
+   from mbedTLS (leaf/issuer CN/O/OU, validity fields, SAN DNS names, RSA/EC key type and
+   bits, chain issuer entries) and the pure core formats: `YYYY-MM-DD HH:MM:SS UTC` times,
+   validity state (valid / expired / not yet valid / clock unknown when the device clock is
+   before 2000 or past 2100 / unknown), subject and issuer, SAN list with truncation mark,
+   key description, header summary and chain summary/lines. `verify: not verified
+   (inspection)` is a pure formatting constant for the inspection posture. No trust store is
+   read or written and no certificate is installed.
+3. **Port (`port/net_toolkit_port.c`, only mbedTLS/PSA caller).** Resolves hostnames with
+   the existing DNS codec (IPv4 literals skip DNS), opens a non-blocking TCP connection with
+   bounded connect timeout, sends plain HTTP over TCP or upgrades through an mbedTLS client
+   (`SNI` hostname, `MBEDTLS_SSL_VERIFY_NONE`, no CA chain; `psa_crypto_init()` supplies the
+   RNG in mbedTLS 4.x) with a custom BIO over non-blocking `select` slices. Connect/read/
+   handshake are bounded at 5 s (DNS 3 s) and cancellation is polled in 100 ms slices so
+   BACK/OK or app exit yields `NET_HTTP_ERR_STOPPED` and the UI task never blocks. TLS
+   inspection extracts the kept peer certificate after the handshake. `CONFIG_MBEDTLS_SSL_
+   KEEP_PEER_CERTIFICATE=y` is added to `sdkconfig.defaults` because mbedTLS frees the peer
+   certificate otherwise and its verify callback is not called under `VERIFY_NONE`. Dynamic
+   receive and mbedTLS session buffers live on the heap so the 4 kB app-worker stack stays
+   safe.
+4. **Radio/TLS policy lock.** `scripts/check_radio_policy.py` now refuses `mbedtls/` and
+   `psa/` includes in `akn_net_toolkit` pure cores and allows `mbedtls_{ssl,pk,x509,ctr_drbg,
+   entropy}_*` and `psa_crypto_init` only under `components/akn_net_toolkit/port`, with unit
+   tests. `check_layers.py` is unchanged (the component stays L3; `mbedtls` is a platform
+   component in `PRIV_REQUIRES`). The station-only `WIFI_MODE_STA` rule and receive/attack
+   call sets are unchanged.
+5. **App UI.** `apps/app_net_toolkit` adds a scrolling 10-row tools list with
+   `HTTP GET/HEAD` (URL/host editor, GET/HEAD toggle, confirmation naming method/target and
+   `authorised endpoints only`, result screen with status/headers/body summary/preview,
+   binary/long markers, Stop on BACK/OK) and `TLS inspect` (host:port editor, confirmation,
+   result screen with summary, subject, issuer, validity, expiry state, SAN, key and chain
+   lines, header status `verify: not verified (inspection)`, Stop on BACK/OK), plus timeout/
+   TLS/DNS/connect/HTTP-malformed failure labels. HTTP/TLS use the existing worker + tick and
+   note; leaving the app or disconnecting closes the station and cancels the worker. Console
+   logs carry counts/types/status labels only (hosts, URLs, headers, bodies, subjects, SANs
+   and certificate fields never reach the log or the `akn-net 1` report).
+6. **Emulator and tests.** The radio test image's fake `akn_net_toolkit` port implements
+   `akn_net_http_request` (canned 200 + 5-byte body) and `akn_net_tls_inspect` (canned
+   certificate/chain) and logs `emu-net: http ...` / `emu-net: tls chain=2
+   verify=inspection`; a new `test/emu/radio/v10-net-http-tls.toml` scenario opens the app,
+   connects, runs both tools and closes the station, and was executed (PASS, integration
+   only). Host tests add `test_net_http_tls` (pure cores + vectors + truncation/fuzz bounds)
+   and extend `test_ui_net_toolkit` and `test_ui_narrow_net_toolkit` (240×240 screens,
+   dialogs, stop and error paths): 164/164 host tests.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| `esp_tls` wrapper instead of mbedTLS directly | Adds another abstraction over verification/SNI and still needs inspection-mode auth off; direct mbedTLS in the audited port keeps the SNI/verify/no-trust-store posture explicit and testable by the policy script. |
+| Verify certificates during inspection | Would require a CA trust store read and could only report a single verified/failed bit, while the feature is certificate inspection; verification is disabled, no trust store is touched and the result is labelled honestly. |
+| Verify callback instead of kept peer certificate | mbedTLS skips the verify callback when `authmode == VERIFY_NONE`, so the certificate would be unavailable; keeping the peer certificate is the documented inspection path. |
+| Buffer the whole HTTP body | Unbounded memory and hang risk; a 512-byte preview with Content-Length/chunked flags and honest `preview only`/`incomplete` labels bounds RAM and time. |
+| Blocking sockets on the UI task | A 5 s handshake/read would freeze the UI and leave no stop path; the worker plus 100 ms cancellable select slices keeps the UI responsive. |
+| Write HTTP/TLS results into `akn-net 1` | The report is an existing documented format for discovery results; HTTP/TLS output is verbose and unstructured, so it stays screen-only in V1. |
+
+**Consequences.** AKN-0017 is host-verified and emulator-integration-verified: 164/164 host
+tests, production/kit/radio-emulator Docker builds and `scripts/check.sh`; the new emulator
+scenario passes. The TLS inspector can display real certificate metadata only after HIL on an
+owned local HTTPS endpoint (real DNS/TCP/mbedTLS handshake); that HIL was not run and no real
+endpoint was contacted. `CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=y` slightly increases TLS
+RAM retention while a session is open. The radio emulator image's boot heap is below the
+200 kB gate in the new scenario's environment (the fake image's baseline), so the scenario
+does not assert a heap floor; production HIL/emulator memory gates are unchanged.
+
+**Revisit trigger.** HIL shows an mbedTLS API/handshake or certificate-extension gap (for
+example SAN or key type unavailable), HTTP needs POST/redirects/keep-alive, TLS verification
+with a CA bundle becomes a requirement (new policy/ADR for trust handling), or the tools list
+outgrows the scrolling pattern.

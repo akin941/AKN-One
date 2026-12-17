@@ -21,9 +21,12 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > verifiable metadata dump with strict parser, honesty notices); the IR learn/replay and
 > `.ir` profile manager (AKN-0015, ADR-0064: protocol + raw timing view, learn timeout,
 > confirmed gated replay with stop path, named save/rename/delete, honest absent-hardware
-> rows); the Network Toolkit core (AKN-0016, ADR-0065: STA connect with confirmation and
+> rows); the Network Toolkit (AKN-0016, ADR-0065: STA connect with confirmation and
 > visible errors, bounded ping sweep / ARP / TCP port scan / DNS A-AAAA-PTR, subnet
-> calculator, `akn-net 1` result save).
+> calculator, `akn-net 1` result save; AKN-0017, ADR-0066: bounded HTTP GET/HEAD with
+> status/headers/size-limited preview and TLS certificate inspection with subject/issuer/
+> validity/SAN/key/chain and an honest `verify: not verified (inspection)` label, no trust
+> changes).
 > V1 Wi-Fi survey (AKN-0005), deauth/dissoc (AKN-0006), beacon spam / probe request flood
 > (AKN-0007), the evil twin + captive portal (AKN-0008, ADR-0059) and PMKID / EAPOL 4-way
 > capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060), BLE scanner /
@@ -101,7 +104,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
 | Settings | Brightness, volume, key repeat, log level, screen-off and restore defaults |
-| Net: Toolkit | Station-mode network discovery (feature 10 core, AKN-0016): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle; no HTTP/TLS (AKN-0017) |
+| Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 
 ### Planned V1 attack / test apps (priority order)
 
@@ -116,7 +119,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 7 | BLE GATT Explorer — delivered inside the `BLE: Scanner/Spam` app with pure GATT formatting/model/state core and audited NimBLE client port (AKN-0012, ADR-0062) |
 | 8 | NFC/RFID ISO14443A Toolkit (UID/ATQA/SAK + inferred type, Type 2 NDEF capacity/write/error, MIFARE Classic dictionary auth + block R/W + metadata dump with read-back verification; no emulation) — delivered inside the `NFC` app and `akn_nfc` core (AKN-0014, ADR-0063) |
 | 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) — delivered inside the `IR` app with pure `ir_profile` naming core, learn timeout/raw detail, confirmed gated replay with stop and the `.ir` profile manager (AKN-0015, ADR-0064) |
-| 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator — core delivered as the `Net: Toolkit` app and `akn_net_toolkit` pure cores/STA port (AKN-0016, ADR-0065); HTTP/TLS remain AKN-0017 |
+| 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator — delivered as the `Net: Toolkit` app and `akn_net_toolkit` pure cores/STA+mbedTLS port (AKN-0016, ADR-0065; AKN-0017, ADR-0066) |
 | 11 | System / Files / Crypto: file manager (internal flash + SD when fitted), log export, system monitor, SHA/Base64/HEX, settings |
 | 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test |
 

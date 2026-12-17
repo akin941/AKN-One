@@ -43,6 +43,23 @@ static int s_dns_lookups;
 static char s_last_dns_name[NET_DNS_MAX_NAME];
 static net_dns_type_t s_last_dns_type;
 
+static akn_net_http_result_t s_http_res;
+static akn_err_t s_http_err;
+static int s_http_requests;
+static net_http_method_t s_last_http_method;
+static char s_last_http_host[NET_HTTP_HOST_MAX];
+static char s_last_http_path[NET_HTTP_PATH_MAX];
+static uint16_t s_last_http_port;
+static bool s_last_http_tls;
+static bool s_http_stopped;
+
+static akn_net_tls_result_t s_tls_res;
+static akn_err_t s_tls_err;
+static int s_tls_inspects;
+static char s_last_tls_host[NET_HTTP_HOST_MAX];
+static uint16_t s_last_tls_port;
+static bool s_tls_stopped;
+
 void ui_port_net_toolkit_reset(void)
 {
     s_open = false;
@@ -64,6 +81,21 @@ void ui_port_net_toolkit_reset(void)
     s_dns_lookups = 0;
     s_last_dns_name[0] = '\0';
     s_last_dns_type = NET_DNS_A;
+    memset(&s_http_res, 0, sizeof s_http_res);
+    s_http_err = AKN_OK;
+    s_http_requests = 0;
+    s_last_http_method = NET_HTTP_METHOD_GET;
+    s_last_http_host[0] = '\0';
+    s_last_http_path[0] = '\0';
+    s_last_http_port = 0u;
+    s_last_http_tls = false;
+    s_http_stopped = false;
+    memset(&s_tls_res, 0, sizeof s_tls_res);
+    s_tls_err = AKN_OK;
+    s_tls_inspects = 0;
+    s_last_tls_host[0] = '\0';
+    s_last_tls_port = 0u;
+    s_tls_stopped = false;
 }
 
 void ui_port_net_toolkit_fail_open(akn_err_t err)
@@ -343,6 +375,140 @@ akn_err_t akn_net_dns_lookup(const char *name, net_dns_type_t type, uint32_t tim
 uint32_t akn_net_dns_server(void)
 {
     return s_state == AKN_NET_STATE_CONNECTED ? s_info.dns : 0u;
+}
+
+void ui_port_net_toolkit_set_http(const akn_net_http_result_t *res, akn_err_t err)
+{
+    s_http_err = err;
+    if (res != NULL) {
+        s_http_res = *res;
+    } else {
+        memset(&s_http_res, 0, sizeof s_http_res);
+    }
+}
+
+int ui_port_net_toolkit_http_requests(void)
+{
+    return s_http_requests;
+}
+
+net_http_method_t ui_port_net_toolkit_last_http_method(void)
+{
+    return s_last_http_method;
+}
+
+const char *ui_port_net_toolkit_last_http_host(void)
+{
+    return s_last_http_host;
+}
+
+const char *ui_port_net_toolkit_last_http_path(void)
+{
+    return s_last_http_path;
+}
+
+uint16_t ui_port_net_toolkit_last_http_port(void)
+{
+    return s_last_http_port;
+}
+
+bool ui_port_net_toolkit_last_http_tls(void)
+{
+    return s_last_http_tls;
+}
+
+bool ui_port_net_toolkit_http_stopped(void)
+{
+    return s_http_stopped;
+}
+
+akn_err_t akn_net_http_request(const akn_net_http_request_t *req, akn_net_cancel_fn cancel,
+                               void *cancel_ctx, akn_net_http_result_t *out)
+{
+    if (req == NULL || out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof *out);
+    s_http_requests++;
+    s_last_http_method = req->method;
+    (void)snprintf(s_last_http_host, sizeof s_last_http_host, "%s", req->host);
+    (void)snprintf(s_last_http_path, sizeof s_last_http_path, "%s", req->path);
+    s_last_http_port = req->port;
+    s_last_http_tls = req->tls;
+    s_http_stopped = false;
+    if (s_state != AKN_NET_STATE_CONNECTED) {
+        out->error = NET_HTTP_ERR_NO_CONN;
+        return AKN_OK;
+    }
+    if (cancel != NULL && cancel(cancel_ctx)) {
+        s_http_stopped = true;
+        out->error = NET_HTTP_ERR_STOPPED;
+        return AKN_OK;
+    }
+    if (s_http_err != AKN_OK) {
+        out->error = NET_HTTP_ERR_IO;
+        return s_http_err;
+    }
+    *out = s_http_res;
+    return AKN_OK;
+}
+
+void ui_port_net_toolkit_set_tls(const akn_net_tls_result_t *res, akn_err_t err)
+{
+    s_tls_err = err;
+    if (res != NULL) {
+        s_tls_res = *res;
+    } else {
+        memset(&s_tls_res, 0, sizeof s_tls_res);
+    }
+}
+
+int ui_port_net_toolkit_tls_inspects(void)
+{
+    return s_tls_inspects;
+}
+
+const char *ui_port_net_toolkit_last_tls_host(void)
+{
+    return s_last_tls_host;
+}
+
+uint16_t ui_port_net_toolkit_last_tls_port(void)
+{
+    return s_last_tls_port;
+}
+
+bool ui_port_net_toolkit_tls_stopped(void)
+{
+    return s_tls_stopped;
+}
+
+akn_err_t akn_net_tls_inspect(const akn_net_tls_request_t *req, akn_net_cancel_fn cancel,
+                              void *cancel_ctx, akn_net_tls_result_t *out)
+{
+    if (req == NULL || out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof *out);
+    s_tls_inspects++;
+    (void)snprintf(s_last_tls_host, sizeof s_last_tls_host, "%s", req->host);
+    s_last_tls_port = req->port;
+    s_tls_stopped = false;
+    if (s_state != AKN_NET_STATE_CONNECTED) {
+        out->error = NET_HTTP_ERR_NO_CONN;
+        return AKN_OK;
+    }
+    if (cancel != NULL && cancel(cancel_ctx)) {
+        s_tls_stopped = true;
+        out->error = NET_HTTP_ERR_STOPPED;
+        return AKN_OK;
+    }
+    if (s_tls_err != AKN_OK) {
+        out->error = NET_HTTP_ERR_IO;
+        return s_tls_err;
+    }
+    *out = s_tls_res;
+    return AKN_OK;
 }
 
 /* ---- tick stubs (tests publish AKN_EVT_TICK themselves) ---------------------------------- */

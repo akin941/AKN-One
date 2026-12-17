@@ -76,9 +76,15 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   calculator pure. Closing the app or disconnecting returns the radio to idle; SSID,
   password, IP/MAC addresses, DNS names and results are never written to console logs
   (screen and user storage only, `captures/net_NNNN.txt`, `docs/net-format.md`). The port
-  is the only `esp_wifi`/`esp_netif`/lwIP caller for the toolkit (`check_radio_policy.py`);
+  is the only `esp_wifi`/`esp_netif`/lwIP/mbedTLS caller for the toolkit
+  (`check_radio_policy.py`, which also confines mbedTLS/PSA client calls to that port);
   receive transports stay receive-only and `WIFI_MODE_NULL`, attack ports stay unchanged.
-  No HTTP/TLS yet (AKN-0017).
+  AKN-0017 (ADR-0066) adds bounded HTTP GET/HEAD and TLS certificate inspection only for
+  authorised endpoints: explicit confirmation (`authorised endpoints only`), 5 s connect/read
+  and 3 s DNS timeouts, 512-byte preview with honest long/binary/chunked marks and a stop
+  path; TLS inspection uses SNI with verification disabled in inspection posture, never reads
+  or writes a trust store and never installs a certificate, and the screen reports `verify:
+  not verified (inspection)`; no web vulnerability scanning or exploit payloads.
 - V1.1 (raw L2 over 802.11): ARP spoofing/poisoning, DNS spoofing, DHCP starvation
 
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
@@ -241,7 +247,11 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
    Toolkit core (ADR-0065) opens the station only for a confirmed operator network, enforces
    the fixed host/port/timeout/duration bounds and stop paths on every tool, names its
    single-radio STA-only limit on screen, returns the radio to idle on disconnect/app exit,
-   and keeps SSID/password/IP/MAC/DNS-name/results off the console log.
+   and keeps SSID/password/IP/MAC/DNS-name/results off the console log. The HTTP/TLS tools
+   added in AKN-0017/ADR-0066 require an explicit confirmed request naming the endpoint and
+   `authorised endpoints only`, bound the request with connect/read/DNS timeouts and a stop
+   path, never write or trust-install certificates, and label inspection-mode TLS honestly as
+   `verify: not verified (inspection)`.
 
 ## 9. Relationship to Other Documents
 

@@ -1,13 +1,16 @@
 /*
- * app_net_toolkit.c — Net: Toolkit (TASKS.md AKN-0016, ADR-0065,
- * SECURITY_SCOPE §3.2/§8). Station-only network discovery on local
+ * app_net_toolkit.c — Net: Toolkit (TASKS.md AKN-0016/AKN-0017, ADR-0065,
+ * ADR-0066, SECURITY_SCOPE §3.2/§8). Station-only network discovery on local
  * authorised networks: operator SSID/password entry, an explicit
  * confirmation naming the SSID and stating the single-radio limit, visible
  * connect state/errors/IP and a clean radio-idle disconnect; then ping sweep
  * (bounded /24, 45 s), ARP table view, bounded TCP port scan (<= 1024 ports,
  * 300 ms connect timeout, 60 s cap), DNS A/AAAA/PTR lookup (UDP/53, 3 s
- * timeout), a pure subnet calculator and result saving to
- * captures/net_NNNN.txt (docs/net-format.md).
+ * timeout), bounded HTTP GET/HEAD (status/headers/preview, 5 s connect and
+ * read timeouts, stop), TLS certificate inspection (subject/issuer/validity/
+ * SAN/key/chain, verification off and honestly labelled "verify: not
+ * verified (inspection)", no trust changes), a pure subnet calculator and
+ * result saving to captures/net_NNNN.txt (docs/net-format.md).
  *
  * Every scan runs on the app worker with counters and a stop path; leaving
  * the app closes the station (radio idle). Identifiers, SSID, password and
@@ -18,6 +21,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "akn_app.h"
 #include "akn_buzzer.h"
@@ -33,9 +37,11 @@
 #include "net_conn.h"
 #include "net_dns_codec.h"
 #include "net_fmt.h"
+#include "net_http.h"
 #include "net_portscan.h"
 #include "net_report.h"
 #include "net_subnet.h"
+#include "net_tls_fmt.h"
 #include "ui_dialog.h"
 #include "nettool_tick.h"
 
@@ -46,8 +52,14 @@
 #define NET_PORT_TIMEOUT_MS    300u
 #define NET_PORT_DURATION_US   (60ULL * 1000000ULL)
 #define NET_DNS_TIMEOUT_MS     3000u
+#define NET_HTTP_CONNECT_TIMEOUT_MS 5000u
+#define NET_HTTP_READ_TIMEOUT_MS    5000u
 #define NET_REPORT_CAP         4096u
 #define NET_DIALOG_MSG_MAX     160u
+#define NET_UI_LINE_MAX        48u
+#define NET_HTTP_LINES_MAX     64u
+#define NET_TLS_LINES_MAX      24u
+#define NET_EDIT_CAP           128u
 
 #define LIST_MAX_ROWS 14u
 
@@ -56,6 +68,7 @@
 #define ALPHA_IP   "0123456789./"
 #define ALPHA_PORT "0123456789-"
 #define ALPHA_DNS  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._"
+#define ALPHA_URL  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?=&%+,;@"
 
 typedef enum {
     MODE_CONNECT = 0,
@@ -72,6 +85,12 @@ typedef enum {
     MODE_DNS_SETUP,
     MODE_DNS_RUN,
     MODE_DNS_RESULT,
+    MODE_HTTP_SETUP,
+    MODE_HTTP_RUN,
+    MODE_HTTP_RESULT,
+    MODE_TLS_SETUP,
+    MODE_TLS_RUN,
+    MODE_TLS_RESULT,
     MODE_SUBNET,
 } app_mode_t;
 
@@ -85,6 +104,8 @@ typedef enum {
     EDIT_DNS,
     EDIT_CALC_IP,
     EDIT_CALC_MASK,
+    EDIT_HTTP_URL,
+    EDIT_TLS_HOST,
 } edit_field_t;
 
 enum {
@@ -100,6 +121,8 @@ enum {
     TOOL_ROW_ARP,
     TOOL_ROW_PORT,
     TOOL_ROW_DNS,
+    TOOL_ROW_HTTP,
+    TOOL_ROW_TLS,
     TOOL_ROW_SUBNET,
     TOOL_ROW_SAVE,
     TOOL_ROW_DISCONNECT,
@@ -109,6 +132,8 @@ enum {
 enum { PING_ROW_SUBNET = 0, PING_ROW_START, PING_ROWS };
 enum { PORT_ROW_TARGET = 0, PORT_ROW_PORTS, PORT_ROW_START, PORT_ROWS };
 enum { DNS_ROW_NAME = 0, DNS_ROW_TYPE, DNS_ROW_LOOKUP, DNS_ROWS };
+enum { HTTP_ROW_URL = 0, HTTP_ROW_METHOD, HTTP_ROW_SEND, HTTP_ROWS };
+enum { TLS_ROW_HOST = 0, TLS_ROW_START, TLS_ROWS };
 
 static akn_screen_t s_screen;
 static app_mode_t s_mode;
@@ -125,9 +150,12 @@ static char s_dns_name[64] = "example.com";
 static char s_calc_ip[16] = "192.168.1.10";
 static char s_calc_mask[20] = "255.255.255.0";
 static net_dns_type_t s_dns_type = NET_DNS_A;
+static char s_http_url[NET_HTTP_HOST_MAX + NET_HTTP_PATH_MAX + 16u] = "http://192.168.1.1/";
+static net_http_method_t s_http_method = NET_HTTP_METHOD_GET;
+static char s_tls_target[NET_HTTP_HOST_MAX + 8u] = "192.168.1.1:443";
 
 /* Editor state. */
-static char s_edit_buf[64];
+static char s_edit_buf[NET_EDIT_CAP];
 static uint8_t s_edit_len;
 static uint8_t s_edit_cursor;
 static uint8_t s_edit_max;
@@ -175,6 +203,24 @@ static uint32_t s_arp_count;
 static akn_err_t s_arp_err;
 static net_report_t s_report;
 static char s_report_text[NET_REPORT_CAP];
+
+/* HTTP and TLS results (worker writes, UI reads after NOTE_DONE). */
+static net_http_request_t s_http_request;
+static akn_net_http_result_t s_http_result;
+static bool s_http_stopped;
+static char s_http_lines[NET_HTTP_LINES_MAX][NET_UI_LINE_MAX];
+static size_t s_http_line_count;
+static char s_tls_host[NET_HTTP_HOST_MAX];
+static uint16_t s_tls_port = 443u;
+static akn_net_tls_result_t s_tls_result;
+static bool s_tls_stopped;
+static char s_tls_lines[NET_TLS_LINES_MAX][NET_UI_LINE_MAX];
+static size_t s_tls_line_count;
+static char s_fmt_tmp[512];
+
+static void build_http_lines(void);
+static void build_tls_lines(void);
+static void preview(char *out, size_t n, const char *src, size_t max_chars);
 
 /* ---- small helpers ----------------------------------------------------------------------- */
 
@@ -301,6 +347,32 @@ static void scroll_move(int dir, size_t count)
     }
 }
 
+/* The tools list can exceed the 8 rows a 240 px panel shows above the footer. */
+static size_t tools_visible_rows(void)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    int32_t avail = (int32_t)c.h - 24;
+    if (avail < AKN_THEME_ROW_H) {
+        return 1u;
+    }
+    size_t n = (size_t)(avail / AKN_THEME_ROW_H);
+    return n > TOOL_ROWS ? TOOL_ROWS : n;
+}
+
+static void tools_ensure_visible(void)
+{
+    size_t vis = tools_visible_rows();
+    if (s_tools_row < s_scroll) {
+        s_scroll = s_tools_row;
+    } else if (s_tools_row >= s_scroll + vis) {
+        s_scroll = s_tools_row - vis + 1u;
+    }
+    size_t max = TOOL_ROWS > vis ? TOOL_ROWS - vis : 0u;
+    if (s_scroll > max) {
+        s_scroll = max;
+    }
+}
+
 /* ---- text editors ------------------------------------------------------------------------ */
 
 static const char *field_alphabet(edit_field_t f)
@@ -319,6 +391,9 @@ static const char *field_alphabet(edit_field_t f)
             return ALPHA_PORT;
         case EDIT_DNS:
             return ALPHA_DNS;
+        case EDIT_HTTP_URL:
+        case EDIT_TLS_HOST:
+            return ALPHA_URL;
         case EDIT_NONE:
             break;
     }
@@ -352,6 +427,12 @@ static char *field_buf(edit_field_t f, size_t *cap)
         case EDIT_CALC_MASK:
             *cap = sizeof s_calc_mask - 1u;
             return s_calc_mask;
+        case EDIT_HTTP_URL:
+            *cap = sizeof s_http_url - 1u;
+            return s_http_url;
+        case EDIT_TLS_HOST:
+            *cap = sizeof s_tls_target - 1u;
+            return s_tls_target;
         case EDIT_NONE:
             break;
     }
@@ -378,6 +459,10 @@ static const char *field_title(edit_field_t f)
             return "Subnet address";
         case EDIT_CALC_MASK:
             return "Mask or prefix";
+        case EDIT_HTTP_URL:
+            return "URL / host";
+        case EDIT_TLS_HOST:
+            return "Host or host:port";
         case EDIT_NONE:
             break;
     }
@@ -403,6 +488,10 @@ static const char *field_token(edit_field_t f)
             return "calc ip";
         case EDIT_CALC_MASK:
             return "calc mask";
+        case EDIT_HTTP_URL:
+            return "http url";
+        case EDIT_TLS_HOST:
+            return "tls host";
         case EDIT_NONE:
             break;
     }
@@ -654,6 +743,7 @@ static void poll_connect(void)
         AKN_LOGI("nettool", "connected");
         s_mode = MODE_TOOLS;
         s_tools_row = 0u;
+        s_scroll = 0u;
         invalidate_all();
         return;
     }
@@ -795,6 +885,71 @@ static void dns_worker(void *ctx)
     publish_done();
 }
 
+static bool worker_cancel_cb(void *ctx)
+{
+    (void)ctx;
+    return worker_cancelled();
+}
+
+static void http_worker(void *ctx)
+{
+    (void)ctx;
+    s_http_stopped = false;
+    memset(&s_http_result, 0, sizeof s_http_result);
+    if (worker_cancelled()) {
+        s_http_stopped = true;
+        s_http_result.error = NET_HTTP_ERR_STOPPED;
+        publish_done();
+        return;
+    }
+    akn_net_http_request_t req;
+    memset(&req, 0, sizeof req);
+    (void)snprintf(req.host, sizeof req.host, "%s", s_http_request.host);
+    (void)snprintf(req.path, sizeof req.path, "%s", s_http_request.path);
+    req.port = s_http_request.port;
+    req.tls = s_http_request.tls;
+    req.method = s_http_request.method;
+    req.connect_timeout_ms = NET_HTTP_CONNECT_TIMEOUT_MS;
+    req.read_timeout_ms = NET_HTTP_READ_TIMEOUT_MS;
+    req.dns_timeout_ms = NET_DNS_TIMEOUT_MS;
+    akn_err_t e = akn_net_http_request(&req, worker_cancel_cb, NULL, &s_http_result);
+    if (e != AKN_OK && s_http_result.error == NET_HTTP_ERR_NONE) {
+        s_http_result.error = NET_HTTP_ERR_IO;
+    }
+    if (s_http_result.error == NET_HTTP_ERR_STOPPED) {
+        s_http_stopped = true;
+    }
+    publish_done();
+}
+
+static void tls_worker(void *ctx)
+{
+    (void)ctx;
+    s_tls_stopped = false;
+    memset(&s_tls_result, 0, sizeof s_tls_result);
+    if (worker_cancelled()) {
+        s_tls_stopped = true;
+        s_tls_result.error = NET_HTTP_ERR_STOPPED;
+        publish_done();
+        return;
+    }
+    akn_net_tls_request_t req;
+    memset(&req, 0, sizeof req);
+    (void)snprintf(req.host, sizeof req.host, "%s", s_tls_host);
+    req.port = s_tls_port;
+    req.connect_timeout_ms = NET_HTTP_CONNECT_TIMEOUT_MS;
+    req.read_timeout_ms = NET_HTTP_READ_TIMEOUT_MS;
+    req.dns_timeout_ms = NET_DNS_TIMEOUT_MS;
+    akn_err_t e = akn_net_tls_inspect(&req, worker_cancel_cb, NULL, &s_tls_result);
+    if (e != AKN_OK && s_tls_result.error == NET_HTTP_ERR_NONE) {
+        s_tls_result.error = NET_HTTP_ERR_IO;
+    }
+    if (s_tls_result.error == NET_HTTP_ERR_STOPPED) {
+        s_tls_stopped = true;
+    }
+    publish_done();
+}
+
 static bool start_job(akn_app_worker_fn fn)
 {
     atomic_store(&s_cancel, false);
@@ -922,6 +1077,112 @@ static void start_dns(void)
     }
 }
 
+static void cycle_http_method(void)
+{
+    s_http_method = s_http_method == NET_HTTP_METHOD_GET ? NET_HTTP_METHOD_HEAD
+                                                         : NET_HTTP_METHOD_GET;
+    AKN_LOGI("nettool", "http method=%s",
+             s_http_method == NET_HTTP_METHOD_GET ? "GET" : "HEAD");
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void http_confirm_done(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("nettool", "http cancelled");
+        invalidate_all();
+        return;
+    }
+    s_err[0] = '\0';
+    s_mode = MODE_HTTP_RUN;
+    s_scroll = 0u;
+    AKN_LOGI("nettool", "http start method=%s",
+             s_http_request.method == NET_HTTP_METHOD_GET ? "GET" : "HEAD");
+    invalidate_all();
+    if (!start_job(http_worker)) {
+        s_mode = MODE_HTTP_SETUP;
+        invalidate_all();
+    }
+}
+
+static void start_http(void)
+{
+    net_http_request_t parsed;
+    if (net_http_parse_url(s_http_url, &parsed) != AKN_OK) {
+        set_err("bad URL");
+        AKN_LOGW("nettool", "http refused: bad URL");
+        invalidate_all();
+        return;
+    }
+    parsed.method = s_http_method;
+    char reqbuf[NET_HTTP_REQ_MAX];
+    size_t reqlen = 0u;
+    if (net_http_build_request(&parsed, reqbuf, sizeof reqbuf, &reqlen) != AKN_OK) {
+        set_err("bad URL");
+        AKN_LOGW("nettool", "http refused: bad URL");
+        invalidate_all();
+        return;
+    }
+    s_http_request = parsed;
+    char target[72];
+    preview(target, sizeof target, s_http_url, 60u);
+    char msg[NET_DIALOG_MSG_MAX];
+    (void)snprintf(msg, sizeof msg, "%s %s\nauthorised endpoints only",
+                   s_http_method == NET_HTTP_METHOD_GET ? "GET" : "HEAD", target);
+    if (akn_ui_dialog_confirm("HTTP request", msg, http_confirm_done, NULL) != AKN_OK) {
+        set_err("dialog busy");
+        AKN_LOGW("nettool", "http refused: dialog busy");
+        invalidate_all();
+    }
+}
+
+static void tls_confirm_done(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("nettool", "tls cancelled");
+        invalidate_all();
+        return;
+    }
+    s_err[0] = '\0';
+    s_mode = MODE_TLS_RUN;
+    s_scroll = 0u;
+    AKN_LOGI("nettool", "tls start verify=inspection");
+    invalidate_all();
+    if (!start_job(tls_worker)) {
+        s_mode = MODE_TLS_SETUP;
+        invalidate_all();
+    }
+}
+
+static void start_tls(void)
+{
+    char host[NET_HTTP_HOST_MAX];
+    uint16_t port = 0u;
+    if (net_http_parse_host_port(s_tls_target, host, sizeof host, 443u, &port) != AKN_OK) {
+        set_err("bad host:port");
+        AKN_LOGW("nettool", "tls refused: bad host:port");
+        invalidate_all();
+        return;
+    }
+    (void)snprintf(s_tls_host, sizeof s_tls_host, "%s", host);
+    s_tls_port = port;
+    (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "%s:%u", host, (unsigned)port);
+    char target[72];
+    preview(target, sizeof target, s_fmt_tmp, 54u);
+    char msg[NET_DIALOG_MSG_MAX];
+    (void)snprintf(msg, sizeof msg,
+                   "inspect %s\ninspection: verification off\nauthorised endpoints only",
+                   target);
+    if (akn_ui_dialog_confirm("TLS inspect", msg, tls_confirm_done, NULL) != AKN_OK) {
+        set_err("dialog busy");
+        AKN_LOGW("nettool", "tls refused: dialog busy");
+        invalidate_all();
+    }
+}
+
 static void finish_job(void)
 {
     if (s_mode == MODE_PING_RUN) {
@@ -974,6 +1235,34 @@ static void finish_job(void)
         s_report.dns_err = s_dns_err;
         s_report.dns = s_dns_resp;
         s_mode = MODE_DNS_RESULT;
+        s_scroll = 0u;
+        invalidate_all();
+    } else if (s_mode == MODE_HTTP_RUN) {
+        build_http_lines();
+        if (s_http_stopped) {
+            AKN_LOGW("nettool", "http stopped");
+        } else if (s_http_result.error != NET_HTTP_ERR_NONE) {
+            AKN_LOGW("nettool", "http failed: %s", net_http_error_str(s_http_result.error));
+        } else {
+            AKN_LOGI("nettool", "http done status=%u bytes=%lu",
+                     (unsigned)s_http_result.response.status,
+                     (unsigned long)s_http_result.response.body_bytes);
+        }
+        s_mode = MODE_HTTP_RESULT;
+        s_scroll = 0u;
+        invalidate_all();
+    } else if (s_mode == MODE_TLS_RUN) {
+        build_tls_lines();
+        if (s_tls_stopped) {
+            AKN_LOGW("nettool", "tls stopped");
+        } else if (s_tls_result.error != NET_HTTP_ERR_NONE) {
+            AKN_LOGW("nettool", "tls failed: %s", net_http_error_str(s_tls_result.error));
+        } else {
+            AKN_LOGI("nettool", "tls done chain=%u key=%s verify=inspection",
+                     (unsigned)net_tls_chain_lines(&s_tls_result.info),
+                     net_tls_key_type_str(s_tls_result.info.leaf.key_type));
+        }
+        s_mode = MODE_TLS_RESULT;
         s_scroll = 0u;
         invalidate_all();
     }
@@ -1111,6 +1400,180 @@ static void preview(char *out, size_t n, const char *src, size_t max_chars)
     }
 }
 
+/* ---- HTTP / TLS result views ------------------------------------------------------------- */
+
+static void ui_line_add(char (*lines)[NET_UI_LINE_MAX], size_t *count, size_t max,
+                        const char *text)
+{
+    if (lines == NULL || count == NULL || text == NULL || *count >= max) {
+        return;
+    }
+    char tmp[NET_UI_LINE_MAX];
+    size_t o = 0u;
+    for (const char *p = text; *p != '\0' && o + 1u < sizeof tmp; p++) {
+        unsigned char c = (unsigned char)*p;
+        tmp[o++] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '.';
+    }
+    tmp[o] = '\0';
+    fit_cols(tmp, 36u);
+    (void)snprintf(lines[*count], NET_UI_LINE_MAX, "%s", tmp);
+    (*count)++;
+}
+
+static void build_http_lines(void)
+{
+    s_http_line_count = 0u;
+    if (s_http_stopped || s_http_result.error == NET_HTTP_ERR_STOPPED) {
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, "(stopped)");
+        return;
+    }
+    if (s_http_result.error != NET_HTTP_ERR_NONE) {
+        (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "failed: %s",
+                       net_http_error_str(s_http_result.error));
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, s_fmt_tmp);
+        return;
+    }
+    const net_http_response_t *r = &s_http_result.response;
+    if (net_http_format_status(r, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, s_fmt_tmp);
+    }
+    if (s_http_request.tls &&
+        net_tls_format_verify(false, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, s_fmt_tmp);
+    }
+    for (uint8_t i = 0u; i < r->header_count; i++) {
+        if (net_http_format_header(r, i, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+            ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, s_fmt_tmp);
+        }
+    }
+    bool head = s_http_request.method == NET_HTTP_METHOD_HEAD;
+    if (net_http_format_body_summary(r, head, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, s_fmt_tmp);
+    }
+    if (head || r->body_binary) {
+        if (r->body_binary) {
+            ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX,
+                        "(binary preview hidden)");
+        }
+        return;
+    }
+    size_t i = 0u;
+    while (i < r->body_len && s_http_line_count < NET_HTTP_LINES_MAX) {
+        char chunk[NET_UI_LINE_MAX];
+        size_t o = 0u;
+        while (i < r->body_len && r->body[i] != '\n' && o + 1u < 38u) {
+            unsigned char c = r->body[i++];
+            if (c == '\r') {
+                continue;
+            }
+            if (c == '\t') {
+                c = ' ';
+            }
+            chunk[o++] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '.';
+        }
+        if (i < r->body_len && r->body[i] == '\n') {
+            i++;
+        }
+        chunk[o] = '\0';
+        ui_line_add(s_http_lines, &s_http_line_count, NET_HTTP_LINES_MAX, chunk);
+    }
+}
+
+static void build_tls_lines(void)
+{
+    s_tls_line_count = 0u;
+    if (s_tls_stopped || s_tls_result.error == NET_HTTP_ERR_STOPPED) {
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, "(stopped)");
+        return;
+    }
+    if (s_tls_result.error != NET_HTTP_ERR_NONE) {
+        (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "failed: %s",
+                       net_http_error_str(s_tls_result.error));
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+        return;
+    }
+    const net_tls_info_t *info = &s_tls_result.info;
+    time_t now_t = time(NULL);
+    uint64_t now = now_t > 0 ? (uint64_t)now_t : 0u;
+    if (net_tls_format_summary(info, now, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+    }
+    if (net_tls_format_subject(&info->leaf, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        char line[NET_UI_LINE_MAX];
+        (void)snprintf(line, sizeof line, "subject: %.27s", s_fmt_tmp);
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, line);
+    }
+    if (net_tls_format_issuer(&info->leaf, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        char line[NET_UI_LINE_MAX];
+        (void)snprintf(line, sizeof line, "issuer: %.27s", s_fmt_tmp);
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, line);
+    }
+    char t1[32];
+    char t2[32];
+    if (net_tls_format_time(&info->leaf.not_before, t1, sizeof t1) == AKN_OK &&
+        net_tls_format_time(&info->leaf.not_after, t2, sizeof t2) == AKN_OK) {
+        (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "valid %s .. %s", t1, t2);
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+    } else {
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, "valid unknown");
+    }
+    (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "expiry: %s",
+                   net_tls_validity_str(net_tls_check_validity(&info->leaf, now)));
+    ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+    if (net_tls_format_san(&info->leaf, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        char line[NET_UI_LINE_MAX];
+        (void)snprintf(line, sizeof line, "san: %.31s", s_fmt_tmp);
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, line);
+    }
+    if (net_tls_format_key(&info->leaf, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+        char line[NET_UI_LINE_MAX];
+        (void)snprintf(line, sizeof line, "key: %.31s", s_fmt_tmp);
+        ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, line);
+    }
+    size_t chain = net_tls_chain_lines(info);
+    (void)snprintf(s_fmt_tmp, sizeof s_fmt_tmp, "chain %u:", (unsigned)chain);
+    ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+    for (size_t i = 0u; i < chain; i++) {
+        if (net_tls_format_chain_line(info, i, s_fmt_tmp, sizeof s_fmt_tmp) == AKN_OK) {
+            ui_line_add(s_tls_lines, &s_tls_line_count, NET_TLS_LINES_MAX, s_fmt_tmp);
+        }
+    }
+}
+
+static void http_status_text(char *out, size_t n)
+{
+    if (out == NULL || n == 0u) {
+        return;
+    }
+    if (s_http_stopped || s_http_result.error == NET_HTTP_ERR_STOPPED) {
+        (void)snprintf(out, n, "stopped");
+    } else if (s_http_result.error != NET_HTTP_ERR_NONE) {
+        (void)snprintf(out, n, "failed: %s", net_http_error_str(s_http_result.error));
+    } else {
+        const net_http_response_t *r = &s_http_result.response;
+        char sum[48];
+        if (net_http_format_body_summary(r, s_http_request.method == NET_HTTP_METHOD_HEAD, sum,
+                                         sizeof sum) != AKN_OK) {
+            sum[0] = '\0';
+        }
+        (void)snprintf(out, n, "done %u %s", (unsigned)r->status, sum);
+    }
+}
+
+static void tls_status_text(char *out, size_t n)
+{
+    if (out == NULL || n == 0u) {
+        return;
+    }
+    if (s_tls_stopped || s_tls_result.error == NET_HTTP_ERR_STOPPED) {
+        (void)snprintf(out, n, "stopped");
+    } else if (s_tls_result.error != NET_HTTP_ERR_NONE) {
+        (void)snprintf(out, n, "failed: %s", net_http_error_str(s_tls_result.error));
+    } else if (net_tls_format_verify(false, out, n) != AKN_OK) {
+        (void)snprintf(out, n, "verify: not verified (inspection)");
+    }
+}
+
 /* ---- renderers --------------------------------------------------------------------------- */
 
 static void render_connect(gfx_surface_t *s)
@@ -1158,8 +1621,8 @@ static void render_connecting(gfx_surface_t *s)
 static void render_tools(gfx_surface_t *s)
 {
     static const char *const k_labels[TOOL_ROWS] = {
-        "Status", "Ping sweep", "ARP table",  "Port scan",
-        "DNS lookup", "Subnet calc", "Save results", "Disconnect",
+        "Status",    "Ping sweep", "ARP table",   "Port scan", "DNS lookup",
+        "HTTP GET/HEAD", "TLS inspect", "Subnet calc", "Save results", "Disconnect",
     };
     char status[20];
     if (s_connected && s_ip_str[0] != '\0') {
@@ -1167,8 +1630,13 @@ static void render_tools(gfx_surface_t *s)
     } else {
         (void)snprintf(status, sizeof status, "disconnected");
     }
+    size_t vis = tools_visible_rows();
     for (size_t i = 0u; i < TOOL_ROWS; i++) {
-        draw_row(s, i, k_labels[i], i == TOOL_ROW_STATUS ? status : NULL, i == s_tools_row);
+        if (i < s_scroll || i >= s_scroll + vis) {
+            continue;
+        }
+        size_t row = i - s_scroll;
+        draw_row(s, row, k_labels[i], i == TOOL_ROW_STATUS ? status : NULL, i == s_tools_row);
     }
     draw_footer(s, "single radio: STA only", "no Wi-Fi attack apps at once");
 }
@@ -1389,6 +1857,115 @@ static void render_dns_result(gfx_surface_t *s)
     draw_footer(s, "UP/DN scroll", "OK/BACK tools");
 }
 
+static void render_http_setup(gfx_surface_t *s)
+{
+    char pv[24];
+    preview(pv, sizeof pv, s_http_url, 14u);
+    draw_row(s, HTTP_ROW_URL, "URL / host", pv, s_setup_row == HTTP_ROW_URL);
+    draw_row(s, HTTP_ROW_METHOD, "Method",
+             s_http_method == NET_HTTP_METHOD_GET ? "GET" : "HEAD",
+             s_setup_row == HTTP_ROW_METHOD);
+    draw_row(s, HTTP_ROW_SEND, "Request", "OK", s_setup_row == HTTP_ROW_SEND);
+    if (s_err[0] != '\0') {
+        char line[48];
+        (void)snprintf(line, sizeof line, "%s", s_err);
+        fit_cols(line, 36u);
+        (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 92, line, AKN_THEME_ERROR,
+                       AKN_THEME_BG, true);
+    }
+    draw_footer(s, "authorised endpoints only", "BACK tools");
+}
+
+static void render_http_run(gfx_surface_t *s)
+{
+    char line[48];
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 20, "HTTP REQUEST", AKN_THEME_ACCENT,
+                   AKN_THEME_BG, true);
+    (void)snprintf(line, sizeof line, "method %s  tls %u",
+                   s_http_request.method == NET_HTTP_METHOD_GET ? "GET" : "HEAD",
+                   (unsigned)(s_http_request.tls ? 1u : 0u));
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 32, line, AKN_THEME_FG, AKN_THEME_BG,
+                   true);
+    char full[160];
+    (void)snprintf(full, sizeof full, "host %s:%u", s_http_request.host,
+                   (unsigned)s_http_request.port);
+    preview(line, sizeof line, full, 34u);
+    fit_cols(line, 36u);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 44, line, AKN_THEME_FG, AKN_THEME_BG,
+                   true);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 56, "waiting...  BACK stops",
+                   AKN_THEME_FG, AKN_THEME_BG, true);
+}
+
+static void render_http_result(gfx_surface_t *s)
+{
+    char status[44];
+    http_status_text(status, sizeof status);
+    draw_list_header(s, "HTTP RESULT", status);
+    if (s_http_line_count == 0u) {
+        draw_list_line(s, 0u, "(no response)");
+    }
+    for (size_t row = 0u; row < LIST_MAX_ROWS; row++) {
+        size_t idx = s_scroll + row;
+        if (idx >= s_http_line_count) {
+            break;
+        }
+        draw_list_line(s, row, s_http_lines[idx]);
+    }
+    draw_footer(s, "UP/DN scroll", "OK/BACK tools");
+}
+
+static void render_tls_setup(gfx_surface_t *s)
+{
+    char pv[24];
+    preview(pv, sizeof pv, s_tls_target, 14u);
+    draw_row(s, TLS_ROW_HOST, "Host:port", pv, s_setup_row == TLS_ROW_HOST);
+    draw_row(s, TLS_ROW_START, "Inspect", "OK", s_setup_row == TLS_ROW_START);
+    if (s_err[0] != '\0') {
+        char line[48];
+        (void)snprintf(line, sizeof line, "%s", s_err);
+        fit_cols(line, 36u);
+        (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 68, line, AKN_THEME_ERROR,
+                       AKN_THEME_BG, true);
+    }
+    draw_footer(s, "authorised endpoints only", "no trust changes");
+}
+
+static void render_tls_run(gfx_surface_t *s)
+{
+    char line[48];
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 20, "TLS INSPECT", AKN_THEME_ACCENT,
+                   AKN_THEME_BG, true);
+    char full[160];
+    (void)snprintf(full, sizeof full, "host %s:%u", s_tls_host, (unsigned)s_tls_port);
+    preview(line, sizeof line, full, 34u);
+    fit_cols(line, 36u);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 32, line, AKN_THEME_FG, AKN_THEME_BG,
+                   true);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 44, "handshaking...", AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, 56, "BACK stops", AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+}
+
+static void render_tls_result(gfx_surface_t *s)
+{
+    char status[44];
+    tls_status_text(status, sizeof status);
+    draw_list_header(s, "TLS RESULT", status);
+    if (s_tls_line_count == 0u) {
+        draw_list_line(s, 0u, "(no certificate)");
+    }
+    for (size_t row = 0u; row < LIST_MAX_ROWS; row++) {
+        size_t idx = s_scroll + row;
+        if (idx >= s_tls_line_count) {
+            break;
+        }
+        draw_list_line(s, row, s_tls_lines[idx]);
+    }
+    draw_footer(s, "UP/DN scroll", "OK/BACK tools");
+}
+
 static void render_subnet(gfx_surface_t *s)
 {
     char pv[24];
@@ -1460,6 +2037,18 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
         render_dns_run(s);
     } else if (s_mode == MODE_DNS_RESULT) {
         render_dns_result(s);
+    } else if (s_mode == MODE_HTTP_SETUP) {
+        render_http_setup(s);
+    } else if (s_mode == MODE_HTTP_RUN) {
+        render_http_run(s);
+    } else if (s_mode == MODE_HTTP_RESULT) {
+        render_http_result(s);
+    } else if (s_mode == MODE_TLS_SETUP) {
+        render_tls_setup(s);
+    } else if (s_mode == MODE_TLS_RUN) {
+        render_tls_run(s);
+    } else if (s_mode == MODE_TLS_RESULT) {
+        render_tls_result(s);
     } else if (s_mode == MODE_SUBNET) {
         render_subnet(s);
     }
@@ -1506,6 +2095,18 @@ static void tools_activate(void)
             s_setup_row = 0u;
             s_err[0] = '\0';
             s_mode = MODE_DNS_SETUP;
+            invalidate_all();
+            break;
+        case TOOL_ROW_HTTP:
+            s_setup_row = 0u;
+            s_err[0] = '\0';
+            s_mode = MODE_HTTP_SETUP;
+            invalidate_all();
+            break;
+        case TOOL_ROW_TLS:
+            s_setup_row = 0u;
+            s_err[0] = '\0';
+            s_mode = MODE_TLS_SETUP;
             invalidate_all();
             break;
         case TOOL_ROW_SUBNET:
@@ -1558,6 +2159,20 @@ static void setup_activate(void)
         } else if (s_setup_row == DNS_ROW_LOOKUP) {
             start_dns();
         }
+    } else if (s_mode == MODE_HTTP_SETUP) {
+        if (s_setup_row == HTTP_ROW_URL) {
+            editor_open(EDIT_HTTP_URL, MODE_HTTP_SETUP);
+        } else if (s_setup_row == HTTP_ROW_METHOD) {
+            cycle_http_method();
+        } else if (s_setup_row == HTTP_ROW_SEND) {
+            start_http();
+        }
+    } else if (s_mode == MODE_TLS_SETUP) {
+        if (s_setup_row == TLS_ROW_HOST) {
+            editor_open(EDIT_TLS_HOST, MODE_TLS_SETUP);
+        } else if (s_setup_row == TLS_ROW_START) {
+            start_tls();
+        }
     } else if (s_mode == MODE_SUBNET) {
         if (s_calc_row == 0u) {
             editor_open(EDIT_CALC_IP, MODE_SUBNET);
@@ -1583,6 +2198,12 @@ static size_t mode_row_count(void)
     }
     if (s_mode == MODE_DNS_SETUP) {
         return DNS_ROWS;
+    }
+    if (s_mode == MODE_HTTP_SETUP) {
+        return HTTP_ROWS;
+    }
+    if (s_mode == MODE_TLS_SETUP) {
+        return TLS_ROWS;
     }
     if (s_mode == MODE_SUBNET) {
         return 2u;
@@ -1626,24 +2247,32 @@ static size_t mode_list_count(void)
     if (s_mode == MODE_DNS_RESULT) {
         return dns_result_count();
     }
+    if (s_mode == MODE_HTTP_RESULT) {
+        return s_http_line_count;
+    }
+    if (s_mode == MODE_TLS_RESULT) {
+        return s_tls_line_count;
+    }
     return 0u;
 }
 
 static bool is_list_mode(void)
 {
     return s_mode == MODE_PING_RESULT || s_mode == MODE_ARP || s_mode == MODE_PORT_RESULT ||
-           s_mode == MODE_DNS_RESULT;
+           s_mode == MODE_DNS_RESULT || s_mode == MODE_HTTP_RESULT ||
+           s_mode == MODE_TLS_RESULT;
 }
 
 static bool is_run_mode(void)
 {
-    return s_mode == MODE_PING_RUN || s_mode == MODE_PORT_RUN || s_mode == MODE_DNS_RUN;
+    return s_mode == MODE_PING_RUN || s_mode == MODE_PORT_RUN || s_mode == MODE_DNS_RUN ||
+           s_mode == MODE_HTTP_RUN || s_mode == MODE_TLS_RUN;
 }
 
 static bool is_setup_mode(void)
 {
     return s_mode == MODE_PING_SETUP || s_mode == MODE_PORT_SETUP || s_mode == MODE_DNS_SETUP ||
-           s_mode == MODE_SUBNET;
+           s_mode == MODE_HTTP_SETUP || s_mode == MODE_TLS_SETUP || s_mode == MODE_SUBNET;
 }
 
 static void back_from_screen(void)
@@ -1652,6 +2281,7 @@ static void back_from_screen(void)
         s_mode = MODE_TOOLS;
         s_err[0] = '\0';
         s_scroll = 0u;
+        tools_ensure_visible();
         invalidate_all();
     }
 }
@@ -1750,6 +2380,9 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                 } else {
                     *row = (*row + count - 1u) % count;
                 }
+                if (s_mode == MODE_TOOLS) {
+                    tools_ensure_visible();
+                }
                 akn_buzzer_click();
                 invalidate_all();
             }
@@ -1762,6 +2395,8 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
         }
         if (s_mode == MODE_DNS_SETUP && s_setup_row == DNS_ROW_TYPE) {
             cycle_dns_type();
+        } else if (s_mode == MODE_HTTP_SETUP && s_setup_row == HTTP_ROW_METHOD) {
+            cycle_http_method();
         } else {
             akn_buzzer_reject();
         }
@@ -1804,6 +2439,16 @@ static akn_err_t app_on_start(void **state)
     (void)snprintf(s_dns_name, sizeof s_dns_name, "example.com");
     (void)snprintf(s_calc_ip, sizeof s_calc_ip, "192.168.1.10");
     (void)snprintf(s_calc_mask, sizeof s_calc_mask, "255.255.255.0");
+    (void)snprintf(s_http_url, sizeof s_http_url, "http://192.168.1.1/");
+    (void)snprintf(s_tls_target, sizeof s_tls_target, "192.168.1.1:443");
+    s_http_method = NET_HTTP_METHOD_GET;
+    s_http_stopped = false;
+    s_tls_stopped = false;
+    memset(&s_http_request, 0, sizeof s_http_request);
+    memset(&s_http_result, 0, sizeof s_http_result);
+    memset(&s_tls_result, 0, sizeof s_tls_result);
+    s_http_line_count = 0u;
+    s_tls_line_count = 0u;
     s_dns_type = NET_DNS_A;
     s_calc_valid = false;
     s_job_stopped = false;

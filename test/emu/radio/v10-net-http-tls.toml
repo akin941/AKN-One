@@ -1,0 +1,53 @@
+# AKN-0017 on the radio test image (ADR-0066): the Network Toolkit pure cores plus the
+# fake station/socket port (test/emu/radio_image/components/akn_net_toolkit) answer one
+# canned HTTP 200 response and one canned certificate chain. The scenario opens Net:
+# Toolkit (one UP from About wraps to the last app), confirms the STA connect, runs the
+# HTTP GET tool (method/URL confirm, 200 + 5-byte body) and the TLS inspect tool
+# (host:port confirm, chain + key summary, verify=inspection), then leaves the app and
+# closes the station. Integration evidence only: no sockets, DNS or TLS handshake are
+# modelled; the real endpoint is HIL. No host, URL, subject or SAN is printed on the
+# console.
+name = "emu-v10-net-http-tls"
+image = "radio"
+end_ms = 8000
+presses = [
+    { key = "UP", at_ms = 400, hold_ms = 60 },    # wrap to Net: Toolkit (last app)
+    { key = "OK", at_ms = 700, hold_ms = 60 },    # open the app
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # SSID -> Password
+    { key = "DOWN", at_ms = 1150, hold_ms = 60 }, # Password -> Connect
+    { key = "OK", at_ms = 1300, hold_ms = 60 },   # Connect confirm dialog
+    { key = "OK", at_ms = 1600, hold_ms = 60 },   # confirm connect
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 }, # Ping sweep
+    { key = "DOWN", at_ms = 2450, hold_ms = 60 }, # ARP table
+    { key = "DOWN", at_ms = 2600, hold_ms = 60 }, # Port scan
+    { key = "DOWN", at_ms = 2750, hold_ms = 60 }, # DNS lookup
+    { key = "DOWN", at_ms = 2900, hold_ms = 60 }, # HTTP GET/HEAD
+    { key = "OK", at_ms = 3100, hold_ms = 60 },   # HTTP setup
+    { key = "DOWN", at_ms = 3300, hold_ms = 60 }, # Method
+    { key = "DOWN", at_ms = 3450, hold_ms = 60 }, # Request
+    { key = "OK", at_ms = 3600, hold_ms = 60 },   # HTTP request dialog
+    { key = "OK", at_ms = 3900, hold_ms = 60 },   # confirm request
+    { key = "BACK", at_ms = 4500, hold_ms = 60 }, # result -> tools row 5
+    { key = "DOWN", at_ms = 4700, hold_ms = 60 }, # TLS inspect
+    { key = "OK", at_ms = 4900, hold_ms = 60 },   # TLS setup
+    { key = "DOWN", at_ms = 5100, hold_ms = 60 }, # Inspect
+    { key = "OK", at_ms = 5300, hold_ms = 60 },   # TLS confirm dialog
+    { key = "OK", at_ms = 5600, hold_ms = 60 },   # confirm inspect
+    { key = "BACK", at_ms = 6200, hold_ms = 60 }, # result -> tools
+    { key = "BACK", at_ms = 6500, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=36 "Net: Toolkit"',
+    "app: start nettool",
+    "nettool: connected",
+    "nettool: http start method=GET",
+    "emu-net: http method=GET tls=0 status=200",
+    "nettool: http done status=200 bytes=5",
+    "nettool: tls start verify=inspection",
+    "emu-net: tls chain=2 verify=inspection",
+    "nettool: tls done chain=2 key=RSA verify=inspection",
+    "emu-net: close opens=1 closes=1",
+    "nettool: closed",
+    "app: stop nettool",
+]
+forbid = [ "192.168.1.1", "example.com", "http://", "task_wdt", "did not come up" ]

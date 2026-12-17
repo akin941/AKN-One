@@ -492,9 +492,24 @@ single-radio STA-only limit, shows state/errors/IP, offers ping sweep (≤ /24, 
 DNS A/AAAA/PTR (3 s) and a subnet calculator, and saves `captures/net_NNNN.txt` in the
 documented format (`docs/net-format.md`). Operations have counters and a stop path; leaving
 the app or disconnecting returns the radio to idle. Host tests cover the cores and the UI
-(including 240×240); the radio emulator image has a fake station/socket seam. HIL on an
-owned lab AP/subnet remains the gate and was not run; HTTP client and TLS inspection are
-AKN-0017.
+(including 240×240); the radio emulator image has a fake station/socket seam.
+
+**Delivered remainder (AKN-0017, ADR-0066).** The same component and port add a pure bounded
+HTTP core (URL/host:port parsing, GET/HEAD request building with `Host`, `User-Agent:
+AKN-ONE/1` and `Connection: close`, response status/header parsing, Content-Length and simple
+chunked decoding with the honest `chunked (preview only)` bound, 512-byte preview, binary and
+long-body markers, error classification) and a pure TLS metadata formatter (subject CN/O/OU,
+issuer, validity with expired/not-yet-valid/clock-unknown state, SAN DNS, RSA/EC key type and
+bits, header summary and chain summary). `port/net_toolkit_port.c` serves plain HTTP over TCP
+and HTTPS through an mbedTLS client with SNI and verification disabled in inspection posture
+(no CA chain, no trust-store write; the screen states `verify: not verified (inspection)`),
+uses the existing DNS codec, bounds connect/read at 5 s and DNS at 3 s, and cancels in 100 ms
+I/O slices. The app adds `HTTP GET/HEAD` and `TLS inspect` tools with `authorised endpoints
+only` confirmations, stop paths, error labels and scrollable results; the console log stays
+free of hosts, URLs, headers, bodies, subjects and SANs. Host tests cover vectors, truncation/
+chunked/binary/fuzz-style bounds, formatting, UI and 240×240 screens; the radio emulator fake
+seam answers canned HTTP/TLS results and the `v10-net-http-tls` scenario passes. HIL on an
+owned lab AP/subnet and local HTTP/HTTPS endpoint remains the physical gate and was not run.
 
 **Goal.** Station-mode connect plus ping sweep, ARP table, TCP port scan, DNS lookup, HTTP
 client, TLS certificate inspection and subnet calculator.

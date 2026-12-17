@@ -812,7 +812,30 @@ plus unit tests are updated; the radio emulator image builds, and `check_emu_ima
 kit Docker builds and `scripts/check.sh` pass (163/163 host tests); `scripts/check_radio_policy.py`
 and `scripts/check_layers.py` have new unit tests for the station call set and the L3
 classification. HIL on an owned lab AP/subnet (connect, ping sweep, ARP, port scan, DNS
-against real hosts) remains the physical gate and was not run; HTTP/TLS are AKN-0017.
+against real hosts) remains the physical gate and was not run.
+
+AKN-0017 (ADR-0066) delivers the HTTP client and TLS certificate inspector on the same
+component and port. `test_net_http_tls` covers URL/bare-host and host:port parsing, GET/HEAD
+request vectors (Host, `User-Agent: AKN-ONE/1`, `Connection: close`, CR/LF injection and
+size bounds), response status/header vectors, Content-Length, LF-only and case-insensitive
+headers, chunked decode and the honest `chunked (preview only)` bound, binary header/body
+marking, 512-byte preview/truncation, incomplete/EOF cases, conflicting Content-Length,
+header-list truncation, every prefix of a valid response and a deterministic fuzz loop, plus
+TLS metadata formatting (subject/issuer CN/O/OU, time format, valid/expired/not-yet-valid/
+clock-unknown validity, SAN list/truncation, RSA/EC/unknown key, summary, verify label and
+chain lines/summary). `test_ui_net_toolkit` and `test_ui_narrow_net_toolkit` cover the two
+new tools end to end: URL/host editors, GET/HEAD toggle, `authorised endpoints only`
+confirmation dialogs, HTTP result lines (status/headers/size/body preview), TLS result lines
+(`verify: not verified (inspection)`, subject/issuer/validity/expiry/SAN/key/chain), stop
+paths, timeout/TLS error classification, no endpoint/content identifiers in console logs, and
+the 240×240 screens with the scrolling tools list. The radio emulator image fake seam adds
+canned HTTP/TLS answers and `v10-net-http-tls` was executed and passed (integration only — the
+fake models no sockets, DNS or TLS handshake). Production, kit and radio-emulator Docker
+builds and `scripts/check.sh` pass (164/164 host tests); `scripts/check_radio_policy.py`
+extends its pure-core header lock to mbedTLS/PSA and confines TLS client calls to
+`akn_net_toolkit/port`. HIL against an owned local HTTP/HTTPS endpoint (real DNS, TCP, TLS
+handshake and certificate parsing) remains the physical gate and was not run; no real
+endpoint was contacted.
 
 ---
 

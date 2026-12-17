@@ -12,6 +12,8 @@
 #include <stdint.h>
 #include "akn_err.h"
 #include "net_dns_codec.h"
+#include "net_http.h"
+#include "net_tls_fmt.h"
 
 #define AKN_NET_SSID_MAX     32u
 #define AKN_NET_PASSWORD_MAX 64u /* incl. NUL */
@@ -91,3 +93,66 @@ akn_err_t akn_net_dns_lookup(const char *name, net_dns_type_t type, uint32_t tim
 
 /* DNS server used for lookups (host order), 0 when none. */
 uint32_t akn_net_dns_server(void);
+
+/* ---- HTTP client and TLS certificate inspection (AKN-0017, ADR-0066) --------- */
+
+/* Polled between I/O slices; true asks the port to stop promptly. */
+typedef bool (*akn_net_cancel_fn)(void *ctx);
+
+typedef struct {
+    char host[NET_HTTP_HOST_MAX]; /* hostname or dotted IPv4 */
+    char path[NET_HTTP_PATH_MAX]; /* "/" or "/..." */
+    uint16_t port;
+    bool tls;                     /* HTTPS through mbedTLS (no verification) */
+    net_http_method_t method;
+    uint32_t connect_timeout_ms;  /* 100..15000 */
+    uint32_t read_timeout_ms;     /* 100..15000 (bounded read/handshake total) */
+    uint32_t dns_timeout_ms;      /* 100..10000 */
+} akn_net_http_request_t;
+
+typedef struct {
+    net_http_error_t error;       /* NET_HTTP_ERR_NONE on a parsed response */
+    net_http_response_t response;
+    uint32_t elapsed_ms;
+} akn_net_http_result_t;
+
+/*
+ * Bounded HTTP/HTTPS request on the open station. Resolves host with the
+ * component's DNS codec (IPv4 literals skip DNS), opens a TCP connection,
+ * optionally performs an mbedTLS handshake with SNI and verification
+ * disabled (inspection posture: no CA trust store changes; callers report
+ * "verify: not verified (inspection)"), sends one GET/HEAD with
+ * Connection: close and parses the response with net_http_parse_response.
+ * Connect, read and DNS are bounded by their timeouts; cancel is polled in
+ * 100 ms I/O slices and yields NET_HTTP_ERR_STOPPED. Operationally the
+ * function fills out->error and returns AKN_OK; AKN_ERR_INVALID_ARG only for
+ * bad arguments.
+ */
+akn_err_t akn_net_http_request(const akn_net_http_request_t *req, akn_net_cancel_fn cancel,
+                               void *cancel_ctx, akn_net_http_result_t *out);
+
+typedef struct {
+    char host[NET_HTTP_HOST_MAX];
+    uint16_t port;               /* default 443 for the TLS tool */
+    uint32_t connect_timeout_ms; /* 100..15000 */
+    uint32_t read_timeout_ms;    /* 100..15000 (handshake bound) */
+    uint32_t dns_timeout_ms;     /* 100..10000 */
+} akn_net_tls_request_t;
+
+typedef struct {
+    net_http_error_t error; /* DNS/connect/timeout/TLS/stopped/no conn/none */
+    net_tls_info_t info;
+    uint32_t elapsed_ms;
+} akn_net_tls_result_t;
+
+/*
+ * TLS certificate inspection of host:port on the open station: resolve with
+ * the DNS codec, TCP connect, mbedTLS client handshake with SNI and
+ * MBEDTLS_SSL_VERIFY_NONE (inspection only — no trust store reads/writes and
+ * no certificate installation; the result reports verify: not verified
+ * (inspection)), then extract bounded leaf metadata (subject, issuer,
+ * validity, SAN DNS names, key type/bits) and the chain summary into
+ * out->info. Bounded by the timeouts and cancellable in 100 ms slices.
+ */
+akn_err_t akn_net_tls_inspect(const akn_net_tls_request_t *req, akn_net_cancel_fn cancel,
+                              void *cancel_ctx, akn_net_tls_result_t *out);

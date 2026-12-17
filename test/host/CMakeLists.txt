@@ -1415,7 +1415,9 @@ set(NET_TOOLKIT_CORES
     ${AKN_COMPONENTS}/akn_net_toolkit/net_conn.c
     ${AKN_COMPONENTS}/akn_net_toolkit/net_op.c
     ${AKN_COMPONENTS}/akn_net_toolkit/net_fmt.c
-    ${AKN_COMPONENTS}/akn_net_toolkit/net_report.c)
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_report.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_http.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_tls_fmt.c)
 add_executable(run_net_toolkit_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_net_toolkit.c
     ${NET_TOOLKIT_CORES}
@@ -1427,6 +1429,22 @@ target_compile_options(run_net_toolkit_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_net_toolkit_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_net_toolkit_tests PRIVATE unity)
 add_test(NAME akn_net_toolkit_tests COMMAND run_net_toolkit_tests)
+
+# akn_net_toolkit pure HTTP/TLS cores (AKN-0017, ADR-0066): URL/request
+# build, response parsing/preview/chunked/fuzz bounds and TLS metadata
+# formatting (subject/issuer/validity/SAN/key/summary/chain).
+add_executable(run_net_http_tls_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_net_http_tls.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_http.c
+    ${AKN_COMPONENTS}/akn_net_toolkit/net_tls_fmt.c
+    ${AKN_COMPONENTS}/akn_err/akn_err.c
+)
+target_include_directories(run_net_http_tls_tests PRIVATE ${NET_TOOLKIT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_net_http_tls_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_net_http_tls_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_net_http_tls_tests PRIVATE unity)
+add_test(NAME akn_net_http_tls_tests COMMAND run_net_http_tls_tests)
 
 # The real Network Toolkit app on the host UI test port (AKN-0016): the fake
 # lwIP/esp_wifi port drives connect/errors/ping/ARP/TCP/DNS/subnet and the

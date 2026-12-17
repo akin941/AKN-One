@@ -141,3 +141,9 @@ CONFIG_TINYUSB_DEBUG_LEVEL=0
 # keyboard (akn_usb_transport) or the volume (akn_usb_msc), never both, and never at boot.
 CONFIG_TINYUSB_MSC_ENABLED=y
 CONFIG_TINYUSB_MSC_BUFSIZE=512
+
+# --- TLS certificate inspection (AKN-0017, ADR-0066) ---------------------
+# The Network Toolkit TLS inspector keeps the peer certificate after the
+# handshake so it can read the leaf metadata and chain (mbedtls_ssl_get_peer_cert);
+# verification stays off in inspection mode and no trust store is written.
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=y

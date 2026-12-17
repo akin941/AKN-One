@@ -260,8 +260,8 @@ static void test_ping_arp_save_and_stop(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("nettool: arp entries=2"));
     press(AKN_KEY_BACK); /* back to tools */
 
-    /* Save report (row 6) to captures/net_0001.txt. */
-    for (int i = 0; i < 4; i++) {
+    /* Save report (row 8) to captures/net_0001.txt. */
+    for (int i = 0; i < 6; i++) {
         press(AKN_KEY_DOWN);
     }
     ui_port_log_clear();
@@ -277,8 +277,8 @@ static void test_ping_arp_save_and_stop(void)
     TEST_ASSERT_NOT_NULL(strstr(saved, "entry 192.168.1.1 00:11:22:33:44:55\n"));
 
     /* Stop path: the worker stops after two probes. */
-    for (int i = 0; i < 5; i++) {
-        press(AKN_KEY_UP); /* row 6 -> row 1 */
+    for (int i = 0; i < 7; i++) {
+        press(AKN_KEY_UP); /* row 8 -> row 1 */
     }
     press(AKN_KEY_OK); /* Ping setup (row resets to Subnet) */
     press(AKN_KEY_DOWN); /* Start sweep */
@@ -401,7 +401,9 @@ static void test_port_dns_subnet_and_storage(void)
     press(AKN_KEY_OK); /* result -> tools row 4 */
 
     /* Subnet calculator: default from the connected address/prefix. */
-    press(AKN_KEY_DOWN); /* row 5: Subnet calc */
+    for (int i = 0; i < 3; i++) {
+        press(AKN_KEY_DOWN); /* row 4 -> row 7: Subnet calc */
+    }
     press(AKN_KEY_OK);
     /* Invalid mask: change the last digit of 255.255.255.0 to 1. */
     press(AKN_KEY_DOWN); /* Mask row */
@@ -416,7 +418,7 @@ static void test_port_dns_subnet_and_storage(void)
     press(AKN_KEY_BACK);
     press(AKN_KEY_BACK); /* back to tools row 5 */
 
-    /* Save report (row 6) with the subnet section. */
+    /* Save report (row 8) with the subnet section. */
     press(AKN_KEY_DOWN);
     ui_port_log_clear();
     press(AKN_KEY_OK);
@@ -452,11 +454,166 @@ static void test_port_dns_subnet_and_storage(void)
     assert_no_identifiers();
 }
 
+
+static void http_fake_ok(akn_net_http_result_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->error = NET_HTTP_ERR_NONE;
+    r->response.status = 200;
+    (void)snprintf(r->response.reason, sizeof r->response.reason, "OK");
+    r->response.header_count = 2u;
+    (void)snprintf(r->response.headers[0], sizeof r->response.headers[0],
+                   "Content-Type: text/plain");
+    (void)snprintf(r->response.headers[1], sizeof r->response.headers[1],
+                   "Content-Length: 5");
+    r->response.has_content_length = true;
+    r->response.content_length = 5u;
+    memcpy(r->response.body, "hello", 5u);
+    r->response.body_len = 5u;
+    r->response.body_bytes = 5u;
+    r->response.body_complete = true;
+}
+
+static void tls_fake_ok(akn_net_tls_result_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->error = NET_HTTP_ERR_NONE;
+    r->info.verify_skipped = true;
+    (void)snprintf(r->info.leaf.subject_cn, sizeof r->info.leaf.subject_cn, "cert.lab");
+    (void)snprintf(r->info.leaf.issuer_cn, sizeof r->info.leaf.issuer_cn, "issuer.lab");
+    r->info.leaf.not_before =
+        (net_tls_time_t){.present = true, .year = 2000, .mon = 1, .day = 1,
+                         .hour = 0, .min = 0, .sec = 0};
+    r->info.leaf.not_after =
+        (net_tls_time_t){.present = true, .year = 2099, .mon = 1, .day = 1,
+                         .hour = 0, .min = 0, .sec = 0};
+    r->info.leaf.san_count = 1u;
+    (void)snprintf(r->info.leaf.san_dns[0], sizeof r->info.leaf.san_dns[0], "san.lab");
+    r->info.leaf.key_type = NET_TLS_KEY_RSA;
+    r->info.leaf.key_bits = 2048u;
+    r->info.chain_count = 1u;
+    (void)snprintf(r->info.chain[0].subject_cn, sizeof r->info.chain[0].subject_cn,
+                   "issuer.lab");
+}
+
+static void test_http_and_tls_tools(void)
+{
+    begin();
+    connect_now();
+
+    /* Tools row 5: HTTP GET/HEAD. URL editor, method toggle, dialog cancel. */
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* URL editor */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: edit http url"));
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http url len=19"));
+    press(AKN_KEY_DOWN); /* Method */
+    press(AKN_KEY_OK);   /* GET -> HEAD */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http method=HEAD"));
+    press(AKN_KEY_DOWN); /* Request */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"HTTP request\""));
+    press(AKN_KEY_BACK); /* cancel */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http cancelled"));
+    TEST_ASSERT_EQUAL_INT(0, ui_port_net_toolkit_http_requests());
+
+    /* Confirm HEAD with a canned 200 response. */
+    akn_net_http_result_t hr;
+    http_fake_ok(&hr);
+    ui_port_net_toolkit_set_http(&hr, AKN_OK);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"HTTP request\""));
+    draw_dialog_confirm();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http start method=HEAD"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http done status=200 bytes=5"));
+    TEST_ASSERT_EQUAL_INT(1, ui_port_net_toolkit_http_requests());
+    TEST_ASSERT_EQUAL(NET_HTTP_METHOD_HEAD, ui_port_net_toolkit_last_http_method());
+    TEST_ASSERT_EQUAL_STRING("192.168.1.1", ui_port_net_toolkit_last_http_host());
+    TEST_ASSERT_EQUAL_STRING("/", ui_port_net_toolkit_last_http_path());
+    TEST_ASSERT_EQUAL_UINT16(80, ui_port_net_toolkit_last_http_port());
+    TEST_ASSERT_FALSE(ui_port_net_toolkit_last_http_tls());
+    TEST_ASSERT_FALSE(ui_port_log_contains("192.168.1.1"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("hello"));
+    press(AKN_KEY_OK); /* result -> tools row 5 */
+
+    /* Stop path: the worker cancels the request. */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN); /* Request */
+    press(AKN_KEY_OK);
+    ui_port_worker_stop_after(1);
+    draw_dialog_confirm();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http stopped"));
+    TEST_ASSERT_TRUE(ui_port_net_toolkit_http_stopped());
+    ui_port_worker_stop_after(0);
+    press(AKN_KEY_OK); /* stopped result -> tools row 5 */
+
+    /* Failure classification (timeout). */
+    akn_net_http_result_t hfail;
+    memset(&hfail, 0, sizeof hfail);
+    hfail.error = NET_HTTP_ERR_TIMEOUT;
+    ui_port_net_toolkit_set_http(&hfail, AKN_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    draw_dialog_confirm();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: http failed: timeout"));
+    press(AKN_KEY_OK); /* error result -> tools row 5 */
+
+    /* Tools row 6: TLS inspect. */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* host editor */
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: edit tls host"));
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: tls host len=15"));
+    press(AKN_KEY_DOWN); /* Inspect */
+    akn_net_tls_result_t tr;
+    tls_fake_ok(&tr);
+    ui_port_net_toolkit_set_tls(&tr, AKN_OK);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"TLS inspect\""));
+    draw_dialog_confirm();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: tls start verify=inspection"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: tls done chain=2 key=RSA verify=inspection"));
+    TEST_ASSERT_EQUAL_INT(1, ui_port_net_toolkit_tls_inspects());
+    TEST_ASSERT_EQUAL_STRING("192.168.1.1", ui_port_net_toolkit_last_tls_host());
+    TEST_ASSERT_EQUAL_UINT16(443, ui_port_net_toolkit_last_tls_port());
+    TEST_ASSERT_FALSE(ui_port_log_contains("cert.lab"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("issuer.lab"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("san.lab"));
+    press(AKN_KEY_OK); /* result -> tools row 6 */
+
+    /* TLS error classification. */
+    akn_net_tls_result_t tfail;
+    memset(&tfail, 0, sizeof tfail);
+    tfail.error = NET_HTTP_ERR_TLS;
+    ui_port_net_toolkit_set_tls(&tfail, AKN_OK);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_DOWN); /* Inspect */
+    press(AKN_KEY_OK);
+    draw_dialog_confirm();
+    TEST_ASSERT_TRUE(ui_port_log_contains("nettool: tls failed: tls"));
+    press(AKN_KEY_OK); /* error result -> tools row 6 */
+
+    /* Leaving the app closes the station. */
+    press(AKN_KEY_BACK);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("app: stop nettool"));
+    TEST_ASSERT_FALSE(ui_port_net_toolkit_is_open());
+    assert_no_identifiers();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_connect_errors_and_disconnect);
     RUN_TEST(test_ping_arp_save_and_stop);
     RUN_TEST(test_port_dns_subnet_and_storage);
+    RUN_TEST(test_http_and_tls_tools);
     return UNITY_END();
 }

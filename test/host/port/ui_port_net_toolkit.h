@@ -42,3 +42,19 @@ void ui_port_net_toolkit_set_dns(const net_dns_response_t *resp, akn_err_t err);
 int ui_port_net_toolkit_dns_lookups(void);
 const char *ui_port_net_toolkit_last_dns_name(void);
 net_dns_type_t ui_port_net_toolkit_last_dns_type(void);
+
+/* ---- HTTP / TLS (AKN-0017) ---------------------------------------------- */
+void ui_port_net_toolkit_set_http(const akn_net_http_result_t *res, akn_err_t err);
+int ui_port_net_toolkit_http_requests(void);
+net_http_method_t ui_port_net_toolkit_last_http_method(void);
+const char *ui_port_net_toolkit_last_http_host(void);
+const char *ui_port_net_toolkit_last_http_path(void);
+uint16_t ui_port_net_toolkit_last_http_port(void);
+bool ui_port_net_toolkit_last_http_tls(void);
+bool ui_port_net_toolkit_http_stopped(void);
+
+void ui_port_net_toolkit_set_tls(const akn_net_tls_result_t *res, akn_err_t err);
+int ui_port_net_toolkit_tls_inspects(void);
+const char *ui_port_net_toolkit_last_tls_host(void);
+uint16_t ui_port_net_toolkit_last_tls_port(void);
+bool ui_port_net_toolkit_tls_stopped(void);

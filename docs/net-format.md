@@ -1,6 +1,6 @@
 # `akn-net 1` — Network Toolkit result report
 
-The Net: Toolkit app (`app_net_toolkit`, AKN-0016) can save the results gathered in the
+The Net: Toolkit app (`app_net_toolkit`, AKN-0016/AKN-0017) can save the results gathered in the
 current session to V1 storage (`akn_storage`, AKN-0002) as the next free
 `captures/net_NNNN.txt` (for example `net_0001.txt`; numbering continues from the highest
 existing matching file). Nothing is written automatically: the operator presses
@@ -66,4 +66,14 @@ over USB`); the file is written atomically (`AKN_FILE_WRITE_ATOMIC`).
 - DNS lookup: A, AAAA and PTR over the component's own UDP/53 query/response codec using
   the DNS server learned from DHCP, 3 s timeout, at most 8 stored answers.
 - ARP table: lwIP `etharp_get_entry()` snapshot, at most 16 entries shown/saved.
-- HTTP client and TLS certificate inspection are out of scope here (AKN-0017).
+- HTTP GET/HEAD (AKN-0017, ADR-0066): at most one bounded request at a time on the open
+  station, plain HTTP over TCP or HTTPS through the inspection-mode mbedTLS client (SNI,
+  verification disabled, no trust-store read/write, `verify: not verified (inspection)`),
+  5 s connect/read timeouts, 3 s DNS timeout, 512-byte body preview with binary/long-body
+  and `chunked (preview only)` marks, stop on BACK/OK; request URLs, hosts, headers and
+  bodies are never logged and are not written to the `akn-net 1` report.
+- TLS certificate inspection (AKN-0017, ADR-0066): one mbedTLS handshake to a confirmed
+  host:port (default 443), 5 s connect/handshake timeout, 3 s DNS timeout, stop on BACK/OK,
+  displays subject/issuer/validity/expiry/SAN/key/chain summary with the honest
+  `verify: not verified (inspection)` label and makes no trust changes; certificate fields
+  and the host are never logged and are not written to the `akn-net 1` report.

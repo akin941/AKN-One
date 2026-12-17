@@ -24,8 +24,11 @@ every transmit primitive in the tree. The policy is:
     ADR-0065) is the only place allowed to call the station/connection primitives:
     `esp_wifi_connect`/`esp_wifi_disconnect`/`esp_wifi_scan_start`, the shared Wi-Fi start
     and config calls in `WIFI_MODE_STA` only, `esp_netif_*` station/netif calls and
-    `esp_ping_*` ICMP echo. The component's pure cores carry no ESP-IDF/lwIP header and no
-    radio call; the receive transports, `WIFI_MODE_NULL` rule and attack ports are unchanged.
+    `esp_ping_*` ICMP echo. It is also the only place allowed to call mbedTLS for the
+    HTTP/TLS inspector (AKN-0017, ADR-0066): `mbedtls_ssl_*`, `mbedtls_x509_*`,
+    `mbedtls_pk_*`, `mbedtls_ctr_drbg_*`, `mbedtls_entropy_*` and `psa_crypto_init`. The
+    component's pure cores carry no ESP-IDF/lwIP/mbedTLS header and no radio/TLS call; the
+    receive transports, `WIFI_MODE_NULL` rule and attack ports are unchanged.
   * Pure attack cores (an attack component outside its `port/` directory) must stay free of
     ESP-IDF headers and radio calls: they build bytes and nothing else.
   * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
@@ -166,7 +169,14 @@ RX_FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 
-ESP_HEADER = re.compile(r"^\s*#\s*include\s*[<\"](?:esp_|freertos/|driver/|soc/|hal/|nvs|rom/|lwip/)")
+ESP_HEADER = re.compile(
+    r"^\s*#\s*include\s*[<\"](?:esp_|freertos/|driver/|soc/|hal/|nvs|rom/|lwip/|mbedtls/|psa/)"
+)
+
+# TLS client calls (AKN-0017, ADR-0066): only the Network Toolkit port may call them.
+TLS_CALL = re.compile(
+    r"\b((?:mbedtls_(?:ssl|pk|x509|ctr_drbg|entropy)_[A-Za-z0-9_]+|psa_crypto_init))\s*\("
+)
 
 KEY_MATERIAL = re.compile(
     r"\b[A-Za-z0-9_]*(?:eapol|pmkid|wpa_psk|passphrase|password)[A-Za-z0-9_]*\b", re.IGNORECASE
@@ -239,10 +249,14 @@ def check(root):
         if is_net_toolkit_core(rel):
             for m in ESP_HEADER.finditer(raw):
                 findings.append(f"{rel}:{line_of(raw, m.start())}: pure net toolkit core includes "
-                                f"an ESP-IDF/lwIP header")
+                                f"an ESP-IDF/lwIP/mbedTLS header")
             for m in RADIO_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure net toolkit core calls "
                                 f"radio API '{m.group(1)}' (calls belong in port/)")
+        if not in_dir(rel, NET_TOOLKIT_PORT):
+            for m in TLS_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: TLS call '{m.group(1)}' "
+                                f"outside {NET_TOOLKIT_PORT}")
 
         for m in RADIO_CALL.finditer(code):
             name = m.group(1)

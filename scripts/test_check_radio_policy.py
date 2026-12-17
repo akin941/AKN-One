@@ -205,11 +205,29 @@ class CheckRadioPolicy(unittest.TestCase):
     def test_net_toolkit_pure_core_must_not_include_esp_or_lwip_headers(self):
         self.t.put("components/akn_net_toolkit/net_subnet.c",
                    '#include "lwip/sockets.h"\nvoid f(void) {}\n')
-        self.assertTrue(any("pure net toolkit core includes an ESP-IDF/lwIP header" in f
+        self.assertTrue(any("pure net toolkit core includes an ESP-IDF/lwIP/mbedTLS header" in f
                             for f in self.t.findings()))
+        self.t.put("components/akn_net_toolkit/net_http.c",
+                   '#include "mbedtls/ssl.h"\nvoid f(void) {}\n')
+        self.assertTrue(any("ESP-IDF/lwIP/mbedTLS header" in f for f in self.t.findings()))
         self.t.put("components/akn_net_toolkit/net_subnet.c",
                    "void f(void) { esp_wifi_connect(); }\n")
         self.assertTrue(any("pure net toolkit core calls radio API" in f
+                            for f in self.t.findings()))
+
+    def test_tls_calls_allowed_only_in_net_toolkit_port(self):
+        self.t.put("components/akn_net_toolkit/port/net_toolkit_port.c",
+                   WIFI_STA_OK.replace("WIFI_MODE_STA", "WIFI_MODE_STA") +
+                   "void f(void) { mbedtls_ssl_handshake(NULL); psa_crypto_init(); }\n")
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("apps/app_x/app.c",
+                   "void f(void) { mbedtls_ssl_handshake(NULL); }\n")
+        self.assertTrue(any("TLS call 'mbedtls_ssl_handshake'" in f and
+                            "outside components/akn_net_toolkit/port" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_toolkit/net_tls_fmt.c",
+                   "void f(void) { mbedtls_x509_crt_parse_der(NULL, NULL, 0); }\n")
+        self.assertTrue(any("TLS call 'mbedtls_x509_crt_parse_der'" in f
                             for f in self.t.findings()))
 
     def test_receive_transports_and_attack_ports_unchanged(self):

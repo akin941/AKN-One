@@ -147,13 +147,13 @@ static void test_connect_tools_and_subnet_screens(void)
     ui_port_narrow_assert_row("tools", 2, X, "ARP table", NULL, false, false);
     ui_port_narrow_assert_row("tools", 3, X, "Port scan", NULL, false, false);
     ui_port_narrow_assert_row("tools", 4, X, "DNS lookup", NULL, false, false);
-    ui_port_narrow_assert_row("tools", 5, X, "Subnet calc", NULL, false, false);
-    ui_port_narrow_assert_row("tools", 6, X, "Save results", NULL, false, false);
-    ui_port_narrow_assert_row("tools", 7, X, "Disconnect", NULL, false, false);
+    ui_port_narrow_assert_row("tools", 5, X, "HTTP GET/HEAD", NULL, false, false);
+    ui_port_narrow_assert_row("tools", 6, X, "TLS inspect", NULL, false, false);
+    ui_port_narrow_assert_row("tools", 7, X, "Subnet calc", NULL, false, false);
     assert_footer("tools", "single radio: STA only", "no Wi-Fi attack apps at once");
 
-    /* Subnet calculator (tools row 5). */
-    for (int i = 0; i < 5; i++) {
+    /* Subnet calculator (tools row 7). */
+    for (int i = 0; i < 7; i++) {
         press(AKN_KEY_DOWN);
     }
     press(AKN_KEY_OK);
@@ -279,10 +279,148 @@ static void test_scan_and_result_screens(void)
     assert_footer("dns result", "UP/DN scroll", "OK/BACK tools");
 }
 
+
+static void narrow_http_fake_ok(akn_net_http_result_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->error = NET_HTTP_ERR_NONE;
+    r->response.status = 200;
+    (void)snprintf(r->response.reason, sizeof r->response.reason, "OK");
+    r->response.header_count = 2u;
+    (void)snprintf(r->response.headers[0], sizeof r->response.headers[0],
+                   "Content-Type: text/plain");
+    (void)snprintf(r->response.headers[1], sizeof r->response.headers[1],
+                   "Content-Length: 5");
+    r->response.has_content_length = true;
+    r->response.content_length = 5u;
+    memcpy(r->response.body, "hello", 5u);
+    r->response.body_len = 5u;
+    r->response.body_bytes = 5u;
+    r->response.body_complete = true;
+}
+
+static void narrow_tls_fake_ok(akn_net_tls_result_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->error = NET_HTTP_ERR_NONE;
+    r->info.verify_skipped = true;
+    (void)snprintf(r->info.leaf.subject_cn, sizeof r->info.leaf.subject_cn, "cert.lab");
+    (void)snprintf(r->info.leaf.issuer_cn, sizeof r->info.leaf.issuer_cn, "issuer.lab");
+    r->info.leaf.not_before =
+        (net_tls_time_t){.present = true, .year = 2000, .mon = 1, .day = 1,
+                         .hour = 0, .min = 0, .sec = 0};
+    r->info.leaf.not_after =
+        (net_tls_time_t){.present = true, .year = 2099, .mon = 1, .day = 1,
+                         .hour = 0, .min = 0, .sec = 0};
+    r->info.leaf.san_count = 1u;
+    (void)snprintf(r->info.leaf.san_dns[0], sizeof r->info.leaf.san_dns[0], "san.lab");
+    r->info.leaf.key_type = NET_TLS_KEY_RSA;
+    r->info.leaf.key_bits = 2048u;
+    r->info.chain_count = 1u;
+    (void)snprintf(r->info.chain[0].subject_cn, sizeof r->info.chain[0].subject_cn,
+                   "issuer.lab");
+}
+
+static void test_http_tls_screens(void)
+{
+    begin();
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
+    ui_port_net_toolkit_complete_connect(0xC0A80132u, 24u, 0xC0A80101u);
+    publish_tick();
+
+    /* HTTP setup (tools row 5). */
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("http setup", true);
+    ui_port_narrow_assert_row("http setup", 0, X, "URL / host", "http://192.1..", true, false);
+    ui_port_narrow_assert_row("http setup", 1, X, "Method", "GET", false, false);
+    ui_port_narrow_assert_row("http setup", 2, X, "Request", "OK", false, false);
+    assert_footer("http setup", "authorised endpoints only", "BACK tools");
+
+    /* Request confirmation names the method/URL and the authorised-endpoints note. */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    akn_net_http_result_t hr;
+    narrow_http_fake_ok(&hr);
+    ui_port_net_toolkit_set_http(&hr, AKN_OK);
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("http dialog", "HTTP request",
+                                 "GET http://192.168.1.1/\nauthorised endpoints only",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("http result", true);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 20, "HTTP RESULT",
+                               AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 32, "done 200 body 5 B",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 48, "HTTP 200 OK",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 60,
+                               "Content-Type: text/plain", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 72, "Content-Length: 5",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 84, "body 5 B",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("http result", &gfx_font_mono10, X, 96, "hello",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    assert_footer("http result", "UP/DN scroll", "OK/BACK tools");
+    press(AKN_KEY_OK); /* result -> tools row 5 */
+
+    /* TLS setup (tools row 6). */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("tls setup", true);
+    ui_port_narrow_assert_row("tls setup", 0, X, "Host:port", "192.168.1.1:..", true, false);
+    ui_port_narrow_assert_row("tls setup", 1, X, "Inspect", "OK", false, false);
+    assert_footer("tls setup", "authorised endpoints only", "no trust changes");
+
+    akn_net_tls_result_t tr;
+    narrow_tls_fake_ok(&tr);
+    ui_port_net_toolkit_set_tls(&tr, AKN_OK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("tls dialog", "TLS inspect",
+                                 "inspect 192.168.1.1:443\ninspection: verification off\n"
+                                 "authorised endpoints only",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("tls result", true);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 20, "TLS RESULT",
+                               AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 32,
+                               "verify: not verified (inspection)", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 48,
+                               "CN=cert.lab | RSA 2048-bit | valid", AKN_THEME_FG,
+                               AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 60, "subject: CN=cert.lab",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 72, "issuer: CN=issuer.lab",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 96, "expiry: valid",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 108, "san: DNS:san.lab",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 120, "key: RSA 2048-bit",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 132, "chain 2:",
+                               AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 144,
+                               "0 leaf CN=cert.lab", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("tls result", &gfx_font_mono10, X, 156,
+                               "1 issuer CN=issuer.lab", AKN_THEME_FG, AKN_THEME_BG);
+    assert_footer("tls result", "UP/DN scroll", "OK/BACK tools");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_connect_tools_and_subnet_screens);
     RUN_TEST(test_scan_and_result_screens);
+    RUN_TEST(test_http_tls_screens);
     return UNITY_END();
 }
