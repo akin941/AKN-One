@@ -26,6 +26,7 @@ extern const akn_app_t app_ir;
 extern const akn_app_t app_subghz;
 extern const akn_app_t app_wifi;
 extern const akn_app_t app_wifi_attack;
+extern const akn_app_t app_wifi_beacon;
 extern const akn_app_t app_lf;
 extern const akn_app_t app_hid;
 extern const akn_app_t app_fwupdate;

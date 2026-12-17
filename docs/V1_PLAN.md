@@ -113,8 +113,9 @@ assoc request/response) and a thin port (`esp_wifi_*` init, promiscuous mode, ch
 `esp_wifi_80211_tx`). Complete with start/stop symmetry, reason-code coverage, policy hooks
 and host byte vectors. Implemented (ADR-0057): pure `deauth_ctrl` (bounded interval/duration,
 state machine, stop reasons, TX callback), port `open/close` symmetry with channel retune,
-promiscuous toggle and TX counters, and bounded per-AP client MACs in the survey. No attack
-app lives here.
+promiscuous toggle and TX counters, and bounded per-AP client MACs in the survey. Also
+implemented (ADR-0058): `dot11_beacon_build`/`dot11_probe_build` and the pure `flood_ctrl`
+beacon/probe controller.
 
 ### 3.2 Internal-flash storage + USB MSC (AKN-0002, AKN-0003)
 
@@ -253,6 +254,25 @@ random SSID); app UI with confirm/stop/counters.
 **Tests.** HOST IE/frame vectors and rate math; HIL observed frames on a second device.
 **Acceptance.** Valid frames; fixed/random SSID; configurable bounded rate; visible duration
 and stop; honest "frame flood, not jammer" wording.
+
+**Delivered (AKN-0007, ADR-0058).** `components/akn_wifi_attack/flood_ctrl.c` is the pure
+state machine (IDLE→CONFIRMED→RUNNING→STOPPED, stop reasons done/user/error/timeout) with
+modes `BEACON_FIXED` (cycles a preset SSID list), `BEACON_RANDOM` (generated SSID of 4–16
+chars from `a–z0–9` and a random locally administered BSSID), `PROBE_WILDCARD` and
+`PROBE_LIST`; interval 10–1000 ms, duration 100–60000 ms, single channel 1–14 or a hopping
+list with dwell 100–10000 ms, caller-supplied clock and TX/channel callbacks. The builders
+`dot11_beacon_build()` (fixed parameters + SSID/rates/DS/channel IEs) and
+`dot11_probe_build()` live in `dot11_mgmt.c`. The new `app_wifi_beacon` (id `beacon`, title
+`WiFi: Beacon/Probe`, category `WiFi`) selects mode, preset SSID count (2/4/6), single
+channel or hop presets (`1,6,11`, `1-13`, 500 ms dwell), rate and duration, confirms with
+mode/channel/rate/duration and the honest `frame-level spam — not continuous RF jamming`
+label, shows active mode/current channel+hop/SSID class/rate+duration/sent/elapsed/remaining/
+`BACK stops now`, and stops on BACK/OK or app exit, closing the radio and cancelling the
+10 ms tick (no background continuation). Preset SSID names are screen-only. Host suites
+`test_dot11_mgmt`, `test_flood_ctrl` (bounds, state, rate math, hops, RNG, byte vectors)
+and `test_ui_wifi_beacon` (240×240, all run/stop/done/error/exit paths, no SSID in logs)
+cover the feature; HIL observation of frames on a second device remains unverified and the
+radio emulator scenarios were not run.
 
 ### Feature 4 — Evil Twin + Captive Portal (AKN-0008)
 

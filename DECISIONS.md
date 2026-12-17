@@ -4647,3 +4647,83 @@ updated/run. See `docs/VALIDATION.md` and `docs/V1_PLAN.md`.
 tick granularity cannot meet the minimum interval, or that a real AP/client requires extra
 802.11 frame fields (e.g. protected/management variants); or when an emulator deauth scenario
 requires a fake attack-port substitution in the radio test image.
+
+---
+
+## ADR-0058 — Wi-Fi beacon spam / probe flood: pure builders and controller, honest frame-level app
+
+**Status.** Accepted (AKN-0007 AC 1–5).
+
+**Context.** AKN-0001/0057 provide pure 802.11 management builders (deauth, disassoc, legacy
+probe request), the only permitted Wi-Fi TX port (`esp_wifi_80211_tx` behind
+`akn_wifi_attack`) and a bounded deauth controller. V1 feature 3 requires configurable beacon
+spam and probe request flood: fixed SSID list, generated random SSID and wildcard/list probe
+modes, bounded rate and duration, channel selection and hopping, an explicit confirmation, a
+visible channel and sent/elapsed counters, an immediate stop that returns the radio to a safe
+state, and an honest statement that this is frame-level traffic, not continuous RF jamming
+(SECURITY_SCOPE §3.1/§3.5/§8).
+
+**Decision.**
+1. **Pure frame builders.** `dot11_mgmt.c` adds `dot11_beacon_build()` (24-byte management
+   header with broadcast addr1 and BSSID in addr2/3, 12-byte fixed parameters: LE64 timestamp,
+   LE16 beacon interval, LE16 capability, then SSID, supported-rates and DS-channel IEs) and
+   `dot11_probe_build()` (probe request header with broadcast addr1/addr3, raw SSID or empty
+   wildcard, explicit channel). `dot11_mgmt_build()` keeps its legacy callers and vectors.
+2. **Pure `flood_ctrl` core.** `components/akn_wifi_attack/flood_ctrl.c/.h` is an injected-
+   clock/injected-callback state machine (IDLE → CONFIRMED → RUNNING → STOPPED) with no
+   ESP-IDF headers or radio calls. Modes: `BEACON_FIXED` (cycles a bounded SSID list),
+   `BEACON_RANDOM` (xorshift32 generated SSID, length 4–16 over the fixed `a–z0–9` alphabet,
+   with a random locally administered unicast BSSID), `PROBE_WILDCARD` (empty SSID) and
+   `PROBE_LIST` (cycles the SSID list). Bounds are validated in the core: interval 10–1000 ms,
+   duration 100–60000 ms, dwell 100–10000 ms, 1–14 channels in 1–14, up to 8 SSIDs of ≤32
+   octets (list modes require ≥1). Each tick applies the initial channel, hops on the dwell
+   schedule (`step = elapsed / dwell`, independent of tick jitter), and sends at most one frame
+   when due, scheduling the next due time as `now + interval`; stop reasons are done, user,
+   error and timeout (deadline plus 1 s grace), with counters for frames sent, TX calls/errors,
+   channel switches, elapsed and remaining time clamped to the duration. A zero RNG seed is
+   replaced by a fixed default so the generator never locks at zero.
+3. **App flow and honest label.** `apps/app_wifi_beacon` (id `beacon`, title
+   `WiFi: Beacon/Probe`, category `WiFi`, registered in `main/app_registry.c`) has SETUP rows
+   for mode, preset SSID count (2/4/6 from a fixed on-device list), channel (single 1–14 or
+   hopping presets `1,6,11` / `1-13` at 500 ms dwell), rate (10/25/50/100/250/500/1000 ms),
+   duration (5/10/30/60 s) and Start. Every screen carries `frame-level spam — not continuous
+   RF jamming`. The confirmation names mode, channel, rate and duration before the radio is
+   opened. RUNNING shows active mode, current channel and hop, SSID class, rate/duration,
+   sent/elapsed/remaining, `BACK stops now` and the honest footer; the 10 ms `beacon_tick`
+   esp_timer publishes `AKN_EVT_TICK` only while RUNNING. BACK/OK stops immediately (reason
+   user); STOPPED shows reason and final counters. `on_stop` stops the controller, closes the
+   radio and cancels the timer even on long-BACK exit. Preset SSID names are screen-only; logs
+   carry mode labels, counts, channel/rate/duration and status only.
+4. **No new radio calls.** The existing `akn_wifi_attack` port allowances (open/close,
+   `set_channel`, TX) cover beacon/probe; `flood_ctrl` uses the same injected TX/channel
+   callbacks, and `check_radio_policy.py`/`check_layers.py` pass unchanged.
+5. **Tests and emulator TOMLs.** `test_dot11_mgmt` adds beacon/probe byte vectors and invalid
+   arguments; `test_flood_ctrl` covers bounds, state, rate math, deadline/timeout, errors,
+   hopping, list cycling, RNG/SSID limits and byte vectors; `test_ui_wifi_beacon` drives the
+   real app at 240×240 with the fake port and clock (setup, confirmation, all modes, hops,
+   duration/user/error/exit paths, no-SSID log scan). Explicit launcher-row references in
+   emulator TOMLs were shifted for the added row (Settings 28, Storage 29, Modules 27); the
+   emulator scenarios were not run.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Build frames and timing inside the app | Timing, bounds, SSID generation and frame bytes must be host-testable without UI or radio; the pure controller + builders follow the ADR-0057 pattern. |
+| Reuse only the legacy `dot11_mgmt_build` probe path | It hard-codes DS channel 6 and has no beacon fixed parameters; separate pure builders keep explicit channel/timestamp/interval and leave legacy vectors intact. |
+| Use `rand()` or an OS RNG for random SSIDs | Host tests need determinism; an explicit xorshift32 state seeded from config and zero-seed guard makes output reproducible and portable. |
+| Allow alternate-channel or arbitrary SSID entry in V1 | A bounded on-device preset list and fixed hop presets keep the UI inside 240×240, avoid free-text scope, and enforce list limits in the core; arbitrary SSIDs can be revisited. |
+| Call it a jammer or leave the label generic | SECURITY_SCOPE §3.5/§8 requires honest capability wording: valid 802.11 frames only, not continuous RF jamming. |
+| Keep the tick running after stop/exit | SECURITY_SCOPE §8 forbids background continuation; the timer is cancelled and the radio closed on stop or `on_stop`. |
+
+**Consequences.** Feature 3 is host-verified (builders, controller, UI on 240×240 with
+sanitizers, firmware Docker + kit builds, policy/layer checks). Real over-the-air frame
+observation on a second device and true TX timing remain HIL checks and are not claimed; the
+radio emulator image has no beacon/probe scenario or fake attack-port substitution, so emulator
+scenarios were not run and pre-existing UP-walk TOMLs remain stale from AKN-0006. See
+`docs/VALIDATION.md` and `docs/V1_PLAN.md`.
+
+**Revisit trigger.** HIL shows the generated frames or rate need extra IEs/fields (e.g. RSN or
+extended rates), the 10 ms tick cannot meet the minimum interval on target, or the app needs
+operator-entered custom SSIDs/channels; or when an emulator beacon/probe scenario requires a
+fake attack-port substitution in the radio test image.

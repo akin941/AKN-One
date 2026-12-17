@@ -653,6 +653,21 @@ over-the-air client disconnection, WPA3/802.11w behavior and true TX timing rema
 the radio emulator image has no deauth scenario or fake attack-port substitution yet, so emulator
 TOMLs and launcher row indices are not updated.
 
+AKN-0007 (ADR-0058) adds host-verified evidence for beacon spam / probe flood: `test_dot11_mgmt`
+extends the builder suite with fixed-parameter beacon and raw probe byte vectors (LE timestamp/
+interval/capability, SSID/rates/DS IEs, hidden SSID, invalid args), `test_flood_ctrl` covers
+configuration bounds, state/stop transitions, interval accounting, deadline DONE/TIMEOUT, TX and
+channel errors, channel-hop dwell math, fixed-list cycling, probe wildcard/list vectors, the
+deterministic random-SSID generator (alphabet/length/zero-seed guard) and counter clamping.
+`test_ui_wifi_beacon` drives the real `WiFi: Beacon/Probe` app on 240×240 with the fake radio
+port and clock: setup rows and preset cycling, honest label on every screen, confirmation
+naming mode/channel/rate/duration, fixed/random/list/wildcard runs with frame vectors and
+channel hops, BACK stop, duration end, TX/open failures, long-BACK exit closing radio/timer and
+a no-preset-SSID log scan. Radio policy/layer checks cover the pure core and port-only TX calls.
+HIL observation of frames on a second device and real TX timing remain the HIL gate; the radio
+emulator image has no beacon/probe scenario or fake attack-port substitution, so emulator
+TOMLs with explicit launcher-row references were updated for the new row but not re-run.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

@@ -30,7 +30,14 @@ shown on the device screen and written to the operator's own storage; console lo
   frames sent / elapsed / remaining / channel / active mode, warns that WPA3/802.11w PMF
   prevents deauth, and stops immediately on BACK/OK or app exit, closing the radio (no hidden
   background run).
-- Beacon spam and probe request flood; evil twin + captive portal (AP + HTTP + DNS redirect)
+- Beacon spam and probe request flood (AKN-0007, ADR-0058): fixed preset SSID list, generated
+  random SSID/BSSID, wildcard probe requests or fixed-SSID probe list; single channel or
+  hopping preset (1/6/11 or 1–13); rate 10 ms–1 s and bounded duration ≤60 s enforced in the
+  pure controller. The UI requires explicit confirmation naming mode, channel, rate and
+  duration, labels the tool "frame-level spam — not continuous RF jamming" (§3.5), shows the
+  active mode, current channel/hop and sent/elapsed/remaining counters, and stops immediately
+  on BACK/OK or app exit, closing the radio (no hidden background run).
+- Evil twin + captive portal (AP + HTTP + DNS redirect)
 - PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export
 - V1.1: WPS PIN brute force, probe/beacon variants
 - Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
@@ -150,10 +157,11 @@ sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ES
 5. **Capture storage**: captures are saved on device (internal flash, SD when fitted).
 6. **No side effects**: never permanently alter a target unless that is the attack's purpose.
 7. **Honest capability UI**: unsupported or absent hardware shows unavailable, never faked.
-8. **Bounded transmit**: radio attacks such as Wi-Fi deauth/dissoc (ADR-0057) open the radio
-   only for the confirmed run, enforce fixed interval/duration limits in the pure controller,
-   label their active mode and PMF limitation on screen, and close the radio on stop or app
-   exit — never at boot and never continuing in the background.
+8. **Bounded transmit**: radio attacks such as Wi-Fi deauth/dissoc (ADR-0057) and
+   beacon spam / probe flood (ADR-0058) open the radio only for the confirmed run, enforce
+   fixed rate/duration/channel limits in the pure controller, label their active mode and
+   limitations on screen (PMF; frame-level spam, not RF jamming), and close the radio on stop
+   or app exit — never at boot and never continuing in the background.
 
 ## 9. Relationship to Other Documents
 

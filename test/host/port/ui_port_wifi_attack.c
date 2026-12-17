@@ -186,3 +186,16 @@ void attack_tick_stop(void)
 {
     s_tick_running = false;
 }
+
+/* Tick source stubs for the Wi-Fi Beacon/Probe app (AKN-0007). The same fake
+ * tick flag serves both apps; each UI test binary links only one of them. */
+akn_err_t beacon_tick_start(void)
+{
+    s_tick_running = true;
+    return AKN_OK;
+}
+
+void beacon_tick_stop(void)
+{
+    s_tick_running = false;
+}

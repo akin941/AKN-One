@@ -24,7 +24,7 @@ presses = [
 expect = [
     "storage: mounted emu-flashfat",
     "storage: logging to logs/akn.log",
-    'menu: sel=28 "Storage"',
+    'menu: sel=29 "Storage"',
     'dialog: open "Eject card?"',
     "storageapp: eject requested",
     "storage: ejected log=",
