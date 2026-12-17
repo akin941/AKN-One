@@ -16,18 +16,22 @@
 #include "ui_dialog.h"
 #include "ui_menu.h"
 
-enum { ROW_STATUS, ROW_EJECT, ROW_MOUNT, ROW_WTEST };
+enum { ROW_STATUS, ROW_EJECT, ROW_MOUNT, ROW_WTEST, ROW_EXPORT };
 
 static char s_status[48];
 static char s_wtest[32] = "Write test (100 kB)";
+static char s_export[32] = "USB export";
 static ui_menu_item_t s_items[] = {
     [ROW_STATUS] = {.label = s_status, .disabled = true},
     [ROW_EJECT] = {.label = "Eject"},
     [ROW_MOUNT] = {.label = "Mount"},
     [ROW_WTEST] = {.label = s_wtest},
+    [ROW_EXPORT] = {.label = s_export},
 };
 static ui_menu_t s_menu;
 static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
+static bool s_export_pending;
+static bool s_stop_pending;
 
 /* Status text for a state; Mounted shows the space figures the storage task
  * cached at mount (never a card access from the UI task). */
@@ -61,6 +65,9 @@ static void refresh_status(void)
         case AKN_STORAGE_EJECTED:
             (void)snprintf(s_status, sizeof s_status, "Ejected - safe to remove");
             break;
+        case AKN_STORAGE_EXPORTED:
+            (void)snprintf(s_status, sizeof s_status, "USB export - PC has disk");
+            break;
         case AKN_STORAGE_UNUSABLE:
             (void)snprintf(s_status, sizeof s_status, "Card not usable");
             break;
@@ -68,6 +75,8 @@ static void refresh_status(void)
             (void)snprintf(s_status, sizeof s_status, "No card slot");
             break;
     }
+    (void)snprintf(s_export, sizeof s_export, "%s",
+                   state == AKN_STORAGE_EXPORTED ? "Stop USB export" : "USB export");
     AKN_LOGI("storageapp", "status %s", akn_storage_state_str(state));
 }
 
@@ -95,6 +104,46 @@ static void activate(size_t index, void *ctx)
         (void)akn_storage_request_mount();
     } else if (index == ROW_WTEST) {
         storage_wtest_start();
+    } else if (index == ROW_EXPORT) {
+        if (akn_storage_state() == AKN_STORAGE_EXPORTED) {
+            AKN_LOGI("storageapp", "usb export stop requested");
+            s_stop_pending = true;
+            (void)akn_storage_request_export_stop();
+        } else {
+            akn_err_t err = akn_storage_request_export();
+            if (err != AKN_OK) {
+                AKN_LOGW("storageapp", "usb export refused: %s", akn_err_str(err));
+                (void)akn_ui_dialog_alert("USB export refused", akn_err_str(err), NULL, NULL);
+            } else {
+                AKN_LOGI("storageapp", "usb export requested");
+                s_export_pending = true;
+            }
+        }
+    }
+}
+
+/* Result of an export request: the storage task publishes a state event
+ * (EXPORTED on success, the unchanged state when refused). */
+static void export_settled(akn_screen_t *self)
+{
+    (void)self;
+    akn_storage_state_t state = akn_storage_state();
+    if (s_export_pending) {
+        if (state == AKN_STORAGE_EXPORTED) {
+            s_export_pending = false;
+            AKN_LOGI("storageapp", "usb export active");
+        } else {
+            akn_err_t err = akn_storage_export_result();
+            if (err != AKN_OK) {
+                s_export_pending = false;
+                AKN_LOGW("storageapp", "usb export refused: %s", akn_err_str(err));
+                (void)akn_ui_dialog_alert("USB export refused", akn_err_str(err), NULL, NULL);
+            }
+        }
+    }
+    if (s_stop_pending && state != AKN_STORAGE_EXPORTED) {
+        s_stop_pending = false;
+        AKN_LOGI("storageapp", "usb export stopped");
     }
 }
 
@@ -102,6 +151,7 @@ static bool storage_event(akn_screen_t *self, const akn_event_t *e)
 {
     if (e->type == AKN_EVT_SYSTEM && e->system.id == AKN_SYS_STORAGE) {
         refresh_status();
+        export_settled(self);
         akn_ui_invalidate(self, akn_ui_content_rect());
         return true;
     }
@@ -116,12 +166,23 @@ static bool storage_event(akn_screen_t *self, const akn_event_t *e)
 static akn_screen_t *storage_screen(void *state)
 {
     (void)state;
+    s_export_pending = false;
+    s_stop_pending = false;
     refresh_status();
     (void)snprintf(s_wtest, sizeof s_wtest, "Write test (100 kB)");
     ui_menu_init(&s_menu, "Storage", s_items, sizeof s_items / sizeof s_items[0], activate, NULL);
     s_menu_event = s_menu.screen.on_event;
     s_menu.screen.on_event = storage_event;
     return &s_menu.screen;
+}
+
+/* Leaving the app never leaves the internal volume in the PC's hands. */
+static void storage_stop(void *state)
+{
+    (void)state;
+    if (akn_storage_state() == AKN_STORAGE_EXPORTED) {
+        (void)akn_storage_request_export_stop();
+    }
 }
 
 /* Launcher icon (16x16, 1bpp — ui_menu.h): a memory card. */
@@ -135,5 +196,6 @@ const akn_app_t app_storage = {
     .title = "Storage",
     .category = "Device",
     .screen = storage_screen,
+    .on_stop = storage_stop,
     .icon = k_icon,
 };

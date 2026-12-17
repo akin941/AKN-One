@@ -10,7 +10,8 @@
 
 static akn_storage_state_t s_state = AKN_STORAGE_NOT_FITTED;
 static akn_medium_space_t s_space;
-static int s_ejects, s_mounts;
+static int s_ejects, s_mounts, s_exports, s_export_stops;
+static akn_err_t s_export_result = AKN_OK;
 
 void ui_port_storage_set(akn_storage_state_t state, uint64_t total, uint64_t free_bytes)
 {
@@ -31,6 +32,21 @@ int ui_port_storage_ejects(void)
 int ui_port_storage_mounts(void)
 {
     return s_mounts;
+}
+
+int ui_port_storage_exports(void)
+{
+    return s_exports;
+}
+
+int ui_port_storage_export_stops(void)
+{
+    return s_export_stops;
+}
+
+void ui_port_storage_set_export_result(akn_err_t err)
+{
+    s_export_result = err;
 }
 
 akn_err_t akn_storage_init(void)
@@ -65,6 +81,23 @@ akn_err_t akn_storage_request_mount(void)
 {
     s_mounts++;
     return AKN_OK;
+}
+
+akn_err_t akn_storage_request_export(void)
+{
+    s_exports++;
+    return AKN_OK;
+}
+
+akn_err_t akn_storage_request_export_stop(void)
+{
+    s_export_stops++;
+    return AKN_OK;
+}
+
+akn_err_t akn_storage_export_result(void)
+{
+    return s_export_result;
 }
 
 /* ---- captures/ in memory ---- */

@@ -18,10 +18,10 @@ AKN-0601) and the lab transport (ADR-0023 §2, AKN-0701: the fifth and last);
     (ADR-0035, AKN-1104) from test/emu/lf_image/components/, and the module EEPROM
     transport and the storage medium from the storage image's own directories; its
     partition table is production's plus the `emufat` row and nothing else.
-  usb (build/emu-usb, test/emu/usb_image) — two substitutions: the USB transport
-    (ADR-0037, AKN-1204) from test/emu/usb_image/components/, and the storage medium
-    from the storage image's own directory; its partition table is production's plus
-    the `emufat` row and nothing else.
+  usb (build/emu-usb, test/emu/usb_image) — three substitutions: the USB transport
+    (ADR-0037, AKN-1204) and the MSC component (AKN-0003, ADR-0051) from
+    test/emu/usb_image/components/, and the storage medium from the storage image's own
+    directory; its partition table is production's plus the `emufat` row and nothing else.
   fwupdate (build/emu-fwupdate, test/emu/fwupdate_image) — one substitution: the staging
     volume's MSC component (ADR-0044, AKN-1506), a fake host, from
     test/emu/fwupdate_image/components/; its partition table is production's exactly (the
@@ -70,10 +70,11 @@ RADIO_EXTRA_PARTITIONS = ("emufat",)  # ADR-0033 §2: the medium's volume, nothi
 LF_SUBSTITUTED = ("akn_lf_transport", "akn_module_transport", "akn_storage_medium")
 LF_MAX_SUBSTITUTIONS = 3
 LF_EXTRA_PARTITIONS = ("emufat",)
-# ADR-0037: the USB test image's own allowlist. The USB transport (a fake host) from its own
-# directory; the storage medium by name from the storage image's directory.
-USB_SUBSTITUTED = ("akn_usb_transport", "akn_storage_medium")
-USB_MAX_SUBSTITUTIONS = 2
+# ADR-0037: the USB test image's own allowlist; ADR-0051 added the MSC component by name (the
+# Storage app's USB export fake). The USB transport and the MSC component from their own
+# directories; the storage medium by name from the storage image's directory.
+USB_SUBSTITUTED = ("akn_usb_transport", "akn_storage_medium", "akn_usb_msc")
+USB_MAX_SUBSTITUTIONS = 3
 USB_EXTRA_PARTITIONS = ("emufat",)
 # ADR-0044: the firmware-update test image's own allowlist. The staging volume's MSC component (a
 # fake host) and nothing else; production's partition table, not one row more.
@@ -93,7 +94,7 @@ def contract(image):
         names, cap, adr = LF_SUBSTITUTED, LF_MAX_SUBSTITUTIONS, "ADR-0035"
         extra_names = LF_EXTRA_PARTITIONS
     elif image == "usb":
-        names, cap, adr = USB_SUBSTITUTED, USB_MAX_SUBSTITUTIONS, "ADR-0037"
+        names, cap, adr = USB_SUBSTITUTED, USB_MAX_SUBSTITUTIONS, "ADR-0037/ADR-0051"
         extra_names = USB_EXTRA_PARTITIONS
     elif image == "fwupdate":
         names, cap, adr = FWUPDATE_SUBSTITUTED, FWUPDATE_MAX_SUBSTITUTIONS, "ADR-0044"

@@ -90,6 +90,11 @@ When enabled later, USB HID typing must: arm only from its app, require a per-ru
 naming script and target ("only on a computer you own"), stay visible, abort on any key, and
 obey fixed length/time limits. It never runs at boot or without the operator present.
 
+Storage export over USB MSC follows the same arming rule: the internal-flash storage partition
+is exposed to a PC only when the operator chooses **USB export** in the Storage app, never at
+boot, and only one USB volume (storage or the dormant `fwstage` staging volume) is exported at
+a time (ADR-0051).
+
 ## 5. Hardware Constraints as Scope Boundaries
 
 - **ESP32-S3 radio**: 2.4 GHz Wi-Fi/BLE only; one radio (monitor, AP or STA; Wi-Fi/BLE shared).

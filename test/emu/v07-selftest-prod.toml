@@ -2,7 +2,7 @@
 # seven automated checks on the app worker through the real services: RAM (a 27.5 kB block, a quarter
 # of the largest free block, never taking free heap under 128 kB), flash (the chip the emulator
 # reports against the image header, then two read-only SHA-256 passes over the running image),
-# settings, storage (4 kB written, read back and deleted on the internal-flash SPIFFS volume that
+# settings, storage (4 kB written, read back and deleted on the internal-flash FAT volume that
 # the no-card fallback mounts, AKN-0002/ADR-0050), the module bus (the table against address probes
 # of 0x50 and 0x51: esp-emu answers at 0x50, so slot 0 reads as a generic module and ACKs, slot 1 is
 # empty and does not), and events and stacks (no drops, every task with at least 256 B of stack

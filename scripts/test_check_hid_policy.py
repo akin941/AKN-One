@@ -58,8 +58,12 @@ void g(void) { (void)tinyusb_driver_install(0); }
 """
 MSC_H = "#define AKN_USB_MSC_VID 0x303Au\n"
 MSC_OWNER = """
-akn_err_t akn_fwupdate_arm(void) { return akn_usb_msc_export(); }
+akn_err_t akn_fwupdate_arm(void) { return akn_usb_msc_export(AKN_USB_MSC_VOLUME_FWSTAGE); }
 """
+STORAGE_OWNER = """
+akn_err_t storage_go(void) { return akn_usb_msc_export(AKN_USB_MSC_VOLUME_STORAGE); }
+"""
+STORAGE_APP = "static void w(void) { (void)akn_storage_request_export(); }\n"
 FW_APP = "static void a(void) { (void)akn_fwupdate_arm(); }\n"
 SDK = ("CONFIG_TINYUSB_HID_COUNT=1\nCONFIG_TINYUSB_DEBUG_LEVEL=0\n"
        "CONFIG_TINYUSB_MSC_ENABLED=y\nCONFIG_TINYUSB_MSC_BUFSIZE=512\n")
@@ -79,6 +83,8 @@ class Tree:
         self.put(chp.MSC_C, MSC_C)
         self.put(chp.MSC_H, MSC_H)
         self.put(chp.MSC_OWNER, MSC_OWNER)
+        self.put(chp.MSC_OWNERS[1], STORAGE_OWNER)
+        self.put(chp.STORAGE_APP_DIR + "app_storage.c", STORAGE_APP)
         self.put(chp.FW_APP_DIR + "app_fwupdate.c", FW_APP)
 
     def put(self, rel, text):
@@ -186,8 +192,25 @@ class CheckHidPolicy(unittest.TestCase):
         self.has("not exactly")
 
     def test_msc_called_outside_its_owner(self):
-        self.t.put("apps/app_fwupdate/x.c", "void f(void) { akn_usb_msc_export(); }\n")
-        self.has("outside components/akn_fwupdate/akn_fwupdate.c, the volume's one owner")
+        self.t.put("apps/app_fwupdate/x.c", "void f(void) { akn_usb_msc_export(0); }\n")
+        self.has("outside components/akn_fwupdate/akn_fwupdate.c / "
+                 "components/akn_storage/akn_storage.c, the volume owners")
+
+    def test_storage_owner_may_call_msc(self):
+        self.assertEqual(self.findings(), [])
+
+    def test_storage_export_armed_only_by_the_app(self):
+        self.t.put("components/akn_x/x.c", "void f(void) { akn_storage_request_export(); }\n")
+        self.has("outside apps/app_storage/ (only the Storage app arms and stops the USB export)")
+        (self.t.root / "components/akn_x/x.c").unlink()
+        self.t.put("main/akn_main.c", "void app_main(void) { akn_storage_request_export(); }\n")
+        self.has("'akn_storage_request_export' on the boot path (main/)")
+        (self.t.root / "main/akn_main.c").unlink()
+        self.t.put("apps/app_hid/x.c", "void f(void) { akn_storage_request_export_stop(); }\n")
+        self.has("'akn_storage_request_export_stop' called outside apps/app_storage/")
+        (self.t.root / "apps/app_hid/x.c").unlink()
+        self.t.put("apps/app_storage/x.c", "void f(void) { akn_storage_request_export_stop(); }\n")
+        self.assertEqual(self.findings(), [])
 
     def test_msc_component_may_call_the_stack(self):
         self.assertEqual(self.findings(), [])

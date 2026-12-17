@@ -50,6 +50,13 @@ static bool mounted(uint32_t *gen)
     return s_env.mounted(s_env.ctx, gen);
 }
 
+/* Error for a call with no volume mounted: AKN_ERR_BUSY tells the caller the
+ * USB export owns the volume (ADR-0051), AKN_ERR_STATE that it is just gone. */
+static akn_err_t not_mounted(void)
+{
+    return s_env.exported != NULL && s_env.exported(s_env.ctx) ? AKN_ERR_BUSY : AKN_ERR_STATE;
+}
+
 /* OK when f is an open handle of the current mount. */
 static akn_err_t usable(const akn_file_t *f)
 {
@@ -96,9 +103,10 @@ static bool sweep_one(const char *name, uint32_t size, void *ctx)
 
 static akn_err_t make_dir(const char *path)
 {
-    /* NOTE: SPIFFS has no directory entries (VFS mkdir returns ENOTSUP); the
-     * folders exist implicitly in the object paths, so ENOTSUP is success
-     * (ADR-0050). FAT and the host POSIX tests create real directories. */
+    /* NOTE: some directory-less VFS backends (SPIFFS, ADR-0050's earlier
+     * choice) return ENOTSUP from mkdir; the folders exist implicitly in
+     * object paths, so ENOTSUP is success. FAT and the host POSIX tests
+     * create real directories. */
     return s_env.io->mkdir(path) == 0 || errno == EEXIST || errno == ENOTSUP ? AKN_OK
                                                                             : fail();
 }
@@ -163,7 +171,7 @@ akn_err_t akn_storage_open(akn_dir_t dir, const char *name, akn_file_mode_t mode
         slot = s_files[i].used ? NULL : &s_files[i];
     }
     if (!mounted(&f.generation)) {
-        err = AKN_ERR_STATE;
+        err = not_mounted();
     } else if (slot == NULL) {
         err = AKN_ERR_BUSY;
     } else {
@@ -291,7 +299,7 @@ akn_err_t akn_storage_remove(akn_dir_t dir, const char *name)
     uint32_t gen = 0;
     akn_err_t err = AKN_OK;
     if (!mounted(&gen)) {
-        err = AKN_ERR_STATE;
+        err = not_mounted();
     } else if (s_env.io->unlink(path) != 0) {
         err = fail();
     }
@@ -309,7 +317,7 @@ akn_err_t storage_files_rename(akn_dir_t dir, const char *from, const char *to)
     uint32_t gen = 0;
     akn_err_t err = AKN_OK;
     if (!mounted(&gen)) {
-        err = AKN_ERR_STATE;
+        err = not_mounted();
     } else if (s_env.io->rename(a, b) != 0) {
         err = fail();
     }
@@ -369,7 +377,7 @@ akn_err_t akn_storage_list(akn_dir_t dir, akn_storage_list_fn fn, void *ctx)
     akn_err_t err = AKN_OK;
     list_ctx_t lc = {fn, ctx};
     if (!mounted(&gen)) {
-        err = AKN_ERR_STATE;
+        err = not_mounted();
     } else if (s_env.io->list(path, list_one, &lc) != 0) {
         err = fail();
     }

@@ -4040,3 +4040,83 @@ target the same `storage` partition.
 
 **Revisit trigger.** A V2 card path needs concurrent SD+flash selection, a larger capture store
 outgrows 2 MB, or USB MSC requires a block-device filesystem rather than SPIFFS.
+
+
+## ADR-0051 — USB MSC export of the internal-flash storage partition on FAT
+
+**Status.** Accepted (AKN-0003). Supersedes ADR-0050 §1, §2 and §5 on the filesystem and
+partition subtype (SPIFFS → wear-levelled FAT); keeps ADR-0050 §3 (SD first, flash fallback),
+§4 (format a blank/corrupt internal partition on mount) and §6 (Kconfig). Extends ADR-0042
+(the `fwstage` MSC path) to a second volume.
+
+**Context.** AKN-0003 requires a PC to see one removable drive containing the device's
+storage partition, with files written by apps readable and writable from the PC. A PC cannot
+mount SPIFFS. The board has no microSD card in V1, so the internal-flash `storage` partition
+is the only V1 storage volume, and the firmware already links esp_tinyusb's MSC storage layer
+plus wear-levelled FAT (ADR-0042's `fwstage` volume) with 512-byte sectors.
+
+**Decision.**
+1. **Storage partition is FAT, not SPIFFS.** `partitions.csv` (and every emulator image table)
+   declares `storage` as `data, fat, 2M`, the same size and position as before. The
+   internal-flash medium backend (`medium_flash_fat.c`) mounts it through
+   `esp_vfs_fat_spiflash_mount_rw_wl` (wear-levelling, 512-byte sectors, `format_if_mount_failed`).
+   The storage service, its paths, directories and file API do not change. Medium name becomes
+   `flash-fat` (`storage: mounted flash-fat total=...`).
+2. **`akn_usb_msc` takes a volume.** `akn_usb_msc_export(volume)` chooses
+   `AKN_USB_MSC_VOLUME_FWSTAGE` (`fwstage` partition, base `/fwstage`, SCSI product
+   "AKN ONE stage") or `AKN_USB_MSC_VOLUME_STORAGE` (`storage` partition, base `/usbexport`,
+   "AKN ONE storage"). The device still presents one MSC interface, Espressif's VID, the
+   MSC-only PID and no serial number. Only one volume is exported or held at a time; a second
+   request for the other volume, or while the HID keyboard owns the USB stack, returns
+   `AKN_ERR_BUSY`. The firmware-update service keeps its own `fwstage` export unchanged and
+   never touches user storage.
+3. **Explicit arming and a quiesced storage service.** USB export is requested only from the
+   Storage app's **USB export** row (`akn_storage_request_export()`), never at boot and never
+   from `main/`. The storage task checks admission in the pure
+   `storage_core_export_check(state, internal_flash, open_files)`: only `MOUNTED`, only the
+   internal-flash medium and only with zero open handles (`AKN_ERR_STATE` /
+   `AKN_ERR_NOT_SUPPORTED` / `AKN_ERR_BUSY` otherwise). On admission it flushes the log,
+   invalidates handles, unmounts the storage VFS, exports `storage` through `akn_usb_msc`, and
+   enters `AKN_STORAGE_EXPORTED` (`storage: usb export active`, event published). A refusal or
+   USB failure logs `storage: export refused/failed: <reason>`, republishes the unchanged state
+   so the UI alerts the user, and remounts if the volume had already been unmounted.
+4. **App file calls are refused while exported, never queued.** The file engine's environment
+   gains an `exported` predicate; with no volume mounted, open/remove/list/rename return
+   `AKN_ERR_BUSY` when `EXPORTED` (plain `AKN_ERR_STATE` otherwise), and handles opened before
+   the export are stale (`AKN_ERR_IO`). There is no shadow cache or live sync: the PC owns the
+   FAT volume until stop.
+5. **Stop is always accepted.** `akn_storage_request_export_stop()` (the row becomes **Stop USB
+   export**, and leaving the Storage app requests it) releases the MSC volume through
+   `akn_usb_msc_release()` and remounts the storage volume via the normal mount path, so the
+   device returns to `MOUNTED` (or reports a mount failure honestly).
+6. **Policy and emulator contract.** `scripts/check_hid_policy.py` allows `akn_usb_msc_*` calls
+   only in `akn_fwupdate.c` and `akn_storage.c` (the two volume owners), restricts
+   `akn_storage_request_export*` to `apps/app_storage/` and refuses them on the boot path
+   (`main/`). The USB emulator image gains a third substitution, a fake `akn_usb_msc` that
+   models the volume host; its allowlist cap rises from 2 to 3 (`ADR-0037`/`ADR-0051`).
+
+**Limits.**
+- **SD card export is refused in V1** (`AKN_ERR_NOT_SUPPORTED`): a user card is not ours to
+  reformat and its removal/reinsertion would need a separate host-facing path. Only the
+  internal-flash partition is exported.
+- Export and the HID keyboard cannot run together (one USB stack); the UI reports the `Busy`
+  refusal. `fwstage` and `storage` are mutually exclusive as well.
+- The volume is exported raw: a host-side format or corruption is seen on the next device
+  mount, and FAT's lack of atomic rename (ADR-0007) still applies. Unmounting the device
+  without stopping on the device is not detected (no media-change signal from the PC);
+  Stop on the device or leaving the app is the safe path.
+- Emulator evidence covers state, refusal and remount with a fake host; real PC enumeration
+  and file copy are HIL.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep SPIFFS and build a FAT shadow image for USB | Needs a sync layer and double storage; PC writes would not reach SPIFFS without a merge/reformat. |
+| Export through a custom file-backed MSC LUN | esp_tinyusb's MSC storage takes a block device; a new block shim over POSIX/VFS is more code and risk than migrating to FAT. |
+| Reuse `fwstage` for user storage | AC 4 forbids reusing or breaking the firmware staging volume (ADR-0042). |
+| Queue app writes until stop | Could lose data silently or fill RAM; refusing with `AKN_ERR_BUSY` and a UI message is explicit and bounded. |
+| Export the SD card as well | No card in V1, no reliable removal handling on a PC-mounted card, and user media must never be formatted. |
+
+**Revisit trigger.** V2 adds SD export, a larger capture store, live host/device sharing, or a
+requirement to expose `fwstage` and `storage` simultaneously.

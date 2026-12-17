@@ -271,7 +271,7 @@ akn_err_t akn_fwupdate_arm(void)
     lock();
     akn_err_t err = fw_update_arm(&s_fw);
     if (err == AKN_OK) {
-        err = akn_usb_msc_export();
+        err = akn_usb_msc_export(AKN_USB_MSC_VOLUME_FWSTAGE);
         if (err == AKN_OK) {
             AKN_LOGI(TAG, "armed: stage volume exported");
         } else {

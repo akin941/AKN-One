@@ -248,6 +248,61 @@ static void test_request_mount(void)
     TEST_ASSERT_EQUAL_INT(AKN_STORAGE_ABSENT, c.state);
 }
 
+/* AKN-0003: USB export admission check and transitions. */
+static void test_export_check(void)
+{
+    TEST_ASSERT_EQUAL(AKN_OK, storage_core_export_check(AKN_STORAGE_MOUNTED, true, 0));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, storage_core_export_check(AKN_STORAGE_ABSENT, true, 0));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, storage_core_export_check(AKN_STORAGE_EXPORTED, true, 0));
+    TEST_ASSERT_EQUAL(AKN_ERR_NOT_SUPPORTED,
+                      storage_core_export_check(AKN_STORAGE_MOUNTED, false, 0));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, storage_core_export_check(AKN_STORAGE_MOUNTED, true, 1));
+}
+
+static void test_export_and_stop(void)
+{
+    mount_ok_at(100);
+    uint32_t gen = c.generation;
+    /* request: action only, state stays MOUNTED until the result arrives */
+    assert_step(STORAGE_ACT_EXPORT, false, req(STORAGE_IN_REQ_EXPORT, 200));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_MOUNTED, c.state);
+    TEST_ASSERT_EQUAL_UINT32(gen + 1, c.generation);
+    /* success: exported, no periodic work, mount and eject are ignored */
+    assert_step(STORAGE_ACT_NONE, true,
+                storage_core_step(&c, STORAGE_IN_EXPORT_RESULT, AKN_OK, 300));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_EXPORTED, c.state);
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, storage_core_wait_ms(&c, 300));
+    assert_step(STORAGE_ACT_NONE, false, tick(5300));
+    assert_step(STORAGE_ACT_NONE, false, req(STORAGE_IN_REQ_MOUNT, 5300));
+    assert_step(STORAGE_ACT_NONE, false, req(STORAGE_IN_REQ_EJECT, 5300));
+    assert_step(STORAGE_ACT_NONE, false, storage_core_step(&c, STORAGE_IN_IO_ERROR, AKN_OK, 5300));
+    assert_step(STORAGE_ACT_NONE, false, probe_result(AKN_ERR_NOT_FOUND, 5300));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_EXPORTED, c.state);
+    /* stop: release action, then a silent move to ABSENT and an immediate remount */
+    assert_step(STORAGE_ACT_UNEXPORT, false, req(STORAGE_IN_REQ_EXPORT_STOP, 6000));
+    assert_step(STORAGE_ACT_TRY_MOUNT, false,
+                storage_core_step(&c, STORAGE_IN_UNEXPORT_RESULT, AKN_OK, 6000));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_ABSENT, c.state);
+    assert_step(STORAGE_ACT_NONE, true, mount_result(AKN_OK, 6010));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_MOUNTED, c.state);
+    /* stop / export requests outside MOUNTED or EXPORTED are no-ops */
+    assert_step(STORAGE_ACT_NONE, false, req(STORAGE_IN_REQ_EXPORT_STOP, 6020));
+    (void)req(STORAGE_IN_REQ_EJECT, 6030);
+    assert_step(STORAGE_ACT_NONE, false, req(STORAGE_IN_REQ_EXPORT, 6040));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_EJECTED, c.state);
+}
+
+static void test_export_failure_remounts(void)
+{
+    mount_ok_at(100);
+    assert_step(STORAGE_ACT_EXPORT, false, req(STORAGE_IN_REQ_EXPORT, 200));
+    assert_step(STORAGE_ACT_TRY_MOUNT, true,
+                storage_core_step(&c, STORAGE_IN_EXPORT_RESULT, AKN_ERR_BUSY, 300));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_ABSENT, c.state);
+    assert_step(STORAGE_ACT_NONE, true, mount_result(AKN_OK, 300));
+    TEST_ASSERT_EQUAL_INT(AKN_STORAGE_MOUNTED, c.state);
+}
+
 static void test_unknown_input_is_ignored(void)
 {
     assert_step(STORAGE_ACT_NONE, false, storage_core_step(&c, (storage_input_t)99, AKN_OK, 100));
@@ -261,6 +316,7 @@ static void test_state_names(void)
     TEST_ASSERT_EQUAL_STRING("unusable", akn_storage_state_str(AKN_STORAGE_UNUSABLE));
     TEST_ASSERT_EQUAL_STRING("removed", akn_storage_state_str(AKN_STORAGE_REMOVED));
     TEST_ASSERT_EQUAL_STRING("ejected", akn_storage_state_str(AKN_STORAGE_EJECTED));
+    TEST_ASSERT_EQUAL_STRING("exported", akn_storage_state_str(AKN_STORAGE_EXPORTED));
     TEST_ASSERT_EQUAL_STRING("?", akn_storage_state_str((akn_storage_state_t)42));
 }
 
@@ -285,6 +341,9 @@ int main(void)
     RUN_TEST(test_ejected_then_pulled_then_inserted);
     RUN_TEST(test_present_result_outside_ejected_is_ignored);
     RUN_TEST(test_request_mount);
+    RUN_TEST(test_export_check);
+    RUN_TEST(test_export_and_stop);
+    RUN_TEST(test_export_failure_remounts);
     RUN_TEST(test_unknown_input_is_ignored);
     RUN_TEST(test_state_names);
     return UNITY_END();

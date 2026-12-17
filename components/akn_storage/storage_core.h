@@ -26,6 +26,10 @@ typedef enum {
     STORAGE_IN_IO_ERROR,       /* a file operation failed with an I/O error */
     STORAGE_IN_REQ_MOUNT,      /* the user asked to mount now */
     STORAGE_IN_REQ_EJECT,      /* the user asked to eject; the port checked no file is open */
+    STORAGE_IN_REQ_EXPORT,     /* the user asked to export over USB; the port ran the check */
+    STORAGE_IN_EXPORT_RESULT,  /* result of STORAGE_ACT_EXPORT */
+    STORAGE_IN_REQ_EXPORT_STOP, /* the user asked to stop the USB export */
+    STORAGE_IN_UNEXPORT_RESULT, /* result of STORAGE_ACT_UNEXPORT */
 } storage_input_t;
 
 typedef enum {
@@ -34,6 +38,8 @@ typedef enum {
     STORAGE_ACT_PROBE,
     STORAGE_ACT_PRESENT_CHECK, /* ejected: does a card still answer? (no mount) */
     STORAGE_ACT_UNMOUNT,       /* release the card: it went away, or eject */
+    STORAGE_ACT_EXPORT,        /* hand the internal-flash volume to USB MSC */
+    STORAGE_ACT_UNEXPORT,      /* take the volume back and remount it */
 } storage_action_t;
 
 typedef struct {
@@ -64,5 +70,10 @@ storage_step_t storage_core_step(storage_core_t *c, storage_input_t in, akn_err_
                                  uint32_t now_ms);
 
 /* Milliseconds until the next periodic action is due (0 = now). A fitted
- * core always has one due; NOT_FITTED returns UINT32_MAX. */
+ * core always has one due; NOT_FITTED and EXPORTED return UINT32_MAX. */
 uint32_t storage_core_wait_ms(const storage_core_t *c, uint32_t now_ms);
+
+/* Pure export admission check (ADR-0051): OK only from MOUNTED, only on the
+ * internal-flash medium, and only with no file handle open. */
+akn_err_t storage_core_export_check(akn_storage_state_t state, bool internal_flash,
+                                    uint32_t open_files);

@@ -32,6 +32,11 @@ const char *akn_storage_medium_name(void)
     return "none";
 }
 
+bool akn_storage_medium_is_internal_flash(void)
+{
+    return s_mounted && s_kind == MEDIUM_FLASH;
+}
+
 akn_err_t akn_storage_medium_mount(const char *mount_point, size_t max_files)
 {
     if (mount_point == NULL || max_files == 0) {

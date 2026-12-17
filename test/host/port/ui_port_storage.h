@@ -12,6 +12,10 @@
 void ui_port_storage_set(akn_storage_state_t state, uint64_t total, uint64_t free_bytes);
 int ui_port_storage_ejects(void); /* akn_storage_request_eject() calls */
 int ui_port_storage_mounts(void); /* akn_storage_request_mount() calls */
+int ui_port_storage_exports(void); /* akn_storage_request_export() calls */
+int ui_port_storage_export_stops(void); /* akn_storage_request_export_stop() calls */
+/* Sets what akn_storage_export_result() reports (default AKN_OK). */
+void ui_port_storage_set_export_result(akn_err_t err);
 
 /* A small in-memory captures/ directory (AKN-0306): files the test adds
  * are listed, read and written back through the akn_storage file API while

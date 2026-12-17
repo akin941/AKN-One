@@ -20,9 +20,12 @@ removed first, except where a rule reads a literal) plus sdkconfig.defaults, and
   * the policy constants in hid_policy.h differ from ADR-0036 §4;
   * the parser admits a command other than TEXT, ENTER, TAB, KEY and DELAY (no loop, repeat,
     include or jump);
-  * a akn_usb_msc function is called outside components/akn_fwupdate/akn_fwupdate.c, the
-    volume's one owner; akn_fwupdate_arm() is called outside apps/app_fwupdate; or main/ calls
-    a akn_fwupdate function that reaches the volume (arm, disarm, check, decline, apply);
+  * a akn_usb_msc function is called outside components/akn_fwupdate/akn_fwupdate.c or
+    components/akn_storage/akn_storage.c, the two volume owners (fwstage and storage, ADR-0051);
+    akn_fwupdate_arm() is called outside apps/app_fwupdate; akn_storage_request_export() /
+    _export_stop() are called outside apps/app_storage (only the Storage app arms and stops the
+    export); or main/ calls a akn_fwupdate function that reaches the volume (arm, disarm, check,
+    decline, apply) or a akn_storage export request;
   * the MSC component's descriptors declare anything but one MSC interface (a HID, CDC or other
     class), use a VID other than 0x303A, or give the device a serial number string; or
     sdkconfig.defaults enables the MSC class's asynchronous worker or a buffer other than 512 B.
@@ -42,6 +45,9 @@ MSC_DIR = "components/akn_usb_msc/"
 MSC_C = MSC_DIR + "usb_msc_hw.c"
 MSC_H = MSC_DIR + "include/akn_usb_msc.h"
 MSC_OWNER = "components/akn_fwupdate/akn_fwupdate.c"
+MSC_OWNERS = (MSC_OWNER, "components/akn_storage/akn_storage.c")
+STORAGE_APP_DIR = "apps/app_storage/"
+STORAGE_H = "components/akn_storage/include/akn_storage.h"
 FW_APP_DIR = "apps/app_fwupdate/"
 FW_H = "components/akn_fwupdate/include/akn_fwupdate.h"
 TRANSPORT_C = TRANSPORT_DIR + "usb_transport_hw.c"
@@ -66,6 +72,8 @@ OTHER_CLASS = re.compile(r"\b(TUD_(?:CDC|MSC|MIDI|AUDIO|VENDOR|DFU|BTH|NCM|ECM|R
                          r"USBTMC)[A-Z0-9_]*|TUD_HID_REPORT_DESC_(?:MOUSE|CONSUMER|GAMEPAD|"
                          r"GENERIC|SYSTEM_CONTROL|FIDO|ABSMOUSE)[A-Z0-9_]*)\b")
 MSC_CALL = re.compile(r"\b(akn_usb_msc_[A-Za-z0-9_]+)\s*\(")
+STORAGE_EXPORT_CALL = re.compile(
+    r"\b(akn_storage_(?:request_export(?:_stop)?|export_result))\s*\(")
 FW_ARM_CALL = re.compile(r"\bakn_fwupdate_arm\s*\(")
 FW_VOLUME_CALL = re.compile(r"\b(akn_fwupdate_(?:arm|disarm|check|decline|apply))\s*\(")
 MSC_OTHER_CLASS = re.compile(r"\b(TUD_(?:HID|CDC|MIDI|AUDIO|VENDOR|DFU|BTH|NCM|ECM|RNDIS|MTP|VIDEO|"
@@ -117,13 +125,18 @@ def check_sources(root, findings):
                     findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' called "
                                     f"outside {OWNER}, the stack's one owner")
             for m in MSC_CALL.finditer(code):
-                if rel != MSC_OWNER:
+                if rel not in MSC_OWNERS:
                     findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' called "
-                                    f"outside {MSC_OWNER}, the volume's one owner")
+                                    f"outside {' / '.join(MSC_OWNERS)}, the volume owners")
         for m in FW_ARM_CALL.finditer(code):
             if not rel.startswith(FW_APP_DIR) and rel not in (FW_H, MSC_OWNER):
                 findings.append(f"{rel}:{line_of(code, m.start())}: akn_fwupdate_arm() called "
                                 f"outside {FW_APP_DIR} (only the app arms the staging volume)")
+        for m in STORAGE_EXPORT_CALL.finditer(code):
+            if not rel.startswith(STORAGE_APP_DIR) and rel not in (STORAGE_H, MSC_OWNERS[1]):
+                findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' called "
+                                f"outside {STORAGE_APP_DIR} (only the Storage app arms and stops "
+                                f"the USB export)")
         for m in ARM_CALL.finditer(code):
             if not rel.startswith(APP_DIR) and rel != "components/akn_hid/include/akn_hid.h" \
                     and rel != OWNER:
@@ -134,6 +147,9 @@ def check_sources(root, findings):
                 findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' on the boot "
                                 f"path (main/): nothing there may reach the USB stack")
             for m in FW_VOLUME_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' on the boot "
+                                f"path (main/): nothing there may reach the USB stack")
+            for m in STORAGE_EXPORT_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' on the boot "
                                 f"path (main/): nothing there may reach the USB stack")
 
@@ -266,8 +282,8 @@ def main(argv=None):
             print("  " + f, file=sys.stderr)
         return 1
     print("OK: USB policy (HID: one stack owner, armed only by the app, one boot keyboard, "
-          "ADR-0036 limits, five commands; staging: one volume owner, armed only by the app, "
-          "one MSC interface).")
+          "ADR-0036 limits, five commands; staging/storage: two volume owners, one at a time, "
+          "each armed only from its app, one MSC interface).")
     return 0
 
 

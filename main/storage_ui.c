@@ -18,6 +18,7 @@ static akn_ui_storage_icon_t icon_for(akn_storage_state_t state)
         case AKN_STORAGE_ABSENT:
             return AKN_UI_STORAGE_ABSENT;
         case AKN_STORAGE_MOUNTED:
+        case AKN_STORAGE_EXPORTED:
             return AKN_UI_STORAGE_MOUNTED;
         case AKN_STORAGE_UNUSABLE:
         case AKN_STORAGE_REMOVED:

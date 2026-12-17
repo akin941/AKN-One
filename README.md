@@ -79,7 +79,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | WiFi/BLE | Receive-only Wi-Fi promiscuous survey and passive BLE scan; save survey |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
-| Storage | Card state, eject/mount and write test (no microSD card yet) |
+| Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
 | Settings | Brightness, volume, key repeat, log level, screen-off and restore defaults |
 
 ### Planned V1 attack / test apps (priority order)

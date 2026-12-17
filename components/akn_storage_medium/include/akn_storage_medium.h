@@ -4,8 +4,9 @@
  *
  * The production implementation (medium_select.c) tries microSD over the
  * shared SPI2 bus first; when no card answers, it mounts the internal-flash
- * SPIFFS "storage" partition instead, so the same upper API works without a
- * card (with a card once fitted). Tests link a substitute with the same
+ * wear-levelled FAT "storage" partition instead, so the same upper API works
+ * without a card (with a card once fitted) and the partition can be exported
+ * raw over USB MSC to a PC (ADR-0051). Tests link a substitute with the same
  * interface; the firmware contains no other implementation and akn_storage
  * sees no switch between them.
  * Only akn_storage calls this, always under its own mutex, so none of
@@ -13,6 +14,7 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "akn_err.h"
@@ -22,14 +24,21 @@ typedef struct {
     uint64_t free_bytes;
 } akn_medium_space_t;
 
-/* Short stable name for the mounted backend ("sdspi", "spiffs"). */
+/* Short stable name for the mounted backend ("sdspi", "flash-fat"). */
 const char *akn_storage_medium_name(void);
+
+/*
+ * True while the mounted volume is the internal-flash "storage" partition.
+ * Only that volume can be exported over USB MSC (ADR-0051): a microSD card
+ * stays the device's, and no card is exported in V1.
+ */
+bool akn_storage_medium_is_internal_flash(void);
 
 /*
  * Mounts the selected volume at mount_point with room for max_files open
  * files. microSD is tried first (never formatted, ADR-0018 §6); when no card
- * answers and internal flash is enabled, the "storage" SPIFFS partition is
- * mounted instead (formatted if blank/corrupt, ADR-0050).
+ * answers and internal flash is enabled, the "storage" wear-levelled FAT
+ * partition is mounted instead (formatted if blank/corrupt, ADR-0050/0051).
  * AKN_OK; AKN_ERR_NOT_FOUND when no medium is available; AKN_ERR_NOT_SUPPORTED
  * when a card answers but holds no FAT volume or the flash partition is
  * missing; AKN_ERR_IO otherwise.

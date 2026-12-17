@@ -58,6 +58,8 @@ static storage_step_t on_tick(storage_core_t *c, uint32_t now_ms)
             step.action = STORAGE_ACT_PRESENT_CHECK;
             break;
         case AKN_STORAGE_NOT_FITTED:
+        case AKN_STORAGE_EXPORTED:
+            /* Exported: the USB host owns the volume; no periodic work. */
             break;
     }
     return step;
@@ -84,7 +86,7 @@ static storage_step_t on_mount_result(storage_core_t *c, akn_err_t result, uint3
 static storage_step_t on_probe_result(storage_core_t *c, akn_err_t result, uint32_t now_ms)
 {
     storage_step_t step = {STORAGE_ACT_NONE, false};
-    if (result == AKN_OK) {
+    if (c->state != AKN_STORAGE_MOUNTED || result == AKN_OK) {
         return step;
     }
     c->generation++;
@@ -106,7 +108,7 @@ static storage_step_t on_present_result(storage_core_t *c, akn_err_t result)
 static storage_step_t on_req_mount(storage_core_t *c, uint32_t now_ms)
 {
     storage_step_t step = {STORAGE_ACT_NONE, false};
-    if (c->state != AKN_STORAGE_MOUNTED) {
+    if (c->state != AKN_STORAGE_MOUNTED && c->state != AKN_STORAGE_EXPORTED) {
         schedule(c, now_ms, c->timing.retry_ms);
         step.action = STORAGE_ACT_TRY_MOUNT;
     }
@@ -123,6 +125,70 @@ static storage_step_t on_req_eject(storage_core_t *c, uint32_t now_ms)
         schedule(c, now_ms, c->timing.retry_ms);
     }
     return step;
+}
+
+static storage_step_t on_req_export(storage_core_t *c)
+{
+    storage_step_t step = {STORAGE_ACT_NONE, false};
+    if (c->state == AKN_STORAGE_MOUNTED) {
+        c->generation++; /* every open handle is stale once the export starts */
+        step.action = STORAGE_ACT_EXPORT;
+    }
+    return step;
+}
+
+static storage_step_t on_export_result(storage_core_t *c, akn_err_t result, uint32_t now_ms)
+{
+    storage_step_t step = {STORAGE_ACT_NONE, false};
+    if (result == AKN_OK) {
+        step.changed = enter(c, AKN_STORAGE_EXPORTED);
+        return step;
+    }
+    /* The device already unmounted the volume: report the loss and remount at
+     * once (the storage task logs the export failure itself). */
+    step.changed = enter(c, AKN_STORAGE_ABSENT);
+    schedule(c, now_ms, c->timing.retry_ms);
+    step.action = STORAGE_ACT_TRY_MOUNT;
+    return step;
+}
+
+static storage_step_t on_req_export_stop(storage_core_t *c)
+{
+    storage_step_t step = {STORAGE_ACT_NONE, false};
+    if (c->state == AKN_STORAGE_EXPORTED) {
+        step.action = STORAGE_ACT_UNEXPORT;
+    }
+    return step;
+}
+
+static storage_step_t on_unexport_result(storage_core_t *c)
+{
+    storage_step_t step = {STORAGE_ACT_NONE, false};
+    if (c->state != AKN_STORAGE_EXPORTED) {
+        return step;
+    }
+    /* Leave EXPORTED silently and remount at once: the MOUNTED report follows
+     * when the volume is back (or ABSENT/UNUSABLE with the mount's error). */
+    c->state = AKN_STORAGE_ABSENT;
+    c->due_now = false;
+    c->due_ms = 0;
+    step.action = STORAGE_ACT_TRY_MOUNT;
+    return step;
+}
+
+akn_err_t storage_core_export_check(akn_storage_state_t state, bool internal_flash,
+                                    uint32_t open_files)
+{
+    if (state != AKN_STORAGE_MOUNTED) {
+        return AKN_ERR_STATE;
+    }
+    if (!internal_flash) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    if (open_files > 0) {
+        return AKN_ERR_BUSY;
+    }
+    return AKN_OK;
 }
 
 storage_step_t storage_core_step(storage_core_t *c, storage_input_t in, akn_err_t result,
@@ -145,6 +211,14 @@ storage_step_t storage_core_step(storage_core_t *c, storage_input_t in, akn_err_
             return on_req_mount(c, now_ms);
         case STORAGE_IN_REQ_EJECT:
             return on_req_eject(c, now_ms);
+        case STORAGE_IN_REQ_EXPORT:
+            return on_req_export(c);
+        case STORAGE_IN_EXPORT_RESULT:
+            return on_export_result(c, result, now_ms);
+        case STORAGE_IN_REQ_EXPORT_STOP:
+            return on_req_export_stop(c);
+        case STORAGE_IN_UNEXPORT_RESULT:
+            return on_unexport_result(c);
         case STORAGE_IN_IO_ERROR:
             if (c->state == AKN_STORAGE_MOUNTED) {
                 c->due_now = true; /* confirm with a probe at once */
@@ -156,7 +230,7 @@ storage_step_t storage_core_step(storage_core_t *c, storage_input_t in, akn_err_
 
 uint32_t storage_core_wait_ms(const storage_core_t *c, uint32_t now_ms)
 {
-    if (c->state == AKN_STORAGE_NOT_FITTED) {
+    if (c->state == AKN_STORAGE_NOT_FITTED || c->state == AKN_STORAGE_EXPORTED) {
         return UINT32_MAX;
     }
     if (is_due(c, now_ms)) {
@@ -180,6 +254,8 @@ const char *akn_storage_state_str(akn_storage_state_t state)
             return "removed";
         case AKN_STORAGE_EJECTED:
             return "ejected";
+        case AKN_STORAGE_EXPORTED:
+            return "exported";
     }
     return "?";
 }

@@ -68,12 +68,16 @@ assumes a clean, idle radio.
 
 ### 2.4 Storage (V1)
 
-- No microSD card is owned. V1 persistent storage is a 2 MB SPIFFS **"storage" partition**
-  in the ESP32-S3's 16 MB internal flash (`partitions.csv`), behind the existing storage
-  service and medium interface (same directories/API: captures, logs, apps, config, scripts;
-  ADR-0050).
+- No microSD card is owned. V1 persistent storage is a 2 MB wear-levelled FAT **"storage"
+  partition** in the ESP32-S3's 16 MB internal flash (`partitions.csv`), behind the existing
+  storage service and medium interface (same directories/API: captures, logs, apps, config,
+  scripts; ADR-0050, ADR-0051). FAT (not SPIFFS) so a PC can mount the same partition.
 - USB MSC device mode exposes that storage partition to a PC as a removable drive when armed
-  from the UI; it is never active at boot.
+  from the Storage app's **USB export** action; it is never active at boot. While exported the
+  storage service is detached, app file calls are refused with a clear message (`Busy: exported
+  over USB`), and Stop (or leaving the app) always releases the drive and remounts storage.
+  Only the internal-flash volume is exported in V1; the `fwstage` volume is untouched and the
+  two are never exported at once.
 - When HW-203 + a microSD card are fitted later, the same storage abstraction mounts the SD
   card first; with no card answering it selects the internal-flash medium automatically. Apps
   and file formats do not change.
@@ -111,13 +115,14 @@ and host byte vectors. No attack app lives here.
 
 ### 3.2 Internal-flash storage + USB MSC (AKN-0002, AKN-0003)
 
-Add a flash medium backend (SPIFFS, the built-in IDF component; ADR-0050) with a dedicated
-2 MB `storage` partition carved from the remaining 16 MB flash, keeping existing OTA and
-firmware-staging partitions intact. The medium port tries SD first and falls back to flash
-when no card answers; selection policy is host-tested and the internal backend is exercised on
-the emulator. Expose it
-to a PC through USB MSC device mode only while armed. The SD medium remains selectable when
-hardware is present.
+Add a flash medium backend (wear-levelled FAT on a dedicated 2 MB `storage` partition carved
+from the remaining 16 MB flash, keeping existing OTA and firmware-staging partitions intact;
+ADR-0050, ADR-0051). The medium port tries SD first and falls back to flash when no card
+answers; selection policy is host-tested and the internal backend is exercised on the
+emulator. Expose the internal-flash partition to a PC through USB MSC device mode only while
+armed from the Storage app: the storage task refuses export with open files or on SD, detaches
+while exported, refuses app file calls with "Busy", and always releases and remounts on stop.
+The SD medium remains selectable when hardware is present.
 
 ### 3.3 Full-frame promiscuous RX (AKN-0004)
 

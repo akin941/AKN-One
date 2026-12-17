@@ -1,6 +1,6 @@
 # AKN-0002 on the production image: esp-emu models no SD card, so the SD medium
-# does not answer and storage falls back to the internal-flash SPIFFS "storage"
-# partition (ADR-0050). The storage task reports `storage: mounted spiffs ...`
+# does not answer and storage falls back to the internal-flash FAT "storage"
+# partition (ADR-0050/0051). The storage task reports `storage: mounted flash-fat ...`
 # after the UI is up, the device stays fully navigable, and the Storage app's
 # write test streams 100 kB through the same file API (atomic write, read-back
 # compare). ROADMAP V0.2 exit 4, software half.
@@ -20,7 +20,7 @@ presses = [
 ]
 expect = [
     "boot: ui_ready in ",
-    "storage: mounted spiffs total=",
+    "storage: mounted flash-fat total=",
     'menu: sel=2 "Diagnostics"',
     'menu: sel=1 "About"',
     "app: start about",

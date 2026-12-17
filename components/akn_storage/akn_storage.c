@@ -19,6 +19,7 @@
 #include "akn_event.h"
 #include "akn_log.h"
 #include "akn_storage_medium.h"
+#include "akn_usb_msc.h"
 #include "storage_core.h"
 #include "storage_file.h"
 #include "storage_log.h"
@@ -34,6 +35,9 @@ static storage_core_t s_core; /* guarded by s_lock */
 static atomic_int s_state = AKN_STORAGE_NOT_FITTED;
 static atomic_bool s_req_eject;
 static atomic_bool s_req_mount;
+static atomic_bool s_req_export;
+static atomic_bool s_req_export_stop;
+static atomic_int s_export_result = AKN_OK;
 static atomic_bool s_io_error;
 static uint32_t s_next_flush_ms; /* storage task only */
 static bool s_was_mounted;       /* storage task only */
@@ -87,6 +91,9 @@ static void report(akn_storage_state_t state, akn_err_t last)
         case AKN_STORAGE_EJECTED:
             AKN_LOGI("storage", "ejected log=%u", (unsigned)storage_log_written());
             break;
+        case AKN_STORAGE_EXPORTED:
+            AKN_LOGI("storage", "usb export active");
+            break;
         case AKN_STORAGE_NOT_FITTED:
             AKN_LOGI("storage", "%s", akn_storage_state_str(state));
             break;
@@ -113,6 +120,13 @@ static bool env_mounted(void *ctx, uint32_t *generation)
     (void)ctx;
     *generation = s_core.generation;
     return s_core.state == AKN_STORAGE_MOUNTED;
+}
+
+/* Under the lock: the volume is in the USB host's hands (AKN-0003). */
+static bool env_exported(void *ctx)
+{
+    (void)ctx;
+    return s_core.state == AKN_STORAGE_EXPORTED;
 }
 
 /* Called by a helper (any task) under the lock: probe at once. */
@@ -148,6 +162,20 @@ static void run(storage_input_t in, akn_err_t result)
                 storage_files_invalidate(); /* every open handle goes stale first */
                 akn_storage_medium_unmount();
                 break;
+            case STORAGE_ACT_EXPORT:
+                storage_files_invalidate(); /* every open handle goes stale first */
+                akn_storage_medium_unmount();
+                result = akn_usb_msc_export(AKN_USB_MSC_VOLUME_STORAGE);
+                atomic_store(&s_export_result, (int)result);
+                if (result != AKN_OK) {
+                    AKN_LOGW("storage", "export failed: %s", akn_err_str(result));
+                }
+                step = storage_core_step(&s_core, STORAGE_IN_EXPORT_RESULT, result, now_ms());
+                continue;
+            case STORAGE_ACT_UNEXPORT:
+                akn_usb_msc_release(); /* always succeeds; the remount follows as TRY_MOUNT */
+                step = storage_core_step(&s_core, STORAGE_IN_UNEXPORT_RESULT, AKN_OK, now_ms());
+                continue;
             case STORAGE_ACT_NONE:
                 break;
         }
@@ -173,7 +201,8 @@ static void storage_task(void *arg)
     for (;;) {
         /* Due, or an eject is waiting: the log goes out first, so an eject
          * never loses buffered lines and the writer holds no file. */
-        if (atomic_load(&s_req_eject) || (int32_t)(now_ms() - s_next_flush_ms) >= 0) {
+        if (atomic_load(&s_req_eject) || atomic_load(&s_req_export) ||
+            (int32_t)(now_ms() - s_next_flush_ms) >= 0) {
             flush_log();
             s_next_flush_ms = now_ms() + CONFIG_AKN_STORAGE_LOG_FLUSH_MS;
         }
@@ -189,6 +218,20 @@ static void storage_task(void *arg)
         }
         if (atomic_exchange(&s_req_mount, false)) {
             run(STORAGE_IN_REQ_MOUNT, AKN_OK);
+        }
+        if (atomic_exchange(&s_req_export, false)) {
+            akn_err_t check = storage_core_export_check(
+                s_core.state, akn_storage_medium_is_internal_flash(), storage_files_open_count());
+            if (check != AKN_OK) {
+                atomic_store(&s_export_result, (int)check);
+                AKN_LOGW("storage", "export refused: %s", akn_err_str(check));
+                publish(s_core.state); /* unchanged: lets the UI say so */
+            } else {
+                run(STORAGE_IN_REQ_EXPORT, AKN_OK);
+            }
+        }
+        if (atomic_exchange(&s_req_export_stop, false)) {
+            run(STORAGE_IN_REQ_EXPORT_STOP, AKN_OK);
         }
         if (atomic_exchange(&s_io_error, false)) {
             run(STORAGE_IN_IO_ERROR, AKN_OK);
@@ -209,7 +252,8 @@ static void storage_task(void *arg)
             wait = to_flush;
         }
         (void)xSemaphoreGive(s_lock);
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait));
+        TickType_t ticks = wait == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(wait);
+        (void)ulTaskNotifyTake(pdTRUE, ticks);
     }
 }
 
@@ -229,6 +273,7 @@ akn_err_t akn_storage_init(void)
         .unlock = env_unlock,
         .mounted = env_mounted,
         .io_error = env_io_error,
+        .exported = env_exported,
     };
     storage_files_init(&env);
     storage_log_init(CONFIG_AKN_LOG_RING_BYTES > 0 ? akn_log_ring_take : NULL,
@@ -262,6 +307,27 @@ akn_err_t akn_storage_request_eject(void)
 akn_err_t akn_storage_request_mount(void)
 {
     return request(&s_req_mount);
+}
+
+akn_err_t akn_storage_request_export(void)
+{
+    if (s_task == NULL) {
+        return AKN_ERR_STATE;
+    }
+    atomic_store(&s_export_result, (int)AKN_OK);
+    atomic_store(&s_req_export, true);
+    xTaskNotifyGive(s_task);
+    return AKN_OK;
+}
+
+akn_err_t akn_storage_request_export_stop(void)
+{
+    return request(&s_req_export_stop);
+}
+
+akn_err_t akn_storage_export_result(void)
+{
+    return (akn_err_t)atomic_load(&s_export_result);
 }
 
 akn_storage_state_t akn_storage_state(void)

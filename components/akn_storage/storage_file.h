@@ -25,6 +25,9 @@ typedef struct {
     bool (*mounted)(void *ctx, uint32_t *generation);
     /* Under the lock: an operation failed with an I/O error (report once). */
     void (*io_error)(void *ctx);
+    /* Under the lock: is the volume exported over USB? A call while it is not
+     * mounted then fails AKN_ERR_BUSY instead of AKN_ERR_STATE (AKN-0003). */
+    bool (*exported)(void *ctx);
     void *ctx;
 } storage_env_t;
 

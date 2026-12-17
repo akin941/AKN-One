@@ -68,14 +68,12 @@ CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 # needs one, capped at 64 to bound that buffer.
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=64
-# Internal-flash storage (AKN-0002, ADR-0050): names are paths up to
-# "/sd/akn/captures/<32 chars>.tmp" (53 chars), so the SPIFFS name limit
-# (including its terminator) is raised from the 32-byte default to 64.
-CONFIG_SPIFFS_OBJ_NAME_LEN=64
-# 512-byte FAT and wear-levelling sectors (AKN-1504, ADR-0042 §4): the fwstage volume reaches a
-# USB host as 512-byte blocks, which every OS mounts, and the MSC endpoint buffer (static, internal,
-# DMA) is 512 B rather than 4 KB. A mounted volume's window and an open file's buffer shrink from
-# 4 KB to 512 B. Safety mode: a power loss during a sector erase loses no data.
+# Internal-flash storage (AKN-0002, ADR-0050, ADR-0051) and fwstage are wear-levelled FAT.
+# 512-byte FAT and wear-levelling sectors (AKN-1504, ADR-0042 §4): the fwstage and storage
+# volumes reach a USB host as 512-byte blocks, which every OS mounts, and the MSC endpoint
+# buffer (static, internal, DMA) is 512 B rather than 4 KB. A mounted volume's window and an
+# open file's buffer shrink from 4 KB to 512 B. Safety mode: a power loss during a sector erase
+# loses no data.
 CONFIG_FATFS_SECTOR_512=y
 CONFIG_WL_SECTOR_SIZE_512=y
 CONFIG_WL_SECTOR_MODE_SAFE=y

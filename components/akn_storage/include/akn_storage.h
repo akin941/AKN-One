@@ -4,8 +4,8 @@
  * Mounts the storage volume at AKN_STORAGE_ROOT in the background, tracks
  * its state and publishes every change as AKN_EVT_SYSTEM / AKN_SYS_STORAGE
  * (system.arg = the new akn_storage_state_t). The medium itself (microSD
- * over SPI2 first, internal-flash SPIFFS "storage" partition when no card
- * answers; ADR-0050) is the akn_storage_medium port.
+ * over SPI2 first, internal-flash FAT "storage" partition when no card
+ * answers; ADR-0050/0051) is the akn_storage_medium port.
  */
 #pragma once
 
@@ -28,6 +28,7 @@ typedef enum {
     AKN_STORAGE_UNUSABLE,       /* a card answers but holds no usable FAT volume */
     AKN_STORAGE_REMOVED,        /* the mounted card went away */
     AKN_STORAGE_EJECTED,        /* unmounted on request (AKN-0202) */
+    AKN_STORAGE_EXPORTED,       /* internal-flash volume handed to a PC as USB MSC (AKN-0003) */
 } akn_storage_state_t;
 
 /*
@@ -54,6 +55,30 @@ akn_err_t akn_storage_init(void);
 akn_err_t akn_storage_request_eject(void);
 akn_err_t akn_storage_request_mount(void);
 
+/*
+ * USB export (AKN-0003, ADR-0051): hands the internal-flash storage
+ * partition to a PC as one removable USB drive. Only the internal-flash
+ * medium can be exported (the SD card is refused with AKN_ERR_NOT_SUPPORTED)
+ * and only while MOUNTED with no file open (AKN_ERR_STATE / AKN_ERR_BUSY):
+ * a refused request is logged (`storage: export refused: <reason>`), the
+ * outcome is in akn_storage_export_result() and the unchanged state is
+ * published again so the UI can say so.
+ * While EXPORTED every app file call fails at once: open/remove/list/rename
+ * with AKN_ERR_BUSY ("busy: exported over USB"), handles opened before the
+ * export are stale (AKN_ERR_IO), nothing is queued.
+ * Stop is always accepted while exported: it releases the USB volume and
+ * remounts the storage volume (state MOUNTED, logged `storage: mounted ...`).
+ * Both calls return at once; the storage task acts on them. AKN_ERR_STATE
+ * before init or with no medium at all.
+ */
+akn_err_t akn_storage_request_export(void);
+akn_err_t akn_storage_request_export_stop(void);
+
+/* Outcome of the last export request: AKN_OK when it was admitted and
+ * exported over USB, or the refusal/failure (AKN_ERR_STATE, NOT_SUPPORTED,
+ * BUSY, IO...). Reset to AKN_OK when a new export request is queued. */
+akn_err_t akn_storage_export_result(void);
+
 /* Current state; any task. AKN_STORAGE_NOT_FITTED before init. */
 akn_storage_state_t akn_storage_state(void);
 
@@ -77,10 +102,11 @@ const char *akn_storage_state_str(akn_storage_state_t state);
  * These calls block on the medium: call them from an app worker or the storage
  * task, never from a UI-task callback. Each one holds the storage lock for
  * its own duration only. Errors: AKN_ERR_STATE when nothing is mounted,
- * AKN_ERR_BUSY when all handles are in use, AKN_ERR_NO_SPACE when the
- * volume is full, AKN_ERR_NOT_FOUND for a missing file, AKN_ERR_IO for
- * anything else — including every call on a handle whose card was removed
- * or ejected since it was opened (close it to free the slot).
+ * AKN_ERR_BUSY when all handles are in use or the volume is exported over
+ * USB (AKN-0003), AKN_ERR_NO_SPACE when the volume is full, AKN_ERR_NOT_FOUND
+ * for a missing file, AKN_ERR_IO for anything else — including every call on
+ * a handle whose card was removed or ejected, or whose volume was exported,
+ * since it was opened (close it to free the slot).
  */
 typedef enum {
     AKN_DIR_CAPTURES,

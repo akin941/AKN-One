@@ -32,7 +32,7 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0002 — Internal-flash storage backend
 
-**Status.** HOST_VERIFIED — 2 MB SPIFFS `storage` partition, medium_spiffs backend, pure SD-first/flash-fallback selection (ADR-0050); build + 136/136 host tests + 30/30 check green. Emulator storage-image run and on-hardware check remain.
+**Status.** HOST_VERIFIED — 2 MB `storage` partition, flash backend, pure SD-first/flash-fallback selection (ADR-0050). The filesystem was changed from SPIFFS to wear-levelled FAT by AKN-0003 (ADR-0051) so the same partition can be USB-exported; build + 136/136 host tests + 30/30 check green at AKN-0002. Emulator storage-image run and on-hardware check remain.
 **Goal.** Make V1 persistent storage work without a microSD card: a dedicated LittleFS/SPIFFS "storage" partition in the 16 MB internal flash behind the existing storage abstraction.
 **Files.** existing storage service and storage-medium interface; new internal-flash medium backend; partition table; Kconfig; host/emulator tests.
 **Deps.** none.
@@ -47,7 +47,7 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0003 — USB MSC storage export mode
 
-**Status.** PLANNED
+**Status.** HOST_VERIFIED — internal-flash `storage` partition migrated to wear-levelled FAT, `akn_usb_msc` generalized to export `fwstage` or `storage` (one volume at a time), storage service EXPORTED state with pure refusal check (`storage_core_export_check`), BUSY refusal for app file calls while exported, Storage app USB export/Stop row and stop-on-leave, ARMED policy in `check_hid_policy.py`, USB emulator image fake MSC substitution (ADR-0051). Verified: firmware + kit build, 136/136 host test binaries, 30/30 checks; usb/fwupdate/storage emulator images built and image contracts checked. NOT run: emulator scenario run (`test_emu.py`, fake host) and HIL PC enumeration.
 **Goal.** Expose the device's V1 storage as a USB mass-storage drive on a PC using the existing USB MSC device path, so captured files can be copied off the device.
 **Files.** existing USB MSC device component; storage service integration; file/System UI action; host/emulator tests; ADR if policy/partition ownership changes.
 **Deps.** AKN-0002.

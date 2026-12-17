@@ -84,8 +84,11 @@ static void host_copies(void)
     printf("emu-msc: host staged %s (%ld B)\n", k_files[emu_fw_file], (long)st.st_size);
 }
 
-akn_err_t akn_usb_msc_export(void)
+akn_err_t akn_usb_msc_export(akn_usb_msc_volume_t volume)
 {
+    if (volume != AKN_USB_MSC_VOLUME_FWSTAGE) {
+        return AKN_ERR_BUSY; /* only fwstage exists in this image */
+    }
     close_volume();
     s_owner = AKN_USB_MSC_OFF;
     if (open_at(HOST_BASE) != AKN_OK) {

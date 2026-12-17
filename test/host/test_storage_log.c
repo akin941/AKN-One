@@ -83,7 +83,7 @@ void setUp(void)
     snprintf(s_root, sizeof s_root, "/tmp/akn_log_%ld_%d", (long)getpid(), ++seq);
     TEST_ASSERT_EQUAL(0, mkdir(s_root, 0777));
     fault_io_reset();
-    const storage_env_t e = {&fault_io, s_root, lock, unlock, mounted, NULL, NULL};
+    const storage_env_t e = {&fault_io, s_root, lock, unlock, mounted, NULL, NULL, NULL};
     storage_files_init(&e);
     lock(NULL);
     TEST_ASSERT_EQUAL(AKN_OK, storage_files_prepare(NULL));

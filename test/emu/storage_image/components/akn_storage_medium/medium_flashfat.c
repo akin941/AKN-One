@@ -84,6 +84,11 @@ const char *akn_storage_medium_name(void)
     return "emu-flashfat";
 }
 
+bool akn_storage_medium_is_internal_flash(void)
+{
+    return true; /* the emulator's stand-in for the internal-flash volume */
+}
+
 akn_err_t akn_storage_medium_mount(const char *mount_point, size_t max_files)
 {
     if (mount_point == NULL || max_files == 0) {

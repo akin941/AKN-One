@@ -181,7 +181,8 @@ static void test_storage_app(void)
     /* Every state has its status text. */
     static const akn_storage_state_t states[] = {AKN_STORAGE_ABSENT,     AKN_STORAGE_REMOVED,
                                                    AKN_STORAGE_UNUSABLE,   AKN_STORAGE_EJECTED,
-                                                   AKN_STORAGE_NOT_FITTED, AKN_STORAGE_MOUNTED};
+                                                   AKN_STORAGE_NOT_FITTED, AKN_STORAGE_EXPORTED,
+                                                   AKN_STORAGE_MOUNTED};
     for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
         ui_port_reset_records();
         ui_port_storage_set(states[i], 64ull << 20, 48ull << 20);
@@ -190,15 +191,85 @@ static void test_storage_app(void)
         snprintf(want, sizeof want, "storageapp: status %s", akn_storage_state_str(states[i]));
         TEST_ASSERT_TRUE_MESSAGE(ui_port_log_contains(want), want);
     }
-    /* The Storage app, mounted, Mount selected, write test at 42 % (inspected; regenerate the PPM
-     * by changing the hash, then look before pinning a new one). */
+    /* The Storage app, mounted, Mount selected, write test at 42 %, USB export row
+     * (inspected; regenerate the PPM by changing the hash, then look before pinning a new one). */
     uint64_t h = ui_port_fb_hash();
-    if (h != UINT64_C(0x8b4f34cc39b899f6)) {
+    if (h != UINT64_C(0x9792a77a207a0db8)) {
         (void)ui_port_dump_ppm("ui_storage_mounted.ppm");
         printf("storage frame hash 0x%016llx (see ui_storage_mounted.ppm)\n",
                (unsigned long long)h);
     }
-    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x8b4f34cc39b899f6), h);
+    TEST_ASSERT_EQUAL_HEX64(UINT64_C(0x9792a77a207a0db8), h);
+}
+
+/* AKN-0003: the Storage app's USB export row: request, refusal notice, active
+ * state and its Stop label, stop, and the stop on leaving the app. */
+static void test_storage_app_usb_export(void)
+{
+    (void)akn_ui_pop_to_root(); /* the previous test leaves the Storage app open */
+    set_state(AKN_STORAGE_MOUNTED);
+    ui_port_storage_set_export_result(AKN_OK);
+    int stops_before = ui_port_storage_export_stops();
+    TEST_ASSERT_EQUAL(AKN_OK, akn_app_launch("storage"));
+    frame();
+    /* Walk down to the fourth enabled row: USB export. */
+    for (int i = 0; i < 3; i++) {
+        ui_port_short(AKN_KEY_DOWN);
+        frame();
+    }
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=4 \"USB export\""));
+    int exports_before = ui_port_storage_exports();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_EQUAL(exports_before + 1, ui_port_storage_exports());
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: usb export requested"));
+
+    /* Refusal: the storage task republishes the unchanged state with the
+     * reason; the app says so instead of pretending it worked. */
+    ui_port_reset_records();
+    ui_port_storage_set_export_result(AKN_ERR_BUSY);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 64ull << 20, 48ull << 20);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: usb export refused: Busy"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"USB export refused\""));
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    /* The row is still selected: ask again, now that the storage task can. */
+    ui_port_short(AKN_KEY_OK);
+    frame();
+
+    /* Granted: status says the PC owns the disk, the row becomes Stop. */
+    ui_port_reset_records();
+    ui_port_storage_set_export_result(AKN_OK);
+    ui_port_storage_set(AKN_STORAGE_EXPORTED, 64ull << 20, 48ull << 20);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: status exported"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: usb export active"));
+    ui_port_short(AKN_KEY_UP);
+    frame();
+    ui_port_short(AKN_KEY_DOWN);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=4 \"Stop USB export\""));
+
+    ui_port_reset_records();
+    ui_port_short(AKN_KEY_OK);
+    frame();
+    TEST_ASSERT_EQUAL(stops_before + 1, ui_port_storage_export_stops());
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: usb export stop requested"));
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 64ull << 20, 48ull << 20);
+    frame();
+    TEST_ASSERT_TRUE(ui_port_log_contains("storageapp: usb export stopped"));
+
+    /* Leaving the app while exported also stops it. */
+    ui_port_reset_records();
+    ui_port_storage_set(AKN_STORAGE_EXPORTED, 64ull << 20, 48ull << 20);
+    frame();
+    ui_port_short(AKN_KEY_BACK);
+    frame();
+    TEST_ASSERT_EQUAL(stops_before + 2, ui_port_storage_export_stops());
+    TEST_ASSERT_TRUE(ui_port_log_contains("app: stop storage"));
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 64ull << 20, 48ull << 20);
+    frame();
 }
 
 static void test_wtest_crc32(void)
@@ -215,6 +286,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_status_glyph_and_bridge);
     RUN_TEST(test_storage_app);
+    RUN_TEST(test_storage_app_usb_export);
     RUN_TEST(test_wtest_crc32);
     return UNITY_END();
 }

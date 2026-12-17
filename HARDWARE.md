@@ -113,9 +113,12 @@ module output is 3.3 V compatible.
 | LM2596 / HW-131 | Power rails | Power only; verify output voltage before connecting |
 
 **Storage and USB:**
-- V1 persistent storage is a dedicated **SPIFFS "storage" partition** (2 MB) in the ESP32-S3's
-  16 MB internal flash, behind the storage service and medium port (ADR-0050); USB MSC device
-  mode will export it to a PC as a drive (AKN-0003).
+- V1 persistent storage is a dedicated **wear-levelled FAT "storage" partition** (2 MB) in the
+  ESP32-S3's 16 MB internal flash, behind the storage service and medium port (ADR-0050,
+  ADR-0051). The Storage app's **USB export** action hands that partition to a PC as one
+  removable USB drive through the native USB port (TASKS.md AKN-0003); it is never active at
+  boot, and the HID keyboard cannot run while it is exported (same USB stack). The firmware-update
+  `fwstage` volume keeps its own separate export path.
 - When HW-203 + a microSD card are fitted, the same storage abstraction mounts the SD card
   first; with no card answering, it falls back to internal flash automatically.
 - USB flash-drive **host** mode requires the ESP32-S3 native USB host on GPIO 19/20, 5 V VBUS

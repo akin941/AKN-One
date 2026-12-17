@@ -19,6 +19,7 @@ idf_component_register(
         akn_board
         akn_event
         akn_log
+        akn_usb_msc
         esp_timer
         freertos
         vfs

@@ -345,16 +345,18 @@ class LfContract(unittest.TestCase):
         self.assertEqual(len(check(prod + fat + "x, data, fat, , 1M,\n")), 1)
 
 
-def usb_desc(build_dir, usb_dir, medium_dir, lf_dir):
+def usb_desc(build_dir, usb_dir, medium_dir, lf_dir, msc_dir):
     tusb = build_dir.rsplit("/build", 1)[0] + "/managed_components/espressif__esp_tinyusb"
     return {
         "build_dir": build_dir,
         "build_components": ["akn_ui", "akn_usb_transport", "akn_storage_medium",
-                             "akn_lf_transport", "espressif__esp_tinyusb", "main", ""],
+                             "akn_usb_msc", "akn_lf_transport", "espressif__esp_tinyusb",
+                             "main", ""],
         "build_component_info": {
             "akn_ui": comp(REPO + "/components/akn_ui", [REPO + "/components/akn_ui/a.c"]),
             "akn_usb_transport": comp(usb_dir, [usb_dir + "/u.c"]),
             "akn_storage_medium": comp(medium_dir, [medium_dir + "/s.c"]),
+            "akn_usb_msc": comp(msc_dir, [msc_dir + "/m.c"]),
             "akn_lf_transport": comp(lf_dir, [lf_dir + "/l.c"]),
             "espressif__esp_tinyusb": comp(tusb, [tusb + "/tinyusb.c"]),
             "main": comp(REPO + "/main", [build_dir + "/gen.c"]),
@@ -364,19 +366,21 @@ def usb_desc(build_dir, usb_dir, medium_dir, lf_dir):
 
 USB = chk.contract("usb")["dirs"]
 UPROD = usb_desc("/p/build", REPO + "/components/akn_usb_transport",
-                 REPO + "/components/akn_storage_medium", REPO + "/components/akn_lf_transport")
+                 REPO + "/components/akn_storage_medium", REPO + "/components/akn_lf_transport",
+                 REPO + "/components/akn_usb_msc")
 UEMU = usb_desc("/p/test/emu/usb_image/build",
                 REPO + "/test/emu/usb_image/components/akn_usb_transport",
                 REPO + "/test/emu/storage_image/components/akn_storage_medium",
-                REPO + "/components/akn_lf_transport")
+                REPO + "/components/akn_lf_transport",
+                REPO + "/test/emu/usb_image/components/akn_usb_msc")
 
 
 class UsbContract(unittest.TestCase):
-    """ADR-0037: the USB image has its own allowlist of exactly two."""
+    """ADR-0037/ADR-0051: the USB image has its own allowlist of exactly three."""
 
-    def test_exactly_the_usb_transport_and_medium(self):
+    def test_exactly_the_usb_transport_medium_and_msc(self):
         self.assertEqual(chk.contract("usb")["names"],
-                         ("akn_usb_transport", "akn_storage_medium"))
+                         ("akn_usb_transport", "akn_storage_medium", "akn_usb_msc"))
         self.assertEqual(chk.compare_components(UPROD, UEMU, REPO, "usb"), [])
 
     def test_medium_comes_from_the_storage_image_dir(self):
@@ -384,6 +388,15 @@ class UsbContract(unittest.TestCase):
                          "test/emu/storage_image/components/akn_storage_medium")
         self.assertEqual(USB["akn_usb_transport"],
                          "test/emu/usb_image/components/akn_usb_transport")
+        self.assertEqual(USB["akn_usb_msc"],
+                         "test/emu/usb_image/components/akn_usb_msc")
+
+    def test_msc_not_substituted(self):
+        emu = copy.deepcopy(UEMU)
+        emu["build_component_info"]["akn_usb_msc"] = copy.deepcopy(
+            UPROD["build_component_info"]["akn_usb_msc"])
+        msg = " ".join(chk.compare_components(UPROD, emu, REPO, "usb"))
+        self.assertIn("akn_usb_msc not substituted", msg)
 
     def test_usb_transport_not_substituted(self):
         emu = copy.deepcopy(UEMU)
@@ -406,14 +419,14 @@ class UsbContract(unittest.TestCase):
         msg = " ".join(chk.compare_components(UPROD, emu, REPO, "usb"))
         self.assertIn("akn_lf_transport comes from", msg)
 
-    def test_a_third_name_is_refused(self):
+    def test_a_fourth_name_is_refused(self):
         listed = chk.USB_SUBSTITUTED
         try:
             chk.USB_SUBSTITUTED = listed + ("akn_lf_transport",)
             msg = " ".join(chk.compare_components(UPROD, UEMU, REPO, "usb"))
         finally:
             chk.USB_SUBSTITUTED = listed
-        self.assertIn("ADR-0037 allows at most 2", msg)
+        self.assertIn("ADR-0037/ADR-0051 allows at most 3", msg)
 
     def test_other_contracts_unchanged(self):
         self.assertEqual(len(chk.contract("storage")["names"]), 5)
@@ -421,6 +434,7 @@ class UsbContract(unittest.TestCase):
         self.assertEqual(len(chk.contract("lf")["names"]), 3)
         for image in ("storage", "radio", "lf"):
             self.assertNotIn("akn_usb_transport", chk.contract(image)["names"])
+            self.assertNotIn("akn_usb_msc", chk.contract(image)["names"])
 
     def test_usb_partitions_add_exactly_emufat(self):
         c = chk.contract("usb")
@@ -501,8 +515,9 @@ class FwupdateContract(unittest.TestCase):
         self.assertEqual(len(check("nvs, data, nvs, , 24K,\n")), 1)
 
     def test_other_contracts_unchanged(self):
-        for image in ("storage", "radio", "lf", "usb"):
+        for image in ("storage", "radio", "lf"):
             self.assertNotIn("akn_usb_msc", chk.contract(image)["names"])
+        for image in ("storage", "radio", "lf", "usb"):
             self.assertTrue(chk.contract(image)["extra_partitions"])
 
 

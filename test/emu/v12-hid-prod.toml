@@ -1,6 +1,6 @@
 # AKN-1206 on the production image (real esp_tinyusb linked; esp-emu has no SD card and no USB
 # OTG model). The HID Keyboard row is in the launcher with no capability gate (ADR-0036 §3). The
-# app opens; storage falls back to the internal-flash SPIFFS partition (ADR-0050), so listing the
+# app opens; storage falls back to the internal-flash FAT partition (ADR-0050/0051), so listing the
 # scripts folder succeeds and is empty: arming is refused before the stack is ever installed. On
 # this image the real install cannot be reached in the emulator, and it is a V1 HIL check
 # (docs/bringup/v1-hid.md). Internal RAM >= 200000 at boot and in the app with the USB stack and

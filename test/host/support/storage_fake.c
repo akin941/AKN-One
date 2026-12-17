@@ -164,6 +164,8 @@ const char *akn_storage_state_str(akn_storage_state_t state)
             return "removed";
         case AKN_STORAGE_EJECTED:
             return "ejected";
+        case AKN_STORAGE_EXPORTED:
+            return "exported";
         default:
             return "?";
     }

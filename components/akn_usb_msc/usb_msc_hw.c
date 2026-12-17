@@ -54,8 +54,20 @@ static const char *k_strings[STRING_COUNT] = {k_lang, "AKN ONE", "AKN ONE"};
 
 static wl_handle_t s_wl = WL_INVALID_HANDLE;
 static tinyusb_msc_storage_handle_t s_storage;
+static akn_usb_msc_volume_t s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
 static bool s_usb;
 static volatile bool s_host;
+
+static const char *volume_label(akn_usb_msc_volume_t volume)
+{
+    return volume == AKN_USB_MSC_VOLUME_STORAGE ? AKN_USB_MSC_STORAGE_PARTITION
+                                                : AKN_USB_MSC_PARTITION;
+}
+
+static const char *volume_base(akn_usb_msc_volume_t volume)
+{
+    return volume == AKN_USB_MSC_VOLUME_STORAGE ? AKN_USB_MSC_STORAGE_BASE : AKN_USB_MSC_BASE;
+}
 
 /* The stack's SCSI INQUIRY answer, through the linker's --wrap (CMakeLists.txt): the fields are
  * space-padded and not terminated. */
@@ -66,7 +78,8 @@ void __wrap_tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t produc
 {
     (void)lun;
     memcpy(vendor_id, "AKN     ", 8);
-    memcpy(product_id, "AKN ONE stage   ", 16);
+    memcpy(product_id,
+           s_volume == AKN_USB_MSC_VOLUME_STORAGE ? "AKN ONE storage " : "AKN ONE stage   ", 16);
     memcpy(product_rev, "1.0 ", 4);
 }
 
@@ -87,10 +100,10 @@ static void usb_off(void)
 
 /* Opens the wear-levelled partition as one MSC storage, mounted for the device: a volume with no
  * FAT is formatted here, so the host always sees a ready volume. */
-static akn_err_t volume_open(void)
+static akn_err_t volume_open(akn_usb_msc_volume_t volume)
 {
     const esp_partition_t *p = esp_partition_find_first(
-        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, AKN_USB_MSC_PARTITION);
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, volume_label(volume));
     if (p == NULL) {
         return AKN_ERR_NOT_FOUND;
     }
@@ -102,7 +115,7 @@ static akn_err_t volume_open(void)
         .medium.wl_handle = s_wl,
         .fat_fs =
             {
-                .base_path = (char *)AKN_USB_MSC_BASE,
+                .base_path = (char *)volume_base(volume),
                 .config = {.format_if_mount_failed = true, .max_files = MAX_FILES},
                 .do_not_format = false,
                 .format_flags = 0,
@@ -130,19 +143,28 @@ static void volume_close(void)
     }
 }
 
-akn_err_t akn_usb_msc_export(void)
+akn_err_t akn_usb_msc_export(akn_usb_msc_volume_t volume)
 {
+    if (volume != AKN_USB_MSC_VOLUME_FWSTAGE && volume != AKN_USB_MSC_VOLUME_STORAGE) {
+        return AKN_ERR_INVALID_ARG;
+    }
     if (s_usb) {
-        return AKN_OK;
+        return s_volume == volume ? AKN_OK : AKN_ERR_BUSY;
+    }
+    if (s_storage != NULL && s_volume != volume) {
+        return AKN_ERR_BUSY; /* the other volume is still held by the device side */
     }
     if (s_storage == NULL) {
-        akn_err_t err = volume_open();
+        s_volume = volume;
+        akn_err_t err = volume_open(volume);
         if (err != AKN_OK) {
+            s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
             return err;
         }
     }
     if (tinyusb_msc_set_storage_mount_point(s_storage, TINYUSB_MSC_STORAGE_MOUNT_USB) != ESP_OK) {
         volume_close();
+        s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
         return AKN_ERR_IO;
     }
     tinyusb_config_t cfg = TINYUSB_DEFAULT_CONFIG(on_event, NULL);
@@ -154,6 +176,7 @@ akn_err_t akn_usb_msc_export(void)
     esp_err_t e = tinyusb_driver_install(&cfg);
     if (e != ESP_OK) {
         volume_close();
+        s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
         return e == ESP_ERR_INVALID_STATE ? AKN_ERR_BUSY : AKN_ERR_IO;
     }
     s_usb = true;
@@ -163,7 +186,12 @@ akn_err_t akn_usb_msc_export(void)
 akn_err_t akn_usb_msc_mount(void)
 {
     if (s_storage == NULL) {
-        return volume_open();
+        s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
+        akn_err_t err = volume_open(AKN_USB_MSC_VOLUME_FWSTAGE);
+        if (err != AKN_OK) {
+            s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
+        }
+        return err;
     }
     /* The host loses the medium first (its next TEST UNIT READY says "not present"), then the
      * device leaves the bus and mounts the volume. */
@@ -178,6 +206,7 @@ void akn_usb_msc_release(void)
 {
     usb_off();
     volume_close();
+    s_volume = AKN_USB_MSC_VOLUME_FWSTAGE;
 }
 
 akn_usb_msc_owner_t akn_usb_msc_owner(void)

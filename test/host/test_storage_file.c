@@ -21,6 +21,7 @@
 
 static char s_root[64];
 static bool s_mounted;
+static bool s_exported;
 static uint32_t s_gen;
 static int s_lock_depth, s_io_errors;
 
@@ -47,10 +48,16 @@ static void io_error(void *ctx)
     (void)ctx;
     s_io_errors++;
 }
+static bool exported(void *ctx)
+{
+    (void)ctx;
+    TEST_ASSERT_EQUAL(1, s_lock_depth);
+    return s_exported;
+}
 
 static void env(const storage_io_t *io)
 {
-    const storage_env_t e = {io, s_root, lock, unlock, mounted, io_error, NULL};
+    const storage_env_t e = {io, s_root, lock, unlock, mounted, io_error, exported, NULL};
     storage_files_init(&e);
 }
 
@@ -83,6 +90,7 @@ void setUp(void)
     snprintf(s_root, sizeof s_root, "/tmp/akn_files_%ld_%d", (long)getpid(), ++s_seq);
     TEST_ASSERT_EQUAL(0, mkdir(s_root, 0777));
     s_mounted = true;
+    s_exported = false;
     s_gen = 1;
     s_io_errors = 0;
     fault_io_reset();
@@ -429,8 +437,9 @@ static void test_posix_ops_directly(void)
     TEST_ASSERT_EQUAL(-1, storage_io_posix.list("/nonexistent-akn-dir", collect, NULL));
 }
 
-/* SPIFFS (AKN-0002, ADR-0050): mkdir is ENOTSUP (no directory entries) and
- * opendir on an empty virtual folder succeeds. prepare() must accept both. */
+/* SPIFFS-style media (no directory entries, ADR-0050), as some removable
+ * FAT implementations also present: mkdir is ENOTSUP and opendir on an empty
+ * virtual folder succeeds. prepare() must accept both. */
 static int dirless_mkdir(const char *path)
 {
     (void)path;
@@ -450,13 +459,55 @@ static void test_prepare_without_directory_entries(void)
     char root[96];
     uint32_t swept = 99;
     snprintf(root, sizeof root, "%s/nodirs", s_root);
-    const storage_env_t e = {&dirless, root, lock, unlock, mounted, io_error, NULL};
+    const storage_env_t e = {&dirless, root, lock, unlock, mounted, io_error, exported, NULL};
     storage_files_init(&e);
     lock(NULL);
     TEST_ASSERT_EQUAL(AKN_OK, storage_files_prepare(&swept));
     unlock(NULL);
     TEST_ASSERT_EQUAL_UINT32(0, swept);
     TEST_ASSERT_EQUAL(0, dirless.list("/does/not/exist", collect, NULL));
+}
+
+static bool count_one(const char *name, uint32_t size, void *ctx)
+{
+    (void)name;
+    (void)size;
+    (*(uint32_t *)ctx)++;
+    return true;
+}
+
+/* AKN-0003: while the volume is exported over USB the storage service is
+ * not mounted; every app file call is refused at once with AKN_ERR_BUSY and a
+ * handle opened before the export is stale (AKN_ERR_IO), never queued. */
+static void test_exported_refuses_app_calls(void)
+{
+    TEST_ASSERT_EQUAL(AKN_OK, write_file(AKN_DIR_CAPTURES, "keep.txt", "data"));
+    akn_file_t *f = NULL;
+    TEST_ASSERT_EQUAL(AKN_OK, akn_storage_open(AKN_DIR_CAPTURES, "keep.txt", AKN_FILE_APPEND, &f));
+    s_mounted = false;
+    s_exported = true;
+    lock(NULL);
+    storage_files_invalidate();
+    unlock(NULL);
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_write(f, "x", 1));
+    TEST_ASSERT_EQUAL(AKN_ERR_IO, akn_storage_close(f));
+
+    akn_file_t *g = NULL;
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY,
+                      akn_storage_open(AKN_DIR_CAPTURES, "keep.txt", AKN_FILE_READ, &g));
+    TEST_ASSERT_NULL(g);
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY,
+                      akn_storage_open(AKN_DIR_CAPTURES, "new.txt", AKN_FILE_WRITE_ATOMIC, &g));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, akn_storage_remove(AKN_DIR_CAPTURES, "keep.txt"));
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, storage_files_rename(AKN_DIR_CAPTURES, "keep.txt", "b.txt"));
+    uint32_t n = 0;
+    TEST_ASSERT_EQUAL(AKN_ERR_BUSY, akn_storage_list(AKN_DIR_CAPTURES, count_one, &n));
+    TEST_ASSERT_EQUAL_UINT32(0, n);
+    /* Not exported and not mounted stays the plain state error. */
+    s_exported = false;
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE,
+                      akn_storage_open(AKN_DIR_CAPTURES, "keep.txt", AKN_FILE_READ, &g));
+    TEST_ASSERT_EQUAL(AKN_ERR_STATE, akn_storage_list(AKN_DIR_CAPTURES, count_one, &n));
 }
 
 int main(void)
@@ -478,5 +529,6 @@ int main(void)
     RUN_TEST(test_rename_and_size);
     RUN_TEST(test_posix_ops_directly);
     RUN_TEST(test_prepare_without_directory_entries);
+    RUN_TEST(test_exported_refuses_app_calls);
     return UNITY_END();
 }
