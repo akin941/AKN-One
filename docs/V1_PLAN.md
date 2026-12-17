@@ -172,8 +172,24 @@ capability. HIL with a real RC522 and verified cards is still required.
 
 ### 3.6 Raw L2 engine (V1.1, AKN-0022)
 
-lwIP has no raw L2 TX/RX. ARP/DNS/DHCP attacks will use pure raw-L2 codecs over 802.11 data
-frames through the Wi-Fi TX port. Not part of the 12 V1 features; scheduled in V1.1.
+lwIP has no raw L2 TX/RX. ARP/DNS/DHCP attacks use pure raw-L2 codecs over 802.11 data
+frames through the Wi-Fi TX port.
+
+**Status (AKN-0022, HOST_VERIFIED, HIL not run).** `components/akn_net_attack` delivers the
+pure 802.11 data-frame builder/parser (24-octet header with ToDS/FromDS, addr1/2/3, seq;
+LLC/SNAP `AA AA 03 00 00 00` + EtherType; parsed QoS/HT/WDS offsets; ARP EtherType `0x0806`
+only), the pure ARP request/reply codec (28 octets, Ethernet/IPv4), and the pure ARP
+poisoning controller (victim/gateway/attacker pair, interval 0.5–5 s, duration ≤60 s,
+poison rounds, restore of the real mappings 3 repeats each on stop/duration/exit, optional
+bounded victim→gateway forwarding, counters and external `now_us` + TX callback). The
+`port/net_attack_port.c` is the only esp_wifi caller (unassociated `WIFI_MODE_STA`, raw
+`esp_wifi_80211_tx`, promiscuous RX queue, symmetric close; policy-pinned in
+`check_radio_policy.py`). The `Net: ARP Spoof` app (`Network` category, id `arpspoof`)
+implements the lab warning → channel → setup → confirmation → poison/forward run → stop →
+restore result flow with `docs/net-attack-format.md`; no stealth, no autorun, no IP/MAC in
+logs. A fake port seam + `test/emu/radio/v11-arp-spoof.toml` exist for the radio test image
+(not executed here); physical poisoning/restoration is HIL-33. DNS spoofing and DHCP
+starvation remain AKN-0023; IPv6 NDP is out of scope.
 
 ### 3.7 UI integration (AKN-0020)
 
@@ -665,7 +681,7 @@ Status labels per feature: `PLANNED`, `IMPLEMENTED`, `HOST_VERIFIED`, `SIM_VERIF
 | --- | --- | --- |
 | ESP32-S3 promiscuous RX truncation / memory pressure | Capture/parser incompleteness or RAM exhaustion | Full-frame buffer with documented cap and truncation flags; PSRAM/chunked paths; host tests for limits |
 | Single radio (Wi-Fi/BLE, monitor/AP/STA exclusive) | Features cannot run simultaneously | Central radio arbiter; UI states limits; V2 ESP-NOW helper nodes for dual-radio scenarios |
-| No raw L2 in lwIP | ARP/DNS/DHCP poisoning blocked | V1.1 raw 802.11 L2 engine; keep L2 pure and host-tested |
+| No raw L2 in lwIP | ARP/DNS/DHCP poisoning blocked | V1.1 raw 802.11 L2 engine delivered for ARP (AKN-0022, pure cores + audited TX port); DNS/DHCP (AKN-0023) still pending |
 | MFRC522 read-only driver / Crypto1 complexity | NFC feature delay or incorrect auth | Dedicated host vectors and incremental driver task; hardware cannot emulate cards (documented) |
 | No microSD card in inventory | File/capture capacity limited | Internal flash storage partition + USB MSC export; SD abstraction ready for later card |
 | BLE/radio API behavior in ESP-IDF v6.1 | TX timing/error differences | Thin port with fake seam in emulator; HIL with phone scanner; bounded retries/errors |
@@ -704,7 +720,10 @@ V1 is successful when, with **existing hardware**:
 - 5 GHz Wi-Fi; true radiotap monitor (promiscuous RX up to 2346 octets, truncated frames flagged)
 - WPA3/802.11w PMF bypass (PMF blocks deauth; no SAE capture)
 - WPS PIN brute force / WPS attack (V1.1; V1 survey only observes advertised WPS state)
-- Raw-L2 network attacks (ARP spoofing/poisoning, DNS spoofing, DHCP starvation) — V1.1
+- Raw-L2 network attacks: ARP spoofing/poisoning is delivered as V1.1 AKN-0022 within
+  SECURITY_SCOPE §3.2/§4.2 limits (authorised lab, explicit confirmation, no stealth, no
+  autorun, 0.5–5 s interval, ≤60 s duration, restore on stop/exit); DNS spoofing and DHCP
+  starvation remain V1.1 (AKN-0023); IPv6 NDP is out of scope
 - On-device WPA cracking (offline hash export only for PC hashcat -m 22000) and on-device MIFARE
   nested/hardnested key recovery (PC only, from captured data)
 - Single radio cannot run two Wi-Fi roles (AP/monitor/STA) or BLE scan + TX simultaneously

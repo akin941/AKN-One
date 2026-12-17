@@ -1,0 +1,8 @@
+# The ARP Spoof app's survey snapshot (channel picker) lives in PSRAM: the
+# snapshot carries the full AP/security table from akn_wifi (ADR-0056), too
+# large for internal BSS. Host tests ignore this fragment.
+[mapping:app_net_attack_extram]
+archive: libapp_net_attack.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_net_attack:s_survey (extram_bss)

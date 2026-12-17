@@ -1507,6 +1507,23 @@ target_link_options(run_net_http_tls_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_
 target_link_libraries(run_net_http_tls_tests PRIVATE unity)
 add_test(NAME akn_net_http_tls_tests COMMAND run_net_http_tls_tests)
 
+# akn_net_attack pure cores (AKN-0022, ADR-0071): 802.11 data-frame
+# build/parse with LLC/SNAP and QoS/HT offsets, ARP request/reply codec and
+# the poison/restore/forward controller.
+set(NET_ATTACK_INCLUDES ${AKN_COMPONENTS}/akn_net_attack/include)
+add_executable(run_net_attack_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_net_attack.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_l2.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_arp.c
+    ${AKN_COMPONENTS}/akn_err/akn_err.c
+)
+target_include_directories(run_net_attack_tests PRIVATE ${NET_ATTACK_INCLUDES}
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_net_attack_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_net_attack_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_net_attack_tests PRIVATE unity)
+add_test(NAME akn_net_attack_tests COMMAND run_net_attack_tests)
+
 # The real Network Toolkit app on the host UI test port (AKN-0016): the fake
 # lwIP/esp_wifi port drives connect/errors/ping/ARP/TCP/DNS/subnet and the
 # in-memory card holds the saved report.
@@ -1634,6 +1651,38 @@ target_compile_options(run_ui_wifi_attack_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_wifi_attack_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_ui_wifi_attack_tests PRIVATE unity)
 add_test(NAME akn_ui_wifi_attack_tests COMMAND run_ui_wifi_attack_tests)
+
+# The real Net: ARP Spoof app (AKN-0022, ADR-0071): warning/channel/setup/
+# editor/confirm/running/result, poison-only and forward modes, RX rewrite,
+# restore on stop/exit, open/TX errors and no IP/MAC identifiers in logs.
+set(NET_ATTACK_UI_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_attack/app_net_attack.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_l2.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_arp.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wifi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_net_attack.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${UI_PORT_SOURCES}
+)
+set(NET_ATTACK_UI_INCLUDES
+    ${NET_ATTACK_INCLUDES}
+    ${AKN_COMPONENTS}/akn_wifi/include
+    ${AKN_COMPONENTS}/akn_ble/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_attack
+)
+add_executable(run_ui_arp_spoof_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_arp_spoof.c
+    ${NET_ATTACK_UI_SOURCES}
+)
+target_include_directories(run_ui_arp_spoof_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${NET_ATTACK_UI_INCLUDES})
+target_compile_options(run_ui_arp_spoof_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_arp_spoof_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_arp_spoof_tests PRIVATE unity)
+add_test(NAME akn_ui_arp_spoof_tests COMMAND run_ui_arp_spoof_tests)
+akn_narrow_ui_test(ui_narrow_arp_spoof run_ui_arp_spoof_tests)
 
 # The real Wi-Fi Beacon/Probe app on the 240x240 panel (AKN-0007, ADR-0058):
 # mode/preset-SSID/channel/rate/duration setup, honest frame-level label,

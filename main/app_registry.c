@@ -37,6 +37,7 @@ const akn_app_t *const akn_apps[] = {
     &app_storage,
     &app_settings,
     &app_net_toolkit,
+    &app_net_attack,
     &app_crypto,
 };
 /* clang-format on */

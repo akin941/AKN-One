@@ -1,0 +1,55 @@
+# AKN-0022 on the radio test image (ADR-0071): the Net: ARP Spoof app with the
+# fake raw-L2 port (test/emu/radio_image/components/akn_net_attack) counts TX,
+# stages one canned victim->gateway RX frame and logs open/close. The scenario
+# opens Network -> Net: ARP Spoof (DOWN x3 to Network, OK enters, DOWN to the
+# second app, OK launches), accepts the lab warning, picks the manual channel,
+# starts poison-only with the defaults, confirms, lets one poison round and RX
+# polling run, then BACK stops and restores (6 restore frames) and the app
+# exits. Integration evidence only: no frame is on the air and no ARP cache is
+# modified; the real over-the-air/restore behavior is HIL. No IP/MAC reaches
+# the console log.
+name = "emu-v11-arp-spoof"
+image = "radio"
+end_ms = 6000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (2)
+    { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
+    { key = "OK", at_ms = 1200, hold_ms = 60 },   # launch
+    { key = "OK", at_ms = 1500, hold_ms = 60 },   # warning -> channel
+    { key = "OK", at_ms = 1800, hold_ms = 60 },   # manual channel -> setup
+    { key = "DOWN", at_ms = 2000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2700, hold_ms = 60 }, # Start
+    { key = "OK", at_ms = 2900, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 3200, hold_ms = 60 },   # confirm -> run
+    { key = "BACK", at_ms = 3900, hold_ms = 60 }, # stop + restore
+    { key = "OK", at_ms = 4200, hold_ms = 60 },   # result -> setup
+    { key = "BACK", at_ms = 4400, hold_ms = 60 }, # setup -> channel
+    { key = "BACK", at_ms = 4600, hold_ms = 60 }, # channel -> warning
+    { key = "BACK", at_ms = 4800, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=3 "Network (2)"',
+    'menu: sel=1 "Net: ARP Spoof"',
+    "app: start arpspoof",
+    "arpspoof: open ch=6 survey=on",
+    "arpspoof: channel 6 source=manual",
+    "arpspoof: confirm mode=poison-only ch=6 interval=1000 duration=10000",
+    "emu-wifi: close opens=1 closes=1",
+    "emu-arp: open ch=6",
+    "emu-arp: monitor on",
+    "arpspoof: start mode=poison-only ch=6 interval=1000 duration=10000",
+    "arpspoof: stop reason=user poison=2 restore=6 restore_ok=1 rx=1 fwd=0 fwd_err=0",
+    "emu-arp: close opens=1 closes=1 tx=8 err=0",
+    "arpspoof: closed",
+    "app: stop arpspoof",
+]
+forbid = [ "192.168", "aa:bb:cc", "task_wdt", "app: fault" ]

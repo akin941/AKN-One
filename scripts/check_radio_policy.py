@@ -22,6 +22,12 @@ every transmit primitive in the tree. The policy is:
     `components/akn_wifi_attack/port/wifi_ap_port.c` must call it with `WIFI_MODE_AP`
     only; the receive transport stays `WIFI_MODE_NULL` and the net toolkit port stays
     `WIFI_MODE_STA`.
+  * The raw-L2 attack port (`components/akn_net_attack/port/`, AKN-0022, ADR-0071) is
+    the only place allowed to call the raw data-frame TX/promiscuous RX set
+    (esp_wifi_init/deinit/set_storage/set_mode/start/stop/set_channel/
+    set_promiscuous*/80211_tx); it must stay in `WIFI_MODE_STA` as an unassociated
+    station interface and its pure cores stay free of ESP-IDF headers and radio calls.
+    Receive transports and the existing ports are unchanged.
   * The BLE GATT client port (`components/akn_ble_gatt/port/`, AKN-0012, ADR-0062) is the
     only place allowed to call the connection/GATT-client primitives: `ble_gap_connect`,
     `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`, `ble_gattc_*` and the
@@ -54,13 +60,16 @@ from pathlib import Path
 
 WIFI_RX = "components/akn_wifi_transport"
 BLE_RX = "components/akn_ble_transport"
-ATTACK_DIRS = ("components/akn_wifi_attack", "components/akn_ble_attack")
+ATTACK_DIRS = ("components/akn_wifi_attack", "components/akn_ble_attack",
+               "components/akn_net_attack")
 GATT_DIR = "components/akn_ble_gatt"
 GATT_PORT = GATT_DIR + "/port"
 NET_TOOLKIT_DIR = "components/akn_net_toolkit"
 NET_TOOLKIT_PORT = NET_TOOLKIT_DIR + "/port"
 ATTACK_STA_PORT = ATTACK_DIRS[0] + "/port/wifi_attack_port.c"
 ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
+NET_ATTACK_PORT = "components/akn_net_attack/port"
+NET_ATTACK_PORT_FILE = NET_ATTACK_PORT + "/net_attack_port.c"
 
 # Receive-side call set: name -> transport directory it may live in.
 RX_CALLS = {
@@ -113,6 +122,23 @@ TX_CALLS = {
     "ble_hs_id_infer_auto": ATTACK_DIRS[1],
     "ble_hs_id_copy_addr": ATTACK_DIRS[1],
     "esp_bt_controller_get_status": ATTACK_DIRS[1],
+}
+
+# Raw-L2 ARP attack port (AKN-0022, ADR-0071): the same raw-802.11 TX and
+# promiscuous RX interface call set, allowed only in components/akn_net_attack/port
+# and pinned to WIFI_MODE_STA (unassociated station) below.
+NET_ATTACK_CALLS = {
+    "esp_wifi_init": NET_ATTACK_PORT,
+    "esp_wifi_deinit": NET_ATTACK_PORT,
+    "esp_wifi_set_storage": NET_ATTACK_PORT,
+    "esp_wifi_set_mode": NET_ATTACK_PORT,
+    "esp_wifi_start": NET_ATTACK_PORT,
+    "esp_wifi_stop": NET_ATTACK_PORT,
+    "esp_wifi_set_channel": NET_ATTACK_PORT,
+    "esp_wifi_set_promiscuous": NET_ATTACK_PORT,
+    "esp_wifi_set_promiscuous_rx_cb": NET_ATTACK_PORT,
+    "esp_wifi_set_promiscuous_filter": NET_ATTACK_PORT,
+    "esp_wifi_80211_tx": NET_ATTACK_PORT,
 }
 
 # Calls shared by the GATT port and another allowed directory (AKN-0012).
@@ -275,9 +301,10 @@ def check(root):
             ok_rx = name in RX_CALLS and in_dir(rel, RX_CALLS[name])
             ok_tx = name in TX_CALLS and in_dir(rel, TX_CALLS[name])
             ok_sta = name in STA_CALLS and in_dir(rel, STA_CALLS[name])
+            ok_net_attack = name in NET_ATTACK_CALLS and in_dir(rel, NET_ATTACK_CALLS[name])
             ok_gatt = (in_dir(rel, GATT_PORT) and
                        (name in GATT_CALLS or is_gatt_call(name)))
-            if ok_rx or ok_tx or ok_sta or ok_gatt:
+            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
@@ -285,6 +312,9 @@ def check(root):
                 findings.append(f"{where}: transmit call '{name}' outside {TX_CALLS[name]}")
             elif name in STA_CALLS:
                 findings.append(f"{where}: station call '{name}' outside {STA_CALLS[name]}")
+            elif name in NET_ATTACK_CALLS:
+                findings.append(f"{where}: raw-L2 attack call '{name}' outside "
+                                f"{NET_ATTACK_CALLS[name]}")
             elif name in GATT_CALLS or is_gatt_call(name):
                 findings.append(f"{where}: GATT client call '{name}' outside {GATT_PORT}")
             else:
@@ -322,7 +352,8 @@ def check(root):
             findings.append(f"{NET_TOOLKIT_PORT}/net_toolkit_port.c: esp_wifi_set_mode must be "
                             f"WIFI_MODE_STA only (found {modes or 'none'})")
     for rel, want in ((ATTACK_STA_PORT, "WIFI_MODE_STA"),
-                      (ATTACK_AP_PORT, "WIFI_MODE_AP")):
+                      (ATTACK_AP_PORT, "WIFI_MODE_AP"),
+                      (NET_ATTACK_PORT_FILE, "WIFI_MODE_STA")):
         port = root / rel
         if not port.is_file():
             findings.append(f"{rel}: missing")
@@ -348,9 +379,10 @@ def main(argv=None):
     print(f"OK: radio policy ({len(RX_CALLS)} receive calls in their transports, "
           f"{len(TX_CALLS)} transmit calls in the attack ports only, "
           f"{len(STA_CALLS)} station calls in the net toolkit port only, "
+          f"{len(NET_ATTACK_CALLS)} raw-L2 attack calls in the net attack port only, "
           f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only; "
           f"modes: rx=WIFI_MODE_NULL, attack_tx=WIFI_MODE_STA, "
-          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA).")
+          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA, net_attack=WIFI_MODE_STA).")
     return 0
 
 

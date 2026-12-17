@@ -41,6 +41,22 @@ WIFI_ATTACK_CORE_OK = """
 #include <stdint.h>
 size_t dot11_mgmt_build(void) { return 24u; }
 """
+NET_ATTACK_OK = """
+void f(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA); /* unassociated station for raw L2 TX */
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_start();
+    (void)esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE);
+    (void)esp_wifi_set_promiscuous_filter(&filter);
+    (void)esp_wifi_set_promiscuous_rx_cb(cb);
+    (void)esp_wifi_set_promiscuous(true);
+    (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+    (void)esp_wifi_stop();
+    (void)esp_wifi_deinit();
+}
+"""
 WIFI_STA_OK = """
 static void sta(void)
 {
@@ -67,6 +83,7 @@ class Tree:
         self.put("components/akn_wifi_attack/port/wifi_ap_port.c", WIFI_AP_OK)
         self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
         self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
+        self.put("components/akn_net_attack/port/net_attack_port.c", NET_ATTACK_OK)
 
     def put(self, rel, text):
         p = self.root / rel
@@ -278,6 +295,30 @@ class CheckRadioPolicy(unittest.TestCase):
         found = self.t.findings()
         self.assertTrue(any("wifi_ap_port.c" in f and "WIFI_MODE_AP only" in f
                             for f in found))
+
+    def test_net_attack_port_calls_allowed_and_mode_pinned(self):
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_net_attack/net_arp.c",
+                   "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, true); }\n")
+        self.assertTrue(any("pure attack core calls radio API" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_attack/net_l2.c",
+                   '#include "esp_wifi.h"\nvoid f(void) {}\n')
+        self.assertTrue(any("pure attack core includes an ESP-IDF header" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_attack/port/net_attack_port.c",
+                   NET_ATTACK_OK.replace("WIFI_MODE_STA", "WIFI_MODE_NULL"))
+        self.assertTrue(any("net_attack_port.c" in f and "WIFI_MODE_STA only" in f
+                            for f in self.t.findings()))
+        self.t.put("components/akn_net_attack/port/net_attack_port.c",
+                   "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, true); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("net_attack_port.c" in f and
+                            "esp_wifi_set_mode must be WIFI_MODE_STA only" in f
+                            for f in found))
+        (self.t.root / "components/akn_net_attack/port/net_attack_port.c").unlink()
+        self.assertTrue(any("net_attack_port.c: missing" in f
+                            for f in self.t.findings()))
 
     def test_unlisted_radio_call_refused(self):
         self.t.put("components/akn_wifi_transport/x.c",

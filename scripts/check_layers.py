@@ -84,6 +84,10 @@ LAYERS = {
     # operation state machines, formatting, report) + the L3 station/lwIP port
     # (AKN-0016, ADR-0065).
     "akn_net_toolkit": 3,
+    # L2 pure raw-L2 codecs (802.11 data frame builder/parser, ARP codec,
+    # poison/restore/forward controller) + the L3 unassociated-STA TX/RX port
+    # (AKN-0022, ADR-0071).
+    "akn_net_attack": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,

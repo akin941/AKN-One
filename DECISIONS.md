@@ -5611,3 +5611,95 @@ physical HIL remains open.
 
 **Revisit trigger.** A later UI task adopts tiles/grid; a category grows beyond the visible
 nine-row window on 240×240; or product needs a persistent shortcut / NVS category memory.
+
+---
+
+## ADR-0071 — Raw 802.11 data TX + ARP spoofing/poisoning scope and restore
+
+**Status:** accepted (AKN-0022 AC 1–3, V1.1). Extends ADR-0049's radio policy with a raw-L2
+attack port; builds on ADR-0069's unassociated `WIFI_MODE_STA` TX precondition.
+
+**Context.** lwIP has no raw L2 TX/RX, and V1.1 AKN-0022 requires an 802.11 data-frame/LLC/SNAP
+codec and ARP request/reply codec over the Wi-Fi attack radio, then bounded ARP
+poisoning/restoration on an authorised local network. The receive transports must stay
+receive-only and `WIFI_MODE_NULL`; the existing attack/STA ports and their policy rules must be
+unchanged; the pure codecs and the poisoning state machine must be host-testable with no
+ESP-IDF headers; the UI must stay honest about limits (authorised lab only, no stealth, no
+autorun) and must restore the real ARP mappings on stop, duration end and app exit.
+
+**Decision.**
+1. **Component and layering.** New L3 component `akn_net_attack`: `net_l2.c` builds a
+   24-octet non-QoS 802.11 data header (FC type data with ToDS/FromDS bits, addr1/2/3,
+   sequence control) plus LLC/SNAP `AA AA 03 00 00 00` + EtherType (`0x0806` for ARP) and
+   payload (≤1500 octets), and parses received data frames with WDS address-4, QoS Control
+   and HT Control offsets and bounds-checked SNAP extraction; `net_arp.c` builds/parses the
+   28-octet Ethernet/IPv4 ARP request/reply and extracts ARP only when the SNAP EtherType is
+   `0x0806`; `net_arp_ctrl_*` is a pure state machine over external `now_us` and a TX
+   callback. `port/net_attack_port.c` is the only esp_wifi caller in the component.
+   `check_layers.py` and ARCHITECTURE §10 classify the component as L3.
+2. **Radio port and policy.** The port opens a bare unassociated `WIFI_MODE_STA` interface
+   (RAM storage, no connect/config, one channel from the picker), sends raw frames with
+   `esp_wifi_80211_tx`, stages promiscuous RX (mgmt+data+ctrl filter) in a bounded queue, and
+   closes symmetrically (promiscuous off, stop, deinit). `scripts/check_radio_policy.py`
+   adds a raw-L2 call set allowed only in `components/akn_net_attack/port`, pins that port's
+   `esp_wifi_set_mode` to `WIFI_MODE_STA` only, and keeps the pure-core check (no ESP-IDF
+   header, no radio call). Receive transports and existing ports are unchanged; unit tests
+   cover the new port and mode rules.
+3. **Controller, poison and restore.** The controller validates the explicit victim/gateway
+   IP+MAC pair, attacker MAC, channel 1–14, interval 500–5000 ms and duration 1000–60000 ms.
+   Each poison round sends two ARP replies over 802.11 data frames: FromDS to the victim
+   claiming the gateway IP at the attacker MAC, and ToDS to the gateway claiming the victim
+   IP at the attacker MAC. Stop, duration end (with a 1 s stall grace → `timeout`) or app
+   exit sends restore rounds with the real mappings (victim's gateway entry → real gateway
+   MAC; gateway's victim entry → real victim MAC) repeated 3 times each (6 frames) and the
+   result reports `restore: ok` only if all were accepted; a TX failure stops with `error`
+   and still attempts restore. `poison-only` is the default and is labelled honestly
+   `POISON ONLY: traffic disrupted`; `forward` mode polls RX and rewrites a victim→gateway
+   ToDS data frame with `addr2 = attacker MAC` (same LLC/SNAP payload and sequence control,
+   loop guard on attacker MAC, bounded batch per tick) without return-path forwarding.
+4. **App flow.** `apps/app_net_attack` (`id = arpspoof`, title `Net: ARP Spoof`, category
+   `Network`, `caps_required = 0`; catalog priority after `nettool`) implements: warning
+   screen (`authorised lab network only`, no stealth, no autorun) → channel picker (survey
+   APs or manual 1–14) → setup rows (victim IP/MAC, gateway IP/MAC, attacker MAC, mode,
+   interval, duration) with character editors → explicit confirmation naming the
+   targets/mode/parameters and `authorised lab network only` → running screen (mode,
+   channel, poison sent/errors, RX, forwarded, elapsed/remaining, `BACK stops and restores`)
+   → stop → result (`restore: ok`/`err`, counters). BACK on the running screen stops and
+   restores; long-BACK/app exit also restores and closes; nothing starts at boot and no
+   state persists. Logs carry counts, channel and state labels only, never IP/MAC.
+5. **Emulator and tests.** `test/host/test_net_attack.c` covers byte vectors, bounds,
+   QoS/HT/WDS offsets, ARP codec, validation, poison/restore/forward/counters and error
+   paths; `test_ui_arp_spoof` and `test_ui_narrow_arp_spoof` cover the full flow and
+   screens at 320×240 and 240×240, including no identifiers in logs. The radio test image
+   adds a seventh substitution, `akn_net_attack`, with a fake port seam that counts TX,
+   stages one canned RX frame and logs open/close; `check_emu_image.py` and its contract
+   tests allow exactly seven radio substitutions; `test/emu/radio/v11-arp-spoof.toml`
+   drives the launch/run/stop/restore/exit flow (written, not run here). Existing emulator
+   TOMLs asserting the Network app count are updated to `Network (2)`.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Put raw-L2 frames through an lwIP raw socket / `esp_netif` | lwIP has no raw 802.11 data TX/RX and the station socket APIs cannot send unassociated L2 frames; the task explicitly needs raw 802.11 data frames. |
+| Reuse `wifi_attack_port.c` for ARP TX | Keeps one TX port but mixes the ARP attack's RX queue/state with the Wi-Fi attack apps; a separate audited port with its own `WIFI_MODE_STA` rule keeps both policies explicit and untouched. |
+| Pin `WIFI_MODE_NULL` on the ARP port | Same ESP-IDF precondition bug fixed in AKN-0025/ADR-0069: `esp_wifi_80211_tx` requires STA/AP/APSTA; unassociated STA is the minimal mode. |
+| Restore only when the user presses stop | Duration end and app exit would leave poisoned caches; restore runs on all three exit paths and the result reports its outcome. |
+| Send a single restore frame per mapping | Lossy RF frames can be dropped; 3 repeats per mapping (6 frames) gives a bounded, testable restore while keeping the stop path fast. |
+| Silent/auto ARP poisoning or background daemon | Violates SECURITY_SCOPE §4.1/§4.2 and the AC: no stealth, no autorun; explicit warning, setup, confirmation and stopped result only. |
+| Full MITM proxy/return-path forwarding | Out of scope and unbounded; a simple bounded victim→gateway rewrite with an honest `poison only` option is enough for the lab tool. |
+| Log IP/MAC for debugging | Identifiers stay on screen only (SECURITY_SCOPE §2); tests assert no IP/MAC reaches the console log. |
+
+**Consequences.** AKN-0022's pure cores, port, app and tests are host-verified (173/173 host
+tests, firmware + kit builds, `scripts/check.sh` 30/30); the `Net: ARP Spoof` app adds a
+30th launcher entry and the Network category count becomes `Network (2)`. The raw-L2/ARP
+codec is reusable for the remaining V1.1 DNS/DHCP work (AKN-0023) without changing the
+receive transports. Real over-the-air poisoning depends on the AP accepting unassociated
+ToDS frames and hosts accepting ARP replies; static ARP/DAI or AP drops are documented
+limits. HIL-33 (victim `arp -a`/gateway ARP table poisoning, forwarding, restore and
+network recovery) was not run; the emulator scenario was written but not executed here.
+
+**Revisit trigger.** HIL shows the AP drops unassociated ToDS frames (needs association or a
+different injection mode — new ADR), restore frames are insufficient for a lab gateway,
+forwarding needs return-path/sequence handling, or AKN-0023 adds DNS/DHCP codecs to the same
+raw-L2 port.

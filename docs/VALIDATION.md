@@ -9,8 +9,8 @@
 > are historical and not current requirements. The AKN-0001…0026 evidence matrix is §3.17.
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **170/170**, `scripts/check.sh` **30/30**,
-**29** apps in the launcher, **40** components), `EMU` (emulator scenarios written/remapped for
+`HOST_VERIFIED` (host tests pass — current snapshot **173/173**, `scripts/check.sh` **30/30**,
+**30** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
 the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
 re-claimed here), and `HIL_OPEN` (physical hardware check not yet run; execute
@@ -1035,6 +1035,7 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0018 | Feature 11 — System / Files / Crypto | ✅ `test_storage_files_core`, `test_crypto_core`, `test_sysmon_view`, UI suites | storage `v02-file-manager`, `v01-system-crypto` (not run here) | HIL_OPEN (HIL-23/26/27/28/29) |
 | AKN-0021 | V1 documentation and HIL checklist review (this task) | ✅ DOC review: relative links checked, counts/labels aligned; host 169/169 and check 30/30 re-verified | n/a (docs) | HIL_OPEN (checklist delivered, not executed) |
 | AKN-0026 | Two-level launcher + priority ordering | ✅ `test_app_catalog` (category order, priority table, empty-category hiding), `test_ui_narrow_launcher`, updated launcher goldens/UI tests; 170/170 host | all emulator TOMLs remapped to category → app flow (not run here) | HIL_OPEN (launcher navigation on kit) |
+| AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 173/173 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
@@ -1085,6 +1086,56 @@ LED, CP2102 UART, native USB export, factory reset) is blank/unverified in
   described in their task statuses.
 * **HIL.** Physical launcher navigation, count labels and selection memory remain
   **HIL_OPEN** (HIL-04, HIL-05, HIL-08).
+
+---
+
+### 3.19 V1.1 — raw L2 frame engine and ARP spoofing/poisoning (AKN-0022)
+
+**Status: HOST_VERIFIED; emulator scenario written (not run here); HIL_OPEN.**
+
+* **Pure cores (`components/akn_net_attack`).** `net_l2.c` builds a 24-octet 802.11 data
+  header (FC ToDS/FromDS, addr1/2/3, sequence control) plus LLC/SNAP
+  (`AA AA 03 00 00 00` + EtherType) and payload, and parses received data frames with WDS
+  address-4, QoS Control and HT Control offsets and bounds-checked SNAP extraction. `net_arp.c`
+  builds/parses the 28-octet Ethernet/IPv4 ARP request/reply and extracts ARP only from
+  EtherType `0x0806`. `net_arp_ctrl_*` is a deterministic state machine over external
+  `now_us` and a TX callback: explicit victim/gateway/attacker pair validation, 0.5–5 s
+  interval, ≤60 s duration, poison rounds for both directions, restore frames with the real
+  mappings on stop/duration/exit (3 repeats each), optional bounded victim→gateway forward
+  rewrite with the attacker MAC (loop guard on the attacker MAC), and counters for poison,
+  restore, RX, forwarded and errors. Host tests: `test_net_attack` (9 tests, byte vectors,
+  bounds, state/counter/restore/forward paths).
+* **Port and radio policy.** `port/net_attack_port.c` is the only esp_wifi caller:
+  unassociated `WIFI_MODE_STA` (RAM storage, no connect/config), one channel, raw
+  `esp_wifi_80211_tx`, promiscuous RX (mgmt+data+ctrl filter) into a bounded queue and
+  symmetric close. `scripts/check_radio_policy.py` adds a raw-L2 call set allowed only in
+  `components/akn_net_attack/port` and pins its mode to `WIFI_MODE_STA`; the component's
+  pure cores are checked free of ESP-IDF headers and radio calls. The receive transports
+  and existing ports are unchanged (`test_check_radio_policy` extended). `check_layers.py`
+  classifies `akn_net_attack` as L3.
+* **App (`apps/app_net_attack`, id `arpspoof`, title `Net: ARP Spoof`, category
+  `Network`).** Warning screen (`authorised lab network only`, no stealth, no autorun) →
+  channel picker (survey APs or manual 1–14) → setup (victim IP/MAC, gateway IP/MAC,
+  attacker MAC, mode poison-only/forward, interval, duration) with a character editor →
+  confirmation dialog naming the targets/parameters → running screen (mode, channel,
+  poison sent/errors, RX, forwarded, elapsed/remaining, `BACK stops and restores`, honest
+  `POISON ONLY: traffic disrupted` label) → stop → restore → result screen
+  (`restore: ok`/`err`, counters). Stop, duration end and long-BACK/app exit all restore
+  and close the radio/tick; nothing starts at boot. Console logs carry counts/channel/state
+  labels only (tests assert no IP/MAC/SSID in logs). `app_catalog` priority adds `arpspoof`
+  after `nettool`; launcher tests expect `Network (2)`.
+* **Emulator.** The radio test image adds a seventh substitution, `akn_net_attack`, with a
+  fake port seam that counts TX, stages one canned victim→gateway RX frame and logs
+  open/close; `check_emu_image.py` and its contract tests allow exactly seven radio-image
+  substitutions. New `test/emu/radio/v11-arp-spoof.toml` drives the launch/warning/channel/
+  setup/confirm/run/stop/restore/exit flow; all four existing TOMLs that assert the Network
+  count were updated to `Network (2)`. Scenarios were **not executed in this environment**.
+* **HIL.** Real over-the-air poisoning (AP acceptance of unassociated ToDS frames, victim
+  `arp -a` and gateway ARP table change, forwarding, and cache restoration/network recovery
+  on stop) is **HIL_OPEN** (HIL-33). No frame was transmitted during host/emulator work.
+* **Docs.** `docs/net-attack-format.md` documents the frame/ARP formats, poison/restore
+  maps, forwarding, bounds and network limits; `SECURITY_SCOPE.md` §3.2/§4.2, README,
+  V1_PLAN §3.6, ARCHITECTURE §10, HIL_CHECKLIST and ADR-0071 are updated.
 
 ---
 

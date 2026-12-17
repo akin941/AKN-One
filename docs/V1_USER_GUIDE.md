@@ -17,7 +17,8 @@ target, has a duration limit and a visible stop path. See
 
 ## 1. Navigation and the in-app scope text
 
-The launcher is a two-level plain list for the 29 apps (AKN-0026, ADR-0070). The top level,
+The launcher is a two-level plain list for the 30 apps (AKN-0026, ADR-0070; the 30th is the
+V1.1 `Net: ARP Spoof` app, AKN-0022). The top level,
 titled **AKN ONE**, lists the fixed categories in this order, each labelled with its count of
 available apps:
 
@@ -97,7 +98,9 @@ These apply across features and are stated on the relevant screens:
 - **No WPS attack in V1.** The survey only reports advertised WPS presence/state as an
   observation; WPS PIN brute force is a V1.1 item.
 - **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
-  need raw 802.11 L2 and are V1.1; the Network Toolkit only reads the ARP table and sends
+  need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071,
+  `docs/net-attack-format.md`) with lab warning, explicit target/confirmation, bounded
+  interval/duration and restore on stop/exit. The V1 Network Toolkit only reads the ARP table and sends
   ordinary IP traffic.
 - **No microSD card and no battery in V1.** SD storage is blocked (card absent; internal FAT
   storage is used); the device is USB powered, so battery/charger/fuel-gauge tests do not apply.
@@ -348,9 +351,27 @@ claims beyond baseband, remote replay not owned by the operator, background TX.
 
 **Limits:** STA only; one operator network; fixed host/port/timeout/duration bounds; stop paths
 on every tool; SSID/password/IP/MAC/DNS names/results never enter console logs.
-**Unsupported:** concurrent Wi-Fi attack/monitor/AP, 5 GHz, ARP/DNS/DHCP attacks (V1.1), web
+**Unsupported:** concurrent Wi-Fi attack/monitor/AP, 5 GHz, DNS/DHCP attacks and IPv6 NDP
+(ARP spoofing is the separate V1.1 `Net: ARP Spoof` app with its own limits), web
 vulnerability scanning or exploit payloads, HTTP POST/body upload, TLS trust-store writes or
 certificate installation, UDP port scanning beyond the bounded design.
+
+### V1.1 — Net: ARP Spoof (raw L2, authorised lab only)
+
+**App / menu path:** Launcher → **Network** → **Net: ARP Spoof** (second row after Net:
+Toolkit). Flow: lab warning (`authorised lab network only`, no stealth, no autorun) → channel
+picker (survey AP or manual 1–14) → setup (`Vict IP`, `Vict MAC`, `Gw IP`, `Gw MAC`,
+`Atk MAC`, `Mode` poison-only/forward, `Interval` 0.5–5 s, `Duration` 5–60 s) → confirmation
+naming targets/mode/parameters → running screen (mode, channel, poison sent/errors, RX,
+forwarded, elapsed/remaining, `BACK stops and restores`) → stop → result (`restore: ok`/`err`,
+counters). Stop, duration end and app exit send restore frames with the real victim/gateway
+mappings (3 repeats each) and close the radio. `poison-only` (default) shows
+`POISON ONLY: traffic disrupted`; `forward` rewrites victim→gateway data frames with the
+attacker MAC in a simple bounded loop (return path not forwarded). Console logs never carry
+IP or MAC addresses. Formats and bounds: [net-attack-format.md](net-attack-format.md).
+**Unsupported:** stealth, autorun/background runs, IPv6 NDP, DNS/DHCP attacks (V1.1), packet
+capture/storage, automatic target discovery beyond the operator's ARP-table reading.
+Physical cache-change/restore verification is HIL-33.
 
 ## 13. Feature 11 — System / Files / Crypto
 
@@ -439,9 +460,9 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **170/170** (`scripts/test_host.sh`).
+- Host tests: **173/173** (`scripts/test_host.sh`).
 - Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
-- Apps in the registry/launcher: **29**; reusable components: **40**.
+- Apps in the registry/launcher: **30**; reusable components: **41**.
 - Launcher tests: `test_app_catalog` (category order, within-category priority, naming,
   empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi order, Bluetooth
   list, BACK/app-exit selection preservation at 240×240).
