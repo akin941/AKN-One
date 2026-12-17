@@ -42,14 +42,25 @@ static uint32_t s_opens;
 static uint32_t s_closes;
 static uint32_t s_seq;
 
-/* A beacon: SSID "Akn", DS channel 6, BSSID 00:11:22:33:44:55 (the host vector).
- * Bytes 15 and 21 (the last octet of SA and BSSID) and 51 (the DS channel) are
- * rewritten per access point in the stream scene. */
+/* A beacon: SSID "Stark", DS channel 6, BSSID 00:11:22:33:44:55 (the host
+ * vector), RSN WPA2-PSK CCMP with PMF absent (AKN-0005). Bytes 15 and 21 (the
+ * last octet of SA and BSSID) and 51 (the DS channel) are rewritten per access
+ * point in the stream scene; AP 1 additionally carries a WPS vendor IE. */
 static const uint8_t k_beacon[] = {
     0x80, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x11, 0x22,
     0x33, 0x44, 0x55, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x00, 0x10, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x01, 0x00, 0x00, 0x05, 'S',
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x11, 0x00, 0x00, 0x05, 'S',
     't',  'a',  'r',  'k',  0x01, 0x04, 0x82, 0x84, 0x8b, 0x96, 0x03, 0x01, 0x06,
+    48,   20,   0x01, 0x00, 0x00, 0x0F, 0xAC, 0x04, 0x01, 0x00, 0x00, 0x0F, 0xAC,
+    0x04, 0x01, 0x00, 0x00, 0x0F, 0xAC, 0x02, 0x00, 0x00,
+};
+
+/* WPS vendor IE (version 1.0, state configured, not locked): AP 1 advertises it. */
+static const uint8_t k_wps_ie[] = {
+    221, 19, 0x00, 0x50, 0xF2, 0x04,
+    0x10, 0x4A, 0x00, 0x01, 0x10,
+    0x10, 0x44, 0x00, 0x01, 0x02,
+    0x10, 0x57, 0x00, 0x01, 0x00,
 };
 static const uint8_t k_stream_channel[STREAM_APS] = {1, 6, 11, 6};
 
@@ -92,11 +103,15 @@ static size_t put_beacon(uint8_t *buf, size_t cap, uint8_t ap, uint8_t *channel,
         buf[21] = (uint8_t)(0x55u + ap);
         buf[51] = k_stream_channel[ap];
     }
-    if (long_frame && n == base && cap >= base + 2u + STREAM_TAIL_LEN) {
-        buf[base] = (uint8_t)STREAM_TAIL_TAG;
-        buf[base + 1u] = (uint8_t)STREAM_TAIL_LEN;
-        memset(buf + base + 2u, 0, STREAM_TAIL_LEN);
-        n += 2u + STREAM_TAIL_LEN; /* 154-byte valid beacon (> old 128 bound) */
+    if (ap == 1u && n + sizeof k_wps_ie <= cap) {
+        memcpy(buf + n, k_wps_ie, sizeof k_wps_ie);
+        n += sizeof k_wps_ie;
+    }
+    if (long_frame && cap - n >= 2u + STREAM_TAIL_LEN) {
+        buf[n] = (uint8_t)STREAM_TAIL_TAG;
+        buf[n + 1u] = (uint8_t)STREAM_TAIL_LEN;
+        memset(buf + n + 2u, 0, STREAM_TAIL_LEN);
+        n += 2u + STREAM_TAIL_LEN; /* valid beacon well over the old 128-byte bound */
     }
     *channel = k_stream_channel[ap];
     return n;

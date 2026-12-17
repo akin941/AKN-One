@@ -130,8 +130,9 @@ Implemented (ADR-0052). The receive seam copies complete 802.11 frames up to 234
 (the documented maximum MPDU length) with `len`, on-air `wire_len`, RSSI, channel, an
 `esp_timer` timestamp and a `truncated` flag; a frame over the bound is flagged truncated
 and never handed to `dot11_parse`. A pure `capture_core` keeps an 8-slot full-frame ring
-inside the PSRAM-backed `wifi_svc_t` (20 KiB ring / 24 KiB service budget, compile-time
-checked); `history_core` keeps a deterministic 1..14 channel-hop schedule (`AKN_WIFI_HOP_MS`
+inside the PSRAM-backed `wifi_svc_t` (20 KiB ring / 32 KiB service budget after AKN-0005 /
+ADR-0056 for the AP detail and security table, compile-time checked); `history_core` keeps a
+deterministic 1..14 channel-hop schedule (`AKN_WIFI_HOP_MS`
 dwell, default 250 ms) and a 32-window per-channel RSSI/frame history in a bounded ring;
 `pcap_writer` emits classic little-endian PCAP (global header + packet records,
 `LINKTYPE_IEEE802_11 = 105`, truthful truncated lengths) from a sink or straight from the
@@ -191,6 +192,16 @@ not exploit claims.
 **Tests.** HOST IE vectors and history math; EMU fake frames; HIL real AP survey.
 **Acceptance.** AP list + details; channel/RSSI history; security findings shown accurately;
 save/read works; identifier privacy rules hold.
+
+**Status (AKN-0005, ADR-0056).** Implemented as a host-verified core + app extension: pure
+`sec_audit.c` parses RSN/WPA/WPS elements and capability (cipher/AKM/PMF/WPS/open/WEP,
+observation-only findings); `survey.c` keeps a bounded 32-entry AP table (SSID copy, channel,
+band/PHY, RSSI, first/last capture timestamp, audit); the Wi-Fi/BLE app (launcher category
+`WiFi`) shows the AP list, AP detail screen, the history bar graph, keeps the BLE views and
+saves/reads back the survey v2 file (`wifi_log.c` + `wifi_log_parse_line()`) to V1 storage with
+no identifiers on the console. Host suites `test_sec_audit`, `test_wifi_log`, `test_wifi_survey`,
+`test_ui_wifi` (240×240) and the radio test image's fake beacons cover it; HIL with real APs
+remains unverified (§6.3).
 
 ### Feature 2 — Wi-Fi Deauth/Dissoc (AKN-0001, AKN-0006)
 

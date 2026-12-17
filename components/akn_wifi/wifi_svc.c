@@ -83,7 +83,7 @@ akn_err_t wifi_svc_on_rx(wifi_svc_t *s, const uint8_t *buf, size_t len, size_t w
     /* The radio's channel is the ground truth for where this frame was heard;
      * survey_add still prefers a beacon's own DS channel when it carries one. */
     survey_set_channel(&s->survey, channel);
-    err = survey_add(&s->survey, &f, rssi);
+    err = survey_add_at(&s->survey, &f, rssi, timestamp_us);
     if (err != AKN_OK) {
         return err;
     }

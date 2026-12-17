@@ -27,7 +27,7 @@ presses = [
     { key = "OK", at_ms = 2700, hold_ms = 60 },   # the AP list
     { key = "DOWN", at_ms = 2900, hold_ms = 60 }, # AP 2
     { key = "OK", at_ms = 3100, hold_ms = 60 },   # its detail
-    { key = "OK", at_ms = 3400, hold_ms = 60 },   # close it
+    { key = "BACK", at_ms = 3400, hold_ms = 60 }, # close it
     { key = "BACK", at_ms = 3600, hold_ms = 60 }, # back to home
     { key = "DOWN", at_ms = 3800, hold_ms = 60 }, # Frames
     { key = "DOWN", at_ms = 3950, hold_ms = 60 }, # BLE
@@ -39,14 +39,13 @@ presses = [
     { key = "BACK", at_ms = 5300, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=23 "WiFi/BLE"',
+    'menu: sel=24 "WiFi/BLE"',
     "app: start wifi",
     'menu: sel=1 "APs"',
     "wifi: list aps n=4",
     'menu: sel=1 "AP 2"',
     "wifi: detail ap 2 ch=6 t=0/8 rssi=-47 seq=256",
-    'dialog: open "AP 2"',
-    "dialog: ok",
+    "wifi: audit ap 2 security=WPA2-PSK cipher=CCMP akm=PSK pmf=absent wps=enabled open=0 wep=0",
     'menu: sel=4 "Devices"',
     "wifi: list devices n=3",
     "wifi: detail dev 1 type=1 rssi=-55 name_len=5",

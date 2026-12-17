@@ -45,7 +45,10 @@ typedef enum {
 #define DOT11_IE_SSID           0u
 #define DOT11_IE_SUPP_RATES     1u
 #define DOT11_IE_DS_PARAMS      3u
+#define DOT11_IE_HT_CAP         45u
+#define DOT11_IE_RSN            48u
 #define DOT11_IE_EXT_SUPP_RATES 50u
+#define DOT11_IE_VENDOR         221u
 
 #define DOT11_SSID_MAX          32u /* 802.11: an SSID element value is 0..32 octets */
 
@@ -78,6 +81,17 @@ typedef struct {
     uint8_t channel;      /* current channel from the DS Parameter Set */
     const uint8_t *rates; /* Supported Rates element value, view; NULL if absent */
     uint8_t rates_len;    /* 0..255 */
+
+    /*
+     * Beacon / probe-response fixed field and the whole tagged-parameter
+     * section, as views into the caller's buffer (never copied): the security
+     * audit reads the RSN / vendor / HT elements from here (AKN-0005).
+     * has_capability is false for a probe request (it has no fixed fields).
+     */
+    bool has_capability;  /* capability info present (beacon / probe response) */
+    uint16_t capability;  /* capability information field, little-endian */
+    const uint8_t *ies;   /* tagged-parameter section view, NULL if none */
+    size_t ies_len;       /* 0..len */
 } dot11_frame_t;
 
 /*

@@ -38,7 +38,7 @@ expect = [
     "storage: card removed",
     'dialog: open "SD card removed"',
     "dialog: ok",
-    'menu: sel=23 "WiFi/BLE"',
+    'menu: sel=24 "WiFi/BLE"',
     "app: start wifi",
     'menu: sel=5 "Save to card"',
     "wifi: capture refused (",

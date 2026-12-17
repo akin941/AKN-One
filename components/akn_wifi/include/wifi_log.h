@@ -16,11 +16,11 @@
 #include "akn_err.h"
 #include "survey.h"
 
-#define WIFI_LOG_LINE       80u /* bytes any line of the file needs incl. NUL */
+#define WIFI_LOG_LINE       256u /* bytes any line of the file needs incl. NUL */
 #define WIFI_LOG_NAME_MAX   14u /* "wifi_NNNN.txt" + NUL */
 #define WIFI_LOG_NUMBER_MAX 9999u
 #define WIFI_LOG_HASH_INIT  2166136261u /* FNV-1a 32-bit offset basis */
-#define WIFI_LOG_HEADER     "# akn-one wifi survey v1"
+#define WIFI_LOG_HEADER     "# akn-one wifi survey v2"
 
 typedef struct {
     const wifi_survey_t *survey;
@@ -31,13 +31,25 @@ typedef struct {
  * The line at *cursor (start at 0) into out[0..n), newline included, and *len its
  * length; *cursor advances past it. In order: WIFI_LOG_HEADER; `wifi channel=<c>
  * aps=<n> frames=<total> captures=<held>/<pushed>`; `chan=<n> frames=<f>
- * rssi=<min>/<max>/<last>` for each channel that saw a frame; `ap=<bssid>` for each
- * distinct BSSID; then the held capture summaries, oldest first, as capture_format()
- * lines. AKN_OK with *len == 0 after the last line. AKN_ERR_INVALID_ARG, writing
- * nothing, for a NULL argument or n < WIFI_LOG_LINE.
+ * rssi=<min>/<max>/<last>` for each channel that saw a frame; one `ap=<bssid>
+ * ssid=<hex|-> channel=<c> band=2.4 phy=<phy> rssi=<last>/<min>/<max> frames=<n>
+ * first=<us> last=<us>` per AP table entry, first seen first; one `sec=<bssid> ...`
+ * audit line per AP; then the held capture summaries, oldest first, as
+ * capture_format() lines. AKN_OK with *len == 0 after the last line.
+ * AKN_ERR_INVALID_ARG, writing nothing, for a NULL argument or n < WIFI_LOG_LINE.
  */
 akn_err_t wifi_log_line(const wifi_log_src_t *src, uint32_t *cursor, char *out, size_t n,
                           size_t *len);
+
+/*
+ * Read one line of a saved file back into a survey snapshot (AKN-0005): parses
+ * `wifi channel=`, `chan=`, `ap=` and `sec=` lines; header, capture-summary,
+ * BLE and `-- end --` lines are ignored. `line` may end in '\n'. Returns
+ * AKN_OK for an understood or ignored line, AKN_ERR_INVALID_ARG for a NULL
+ * argument or a malformed `wifi`/`chan`/`ap`/`sec` line. s is zeroed by the
+ * caller before the first line.
+ */
+akn_err_t wifi_log_parse_line(wifi_survey_t *s, const char *line);
 
 /* "wifi_<number as 4 digits>.txt" for 1..WIFI_LOG_NUMBER_MAX into out (>= WIFI_LOG_NAME_MAX).
  * AKN_ERR_INVALID_ARG otherwise. */

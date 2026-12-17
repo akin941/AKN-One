@@ -48,16 +48,23 @@ bool dot11_find_ie(const uint8_t *buf, size_t len, uint8_t tag, const uint8_t **
     return false;
 }
 
-/* Fill the bss_* fields from a management frame's tagged-parameter section. */
-static akn_err_t dot11_parse_bss(const uint8_t *buf, size_t len, size_t ie_off,
+/* Fill the bss_* fields from a management frame's tagged-parameter section.
+ * has_cap: the 2-octet capability field sits immediately before ie_off. */
+static akn_err_t dot11_parse_bss(const uint8_t *buf, size_t len, size_t ie_off, bool has_cap,
                                    dot11_frame_t *out)
 {
     if (len < ie_off) {
         return AKN_OK; /* header classified; no readable tagged section */
     }
     out->has_bss = true;
+    if (has_cap) {
+        out->has_capability = true;
+        out->capability = dot11_rd_u16le(buf + ie_off - 2u);
+    }
     const uint8_t *ies = buf + ie_off;
     size_t ies_len = len - ie_off;
+    out->ies = ies;
+    out->ies_len = ies_len;
 
     const uint8_t *val = NULL;
     uint8_t val_len = 0u;
@@ -120,10 +127,10 @@ akn_err_t dot11_parse(const uint8_t *buf, size_t len, dot11_frame_t *out)
 
     if (out->type == DOT11_TYPE_MGMT) {
         if (out->subtype == DOT11_MGMT_BEACON || out->subtype == DOT11_MGMT_PROBE_RESP) {
-            return dot11_parse_bss(buf, len, DOT11_HDR_MIN + DOT11_FIXED_BEACON, out);
+            return dot11_parse_bss(buf, len, DOT11_HDR_MIN + DOT11_FIXED_BEACON, true, out);
         }
         if (out->subtype == DOT11_MGMT_PROBE_REQ) {
-            return dot11_parse_bss(buf, len, DOT11_HDR_MIN, out);
+            return dot11_parse_bss(buf, len, DOT11_HDR_MIN, false, out);
         }
     }
     return AKN_OK;

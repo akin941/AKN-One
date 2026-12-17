@@ -31,7 +31,7 @@ presses = [
     { key = "OK", at_ms = 2700, hold_ms = 60 },     # the AP list
     { key = "DOWN", at_ms = 2900, hold_ms = 60 },   # AP 2
     { key = "OK", at_ms = 3100, hold_ms = 60 },     # its detail
-    { key = "OK", at_ms = 3400, hold_ms = 60 },     # close it
+    { key = "BACK", at_ms = 3400, hold_ms = 60 },     # close it
     { key = "BACK", at_ms = 3600, hold_ms = 60 },   # back to home
     { key = "DOWN", at_ms = 3800, hold_ms = 60 },   # Frames
     { key = "DOWN", at_ms = 3950, hold_ms = 60 },   # BLE
@@ -106,7 +106,7 @@ presses = [
     { key = "OK", at_ms = 27600, hold_ms = 60 },    # close "Survey saved"
     { key = "BACK", at_ms = 27900, hold_ms = 60 },  # leave the app
 ]
-expect = [ 'menu: sel=23 "WiFi/BLE"' ]
+expect = [ 'menu: sel=24 "WiFi/BLE"' ]
 # Each pass in order. Pass 1 pins the exact fields (as radio/v10-radio-detail); in later passes
 # the list order follows which fake AP/advertiser is heard first after the radio restarts, so
 # the detail lines are matched by shape.
@@ -114,7 +114,7 @@ expect_re = [
     'app: start wifi',
     'wifi: list aps n=4',
     'wifi: detail ap 2 ch=6 t=0/8 rssi=-47 seq=256',
-    'dialog: open "AP 2"',
+    'wifi: audit ap 2 security=WPA2-PSK cipher=CCMP akm=PSK pmf=absent wps=enabled open=0 wep=0',
     'wifi: list devices n=3',
     'wifi: detail dev 1 type=1 rssi=-55 name_len=5',
     'dialog: open "Device 1"',
@@ -129,7 +129,7 @@ expect_re = [
     'app: start wifi',
     'wifi: list aps n=4',
     'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
-    'dialog: open "AP 2"',
+    'wifi: audit ap 2 security=WPA2-PSK cipher=CCMP akm=PSK pmf=absent wps=(enabled|absent)',
     'wifi: list devices n=3',
     'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
     'dialog: open "Device 1"',
@@ -144,7 +144,7 @@ expect_re = [
     'app: start wifi',
     'wifi: list aps n=4',
     'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
-    'dialog: open "AP 2"',
+    'wifi: audit ap 2 security=WPA2-PSK cipher=CCMP akm=PSK pmf=absent wps=(enabled|absent)',
     'wifi: list devices n=3',
     'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
     'dialog: open "Device 1"',
@@ -159,7 +159,7 @@ expect_re = [
     'app: start wifi',
     'wifi: list aps n=4',
     'wifi: detail ap 2 ch=([1-9]|1[0-3]) t=0/8 rssi=-[0-9]+ seq=[0-9]+',
-    'dialog: open "AP 2"',
+    'wifi: audit ap 2 security=WPA2-PSK cipher=CCMP akm=PSK pmf=absent wps=(enabled|absent)',
     'wifi: list devices n=3',
     'wifi: detail dev 1 type=[0-9] rssi=-[0-9]+ name_len=[0-9]+',
     'dialog: open "Device 1"',

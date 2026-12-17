@@ -35,7 +35,7 @@ presses = [
     { key = "BACK", at_ms = 6800, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=23 "WiFi/BLE"',
+    'menu: sel=24 "WiFi/BLE"',
     "app: start wifi",
     'menu: sel=5 "Save to card"',
     'dialog: open "Save survey"',

@@ -22,7 +22,7 @@ A file is recognised by its **header line**, never by its name, so a renamed cap
 | IR capture | `akn-ir 1` | `ir_raw.c` | docs/ir-format.md |
 | Sub-GHz capture | `akn-subghz 1` | `subghz_raw.c` | docs/subghz-format.md |
 | NFC dump | `akn-nfc 1` | `nfc_dump.c` | docs/nfc-format.md |
-| Wi-Fi/BLE survey | `# akn-one wifi survey v1` | `wifi_log.c`, `ble_svc.c` | docs/wifi-format.md |
+| Wi-Fi/BLE survey | `# akn-one wifi survey v2` | `wifi_log.c`, `sec_audit.c`, `ble_svc.c` | docs/wifi-format.md |
 | LF read | `# akn-one lf read v1` | `lf_log.c` | docs/lf-format.md |
 | HID run record | `# akn-one hid run v1` | `hid_record.c` | docs/hid-format.md |
 | HID script | `# akn-hid v1` | the user's own | docs/hid-format.md |

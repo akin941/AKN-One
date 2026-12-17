@@ -28,7 +28,7 @@ presses = [
 ]
 expect = [
     "power: screen off after 2 min",
-    'menu: sel=26 "Settings"',
+    'menu: sel=27 "Settings"',
     "app: start settings",
     'menu: sel=4 "Screen off"',
     "settings: scroff=1",

@@ -13,6 +13,7 @@ from .errors import ParseError
 _FIRST_LINE = {
     lf.HEADER: lf,
     wifi.HEADER: wifi,
+    wifi.HEADER_V1: wifi,
     hid_record.HEADER: hid_record,
     hid_script.HEADER: hid_script,
 }

@@ -4467,3 +4467,88 @@ listed honestly in the validation checklist.
 **Revisit trigger.** The kit gains a PN532 on I2C (then the device map, not a hard rule, must
 say which address belongs to the driver), or a board variant wires a 5 V-tolerant lab UART
 level shifter (add a new level constant and its own guard).
+
+## ADR-0056 — Wi-Fi survey security audit: pure IE observer, AP table and survey v2
+
+**Status.** Accepted (AKN-0005 AC 1–5).
+
+**Context.** AKN-0004 gave the receive-only Wi-Fi service full-frame capture, channel/RSSI
+history and a PCAP writer, and AKN-1007/1008 gave the WiFi/BLE app a numbered AP list, a detail
+alert with header fields and a save that wrote aggregate/header lines to `logs/wifi_NNNN.txt`.
+V1 feature 1 needs the AP's identity and observed radio/security configuration on the screen:
+SSID, BSSID, channel, RSSI, band/PHY and first/last seen, a channel/RSSI history graph, and a
+passive audit of RSN/WPA/WPS elements (cipher suites, AKM, PMF capability/requirement, open/WEP
+flags, WPS presence/enabled state) phrased as observations, never exploit claims. The saved
+survey must be read back, while identifiers stay on the screen and on the operator's card, never
+in console logs (SECURITY_SCOPE §2). The existing BLE views and save path must keep working.
+
+**Decision.**
+1. **Pure `sec_audit` core.** `components/akn_wifi/sec_audit.c/.h` parses a beacon/probe-response
+   IE section and capability field: RSN element (tag 48), WPA vendor element (00:50:F2:1) and
+   WPS vendor element (00:50:F2:4, attributes 0x104A/0x1044/0x1057). It reports group and
+   pairwise cipher selectors (WEP-40/104, TKIP, CCMP/256, GCMP/128/256, unknown), AKM selectors
+   (802.1X, PSK, FT, SHA-256, SAE, suite-B, OWE, WPA1), PMF from RSN Capabilities MFPC (bit 7)
+   and MFPR (bit 6), open/WEP/privacy from capability Privacy (bit 4) plus element absence, and
+   WPS presence/configured/locked/enabled. Malformed or early-ending elements set flags and
+   stop safely; no read crosses the IE section. `dot11_frame` exposes `capability` and the IE
+   section as views.
+2. **Careful findings.** `sec_audit_findings()` emits only observed statements: `open (no privacy
+   bit, no RSN/WPA IE)`, `WEP (privacy bit set, no RSN/WPA IE)`, `PMF absent (RSN MFPC=0)`,
+   `PMF capable (not required)`, `PMF required (802.11w)`, `PMF absent (no RSN IE)`, `WPS
+   enabled`, `WPS locked`, `WPS configured`, `TKIP cipher advertised`, `WPA (legacy) IE
+   advertised`, malformed-element notes. WPS is "enabled" only when the IE is present,
+   well-formed and not AP-setup-locked. No finding names a vulnerability, exploit or crack.
+3. **AP detail table in the survey core.** `survey.h` gains a bounded 32-entry `wifi_ap_t` table
+   (BSSID, 32-byte SSID copy, hidden flag, channel, band 2.4 GHz, PHY from rates/HT element,
+   RSSI last/min/max, frame count, first/last capture timestamp, latest `sec_audit_t`).
+   `survey_add_at(..., timestamp_us)` updates it; `survey_add` is the timestamp-0 wrapper and
+   `wifi_svc_on_rx` feeds the frame timestamp. The `wifi_svc_t` fixed budget rises from 24 KiB
+   to 32 KiB (static-asserted); the state stays in PSRAM `extram_bss`.
+4. **Survey file v2 with read-back.** `wifi_log_line()` writes `# akn-one wifi survey v2`, then
+   per-AP `ap=` lines (SSID as hex, channel, band, PHY, RSSI, frames, first/last) and `sec=`
+   lines (mode label, group, cipher/AKM masks, PMF bits, WPS state, open/WEP/IE flags), before
+   the existing capture summaries and BLE section. `wifi_log_parse_line()` parses `wifi`, `chan`,
+   `ap` and `sec` lines back into a survey snapshot. The save worker reads the written file and
+   compares the parsed survey field for field with the snapshot in addition to length and
+   FNV-1a hash; a mismatch fails the save. `tools/akncard` reads both v2 and the old v1 seeds.
+5. **App UI, no new app copy.** The existing `apps/app_wifi` keeps its id `wifi`, title
+   `WiFi/BLE` and BLE views, and moves to launcher category `WiFi`. It gains a custom AP list
+   screen (mono10, three-row entries with SSID/channel/RSSI, BSSID/band/PHY and first/last,
+   scrolling, no identifier in any log), a custom AP detail screen showing identity, radio
+   fields and the security summary/findings in full on 240×240, a History bar-graph screen from
+   the AKN-0004 history core, and a `History` home row after `Save to card` (existing row order
+   kept). The AP list logs only numbered `menu: sel=<n> "AP <n>"` lines; detail/audit logs
+   carry header numbers and security labels, never SSID/BSSID.
+6. **Privacy and storage.** Identifiers remain screen/card-only; the console log carries counts,
+   numbers, filenames, sizes, hashes, security labels and findings. Saving uses the existing
+   AKN storage API path (`AKN_DIR_LOGS` → `logs/wifi_NNNN.txt`), which works on the internal
+   flash FAT partition without a microSD card. The save snapshot and read-back survey live in
+   PSRAM (`linker.lf`).
+7. **Tests and emulator fakes.** `test_sec_audit.c` covers spec-derived RSN/WPA/WPS vectors,
+   PMF capable/required, open/WEP, WPS enabled/locked, a full beacon and every-byte truncation;
+   `test_wifi_survey.c` covers the AP table; `test_wifi_log.c` covers v2 lines and round-trip
+   parsing; `test_ui_wifi.c` renders and drives the real app on the 240×240 panel, including
+   save/read-back against the in-memory card and a no-identifier log scan. The radio test
+   image's fake beacons carry RSN (and AP 1 a WPS IE) and its detail scenario is updated for
+   the new detail screen.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Parse RSN/WPA/WPS inside `app_wifi.c` | The audit must be a host-tested pure core reusable by the service/survey and tested on spec vectors independently of the UI. |
+| Claim "WPS vulnerable" or "PMF missing = deauthable" | Findings are observations of advertised IEs; exploitability depends on unobserved client/AP behaviour and would violate AC 3. |
+| Copy a second V1 app and leave `app_wifi` alone | The task keeps one WiFi/BLE app; duplicating would fork the BLE views and the save worker. |
+| Make SSID/BSSID menu labels | `ui_menu` logs every selected label at INFO, which would put identifiers on the console (SECURITY_SCOPE §2). |
+| Keep the AP detail as a 4-line dialog | At 240×240 the full identity + security summary + findings does not fit; a dedicated screen shows everything honestly. |
+| Append fields to v1 without a version bump | The v1 grammar has no per-AP/security lines; a versioned header keeps the old seed and tooling unambiguous. |
+
+**Consequences.** Passive security configuration of each AP is visible in the app and saved in a
+machine-readable v2 file that is read back and compared on every save. The service state budget
+is 32 KiB in PSRAM. The radio emulator image exercises the new fake-frame audit; HIL with real
+APs (observing actual WPA2/WPA3/WPS networks and the 240×240 panel rendering) remains to be run
+and is listed in `docs/VALIDATION.md`/`docs/V1_PLAN.md`.
+
+**Revisit trigger.** HIL shows RSN/WPS encoding variants (e.g. multiple RSN elements, RSNXE/PMF
+details, WPS attribute sets) the observer must decode, or a later V1 feature needs the AP table
+extended (e.g. client lists for deauth) beyond the 32-entry bound.

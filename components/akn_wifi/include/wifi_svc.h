@@ -19,8 +19,9 @@
 #include "history_core.h"
 #include "survey.h"
 
-/* Fixed state budget for the pure service (capture ring + history + survey). */
-#define WIFI_SVC_BUDGET_BYTES (24u * 1024u)
+/* Fixed state budget for the pure service (capture ring + history + survey with
+ * its AP detail/security table; AKN-0005 raised the 24 KiB budget of ADR-0052). */
+#define WIFI_SVC_BUDGET_BYTES (32u * 1024u)
 
 typedef struct {
     wifi_survey_t survey;

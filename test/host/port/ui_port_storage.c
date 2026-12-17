@@ -115,6 +115,7 @@ void ui_port_storage_set_text_max(size_t n)
 
 static struct {
     bool used;
+    akn_dir_t dir;
     char name[NAME_MAX_];
     char text[TEXT_MAX];
     size_t len;
@@ -128,19 +129,19 @@ struct akn_file {
 static struct akn_file s_handle;
 static bool s_handle_open;
 
-static int find(const char *name)
+static int find(akn_dir_t dir, const char *name)
 {
     for (int i = 0; i < FILES; i++) {
-        if (s_files[i].used && strcmp(s_files[i].name, name) == 0) {
+        if (s_files[i].used && s_files[i].dir == dir && strcmp(s_files[i].name, name) == 0) {
             return i;
         }
     }
     return -1;
 }
 
-static int put(const char *name, const char *text, size_t len)
+static int put(akn_dir_t dir, const char *name, const char *text, size_t len)
 {
-    int i = find(name);
+    int i = find(dir, name);
     for (int j = 0; i < 0 && j < FILES; j++) {
         if (!s_files[j].used) {
             i = j;
@@ -150,6 +151,7 @@ static int put(const char *name, const char *text, size_t len)
         return -1;
     }
     s_files[i].used = true;
+    s_files[i].dir = dir;
     snprintf(s_files[i].name, sizeof s_files[i].name, "%s", name);
     memcpy(s_files[i].text, text, len);
     s_files[i].text[len] = '\0';
@@ -159,7 +161,12 @@ static int put(const char *name, const char *text, size_t len)
 
 void ui_port_storage_add_file(const char *name, const char *text)
 {
-    (void)put(name, text, strlen(text));
+    ui_port_storage_add_file_in(AKN_DIR_CAPTURES, name, text);
+}
+
+void ui_port_storage_add_file_in(akn_dir_t dir, const char *name, const char *text)
+{
+    (void)put(dir, name, text, strlen(text));
 }
 
 void ui_port_storage_clear_files(void)
@@ -169,7 +176,12 @@ void ui_port_storage_clear_files(void)
 
 const char *ui_port_storage_file(const char *name)
 {
-    int i = find(name);
+    return ui_port_storage_file_in(AKN_DIR_CAPTURES, name);
+}
+
+const char *ui_port_storage_file_in(akn_dir_t dir, const char *name)
+{
+    int i = find(dir, name);
     return i < 0 ? NULL : s_files[i].text;
 }
 
@@ -183,7 +195,7 @@ akn_err_t akn_storage_open(akn_dir_t dir, const char *name, akn_file_mode_t mode
         return AKN_ERR_STATE;
     }
     bool write = mode != AKN_FILE_READ;
-    int i = dir == AKN_DIR_CAPTURES ? (write ? put(name, "", 0) : find(name)) : -1;
+    int i = write ? put(dir, name, "", 0) : find(dir, name);
     if (i < 0) {
         return write ? AKN_ERR_NO_MEM : AKN_ERR_NOT_FOUND;
     }
@@ -245,8 +257,9 @@ akn_err_t akn_storage_list(akn_dir_t dir, akn_storage_list_fn fn, void *ctx)
     if (s_state != AKN_STORAGE_MOUNTED) {
         return AKN_ERR_STATE;
     }
-    for (int i = 0; i < FILES && dir == AKN_DIR_CAPTURES; i++) {
-        if (s_files[i].used && !fn(s_files[i].name, (uint32_t)s_files[i].len, ctx)) {
+    for (int i = 0; i < FILES; i++) {
+        if (s_files[i].used && s_files[i].dir == dir &&
+            !fn(s_files[i].name, (uint32_t)s_files[i].len, ctx)) {
             break;
         }
     }

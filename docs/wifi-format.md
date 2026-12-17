@@ -1,55 +1,85 @@
 # Wi-Fi/BLE survey file — `logs/wifi_NNNN.txt`
 
-> **Status (AKN ONE V1): historical reference.** The receive-only survey format below comes
-> from the V0.x programme. V1 adds PCAP capture and hashcat 22000 export alongside the survey
-> log ([SECURITY_SCOPE.md](SECURITY_SCOPE.md) §3.1, [V1_PLAN.md](V1_PLAN.md) §2.5).
+> **Status (AKN ONE V1):** receive-only survey format v2 (AKN-0005, ADR-0056) keeps the
+> aggregate/header fields of v1 and adds the per-AP detail (SSID, channel, band, PHY, first/last
+> seen) and the passive security audit (RSN/WPA cipher suites, AKM, PMF, WPS, open/WEP). The
+> v1 grammar is still read by `tools/akncard` for the old seed on the radio test image.
 
-The Wi-Fi/BLE app (TASKS.md AKN-1008) saves its survey to the user's own card, on a
+The Wi-Fi/BLE app (TASKS.md AKN-1008, AKN-0005) saves its survey to the user's own card, on a
 confirmed press, as the next free `logs/wifi_NNNN.txt` (`0001` … `9999`; after `9999` a save is
 refused with `no space`). Every line comes from pure, host-tested code: the Wi-Fi half from
-`components/akn_wifi/wifi_log.c` (`test/host/test_wifi_log.c`), the BLE half from
+`components/akn_wifi/wifi_log.c` (`test/host/test_wifi_log.c`), the security fields from
+`components/akn_wifi/sec_audit.c` (`test/host/test_sec_audit.c`), the BLE half from
 `ble_svc_line()` in `components/akn_ble/ble_svc.c` (`test/host/test_ble_svc.c`).
 
-**What is in it — aggregate and header fields only** (docs/SECURITY_SCOPE.md §2): per-channel
-frame counts and RSSI, the distinct BSSIDs, the capture summaries (channel, frame type/subtype,
-RSSI, BSSID, sequence number) and the BLE advertisers (address, address type, RSSI, advertised
-local name). **Never** a frame body, an SSID, EAPOL/key material or any other payload. Nothing of
-the file is printed to the console: the app logs only its name, size and hash.
+**What is in it** (docs/SECURITY_SCOPE.md §2): per-channel frame counts and RSSI, the distinct
+BSSIDs, the AP detail table (SSID bytes as hex, channel, band, PHY, RSSI, frame count, first/last
+capture timestamps), the security audit of each AP's latest beacon/probe response, the capture
+summaries (channel, frame type/subtype, RSSI, BSSID, sequence number) and the BLE advertisers
+(address, address type, RSSI, advertised local name). **Never** a frame body, EAPOL/key material
+or any other payload. The SSID and BSSID stay on the device screen and on the operator's card;
+nothing of the file reaches the console — the app logs only its name, size and hash.
 
-## Format (version 1)
+## Format (version 2)
 
 ASCII text, one record per line, `\n` line endings, no blank lines. In order:
 
 ```
-# akn-one wifi survey v1
+# akn-one wifi survey v2
 wifi channel=<c> aps=<n> frames=<total> captures=<held>/<pushed>
-chan=<n> frames=<f> rssi=<min>/<max>/<last>          one per channel 1..14 that saw a frame
-ap=<bssid>                                            one per distinct BSSID, first seen first
+chan=<n> frames=<f> rssi=<min>/<max>/<last>                one per channel 1..14 that saw a frame
+ap=<bssid> ssid=<hex|-> channel=<c> band=2.4 phy=<phy> rssi=<last>/<min>/<max> frames=<f> first=<us> last=<us>
+sec=<bssid> label=<label> group=<cipher> ciphers=0x<mask> akms=0x<mask> pmf=<c><r> wps=<state> open=<0|1> wep=<0|1> rsn=<0|1> wpa=<0|1> privacy=<0|1> wps_cfg=<0|1> wps_locked=<0|1> wps_ver=<n> wps_present=<0|1> malformed=0x<bits>
 ch=<n> t=<type>/<subtype> rssi=<dbm> bssid=<bssid> seq=<n>   the held capture summaries, oldest first
 ble devices=<n> reports=<n>
-dev=<addr> type=<t> rssi=<dbm> name=<name>            one per advertiser, first seen first
+dev=<addr> type=<t> rssi=<dbm> name=<name>                 one per advertiser, first seen first
 -- end --
 ```
 
 * `channel` is the radio's current channel (`0` before the first hop). `captures=<held>/<pushed>`:
   the ring keeps the newest 64 summaries (`WIFI_CAPTURE_RING`), `pushed` counts every frame ever
   summarised, so `held < pushed` means older summaries were overwritten.
-* BSSIDs are lower-case `aa:bb:cc:dd:ee:ff` in frame order (addr3). BLE addresses are lower-case,
-  most significant octet first (NimBLE holds them least significant first).
+* `<bssid>` is lower-case `aa:bb:cc:dd:ee:ff` (addr3). `ssid=` is the SSID's bytes as lower-case
+  hex (`-` for a hidden/empty SSID, already copied out of the frame by `survey_add_at()`).
+* The `ap=` line is one per AP table entry, first seen first (at most 32). `channel` is 1..14,
+  `band` is `2.4` (the only band this radio observes), `phy` is `11b`, `11g`, `11n` or `unknown`
+  (from the beacon's rates and HT-capability element). `rssi` is last/min/max dBm, `first` and
+  `last` are the first/last capture timestamps in monotonic microseconds.
+* The `sec=` line carries the audit of that AP's latest beacon/probe response:
+  `label` is the observed mode (`open`, `WEP`, `WPA2-PSK`, `WPA3-SAE`, `WPA2/3-Personal`,
+  `WPA2-Enterprise`, `WPA3-Enterprise`, `OWE`, `WPA-PSK`, `WPA-Enterprise`, `WPA2`, `unknown`);
+  `group` is one `sec_cipher_name()`; `ciphers` and `akms` are the pairwise-cipher and AKM bitmasks
+  (`sec_audit.h`); `pmf` is two bits `MFPC` `MFPR` from RSN Capabilities; `wps`
+  is `absent`, `enabled` (IE present, well-formed, not locked) or `locked`; `open`/`wep` are the
+  capability-privacy observations; `rsn`/`wpa`/`privacy`/`wps_cfg`/`wps_locked`/`wps_present` are
+  the IE/attribute flags, `wps_ver` the WPS Version attribute, and `malformed` bit 0 RSN, bit 1
+  WPA, bit 2 WPS, bit 3 IE-section.
 * `type` and `subtype` are the 802.11 frame-control fields (`0/8` is a management beacon).
   `seq` is the sequence number (sequence-control >> 4).
 * `type=` of a BLE device is the address type (`0` public, `1` random, …). `name` is the advertised
   local name with every byte outside `!`..`~` shown as `.`, or `-` when none was seen.
-* The tables are bounded: at most 32 BSSIDs and 32 BLE devices.
-* `-- end --` closes a complete file. No line exceeds 79 bytes.
+* The tables are bounded: at most 32 BSSIDs, 32 AP entries and 32 BLE devices.
+* `-- end --` closes a complete file. No line exceeds 255 bytes (`WIFI_LOG_LINE`).
 
-## Writing and checking
+### Security findings: observation, not exploit claims
 
-The app's worker (`apps/app_wifi/wifi_files.c`) snapshots the survey, the capture ring and the
-device list when the save is confirmed, lists `logs/` for the highest existing `wifi_NNNN.txt`,
-writes the next one atomically (`AKN_FILE_WRITE_ATOMIC`: a failed save leaves no partial file)
-while hashing what it writes (FNV-1a 32-bit), then reads the file back and compares length and
-hash. The log line is
+`sec_audit_findings()` (and the AP detail screen) phrase only what the received elements
+advertise: `open (no privacy bit, no RSN/WPA IE)`, `WEP (privacy bit set, no RSN/WPA IE)`,
+`PMF absent (RSN MFPC=0)`, `PMF capable (not required)`, `PMF required (802.11w)`,
+`WPS enabled`, `WPS locked`, `WPS configured`, `TKIP cipher advertised`, `WPA (legacy) IE
+advertised`, and malformed-element notes. A finding is never a vulnerability claim and no
+active probing is performed.
+
+## Writing, reading back and checking
+
+The app's worker (`apps/app_wifi/wifi_files.c`) snapshots the survey (with its AP/security table),
+the capture ring and the device list when the save is confirmed, lists `logs/` for the highest
+existing `wifi_NNNN.txt`, writes the next one atomically (`AKN_FILE_WRITE_ATOMIC`: a failed save
+leaves no partial file) while hashing what it writes (FNV-1a 32-bit), then opens the file again,
+hashes it and reads it back line by line through the pure parser `wifi_log_parse_line()`
+(`wifi_log.c`): the parsed survey's channel counters, BSSIDs, AP details and security audit are
+compared field for field with the snapshot. Length, hash and parsed content must all match. The
+log line is
 
 ```
 wifi: capture saved wifi_0042.txt 3789 B hash 0xcee048e7 read back match
@@ -61,14 +91,16 @@ mounted card the save is refused before it starts (`wifi: capture refused (<stor
 
 ## Example
 
-The radio test image's seed (`test/emu/radio_image/seed/akn/logs/wifi_0041.txt`), made from
-the spec-derived host vector (BSSID `00:11:22:33:44:55`, not a real network):
+Made from the spec-derived host vector (BSSID `00:11:22:33:44:55`, SSID `Akn`, not a real
+network), the shape of the radio test image's seed
+(`test/emu/radio_image/seed/akn/logs/wifi_0041.txt`):
 
 ```
-# akn-one wifi survey v1
+# akn-one wifi survey v2
 wifi channel=6 aps=1 frames=1 captures=1/1
 chan=6 frames=1 rssi=-42/-42/-42
-ap=00:11:22:33:44:55
+ap=00:11:22:33:44:55 ssid=- channel=6 band=2.4 phy=unknown rssi=-42/-42/-42 frames=1 first=0 last=0
+sec=00:11:22:33:44:55 label=unknown group=NONE ciphers=0x00000000 akms=0x00000000 pmf=00 wps=absent open=0 wep=0 rsn=0 wpa=0 privacy=0 wps_cfg=0 wps_locked=0 wps_ver=0 wps_present=0 malformed=0x0
 ch=6 t=0/8 rssi=-42 bssid=00:11:22:33:44:55 seq=256
 ble devices=0 reports=0
 -- end --
@@ -97,7 +129,8 @@ handed to `dot11_parse`** and never counted in the survey or the summary ring ab
 ring holds 8 records (oldest overwritten) inside the PSRAM-backed service state (≤ 20 KiB
 ring budget, static-asserted; ADR-0052). A separate pure 32-window channel/RSSI history
 (`history_core`) records the channel-hop schedule (channels 1..14, `AKN_WIFI_HOP_MS` dwell,
-default 250 ms) with deterministic timestamps.
+default 250 ms) with deterministic timestamps and feeds the app's History bar graph. The
+service's fixed state budget rose to 32 KiB in ADR-0056 to hold the AP/security table.
 
 The session's own capture log is written to the user's card only through the storage API;
 the console still carries counts and header fields, never raw frame octets or identifiers.

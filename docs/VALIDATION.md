@@ -635,6 +635,13 @@ never offered as the production radio stack's.
 The physical rows are the V1 HIL gates for this family: ROADMAP V1 exit 14 and
 `docs/archive/legacy-bringup/v1-radio.md` (25 blank checks, AKN-1009). No watchdog is disabled to make a scene pass, and no scan is faked as real.
 
+AKN-0005 (ADR-0056) adds host-verified evidence for the survey analyzer: `test_sec_audit` on
+spec-derived RSN/WPA/WPS vectors, `test_wifi_log` round-trip read-back, `test_wifi_survey` AP
+table, and `test_ui_wifi` rendering/driving the real app on 240×240 (AP list, detail findings,
+history bars, BLE views, save/read-back, no identifiers in logs). The radio test image's fake beacons
+now carry RSN/WPS elements for the emulator detail scene; real-AP survey, panel and timing evidence
+remains the HIL gate.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

@@ -20,7 +20,9 @@ shown on the device screen and written to the operator's own storage; console lo
 ## 3. Attack Categories & Scope
 
 ### 3.1 Wi-Fi Attacks (In-Scope)
-- Survey and security audit (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF inspection)
+- Survey and security audit (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF inspection;
+  findings are observations of advertised IEs — "open", "WEP", "PMF absent", "WPS enabled" — and
+  never exploit claims, ADR-0056)
 - Targeted/broadcast deauthentication and disassociation (reason code, duration limit, stop)
 - Beacon spam and probe request flood; evil twin + captive portal (AP + HTTP + DNS redirect)
 - PMKID / EAPOL 4-way handshake capture and trigger; hashcat 22000 / pcap export

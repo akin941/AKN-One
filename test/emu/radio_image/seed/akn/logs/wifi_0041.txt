@@ -1,7 +1,8 @@
-# akn-one wifi survey v1
+# akn-one wifi survey v2
 wifi channel=6 aps=1 frames=1 captures=1/1
 chan=6 frames=1 rssi=-42/-42/-42
-ap=00:11:22:33:44:55
+ap=00:11:22:33:44:55 ssid=- channel=6 band=2.4 phy=unknown rssi=-42/-42/-42 frames=1 first=0 last=0
+sec=00:11:22:33:44:55 label=unknown group=NONE ciphers=0x00000000 akms=0x00000000 pmf=00 wps=absent open=0 wep=0 rsn=0 wpa=0 privacy=0 wps_cfg=0 wps_locked=0 wps_ver=0 wps_present=0 malformed=0x0
 ch=6 t=0/8 rssi=-42 bssid=00:11:22:33:44:55 seq=256
 ble devices=0 reports=0
 -- end --

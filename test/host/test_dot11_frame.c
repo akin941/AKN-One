@@ -105,6 +105,11 @@ static void test_beacon(void)
     TEST_ASSERT_EQUAL_UINT8(6, f.channel);
     TEST_ASSERT_EQUAL_UINT8(4, f.rates_len);
     TEST_ASSERT_EQUAL_HEX8(0x82, f.rates[0]);
+    /* AKN-0005: the capability field and IE section are exposed as views. */
+    TEST_ASSERT_TRUE(f.has_capability);
+    TEST_ASSERT_EQUAL_HEX16(0x0001, f.capability);
+    TEST_ASSERT_NOT_NULL(f.ies);
+    TEST_ASSERT_EQUAL_size_t(sizeof k_beacon - 36u, f.ies_len);
 }
 
 static void test_probe_req(void)
@@ -119,6 +124,9 @@ static void test_probe_req(void)
     TEST_ASSERT_EQUAL_UINT8(0, f.ssid_len);
     TEST_ASSERT_FALSE(f.has_channel);
     TEST_ASSERT_EQUAL_UINT8(4, f.rates_len);
+    TEST_ASSERT_FALSE(f.has_capability); /* probe request has no fixed fields */
+    TEST_ASSERT_NOT_NULL(f.ies);
+    TEST_ASSERT_EQUAL_size_t(sizeof k_probe_req - 24u, f.ies_len);
 }
 
 static void test_data(void)

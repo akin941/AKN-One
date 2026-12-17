@@ -7,6 +7,7 @@
 idf_component_register(
     SRCS
         "dot11_frame.c"
+        "sec_audit.c"
         "survey.c"
         "capture_core.c"
         "history_core.c"

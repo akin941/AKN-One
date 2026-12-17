@@ -137,8 +137,7 @@ device, bench measurement, report export on internal FAT). ADR-0055.
 
 ### AKN-0005 — Wi-Fi Survey & Security Analyzer
 
-**Status.** PLANNED
-**Goal.** Deliver feature 1: AP scan, channel/RSSI history and security audit (RSN/WPS/cipher/PMF) with honest security findings.
+**Status.** HOST_VERIFIED — feature 1 delivered (ADR-0056): pure `sec_audit` core parses RSN/WPA/WPS elements and capability (cipher suites, AKM, PMF MFPC/MFPR, open/WEP flags, WPS presence/enabled/locked/configured, malformed/truncation flags) with observation-only findings; `dot11_frame` exposes the IE section/capability; `survey` keeps a bounded 32-entry AP table (SSID copy, channel, 2.4 GHz band, PHY, RSSI, first/last capture timestamp, audit). `wifi_log` v2 writes/reads back per-AP/security lines and the save worker compares the parsed survey field for field plus hash; the existing `app_wifi` (category `WiFi`, BLE views kept) adds the custom AP list, full AP detail screen, History channel/RSSI bar graph and keeps the save action; identifiers stay screen/storage-only and never enter console logs. Verified: firmware + kit + radio emulator-image builds, 144/144 host tests (`test_sec_audit`, `test_wifi_log` round-trip, `test_wifi_survey`, `test_ui_wifi` 240×240, `test_akncard` v2) and 30/30 `scripts/check.sh`. NOT run: radio emulator scenarios (pinned esp-emu not cached here; fake beacons/TOMLs updated) and HIL with real APs.
 **Files.** existing Wi-Fi survey/dissector cores and service; new security-audit pure core (RSN IE, WPS IE, AKM/cipher/PMF); new V1 app; host tests; emulator tests; save to V1 storage.
 **Deps.** AKN-0004.
 **AC.**

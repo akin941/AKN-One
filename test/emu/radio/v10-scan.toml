@@ -26,7 +26,7 @@ presses = [
     { key = "BACK", at_ms = 4500, hold_ms = 60 }, # leave it
 ]
 expect = [
-    'menu: sel=23 "WiFi/BLE"',
+    'menu: sel=24 "WiFi/BLE"',
     "diag: mem wifi-open",
     "diag: mem wifi-start",
     "app: start wifi",

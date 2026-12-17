@@ -82,17 +82,26 @@ static void test_lines_in_order(void)
     capture_push(&c, &r1);
     capture_push(&c, &r2);
     const wifi_log_src_t src = {.survey = &s, .capture = &c};
-    char buf[1024];
-    TEST_ASSERT_EQUAL_size_t(8, all_lines(&src, buf, sizeof buf));
-    TEST_ASSERT_EQUAL_STRING("# akn-one wifi survey v1\n"
-                             "wifi channel=6 aps=2 frames=3 captures=2/2\n"
-                             "chan=1 frames=2 rssi=-42/-40/-42\n"
-                             "chan=11 frames=1 rssi=-54/-54/-54\n"
-                             "ap=00:11:22:33:44:55\n"
-                             "ap=00:11:22:33:44:56\n"
-                             "ch=1 t=0/8 rssi=-40 bssid=00:11:22:33:44:55 seq=1\n"
-                             "ch=11 t=0/8 rssi=-54 bssid=00:11:22:33:44:56 seq=2\n",
-                             buf);
+    char buf[4096];
+    TEST_ASSERT_EQUAL_size_t(10, all_lines(&src, buf, sizeof buf));
+    TEST_ASSERT_EQUAL_STRING(
+        "# akn-one wifi survey v2\n"
+        "wifi channel=6 aps=2 frames=3 captures=2/2\n"
+        "chan=1 frames=2 rssi=-42/-40/-42\n"
+        "chan=11 frames=1 rssi=-54/-54/-54\n"
+        "ap=00:11:22:33:44:55 ssid=- channel=1 band=2.4 phy=unknown "
+        "rssi=-42/-42/-40 frames=2 first=0 last=0\n"
+        "ap=00:11:22:33:44:56 ssid=- channel=11 band=2.4 phy=unknown "
+        "rssi=-54/-54/-54 frames=1 first=0 last=0\n"
+        "sec=00:11:22:33:44:55 label=unknown group=NONE ciphers=0x00000000 akms=0x00000000 "
+        "pmf=00 wps=absent open=0 wep=0 rsn=0 wpa=0 privacy=0 wps_cfg=0 wps_locked=0 "
+        "wps_ver=0 wps_present=0 malformed=0x0\n"
+        "sec=00:11:22:33:44:56 label=unknown group=NONE ciphers=0x00000000 akms=0x00000000 "
+        "pmf=00 wps=absent open=0 wep=0 rsn=0 wpa=0 privacy=0 wps_cfg=0 wps_locked=0 "
+        "wps_ver=0 wps_present=0 malformed=0x0\n"
+        "ch=1 t=0/8 rssi=-40 bssid=00:11:22:33:44:55 seq=1\n"
+        "ch=11 t=0/8 rssi=-54 bssid=00:11:22:33:44:56 seq=2\n",
+        buf);
 }
 
 static void test_empty_survey(void)
@@ -104,7 +113,7 @@ static void test_empty_survey(void)
     const wifi_log_src_t src = {.survey = &s, .capture = &c};
     char buf[256];
     TEST_ASSERT_EQUAL_size_t(2, all_lines(&src, buf, sizeof buf));
-    TEST_ASSERT_EQUAL_STRING("# akn-one wifi survey v1\n"
+    TEST_ASSERT_EQUAL_STRING("# akn-one wifi survey v2\n"
                              "wifi channel=0 aps=0 frames=0 captures=0/0\n",
                              buf);
 }
@@ -143,6 +152,123 @@ static void test_wrapped_ring_oldest_first(void)
     TEST_ASSERT_EQUAL_STRING("ch=6 t=0/8 rssi=-50 bssid=00:11:22:33:44:55 seq=68\n", last);
 }
 
+/* AKN-0005: a saved survey's AP/security lines parse back into an equal survey. */
+static void test_ap_security_round_trip(void)
+{
+    /* Beacon: SSID "Akn", OFDM rates, DS ch 6, privacy, RSN WPA2-PSK CCMP,
+     * WPS enabled/configured. */
+    static const uint8_t beacon[] = {
+        0x80, 0x00, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+        0x00, 0x10,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x64, 0x00,
+        0x11, 0x00,
+        0x00, 0x03, 'A', 'k', 'n',
+        0x01, 0x04, 0x8C, 0x98, 0xB0, 0x48, /* 6,12,24,72 Mbps (OFDM) */
+        0x03, 0x01, 0x06,
+        48, 20, 0x01, 0x00, 0x00, 0x0F, 0xAC, 0x04, 0x01, 0x00,
+        0x00, 0x0F, 0xAC, 0x04, 0x01, 0x00, 0x00, 0x0F, 0xAC, 0x02, 0x00, 0x00,
+        221, 19, 0x00, 0x50, 0xF2, 0x04,
+        0x10, 0x4A, 0x00, 0x01, 0x10,
+        0x10, 0x44, 0x00, 0x01, 0x02,
+        0x10, 0x57, 0x00, 0x01, 0x00,
+    };
+    dot11_frame_t f;
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(beacon, sizeof beacon, &f));
+    wifi_survey_t s;
+    survey_init(&s);
+    survey_set_channel(&s, 6);
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -42, 1000000u));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -47, 2500000u));
+    TEST_ASSERT_EQUAL_UINT16(1, s.ap_count);
+    const wifi_ap_t *ap = survey_ap_at(&s, 0);
+    TEST_ASSERT_NOT_NULL(ap);
+    TEST_ASSERT_EQUAL_UINT8(3, ap->ssid_len);
+    TEST_ASSERT_EQUAL_MEMORY("Akn", ap->ssid, 3);
+    TEST_ASSERT_EQUAL_UINT8(6, ap->channel);
+    TEST_ASSERT_EQUAL(WIFI_PHY_11G, (wifi_phy_t)ap->phy);
+    TEST_ASSERT_EQUAL_INT8(-47, ap->rssi_last);
+    TEST_ASSERT_EQUAL_INT8(-47, ap->rssi_min);
+    TEST_ASSERT_EQUAL_INT8(-42, ap->rssi_max);
+    TEST_ASSERT_EQUAL_UINT32(2, ap->frames);
+    TEST_ASSERT_EQUAL_UINT64(1000000u, ap->first_seen_us);
+    TEST_ASSERT_EQUAL_UINT64(2500000u, ap->last_seen_us);
+    TEST_ASSERT_TRUE(ap->sec_valid);
+    TEST_ASSERT_TRUE(ap->sec.has_rsn);
+    TEST_ASSERT_TRUE(ap->sec.wps_enabled);
+
+    wifi_capture_t c;
+    capture_init(&c);
+    wifi_capture_rec_t r = rec(6, k_bssid_a, -47, 256);
+    capture_push(&c, &r);
+    const wifi_log_src_t src = {.survey = &s, .capture = &c};
+
+    wifi_survey_t back;
+    survey_init(&back);
+    uint32_t cursor = 0;
+    char line[WIFI_LOG_LINE];
+    bool saw_ap = false;
+    bool saw_sec = false;
+    for (;;) {
+        size_t len = 0;
+        TEST_ASSERT_EQUAL(AKN_OK, wifi_log_line(&src, &cursor, line, sizeof line, &len));
+        if (len == 0u) {
+            break;
+        }
+        if (strncmp(line, "ap=", 3) == 0) {
+            saw_ap = true;
+        }
+        if (strncmp(line, "sec=", 4) == 0) {
+            saw_sec = true;
+        }
+        TEST_ASSERT_EQUAL(AKN_OK, wifi_log_parse_line(&back, line));
+    }
+    TEST_ASSERT_TRUE(saw_ap);
+    TEST_ASSERT_TRUE(saw_sec);
+    TEST_ASSERT_EQUAL_UINT8(s.cur_channel, back.cur_channel);
+    TEST_ASSERT_EQUAL_UINT16(s.ap_count, back.ap_count);
+    TEST_ASSERT_EQUAL_UINT16(s.bssid_count, back.bssid_count);
+    TEST_ASSERT_EQUAL_UINT32(s.chan[5].frames, back.chan[5].frames);
+    const wifi_ap_t *b_ap = survey_ap_at(&back, 0);
+    TEST_ASSERT_NOT_NULL(b_ap);
+    TEST_ASSERT_EQUAL_MEMORY(ap->bssid, b_ap->bssid, 6);
+    TEST_ASSERT_EQUAL_UINT8(ap->ssid_len, b_ap->ssid_len);
+    TEST_ASSERT_EQUAL_MEMORY(ap->ssid, b_ap->ssid, 3);
+    TEST_ASSERT_EQUAL_UINT8(ap->channel, b_ap->channel);
+    TEST_ASSERT_EQUAL_UINT8(ap->band, b_ap->band);
+    TEST_ASSERT_EQUAL_UINT8(ap->phy, b_ap->phy);
+    TEST_ASSERT_EQUAL_UINT32(ap->frames, b_ap->frames);
+    TEST_ASSERT_EQUAL_INT8(ap->rssi_last, b_ap->rssi_last);
+    TEST_ASSERT_EQUAL_INT8(ap->rssi_min, b_ap->rssi_min);
+    TEST_ASSERT_EQUAL_INT8(ap->rssi_max, b_ap->rssi_max);
+    TEST_ASSERT_EQUAL_UINT64(ap->first_seen_us, b_ap->first_seen_us);
+    TEST_ASSERT_EQUAL_UINT64(ap->last_seen_us, b_ap->last_seen_us);
+    TEST_ASSERT_TRUE(b_ap->sec_valid);
+    TEST_ASSERT_EQUAL(ap->sec.has_rsn, b_ap->sec.has_rsn);
+    TEST_ASSERT_EQUAL(ap->sec.has_wpa, b_ap->sec.has_wpa);
+    TEST_ASSERT_EQUAL(ap->sec.open, b_ap->sec.open);
+    TEST_ASSERT_EQUAL(ap->sec.wep, b_ap->sec.wep);
+    TEST_ASSERT_EQUAL(ap->sec.privacy, b_ap->sec.privacy);
+    TEST_ASSERT_EQUAL(ap->sec.group_cipher, b_ap->sec.group_cipher);
+    TEST_ASSERT_EQUAL_HEX32(ap->sec.pairwise_ciphers, b_ap->sec.pairwise_ciphers);
+    TEST_ASSERT_EQUAL_HEX32(ap->sec.akms, b_ap->sec.akms);
+    TEST_ASSERT_EQUAL(ap->sec.pmf_capable, b_ap->sec.pmf_capable);
+    TEST_ASSERT_EQUAL(ap->sec.pmf_required, b_ap->sec.pmf_required);
+    TEST_ASSERT_EQUAL(ap->sec.wps_present, b_ap->sec.wps_present);
+    TEST_ASSERT_EQUAL(ap->sec.wps_enabled, b_ap->sec.wps_enabled);
+    TEST_ASSERT_EQUAL(ap->sec.wps_locked, b_ap->sec.wps_locked);
+    TEST_ASSERT_EQUAL(ap->sec.wps_configured, b_ap->sec.wps_configured);
+    TEST_ASSERT_EQUAL_UINT8(ap->sec.wps_version, b_ap->sec.wps_version);
+    /* Malformed lines are rejected. */
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wifi_log_parse_line(&back, "ap=zz"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wifi_log_parse_line(&back, "sec=00:11:22:33:44:55"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wifi_log_parse_line(NULL, "x"));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wifi_log_parse_line(&back, NULL));
+}
+
 /* The longest lines the cores can produce fit WIFI_LOG_LINE. */
 static void test_extremes_fit(void)
 {
@@ -156,6 +282,33 @@ static void test_extremes_fit(void)
         s.chan[i] = (wifi_chan_stat_t){
             .frames = 0xFFFFFFFFu / 14u, .rssi_min = -128, .rssi_max = -128, .rssi_last = -128};
     }
+    s.ap_count = WIFI_SURVEY_MAX_AP;
+    for (size_t i = 0; i < WIFI_SURVEY_MAX_AP; i++) {
+        wifi_ap_t *ap = &s.aps[i];
+        memset(ap, 0, sizeof *ap);
+        memset(ap->bssid, 0xFF, 6);
+        memset(ap->ssid, 0xFF, WIFI_AP_SSID_MAX);
+        ap->ssid_len = WIFI_AP_SSID_MAX;
+        ap->channel = 14;
+        ap->band = WIFI_BAND_24GHZ;
+        ap->phy = WIFI_PHY_11N;
+        ap->frames = 0xFFFFFFFFu;
+        ap->rssi_min = -128;
+        ap->rssi_max = -128;
+        ap->rssi_last = -128;
+        ap->first_seen_us = 0xFFFFFFFFFFFFFFFFull;
+        ap->last_seen_us = 0xFFFFFFFFFFFFFFFFull;
+        ap->sec_valid = true;
+        ap->sec.has_rsn = true;
+        ap->sec.has_wpa = true;
+        ap->sec.group_cipher = SEC_CIPHER_CCMP256;
+        ap->sec.pairwise_ciphers = 0xFFu;
+        ap->sec.akms = 0x3FFFu;
+        ap->sec.wps_present = true;
+        ap->sec.wps_enabled = true;
+        ap->sec.wps_configured = true;
+        ap->sec.wps_version = 0xFF;
+    }
     c.count = 0xFFFFFFFFu;
     c.head = 0;
     for (size_t i = 0; i < WIFI_CAPTURE_RING; i++) {
@@ -164,9 +317,10 @@ static void test_extremes_fit(void)
         c.rec[i].subtype = 255;
     }
     const wifi_log_src_t src = {.survey = &s, .capture = &c};
-    static char buf[16384];
-    TEST_ASSERT_EQUAL_size_t(2u + WIFI_SURVEY_CHANNELS + WIFI_SURVEY_MAX_BSSIDS + WIFI_CAPTURE_RING,
-                             all_lines(&src, buf, sizeof buf));
+    static char buf[32768];
+    TEST_ASSERT_EQUAL_size_t(
+        2u + WIFI_SURVEY_CHANNELS + 2u * WIFI_SURVEY_MAX_AP + WIFI_CAPTURE_RING,
+        all_lines(&src, buf, sizeof buf));
 }
 
 static void test_rejects_bad_input(void)
@@ -233,6 +387,7 @@ int main(void)
     RUN_TEST(test_lines_in_order);
     RUN_TEST(test_empty_survey);
     RUN_TEST(test_wrapped_ring_oldest_first);
+    RUN_TEST(test_ap_security_round_trip);
     RUN_TEST(test_extremes_fit);
     RUN_TEST(test_rejects_bad_input);
     RUN_TEST(test_names);

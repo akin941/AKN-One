@@ -206,6 +206,95 @@ static void test_capture_latest(void)
     TEST_ASSERT_NULL(capture_latest(&c, NULL));
 }
 
+/* AKN-0005: the AP table keeps SSID, channel, PHY, first/last seen and audit. */
+static void test_ap_details_and_security(void)
+{
+    static const uint8_t beacon[] = {
+        0x80, 0x00, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+        0x00, 0x10,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x64, 0x00,
+        0x11, 0x00, /* capability: Privacy */
+        0x00, 0x03, 'A', 'k', 'n',
+        0x01, 0x04, 0x82, 0x84, 0x8B, 0x96, /* 1,2,5.5,11 Mbps: 11b */
+        0x03, 0x01, 0x06,
+        48, 20, 0x01, 0x00, 0x00, 0x0F, 0xAC, 0x04, 0x01, 0x00,
+        0x00, 0x0F, 0xAC, 0x04, 0x01, 0x00, 0x00, 0x0F, 0xAC, 0x02, 0x00, 0x00,
+    };
+    dot11_frame_t f;
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(beacon, sizeof beacon, &f));
+    wifi_survey_t s;
+    survey_init(&s);
+    survey_set_channel(&s, 6);
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -60, 1000u));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -45, 3500u));
+    TEST_ASSERT_EQUAL_size_t(1, survey_ap_count(&s));
+    const wifi_ap_t *ap = survey_ap_at(&s, 0);
+    TEST_ASSERT_NOT_NULL(ap);
+    TEST_ASSERT_EQUAL_MEMORY("Akn", ap->ssid, 3);
+    TEST_ASSERT_EQUAL_UINT8(3, ap->ssid_len);
+    TEST_ASSERT_FALSE(ap->hidden);
+    TEST_ASSERT_EQUAL_UINT8(6, ap->channel);
+    TEST_ASSERT_EQUAL_UINT8(WIFI_BAND_24GHZ, ap->band);
+    TEST_ASSERT_EQUAL(WIFI_PHY_11B, (wifi_phy_t)ap->phy);
+    TEST_ASSERT_EQUAL_UINT32(2, ap->frames);
+    TEST_ASSERT_EQUAL_INT8(-45, ap->rssi_last);
+    TEST_ASSERT_EQUAL_INT8(-60, ap->rssi_min);
+    TEST_ASSERT_EQUAL_INT8(-45, ap->rssi_max);
+    TEST_ASSERT_EQUAL_UINT64(1000u, ap->first_seen_us);
+    TEST_ASSERT_EQUAL_UINT64(3500u, ap->last_seen_us);
+    TEST_ASSERT_TRUE(ap->has_aps_fields);
+    TEST_ASSERT_TRUE(ap->sec_valid);
+    TEST_ASSERT_TRUE(ap->sec.has_rsn);
+    TEST_ASSERT_EQUAL_STRING("WPA2-PSK", sec_audit_security_str(&ap->sec));
+    TEST_ASSERT_EQUAL_STRING("absent", sec_audit_pmf_str(&ap->sec));
+    TEST_ASSERT_EQUAL_PTR(ap, survey_find_ap(&s, k_bssid_a));
+    TEST_ASSERT_NULL(survey_find_ap(&s, k_bssid_b));
+    TEST_ASSERT_NULL(survey_ap_at(&s, 1));
+    TEST_ASSERT_EQUAL_size_t(0, survey_ap_count(NULL));
+
+    /* A hidden SSID beacon marks the AP hidden; a later non-empty SSID fills it. */
+    static const uint8_t hidden[] = {
+        0x80, 0x00, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF,
+        0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF,
+        0x00, 0x10,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x64, 0x00,
+        0x01, 0x00, /* capability: open */
+        0x00, 0x00, /* empty SSID */
+        0x03, 0x01, 0x0B,
+    };
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(hidden, sizeof hidden, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -70, 4000u));
+    const wifi_ap_t *h = survey_find_ap(&s, k_bssid_b);
+    TEST_ASSERT_NOT_NULL(h);
+    TEST_ASSERT_TRUE(h->hidden);
+    TEST_ASSERT_EQUAL_UINT8(0, h->ssid_len);
+    TEST_ASSERT_TRUE(h->sec_valid);
+    TEST_ASSERT_TRUE(h->sec.open);
+    TEST_ASSERT_EQUAL_STRING("open", sec_audit_security_str(&h->sec));
+
+    /* An HT-capable beacon reports 11n. */
+    uint8_t ht[sizeof beacon + 2u + 26u];
+    memcpy(ht, beacon, sizeof beacon);
+    ht[sizeof beacon] = DOT11_IE_HT_CAP;
+    ht[sizeof beacon + 1u] = 26u;
+    memset(ht + sizeof beacon + 2u, 0, 26u);
+    ht[15] = 0xAA;
+    ht[21] = 0xAA; /* BSSID last octet -> second AP address */
+    TEST_ASSERT_EQUAL(AKN_OK, dot11_parse(ht, sizeof ht, &f));
+    TEST_ASSERT_EQUAL(AKN_OK, survey_add_at(&s, &f, -50, 5000u));
+    static const uint8_t k_bssid_hat[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0xAA};
+    const wifi_ap_t *ap2 = survey_find_ap(&s, k_bssid_hat);
+    TEST_ASSERT_NOT_NULL(ap2);
+    TEST_ASSERT_EQUAL(WIFI_PHY_11N, (wifi_phy_t)ap2->phy);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -216,5 +305,6 @@ int main(void)
     RUN_TEST(test_log_line_round_trip);
     RUN_TEST(test_log_line_extremes);
     RUN_TEST(test_capture_latest);
+    RUN_TEST(test_ap_details_and_security);
     return UNITY_END();
 }

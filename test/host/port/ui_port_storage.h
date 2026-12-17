@@ -22,7 +22,11 @@ void ui_port_storage_set_export_result(akn_err_t err);
  * the state is MOUNTED. Other directories stay empty. */
 void ui_port_storage_add_file(const char *name, const char *text);
 void ui_port_storage_clear_files(void);
-/* Per-file byte limit for the in-memory captures/ card (default 2048). */
+/* Per-file byte limit for the in-memory card (default 2048). */
 void ui_port_storage_set_text_max(size_t n);
 /* The text of a captures/ file, or NULL. */
 const char *ui_port_storage_file(const char *name);
+/* AKN-0005: the same in another directory (logs/, captures/, ...), so the
+ * Wi-Fi survey save/read-back runs against the in-memory card. */
+void ui_port_storage_add_file_in(akn_dir_t dir, const char *name, const char *text);
+const char *ui_port_storage_file_in(akn_dir_t dir, const char *name);

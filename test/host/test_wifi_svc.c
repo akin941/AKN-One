@@ -111,6 +111,13 @@ static void test_full_frame_is_captured_and_parsed(void)
     TEST_ASSERT_EQUAL_UINT8(6u, f->channel);
     TEST_ASSERT_FALSE(f->truncated);
     TEST_ASSERT_EQUAL_MEMORY(big, f->data, n);
+    /* AKN-0005: the AP entry records the capture timestamp as first/last seen. */
+    const wifi_ap_t *ap = survey_find_ap(&s.survey, k_bssid);
+    TEST_ASSERT_NOT_NULL(ap);
+    TEST_ASSERT_EQUAL_UINT64(1234567u, ap->first_seen_us);
+    TEST_ASSERT_EQUAL_UINT64(1234567u, ap->last_seen_us);
+    TEST_ASSERT_EQUAL_MEMORY("Stark", ap->ssid, 5);
+    TEST_ASSERT_EQUAL_UINT8(5, ap->ssid_len);
 }
 
 static void test_truncated_input_is_flagged_never_parsed(void)

@@ -81,7 +81,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | NFC | Tag view, Type 2 NDEF read/write, dump and save; MIFARE Classic dictionary dump and confirmed/gated block write (no emulation) |
 | IR | Receive/decode, raw capture, save and replay of own captures |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
-| WiFi/BLE | Receive-only Wi-Fi promiscuous survey and passive BLE scan; save survey |
+| WiFi/BLE | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet) |
@@ -91,7 +91,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 | # | App / feature |
 | --- | --- |
-| 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) |
+| 1 | Wi-Fi Survey & Security Analyzer (AP scan, channel/RSSI history, RSN/WPS/cipher/PMF audit) — delivered as the WiFi/BLE app's V1 analyzer (AKN-0005, ADR-0056) |
 | 2 | Wi-Fi Deauth/Dissoc (targeted/broadcast, reason code, duration limit, stop) |
 | 3 | Beacon Spam / Probe Request Flood |
 | 4 | Evil Twin + Captive Portal (AP + HTTP + DNS redirect; single-radio limit stated) |

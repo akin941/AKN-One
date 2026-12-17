@@ -14,10 +14,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "dot11_frame.h"
+#include "sec_audit.h"
 #include "akn_err.h"
 
 #define WIFI_SURVEY_CHANNELS   14u /* 2.4 GHz channels 1..14 */
 #define WIFI_SURVEY_MAX_BSSIDS 32u /* distinct BSSIDs tracked (bounded) */
+#define WIFI_SURVEY_MAX_AP     32u /* AP table entries tracked (bounded) */
+#define WIFI_AP_SSID_MAX       32u /* SSID copy bound (802.11 maximum) */
 #define WIFI_CAPTURE_RING      64u /* capture summaries kept, oldest overwritten */
 #define WIFI_CAPTURE_LINE      72u /* bytes a formatted log line needs incl. NUL */
 
@@ -29,11 +32,52 @@ typedef struct {
     int8_t rssi_last;
 } wifi_chan_stat_t;
 
+/* The only band this 2.4 GHz receive-only survey can observe. */
+typedef enum {
+    WIFI_BAND_24GHZ = 0,
+} wifi_band_t;
+
+/* The PHY advertised by a beacon's rates / HT capability element. */
+typedef enum {
+    WIFI_PHY_UNKNOWN = 0,
+    WIFI_PHY_11B,
+    WIFI_PHY_11G,
+    WIFI_PHY_11N,
+} wifi_phy_t;
+
+/*
+ * One access point as observed in the survey (AKN-0005, ADR-0056). The SSID
+ * bytes are copied out of the frame (the dissector's view does not outlive the
+ * receive buffer); the security audit is the latest beacon / probe response's
+ * advertised configuration. Kept on screen and on the user's own storage, never
+ * logged to the console (SECURITY_SCOPE §2).
+ */
+typedef struct {
+    uint8_t bssid[6];
+    uint8_t ssid[WIFI_AP_SSID_MAX];
+    uint8_t ssid_len;   /* 0..32; 0 with hidden true for a hidden/empty SSID */
+    bool hidden;        /* beacon/probe response advertised an empty SSID */
+    uint8_t channel;    /* 1..14 */
+    uint8_t band;       /* wifi_band_t */
+    uint8_t phy;        /* wifi_phy_t */
+    uint32_t frames;    /* frames folded into this AP */
+    int8_t rssi_min;
+    int8_t rssi_max;
+    int8_t rssi_last;
+    uint64_t first_seen_us;
+    uint64_t last_seen_us;
+    bool has_aps_fields; /* a beacon / probe response has filled SSID/PHY/sec */
+    bool sec_valid;      /* sec holds a parsed beacon / probe-response audit */
+    sec_audit_t sec;
+} wifi_ap_t;
+
 typedef struct {
     wifi_chan_stat_t chan[WIFI_SURVEY_CHANNELS]; /* index 0 == channel 1 */
     uint8_t cur_channel;                         /* radio's channel 1..14, 0 = unset */
     uint8_t bssids[WIFI_SURVEY_MAX_BSSIDS][6];   /* distinct BSSIDs, bounded */
     uint16_t bssid_count;                        /* distinct BSSIDs stored (<= max) */
+    wifi_ap_t aps[WIFI_SURVEY_MAX_AP];           /* AP detail table, first seen first */
+    uint16_t ap_count;                           /* AP entries stored (<= max) */
 } wifi_survey_t;
 
 /* A capture summary — the only thing the ring stores. No frame body. */
@@ -67,6 +111,26 @@ void survey_set_channel(wifi_survey_t *s, uint8_t channel);
  * no DS channel while cur_channel is unset). s and f must be non-NULL.
  */
 akn_err_t survey_add(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi);
+
+/*
+ * As survey_add(), also recording the capture timestamp as the AP's first /
+ * last seen (the service feeds the frame's monotonic microseconds here).
+ * survey_add() is survey_add_at(..., 0).
+ */
+akn_err_t survey_add_at(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi,
+                        uint64_t timestamp_us);
+
+/* Number of AP table entries held (0..WIFI_SURVEY_MAX_AP). */
+size_t survey_ap_count(const wifi_survey_t *s);
+
+/* AP entry at oldest-first index, or NULL out of range / for NULL s. */
+const wifi_ap_t *survey_ap_at(const wifi_survey_t *s, size_t index);
+
+/* AP entry by BSSID, or NULL when not tracked. */
+const wifi_ap_t *survey_find_ap(const wifi_survey_t *s, const uint8_t bssid[6]);
+
+/* "11b", "11g", "11n" or "unknown" for the observed PHY. */
+const char *wifi_phy_str(wifi_phy_t phy);
 
 /* Zero a capture ring. */
 void capture_init(wifi_capture_t *c);

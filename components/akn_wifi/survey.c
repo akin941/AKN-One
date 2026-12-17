@@ -36,7 +36,96 @@ static void survey_track_bssid(wifi_survey_t *s, const uint8_t *bssid)
     }
 }
 
-akn_err_t survey_add(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi)
+static wifi_ap_t *survey_find_or_add_ap(wifi_survey_t *s, const uint8_t *bssid)
+{
+    for (uint16_t i = 0; i < s->ap_count; i++) {
+        if (memcmp(s->aps[i].bssid, bssid, 6) == 0) {
+            return &s->aps[i];
+        }
+    }
+    if (s->ap_count >= WIFI_SURVEY_MAX_AP) {
+        return NULL; /* bounded: once full, a new BSSID is not stored */
+    }
+    wifi_ap_t *ap = &s->aps[s->ap_count++];
+    memset(ap, 0, sizeof(*ap));
+    memcpy(ap->bssid, bssid, 6);
+    ap->band = (uint8_t)WIFI_BAND_24GHZ;
+    ap->phy = (uint8_t)WIFI_PHY_UNKNOWN;
+    return ap;
+}
+
+/* Supported-rate octets (bit 7 = basic) whose rate is OFDM (6, 9, 12, 18, 24, 36, 48, 54 Mbps). */
+static bool rates_have_ofdm(const uint8_t *rates, uint8_t len)
+{
+    static const uint8_t k_ofdm[] = {0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C};
+    for (uint8_t i = 0; i < len; i++) {
+        uint8_t r = (uint8_t)(rates[i] & 0x7Fu);
+        for (size_t j = 0; j < sizeof k_ofdm; j++) {
+            if (r == k_ofdm[j]) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static wifi_phy_t survey_phy_of(const dot11_frame_t *f)
+{
+    const uint8_t *val = NULL;
+    uint8_t val_len = 0u;
+    if (f->ies != NULL && dot11_find_ie(f->ies, f->ies_len, DOT11_IE_HT_CAP, &val, &val_len)) {
+        return WIFI_PHY_11N;
+    }
+    if (f->rates != NULL && f->rates_len > 0u) {
+        return rates_have_ofdm(f->rates, f->rates_len) ? WIFI_PHY_11G : WIFI_PHY_11B;
+    }
+    return WIFI_PHY_UNKNOWN;
+}
+
+static void survey_update_ap(wifi_ap_t *ap, const dot11_frame_t *f, uint8_t ch, int8_t rssi,
+                             uint64_t timestamp_us)
+{
+    if (ap->frames == 0u) {
+        ap->rssi_min = rssi;
+        ap->rssi_max = rssi;
+    } else {
+        if (rssi < ap->rssi_min) {
+            ap->rssi_min = rssi;
+        }
+        if (rssi > ap->rssi_max) {
+            ap->rssi_max = rssi;
+        }
+    }
+    ap->rssi_last = rssi;
+    ap->frames++;
+    ap->channel = ch;
+    ap->band = (uint8_t)WIFI_BAND_24GHZ;
+    if (ap->frames == 1u) {
+        ap->first_seen_us = timestamp_us;
+    }
+    ap->last_seen_us = timestamp_us;
+
+    if (f->has_bss &&
+        (f->subtype == DOT11_MGMT_BEACON || f->subtype == DOT11_MGMT_PROBE_RESP)) {
+        if (f->ssid != NULL && f->ssid_len > 0u) {
+            if (f->ssid_len <= WIFI_AP_SSID_MAX) {
+                memcpy(ap->ssid, f->ssid, f->ssid_len);
+                ap->ssid_len = f->ssid_len;
+                ap->hidden = false;
+            }
+        } else if (ap->ssid_len == 0u) {
+            ap->hidden = true;
+        }
+        ap->phy = (uint8_t)survey_phy_of(f);
+        ap->has_aps_fields = true;
+        if (sec_audit_from_frame(f, &ap->sec) == AKN_OK) {
+            ap->sec_valid = true;
+        }
+    }
+}
+
+akn_err_t survey_add_at(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi,
+                        uint64_t timestamp_us)
 {
     if (s == NULL || f == NULL) {
         return AKN_ERR_INVALID_ARG;
@@ -65,8 +154,66 @@ akn_err_t survey_add(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi)
 
     if (f->addr3 != NULL) {
         survey_track_bssid(s, f->addr3);
+        /* An AP table entry is for a unicast BSSID; group-addressed addr3
+         * (e.g. a probe request's broadcast) is not an access point. */
+        if ((f->addr3[0] & 0x01u) == 0u) {
+            wifi_ap_t *ap = survey_find_or_add_ap(s, f->addr3);
+            if (ap != NULL) {
+                survey_update_ap(ap, f, ch, rssi, timestamp_us);
+            }
+        }
     }
     return AKN_OK;
+}
+
+akn_err_t survey_add(wifi_survey_t *s, const dot11_frame_t *f, int8_t rssi)
+{
+    return survey_add_at(s, f, rssi, 0u);
+}
+
+size_t survey_ap_count(const wifi_survey_t *s)
+{
+    if (s == NULL) {
+        return 0u;
+    }
+    return s->ap_count < WIFI_SURVEY_MAX_AP ? (size_t)s->ap_count : (size_t)WIFI_SURVEY_MAX_AP;
+}
+
+const wifi_ap_t *survey_ap_at(const wifi_survey_t *s, size_t index)
+{
+    if (s == NULL || index >= survey_ap_count(s)) {
+        return NULL;
+    }
+    return &s->aps[index];
+}
+
+const wifi_ap_t *survey_find_ap(const wifi_survey_t *s, const uint8_t bssid[6])
+{
+    if (s == NULL || bssid == NULL) {
+        return NULL;
+    }
+    size_t n = survey_ap_count(s);
+    for (size_t i = 0; i < n; i++) {
+        if (memcmp(s->aps[i].bssid, bssid, 6) == 0) {
+            return &s->aps[i];
+        }
+    }
+    return NULL;
+}
+
+const char *wifi_phy_str(wifi_phy_t phy)
+{
+    switch (phy) {
+        case WIFI_PHY_11B:
+            return "11b";
+        case WIFI_PHY_11G:
+            return "11g";
+        case WIFI_PHY_11N:
+            return "11n";
+        case WIFI_PHY_UNKNOWN:
+        default:
+            return "unknown";
+    }
 }
 
 void capture_init(wifi_capture_t *c)
