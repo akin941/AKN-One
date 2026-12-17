@@ -451,6 +451,22 @@ dump saved; emulation limitation clearly stated.
 
 ### Feature 9 — IR Learn/Replay + Profile Manager (AKN-0015)
 
+**Delivered (AKN-0015, ADR-0064).** The IR app is host-verified: the learn view captures
+NEC/NECX/RC5/RC6/SIRC and raw signals (`unknown (raw)`), shows protocol, address/command,
+carrier and duration count, and opens a detail view with Protocol/Address/Command/Carrier/
+Durations and the selectable mark/space raw timing list (scrollable at 240×240). `Learn`
+starts or cancels listening; a 15 s timeout cleans RX up and a capture resets the deadline.
+Replay keeps the pure transmit gate and explicit confirmation (`Own devices only`), adds a
+`Stop TX` path (`akn_ir_transmit_stop()`, `TX_STOPPED` within 20 ms) and shows the result
+in the `TX status` row and log. The profile manager lists valid `.ir` files (disabled
+`(invalid)` ones), saves-as with a named modal editor, renames and deletes with
+confirmation, validates base names (`[A-Za-z0-9._-]`, 1–29, no leading `.`), refuses
+case-insensitive conflicts and reports storage BUSY/exported over USB clearly. Receiver and
+transmitter are optional per direction: the app opens and shows `IR receiver not detected`
+/ `IR transmitter not detected` (plus `IR HW optional` and `Flying Fish not IR RX`); Flying
+Fish obstacle sensors are never treated as IR receivers. HIL with the real 38 kHz receiver
+module and IR LED/BC337-40 driver remains the gate and was not run.
+
 **Goal.** Decode NEC/NECX/RC5/RC6/SIRC/raw, replay own captures, manage `.ir` profiles.
 **Hardware.** IR receiver module (GPIO 48) and IR LED via BC337-40 (GPIO 47), added next
 step; V1 storage.

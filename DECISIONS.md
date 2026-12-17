@@ -5138,3 +5138,94 @@ SAK/ATQA combinations.
 **Revisit trigger.** HIL shows a real card's SAK/GET_VERSION needs a new inferred type or
 action, a newer dump field is needed (bump `akn-mifare`), or card emulation/key recovery is
 requested (new V2 scope and ADR).
+
+---
+
+## ADR-0064 — IR Learn/Replay and `.ir` profile manager completion
+
+**Status.** Accepted (AKN-0015 AC 1–5). Builds on ADR-0019; the timing/codec core, RMT
+port, `.ir` format and transmit gate are unchanged in substance.
+
+**Context.** V0.3 delivered the NEC/NECX/RC5/RC6/SIRC/raw codecs, RMT receive/transmit and
+the basic receive-first IR app; AKN-0305/0306 added receive, auto-numbered save, browse and
+confirmed replay. AKN-0015 (feature 9) requires a complete learn flow (protocol,
+address/command and a scrollable raw timing view, capture timeout/cancel, raw captures
+labelled honestly), replay with a stop path and on-screen result, named `.ir` profiles
+(list/save-as/rename/delete with clean name/conflict/storage-busy errors), honest absent
+hardware messages, and host tests.
+
+**Decision.**
+1. **Pure profile naming (`ir_profile.c/h`).** A profile is `<base>.ir`; the base is
+   1–29 characters of `[A-Za-z0-9._-]`, not starting with `.`, so the full name stays
+   inside the storage 32-character rule and cannot leave `captures/`. Conflicts are
+   compared case-insensitively (FAT). Invalid names return a short reason (`empty`,
+   `too long`, `starts with .`, `bad char`). The `akn-ir 1` file format is unchanged;
+   a capture no decoder accepts is written as `protocol RAW` and shown as
+   `unknown (raw)` on screen. `akn_storage_rename()` becomes a public file call next to
+   remove/list (honouring the EXPORTED `AKN_ERR_BUSY` rule).
+2. **Learn view and raw timing detail.** The learn view has explicit `Learn`
+   (listening/idle/timeout), `Save last`, `Save as...`, `Browse saved`, the always-on
+   hardware notes (`IR HW optional`, `Flying Fish not IR RX`) and the captures with
+   `unknown (raw)` for undecoded signals. A target-only 200 ms tick (`ir_tick.c`, no-op
+   host stubs) drives a 15 s learn timeout that stops RX, logs `irapp: learn timeout` and
+   clears the listening state; a capture resets the deadline and the `Learn` row cancels
+   and restarts listening. OK on a capture opens its detail menu: Protocol, Address,
+   Command (or `-`), Carrier, Durations, then the full mark/space timing list as
+   selectable menu rows so UP/DOWN scrolls it on 240×240, plus Send / Save / Save as.
+3. **Optional hardware, per direction.** `akn_ir_init()` brings RX and TX up
+   independently and exposes `akn_ir_rx_available()` / `akn_ir_tx_available()`;
+   `akn_ir_fitted()` is both. A missing pin or failed channel logs
+   `ir: receiver not fitted` / `ir: transmitter not fitted` (neither: `ir: not fitted`).
+   `module_bridge` confirms the TX and RX capability bits separately; the IR app has no
+   `caps_required` so it opens and reports `IR receiver not detected` /
+   `IR transmitter not detected` (disabled rows) and refuses Learn/Send with the same
+   wording instead of disappearing from the launcher. Detection is channel-level (board
+   pin wired and RMT channel up): a passive receiver/LED cannot be sensed electrically,
+   so an unwired module is never claimed as present. Flying Fish obstacle sensors are
+   never used as an IR receiver; the UI and docs state this.
+4. **Replay stop path and visible result.** `akn_ir_transmit_stop()` sets a stop flag;
+   the IR task waits in 20 ms slices and aborts the RMT channel, logging `ir: tx stopped`
+   and publishing `AKN_IR_EVT_TX_STOPPED`. The transmit gate (≤ 1 s total, ≤ 3 repeats,
+   30–60 kHz, ≥ 1 s interval, odd durations ≥ 50 µs) and the confirmation naming the
+   signal and `Own devices only` remain enforced before every send. A profile's action
+   screen has `Send`, `Stop TX` (enabled only while sending), `Rename`, `Delete` and a
+   `TX status` row (idle/sending/sent/stopped/failed/busy/no transmitter) updated with the
+   result; logs read `irapp: sent|send failed|send stopped: <name>`.
+5. **Profile manager.** Browse lists valid `.ir` names (invalid parsed files stay
+   disabled), with a `Status` row (ready/no card/exported/profile result). Selecting a file
+   opens its actions; Rename and Save as open a modal name editor (LEFT/RIGHT cursor,
+   UP/DOWN character, OK confirm, OK long delete, BACK cancel). Save-as writes atomically
+   on the app worker; rename/delete check existence/conflicts case-insensitively and
+   re-list. Storage not mounted or exported over USB is refused with
+   `irapp: <op> refused: storage busy: exported over USB` and an on-screen
+   `busy: exported` status; worker failures log `irapp: <op> failed: <why>`.
+6. **Tests and docs.** `test_ir_profile` covers name rules/build/base extraction and the
+   `.ir` round-trip for NEC/NECX/RC5/RC6/SIRC-12/15/20, NEC repeat and raw; `test_ui_ir`
+   (320-wide port) covers learn/decode/detail/raw rows, timeout/cancel, absent hardware
+   both/partial, browse/send/cancel/busy/guard refusals, stop path, save-as/rename/delete,
+   invalid/conflict names and exported/BUSY storage; `test_ui_narrow_ir` asserts the
+   240×240 rows and scrollable raw timing detail. `docs/ir-format.md`, `TASKS.md`,
+   `README.md`, `docs/V1_PLAN.md`, `docs/VALIDATION.md`, `ARCHITECTURE.md` and
+   `SECURITY_SCOPE.md` stay in sync.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep auto-numbered `ir_NNNN.ir` only and hide rename/delete behind undocumented keys | The feature's profile manager must be discoverable on a 6-key UI; an explicit action screen with a visible editor is testable and clear at 240×240. |
+| Keep `caps_required = IR_TX | IR_RX` and let the launcher dim IR when a half is absent | Then the operator never reaches the screen that could explain which half is missing; optional external hardware deserves an in-app honest message. |
+| Abort RMT from the calling task with `rmt_disable()` | RMT handle ownership is the IR task's; a cooperative stop flag checked in short wait slices keeps one owner and still aborts within 20 ms. |
+| New `.ir` version for profile metadata | The format is deliberately timings-first and re-derived; names live in the file system, so no format bump is needed and V0.3 files round-trip unchanged. |
+| Use the Flying Fish obstacle sensors as a remote receiver | They are proximity/obstacle sensors, not 38 kHz demodulating IR receivers; the UI and scope list state the limit. |
+
+**Consequences.** AKN-0015 is host-verified end to end (160 host tests, production and kit
+firmware builds, repository checks); the `.ir` format stays round-trip compatible with V0.3
+fixtures. HIL with a real 38 kHz receiver module and an IR LED/BC337-40 driver remains the
+physical gate and was not run; optical IR, carrier/duty and real-remote decoding are not
+claimed. Existing emulator v03 scenarios' key sequences follow the new profile action
+screen and were not re-run for this change.
+
+**Revisit trigger.** HIL shows decoding/timing needs a protocol variation or wider
+tolerance, a real remote needs repeat-frame replay beyond the guard limits (which requires
+a security review and new ADR), or profile metadata (labels/notes) is wanted in the file
+format (would bump `akn-ir`).

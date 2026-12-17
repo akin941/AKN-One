@@ -20,6 +20,7 @@ enum {
     AKN_IR_EVT_RX = 1,        /* a capture is ready: akn_ir_take() */
     AKN_IR_EVT_TX_DONE = 2,   /* AKN-0304 */
     AKN_IR_EVT_TX_FAILED = 3, /* AKN-0304 */
+    AKN_IR_EVT_TX_STOPPED = 4, /* akn_ir_transmit_stop() ended it (AKN-0015) */
 };
 
 typedef struct {
@@ -31,14 +32,20 @@ typedef struct {
     uint32_t tx;        /* transmissions completed (AKN-0304) */
 } akn_ir_stats_t;
 
-/* Creates the RMT channel(s) and the IR task; RX stays off. On a board
- * without IR pins logs `ir: not fitted` and returns AKN_OK, after which
- * every other call is AKN_ERR_NOT_SUPPORTED. AKN_ERR_STATE if already
- * initialised. Logs `ir: init rx=<gpio> tx=<gpio>`. */
+/* Creates the RMT channel(s) and the IR task; RX stays off. Each channel is
+ * optional (AKN-0015): a missing pin or a channel that fails to come up
+ * leaves that direction unavailable and logs `ir: receiver not fitted` /
+ * `ir: transmitter not fitted`; when neither is available it logs
+ * `ir: not fitted` and returns AKN_OK. AKN_ERR_STATE if already initialised;
+ * AKN_ERR_IO when a wanted channel failed. Logs `ir: init rx=<gpio> tx=<gpio>`. */
 akn_err_t akn_ir_init(void);
 
 /* The board has the pins and both channels came up (AKN-0504). */
 bool akn_ir_fitted(void);
+/* Per-direction availability (AKN-0015): the app opens even when optional IR
+ * hardware is absent and reports the missing half on screen. */
+bool akn_ir_rx_available(void);
+bool akn_ir_tx_available(void);
 
 /* Listening on / off (`ir: rx on` / `ir: rx off`). Any task. */
 akn_err_t akn_ir_rx_start(void);
@@ -57,6 +64,11 @@ akn_err_t akn_ir_rx_stop(void);
  * IR. (AKN-0304)
  */
 akn_err_t akn_ir_transmit(const ir_signal_t *s, uint8_t repeats);
+
+/* Stops a running transmission as soon as the IR task can abort the RMT
+ * channel; AKN_IR_EVT_TX_STOPPED follows (`ir: tx stopped`). Idempotent:
+ * AKN_OK when nothing is being sent, AKN_ERR_NOT_SUPPORTED without TX. */
+akn_err_t akn_ir_transmit_stop(void);
 
 /* The oldest capture; AKN_ERR_NOT_FOUND when there is none. Any task. */
 akn_err_t akn_ir_take(ir_signal_t *out);

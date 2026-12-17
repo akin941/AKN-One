@@ -270,6 +270,7 @@ add_library(ir_core_nocov OBJECT ${AKN_COMPONENTS}/akn_ir/ir_timing.c
     ${AKN_COMPONENTS}/akn_ir/ir_biphase.c ${AKN_COMPONENTS}/akn_ir/ir_rc5.c
     ${AKN_COMPONENTS}/akn_ir/ir_rc6.c ${AKN_COMPONENTS}/akn_ir/ir_sirc.c
     ${AKN_COMPONENTS}/akn_ir/ir_raw.c ${AKN_COMPONENTS}/akn_ir/ir_names.c
+    ${AKN_COMPONENTS}/akn_ir/ir_profile.c
     ${AKN_COMPONENTS}/akn_ir/ir_tx_guard.c)
 target_include_directories(ir_core_nocov PRIVATE ${AKN_COMPONENTS}/akn_ir
     ${AKN_COMPONENTS}/akn_ir/include)
@@ -555,10 +556,11 @@ set(IR_CORE_SOURCES
     ${AKN_COMPONENTS}/akn_ir/ir_capture.c
     ${AKN_COMPONENTS}/akn_ir/ir_tx_guard.c
     ${AKN_COMPONENTS}/akn_ir/ir_names.c
+    ${AKN_COMPONENTS}/akn_ir/ir_profile.c
 )
 set(IR_INCLUDES ${AKN_COMPONENTS}/akn_ir ${AKN_COMPONENTS}/akn_ir/include
     ${CMAKE_CURRENT_SOURCE_DIR}/vectors)
-foreach(ir_test ir_timing ir_nec ir_codecs ir_raw ir_symbols ir_tx_guard ir_names)
+foreach(ir_test ir_timing ir_nec ir_codecs ir_raw ir_symbols ir_tx_guard ir_names ir_profile)
     add_executable(run_${ir_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${ir_test}.c
         ${IR_CORE_SOURCES})
     target_include_directories(run_${ir_test}_tests PRIVATE ${IR_INCLUDES})
@@ -1243,6 +1245,8 @@ add_executable(run_ui_ir_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_save.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_browse.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_view.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_detail.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_edit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ir/ir_send.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_ir.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c

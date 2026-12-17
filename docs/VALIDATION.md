@@ -765,6 +765,31 @@ a real RC522 and the verified card types present (card types not yet known) rema
 gate and was not run; no emulator scenario was added for RC522 (the emulator keeps the
 PN532 path).
 
+AKN-0015 (ADR-0064) completes feature 9, IR learn/replay and the `.ir` profile manager, as
+host-verified evidence: `test_ir_profile` covers the pure name rules (1–29 chars
+`[A-Za-z0-9._-]`, no leading dot, reason strings, buffer bounds, case-insensitive equality)
+and the documented `akn-ir 1` round-trip (write → parse → identical timings/frame/carrier)
+for NEC, NECX, RC5, RC6, SIRC-12/15/20, NEC repeat and raw; existing `test_ir_codecs`,
+`test_ir_nec`, `test_ir_raw`, `test_ir_tx_guard` and `test_ir_symbols` stay green.
+`test_ui_ir` (320-wide host UI port) covers the learn view rows (`Learn`, `Save last`,
+`Save as...`, `Browse saved`, `IR HW optional`, `Flying Fish not IR RX`, captures with
+`unknown (raw)`), capture detail (Protocol/Address/Command/Carrier/Durations and raw
+mark/space rows selectable/scrollable), learn cancel/restart and the 15 s timeout clean-up
+with capture deadline reset, absent hardware both halves and transmitter-only (`IR receiver
+not detected` / `IR transmitter not detected`, Send disabled/refused), browse list with
+invalid files skipped, file actions, confirmation cancel/OK, busy and guard refusals,
+`Stop TX` on a held transmission with `TX_STOPPED` and status row, save-as/rename/delete
+with the modal name editor, invalid names (`empty`, `bad char`, `starts with .`, `too
+long`), conflict/same-name errors and storage EXPORTED/BUSY clear errors.
+`test_ui_narrow_ir` (240×240) asserts the view/detail rows and the scrollable raw timing
+list. Production and kit Docker builds and `scripts/check.sh` pass. HIL with the real
+38 kHz receiver module and an IR LED/BC337-40 driver (learn → save → replay → own device
+responds) remains the physical gate and was not run; optical IR/carrier are not claimed.
+Detection of absent hardware covers a missing board pin or RMT channel failure; a passive
+receiver or LED cannot be electrically sensed when its GPIOs exist, so an unwired module
+shows as no captures and is never claimed as present. The emulator v03 scenarios follow
+the new profile action screen but were not re-run.
+
 ---
 
 ### 3.12 V2 — 125 kHz RFID and 1-Wire (ADR-0034, ADR-0035)

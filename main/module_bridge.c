@@ -49,7 +49,8 @@ void module_bridge_start(void)
 {
     akn_module_provide(AKN_MODULE_ONBOARD, "IR", AKN_CAP_IR_TX | AKN_CAP_IR_RX);
     akn_module_provide(AKN_MODULE_BUS, "NFC reader", AKN_CAP_NFC);
-    akn_module_confirm(AKN_CAP_IR_TX | AKN_CAP_IR_RX, akn_ir_fitted());
+    akn_module_confirm(AKN_CAP_IR_TX, akn_ir_tx_available());
+    akn_module_confirm(AKN_CAP_IR_RX, akn_ir_rx_available());
     confirm_nfc();
     confirm_subghz();
 }

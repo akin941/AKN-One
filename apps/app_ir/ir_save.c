@@ -61,7 +61,9 @@ void irapp_save(const ir_signal_t *s)
     }
     akn_storage_state_t state = akn_storage_state();
     if (state != AKN_STORAGE_MOUNTED) {
-        AKN_LOGI("irapp", "save refused: %s", akn_storage_state_str(state));
+        AKN_LOGI("irapp", "save refused: %s",
+                 state == AKN_STORAGE_EXPORTED ? "storage busy: exported over USB"
+                                               : akn_storage_state_str(state));
         return;
     }
     if (irbrowse_busy()) {

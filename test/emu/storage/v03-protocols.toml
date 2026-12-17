@@ -3,11 +3,13 @@
 # ADR-0019 §2): every seeded protocol file (NEC, NECX, RAW, RC5, RC6,
 # SIRC-12/15/20) is browsed, confirmed, parsed, gated, sent through RMT TX
 # and received back by the IR app's own receiver with identical fields.
+# AKN-0015 (ADR-0064) adds the profile action screen: OK on a listed file
+# opens Send / Stop TX / Rename / Delete, then Send asks for confirmation.
 # The >= 20 vectors per protocol are the host half (test_ir_*). Baseband
 # only: no carrier, LED, light or receiver is proven (V1 checks).
 name = "emu-v03-protocols"
 image = "storage"
-end_ms = 17300
+end_ms = 26500
 heap_min = 200000
 rmt_loopback = "0:4"
 presses = [
@@ -20,33 +22,80 @@ presses = [
     { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (AKN-0404)
     { key = "UP", at_ms = 1200, hold_ms = 60 },  # IR
     { key = "OK", at_ms = 1300, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Browse saved
-    { key = "OK", at_ms = 1800, hold_ms = 60 },  # 9 files
-    { key = "OK", at_ms = 2300, hold_ms = 60 },  # lab_nec.ir
-    { key = "OK", at_ms = 2700, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 3500, hold_ms = 60 },
-    { key = "OK", at_ms = 4000, hold_ms = 60 },  # lab_necx.ir
-    { key = "OK", at_ms = 4400, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 5200, hold_ms = 60 },
-    { key = "OK", at_ms = 5700, hold_ms = 60 },  # lab_raw.ir
-    { key = "OK", at_ms = 6100, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 6900, hold_ms = 60 },
-    { key = "OK", at_ms = 7400, hold_ms = 60 },  # lab_rc5.ir
-    { key = "OK", at_ms = 7800, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 8600, hold_ms = 60 },
-    { key = "OK", at_ms = 9100, hold_ms = 60 },  # lab_rc6.ir
-    { key = "OK", at_ms = 9500, hold_ms = 60 },  # confirm
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1800, hold_ms = 60 },  # Browse saved
+    { key = "OK", at_ms = 2000, hold_ms = 60 },    # 9 files, lab_nec selected
+    # lab_nec.ir
+    { key = "OK", at_ms = 2400, hold_ms = 60 },    # actions
+    { key = "OK", at_ms = 2800, hold_ms = 60 },    # Send -> confirm
+    { key = "OK", at_ms = 3200, hold_ms = 60 },    # confirm
+    { key = "BACK", at_ms = 4400, hold_ms = 60 },  # file -> list
+    # lab_necx.ir
+    { key = "DOWN", at_ms = 4700, hold_ms = 60 },
+    { key = "OK", at_ms = 5000, hold_ms = 60 },
+    { key = "OK", at_ms = 5400, hold_ms = 60 },
+    { key = "OK", at_ms = 5800, hold_ms = 60 },
+    { key = "BACK", at_ms = 7000, hold_ms = 60 },
+    # lab_raw.ir
+    { key = "DOWN", at_ms = 7300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7500, hold_ms = 60 },
+    { key = "OK", at_ms = 7800, hold_ms = 60 },
+    { key = "OK", at_ms = 8200, hold_ms = 60 },
+    { key = "OK", at_ms = 8600, hold_ms = 60 },
+    { key = "BACK", at_ms = 9800, hold_ms = 60 },
+    # lab_rc5.ir
+    { key = "DOWN", at_ms = 10100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10200, hold_ms = 60 },
     { key = "DOWN", at_ms = 10300, hold_ms = 60 },
-    { key = "OK", at_ms = 10800, hold_ms = 60 },  # lab_sirc12.ir
-    { key = "OK", at_ms = 11200, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 12000, hold_ms = 60 },
-    { key = "OK", at_ms = 12500, hold_ms = 60 },  # lab_sirc15.ir
-    { key = "OK", at_ms = 12900, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 13700, hold_ms = 60 },
-    { key = "OK", at_ms = 14200, hold_ms = 60 },  # lab_sirc20.ir
-    { key = "OK", at_ms = 14600, hold_ms = 60 },  # confirm
-    { key = "BACK", at_ms = 16100, hold_ms = 60 },  # list -> view
-    { key = "BACK", at_ms = 16500, hold_ms = 60 },  # leave the app
+    { key = "OK", at_ms = 10600, hold_ms = 60 },
+    { key = "OK", at_ms = 11000, hold_ms = 60 },
+    { key = "OK", at_ms = 11400, hold_ms = 60 },
+    { key = "BACK", at_ms = 12600, hold_ms = 60 },
+    # lab_rc6.ir
+    { key = "DOWN", at_ms = 12900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13200, hold_ms = 60 },
+    { key = "OK", at_ms = 13500, hold_ms = 60 },
+    { key = "OK", at_ms = 13900, hold_ms = 60 },
+    { key = "OK", at_ms = 14300, hold_ms = 60 },
+    { key = "BACK", at_ms = 15500, hold_ms = 60 },
+    # lab_sirc12.ir
+    { key = "DOWN", at_ms = 15800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 15900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16200, hold_ms = 60 },
+    { key = "OK", at_ms = 16500, hold_ms = 60 },
+    { key = "OK", at_ms = 16900, hold_ms = 60 },
+    { key = "OK", at_ms = 17300, hold_ms = 60 },
+    { key = "BACK", at_ms = 18500, hold_ms = 60 },
+    # lab_sirc15.ir
+    { key = "DOWN", at_ms = 18800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 18900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19300, hold_ms = 60 },
+    { key = "OK", at_ms = 19600, hold_ms = 60 },
+    { key = "OK", at_ms = 20000, hold_ms = 60 },
+    { key = "OK", at_ms = 20400, hold_ms = 60 },
+    { key = "BACK", at_ms = 21600, hold_ms = 60 },
+    # lab_sirc20.ir
+    { key = "DOWN", at_ms = 21900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22500, hold_ms = 60 },
+    { key = "OK", at_ms = 22800, hold_ms = 60 },
+    { key = "OK", at_ms = 23200, hold_ms = 60 },
+    { key = "OK", at_ms = 23600, hold_ms = 60 },
+    { key = "BACK", at_ms = 24800, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 25200, hold_ms = 60 },  # list -> view
+    { key = "BACK", at_ms = 25600, hold_ms = 60 },  # leave the app
 ]
 expect = [
     "storage: mounted emu-flashfat",

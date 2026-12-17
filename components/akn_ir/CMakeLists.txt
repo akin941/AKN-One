@@ -14,6 +14,7 @@ idf_component_register(
         "ir_capture.c"
         "ir_tx_guard.c"
         "ir_names.c"
+        "ir_profile.c"
         "akn_ir.c"
     INCLUDE_DIRS
         "include"

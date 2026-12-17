@@ -137,6 +137,10 @@ akn_err_t akn_storage_close(akn_file_t *f);
 /* Frees the handle without committing: a WRITE_ATOMIC file is dropped. */
 void akn_storage_discard(akn_file_t *f);
 akn_err_t akn_storage_remove(akn_dir_t dir, const char *name);
+/* Renames dir/from to dir/to (both valid names); the source must exist
+ * (AKN_ERR_NOT_FOUND otherwise). Errors as the other file calls: BUSY while
+ * the volume is exported over USB, STATE with nothing mounted. */
+akn_err_t akn_storage_rename(akn_dir_t dir, const char *from, const char *to);
 
 /* Calls fn(name, size) for each file in dir (temp files hidden) until it
  * returns false. */

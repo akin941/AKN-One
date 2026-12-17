@@ -307,6 +307,11 @@ akn_err_t akn_storage_remove(akn_dir_t dir, const char *name)
     return err;
 }
 
+akn_err_t akn_storage_rename(akn_dir_t dir, const char *from, const char *to)
+{
+    return storage_files_rename(dir, from, to);
+}
+
 akn_err_t storage_files_rename(akn_dir_t dir, const char *from, const char *to)
 {
     char a[STORAGE_PATH_MAX];

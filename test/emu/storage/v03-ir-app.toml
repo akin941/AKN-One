@@ -18,6 +18,7 @@ presses = [
     { key = "UP", at_ms = 1100, hold_ms = 60 },     # NFC (AKN-0404)
     { key = "UP", at_ms = 1200, hold_ms = 60 },     # IR
     { key = "OK", at_ms = 1300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Save last (row 1, after Learn)
     { key = "OK", at_ms = 1700, hold_ms = 60 },    # Save last
     { key = "BACK", at_ms = 3000, hold_ms = 60 },
 ]
@@ -25,6 +26,7 @@ expect = [
     "storage: mounted emu-flashfat",
     'menu: sel=17 "IR"',
     "ir: rx on",
+    "irapp: learn start",
     "app: start ir",
     "irapp: save refused: nothing captured",
     "ir: rx off",

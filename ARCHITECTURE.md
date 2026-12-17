@@ -900,19 +900,23 @@ app commits on exit). The composition root (`main/settings_apply.c`) applies eve
 boot and on each change: backlight, buzzer volume, input repeat timing and log level (the
 `key` tag stays DEBUG at Info/Debug), logging `settings: applied <name>=<v>`.
 
-### 6.9d `akn_ir` (L3) — AKN-0301…0304, ADR-0019
+### 6.9d `akn_ir` (L3) — AKN-0301…0304, AKN-0015, ADR-0019/0064
 
 ```c
-akn_err_t akn_ir_init(void);           /* RX channel + IR task; RX stays off */
+akn_err_t akn_ir_init(void);           /* RX/TX channels + IR task; RX stays off */
+bool      akn_ir_fitted(void);         /* both directions came up */
+bool      akn_ir_rx_available(void);   /* per-direction optional hardware */
+bool      akn_ir_tx_available(void);
 akn_err_t akn_ir_rx_start(void);       /* receive-first: an app turns RX on */
 akn_err_t akn_ir_rx_stop(void);
 akn_err_t akn_ir_take(ir_signal_t *out);
 akn_err_t akn_ir_transmit(const ir_signal_t *s, uint8_t repeats); /* AKN-0304 */
+akn_err_t akn_ir_transmit_stop(void);  /* AKN-0015: abort within one 20 ms slice */
 akn_err_t akn_ir_stats(akn_ir_stats_t *out);
 ```
 
-The pure core (`ir_codec.h`, `ir_raw.h`, `ir_symbols.c`, `ir_capture.c`; 100 % host
-coverage) owns every decision; `akn_ir.c` is the RMT port. RX: `rmt_new_rx_channel`
+The pure core (`ir_codec.h`, `ir_raw.h`, `ir_profile.h`, `ir_symbols.c`, `ir_capture.c`;
+host-tested) owns every decision; `akn_ir.c` is the RMT port. RX: `rmt_new_rx_channel`
 on `IR_RX` at 1 MHz, a 1.25 µs glitch filter and 12 ms of idle ending a frame; the done
 callback (ISR) only queues the symbol count; the IR task (`akn_ir`, prio 3, 3 kB,
 core 0) converts symbols to timings (level-agnostic: the first level seen is the mark,
@@ -928,8 +932,26 @@ mark, each ≥ 50 µs, 30–60 kHz, ≤ 3 repeats, ≤ 1 s of signal in all, and
 `AKN_IR_TX_MIN_INTERVAL_MS` (≥ 1000) since the previous one ended — then is logged
 (`ir: tx <proto> addr= cmd= carrier= dur= repeats=`) and sent by the IR task at the
 protocol's frame period; `ir: tx done` / `ir: tx failed` and `AKN_SYS_IR`
-`TX_DONE`/`TX_FAILED` follow. The API has no repeat-forever and nothing transmits without
-an app's confirmed action (SECURITY_SCOPE §4).
+`TX_DONE`/`TX_FAILED` follow. AKN-0015 adds independent RX/TX init (a missing half logs
+`ir: receiver/transmitter not fitted` and leaves that direction `AKN_ERR_NOT_SUPPORTED`;
+the module bridge confirms the two capability bits separately) and
+`akn_ir_transmit_stop()`: the IR task waits in 20 ms slices, aborts the RMT channel on a
+stop request, logs `ir: tx stopped` and publishes `AKN_IR_EVT_TX_STOPPED`. The API has no
+repeat-forever and nothing transmits without an app's confirmed action (SECURITY_SCOPE §4).
+
+IR app (AKN-0015): the learn view (`ir_view.c`) starts a listening session with a 15 s
+timeout driven by `ir_tick.c` (200 ms `AKN_EVT_TICK`; host tests publish ticks by hand),
+cancels/restarts from `Learn`, resets the deadline on every capture and renders protocol/
+address/command or `unknown (raw)`; OK opens `ir_detail.c` (protocol/address/command/
+carrier/durations and the selectable scrollable mark/space raw timing list). `ir_browse.c`
+is the profile manager: valid `.ir` names listed with a Status row, action screen with
+Send / Stop TX / Rename / Delete / TX status / Signal, worker-side atomic save-as and
+case-insensitive conflict checks, `akn_storage_rename()`/remove, and clear storage
+BUSY/exported refusals; `ir_edit.c` is the modal name editor; `ir_send.c` confirms,
+guards, stops and reports the result on screen and in the log. The app has
+`caps_required = 0` so absent optional hardware is reported inside the screen
+(`IR receiver not detected`, `IR transmitter not detected`, `IR HW optional`,
+`Flying Fish not IR RX`).
 
 ### 6.9e `akn_nfc` (L3) and `akn_nfc_transport` (L1) — AKN-0401…0405, ADR-0020
 
@@ -1423,7 +1445,7 @@ storage is mounted; the Self-Test app names those cases in its dialog and log, a
 | --- | --- | --- |
 | `akn_storage` | V0.2 | Implemented (§6.9b, AKN-0201…0203, 0206): mount state machine, task, medium port, removal, eject, file helpers, log file |
 | `akn_settings` | V0.2 | Implemented (§6.9c, AKN-0204); edited in the Settings app (AKN-0205), which commits on exit |
-| `akn_ir` | V0.3 | Codec core, RX and gated TX implemented (§6.9d, AKN-0301…0304); the IR app (Lab category, receive + save, AKN-0305); browse/replay per AKN-0306 |
+| `akn_ir` | V0.3 | Codec core, RX and gated TX implemented (§6.9d, AKN-0301…0304); the IR app (Lab category, receive + save, AKN-0305); browse/replay per AKN-0306; AKN-0015 (ADR-0064) completes learn timeout/raw detail, TX stop/status, the `.ir` profile manager (`ir_profile.c`, save-as/rename/delete), per-direction optional hardware and host tests |
 | `akn_nfc` + `akn_nfc_transport` | V0.4 | NDEF, PN532 framing and driver, transport and detection implemented (§6.9e, AKN-0401/0402); the rest planned (ADR-0020, TASKS AKN-0403…0405). Pure L2 cores in `akn_nfc` — NDEF, PN532 framing and protocol driver over an **injected** transport, Type 2 operations, identification, poll state machine, reader, writer, dump format — and the L3 NFC task (polling only while an app asks; RF field off otherwise). `akn_nfc_transport` (L1) is the only code on the I²C bus: ESP-IDF `i2c_master` to the PN532 at 0x24 on `akn_board_i2c_bus()`. Tests inject `test/fake/fake_pn532.c`; the emulator test image substitutes the transport component with one built on it. AKN-1603: a frontend seam (`nfc_frontend.h`) and a pure MFRC522 driver (`rc522.c`, host-tested against `test/fake/fake_rc522.c`) behind the same reader/writer/dump, tried only when no PN532 answers; `akn_nfc_transport` gains the RC522's SPI2 port (`nfc_transport_spi.c`). AKN-0013/0014 (ADR-0054/0063) add MFRC522 MFAuthent (hardware Crypto1), dictionary auth, block read/write, trailer gating, the `akn-mifare 2` dump + strict parser and the type/action/status tag view; UNVERIFIED on hardware; the emulator keeps the PN532 path. No raw-command passthrough, no emulation or UID writes. *Status: superseded for AKN ONE V1 (see SECURITY_SCOPE.md §3, ADR superseded note in DECISIONS.md).* |
 | `akn_module` + `akn_module_transport` | V0.5 | Descriptor, discovery, capabilities, arbitration and the IR/NFC retrofit implemented (§6.9f, AKN-0501…0504); the inspector and gated launcher implemented (AKN-0505); ADR-0009 revisit per AKN-0506 (ADR-0021). Enumerates expansion modules (I²C ID EEPROM), introduces capability bits and `caps_required`, arbitrates bus/CS. A capability is effective only once a driver confirms it. Tests inject `test/fake/fake_24c02.c`; the emulator test image substitutes the transport. **Nothing of this exists before V0.5** — no bits, no fields, no stubs |
 | `akn_subghz` + `akn_subghz_transport` | V0.6 | Chip detection, the 433 MHz register profiles and the capability implemented (§6.9g, AKN-0601); RSSI meter, band scan and the Sub-GHz app implemented (§6.9g, AKN-0602); raw capture, the `rf` file, save and the saved view implemented (§6.9g, AKN-0603); the generic PWM/PPM/Manchester decoders and the read-only analysis view implemented (§6.9g, AKN-0604); the fixed transmit policy and the gated replay of a saved capture implemented (§6.9g, AKN-0605). Tests inject `test/fake/fake_cc1101.c`; the emulator test image substitutes the transport |

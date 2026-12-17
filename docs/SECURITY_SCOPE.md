@@ -122,7 +122,10 @@ SDR/PA hardware is V3 and subject to local RF regulation.
 
 ### 3.6 Infrared and Lab Toolkits (In-Scope)
 IR learn/decode (NEC/NECX/RC5/RC6/SIRC/raw), replay of the operator's own captures/remotes,
-`.ir` profile storage; UART console, I2C scan, GPIO/PWM/frequency measurement, self-test, file
+`.ir` profile storage and management (list/save/rename/delete); replay stays behind the
+fixed transmit gate (≤ 1 s signal, ≤ 3 repeats, 30–60 kHz, ≥ 1 s interval) and an explicit
+confirmation that names the signal and `Own devices only`, with a stop path and logged/on
+screen result; UART console, I2C scan, GPIO/PWM/frequency measurement, self-test, file
 manager (internal flash, SD when fitted), log export, system monitor, SHA/Base64/HEX, settings.
 
 ## 4. Explicit Exclusions (Out-of-Scope)
@@ -175,7 +178,9 @@ a time (ADR-0051).
 - **Storage**: V1 uses the 16 MB internal flash "storage" partition + USB MSC export; HW-203 is
   present but **no microSD card is owned yet**.
 - **No battery/charger/fuel gauge** in V1; USB powered. No USB host adapter/USB flash in V1.
-- **IR**: receiver module and LED are added next; Flying Fish sensors are obstacle sensors, not IR remote receivers. No SDR/PA, logic analyser/oscilloscope, module-bus connector, PN532/CC1101 or 5 GHz.
+- **IR**: receiver module and LED are optional hardware (the app reports `IR receiver not
+  detected` / `IR transmitter not detected` when absent); Flying Fish sensors are obstacle
+  sensors, not IR remote receivers, and are never used as one. No SDR/PA, logic analyser/oscilloscope, module-bus connector, PN532/CC1101 or 5 GHz.
 
 ## 6. Legal & Regulatory Considerations
 

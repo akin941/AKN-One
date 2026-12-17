@@ -185,6 +185,11 @@ const char *ui_port_storage_file_in(akn_dir_t dir, const char *name)
     return i < 0 ? NULL : s_files[i].text;
 }
 
+static akn_err_t state_err(void)
+{
+    return s_state == AKN_STORAGE_EXPORTED ? AKN_ERR_BUSY : AKN_ERR_STATE;
+}
+
 akn_err_t akn_storage_open(akn_dir_t dir, const char *name, akn_file_mode_t mode,
                                akn_file_t **out)
 {
@@ -192,7 +197,7 @@ akn_err_t akn_storage_open(akn_dir_t dir, const char *name, akn_file_mode_t mode
         return AKN_ERR_INVALID_ARG;
     }
     if (s_state != AKN_STORAGE_MOUNTED || s_handle_open) {
-        return AKN_ERR_STATE;
+        return state_err();
     }
     bool write = mode != AKN_FILE_READ;
     int i = write ? put(dir, name, "", 0) : find(dir, name);
@@ -255,7 +260,7 @@ akn_err_t akn_storage_remove(akn_dir_t dir, const char *name)
         return AKN_ERR_INVALID_ARG;
     }
     if (s_state != AKN_STORAGE_MOUNTED) {
-        return AKN_ERR_STATE;
+        return state_err();
     }
     int i = find(dir, name);
     if (i < 0) {
@@ -265,13 +270,32 @@ akn_err_t akn_storage_remove(akn_dir_t dir, const char *name)
     return AKN_OK;
 }
 
+akn_err_t akn_storage_rename(akn_dir_t dir, const char *from, const char *to)
+{
+    if (from == NULL || to == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_state != AKN_STORAGE_MOUNTED) {
+        return state_err();
+    }
+    int i = find(dir, from);
+    if (i < 0) {
+        return AKN_ERR_NOT_FOUND;
+    }
+    if (find(dir, to) >= 0) {
+        return AKN_ERR_STATE;
+    }
+    snprintf(s_files[i].name, sizeof s_files[i].name, "%s", to);
+    return AKN_OK;
+}
+
 akn_err_t akn_storage_list(akn_dir_t dir, akn_storage_list_fn fn, void *ctx)
 {
     if (fn == NULL) {
         return AKN_ERR_INVALID_ARG;
     }
     if (s_state != AKN_STORAGE_MOUNTED) {
-        return AKN_ERR_STATE;
+        return state_err();
     }
     for (int i = 0; i < FILES; i++) {
         if (s_files[i].used && s_files[i].dir == dir &&
