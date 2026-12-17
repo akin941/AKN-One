@@ -5,7 +5,7 @@
 These are the physical half of ROADMAP V0.7's exit criteria, carried to the V1 prototype by
 ADR-0023 and listed as ROADMAP V1 exit 13. **Nothing here has been done.**
 
-V0.7 is complete as *software / lab-protocol verified*. The evidence for that is host
+V0.7 software/lab-protocol checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is host
 vectors and fault injection against independent Python references, the production services
 and apps run over a test-only pad, bus, SPI and UART model at the `akn_lab_transport`
 seam, the ESP-IDF build, and the firmware in esp-emu (the production image on its one I²C

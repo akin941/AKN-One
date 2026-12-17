@@ -7,9 +7,11 @@ name = "emu-v01-dialog"
 end_ms = 3950
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },     # About -> Diagnostics
-    { key = "DOWN", at_ms = 650, hold_ms = 60 },     # -> Self-Test (row 3, AKN-0707)
-    { key = "DOWN", at_ms = 800, hold_ms = 60 },     # -> App Test (row 5)
+    { key = "UP", at_ms = 500, hold_ms = 35 },
+    { key = "UP", at_ms = 592, hold_ms = 35 },
+    { key = "UP", at_ms = 684, hold_ms = 35 },
+    { key = "UP", at_ms = 776, hold_ms = 35 },
+    { key = "UP", at_ms = 868, hold_ms = 35 },
     { key = "OK", at_ms = 950, hold_ms = 60 },
     { key = "OK", at_ms = 1250, hold_ms = 60 },
     { key = "BACK", at_ms = 1550, hold_ms = 60 },
@@ -22,7 +24,7 @@ presses = [
     { key = "BACK", at_ms = 3550, hold_ms = 60 },
 ]
 expect = [
-    'menu: sel=5 "App Test"',
+    'menu: sel=32 "App Test"',
     "app: start apptest",
     'dialog: open "Confirm"',
     "dialog: cancel",

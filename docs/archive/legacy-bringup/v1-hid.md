@@ -8,7 +8,7 @@ exit 16. **Nothing here has been done.**
 
 ## What the family's completion rests on
 
-The family is complete as *software / emulator verified*. The evidence:
+The software/emulator checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence:
 * host vectors for the key map, the parser, the policy and the runner, each against an independent
   Python reference;
 * the session's every transition and ending, host-tested;

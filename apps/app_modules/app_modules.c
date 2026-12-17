@@ -88,7 +88,7 @@ static const uint8_t k_icon[32] = {
 const akn_app_t app_modules = {
     .id = "modules",
     .title = "Modules",
-    .category = "Device",
+    .category = "System",
     .screen = modules_screen,
     .icon = k_icon,
 };

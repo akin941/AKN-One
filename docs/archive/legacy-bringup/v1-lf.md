@@ -6,7 +6,7 @@ These checks are the physical half of the exit criteria in ROADMAP "V2 — 125 k
 ADR-0034 §6 carries them to the V1 prototype, and ROADMAP lists them as V1 exit 15. **Nothing here
 has been done.**
 
-The family is complete as *software / emulator verified*. The evidence for that is:
+The software/emulator checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is:
 * host vectors for the EM4100, HID Prox and 1-Wire cores, each against an independent Python
   reference;
 * the module-owner decision, the read and scan sessions, and the card file, all host-tested;

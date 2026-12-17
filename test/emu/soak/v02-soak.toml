@@ -9,54 +9,65 @@
 # image.
 name = "emu-v02-soak"
 image = "storage"
-end_ms = 62700
+end_ms = 63350
 wall_limit_s = 1500
 heap_min = 200000
 heap_delta_max = 1024
 pokes = [
-    { at_ms = 14200, var = "emu_medium_present", value = 0 },
-    { at_ms = 16700, var = "emu_medium_present", value = 1 },
+    { at_ms = 14850, var = "emu_medium_present", value = 0 },
+    { at_ms = 17350, var = "emu_medium_present", value = 1 },
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },     # Storage (last row)
-    { key = "OK", at_ms = 800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
-    { key = "OK", at_ms = 1600, hold_ms = 60 },    # write test 1
-    { key = "OK", at_ms = 4200, hold_ms = 60 },    # write test 2
-    { key = "UP", at_ms = 7200, hold_ms = 60 },
-    { key = "UP", at_ms = 7400, hold_ms = 60 },    # Eject
-    { key = "OK", at_ms = 7700, hold_ms = 60 },
-    { key = "OK", at_ms = 8000, hold_ms = 60 },    # confirm
-    { key = "DOWN", at_ms = 9200, hold_ms = 60 },  # Mount
-    { key = "OK", at_ms = 9500, hold_ms = 60 },
-    { key = "BACK", at_ms = 10200, hold_ms = 60 },
-    { key = "UP", at_ms = 10500, hold_ms = 60 },   # Settings
-    { key = "OK", at_ms = 10800, hold_ms = 60 },
-    { key = "LEFT", at_ms = 11100, hold_ms = 60 },
-    { key = "LEFT", at_ms = 11400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 11700, hold_ms = 60 },
-    { key = "LEFT", at_ms = 11900, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12600, hold_ms = 60 }, # Screen off (AKN-1302)
-    { key = "DOWN", at_ms = 12720, hold_ms = 60 },  # Restore defaults
-    { key = "OK", at_ms = 13100, hold_ms = 60 },
-    { key = "OK", at_ms = 13400, hold_ms = 60 },   # confirm
-    { key = "BACK", at_ms = 13700, hold_ms = 60 },
-    { key = "OK", at_ms = 16200, hold_ms = 60 },   # close "SD card removed"
-    { key = "DOWN", at_ms = 20200, hold_ms = 60 }, # Storage
-    { key = "OK", at_ms = 20500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 20800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21000, hold_ms = 60 },
-    { key = "OK", at_ms = 21300, hold_ms = 60 },   # write test 3
-    { key = "BACK", at_ms = 25200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 25500, hold_ms = 60 }, # wraps to About
-    { key = "OK", at_ms = 25800, hold_ms = 60 },
-    { key = "BACK", at_ms = 26800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 27100, hold_ms = 60 }, # Diagnostics
-    { key = "OK", at_ms = 27400, hold_ms = 60 },
-    { key = "BACK", at_ms = 30200, hold_ms = 60 },
+    { key = "UP", at_ms = 500, hold_ms = 40 },
+    { key = "UP", at_ms = 570, hold_ms = 40 },
+    { key = "UP", at_ms = 640, hold_ms = 40 },
+    { key = "UP", at_ms = 710, hold_ms = 40 },
+    { key = "UP", at_ms = 780, hold_ms = 40 },
+    { key = "UP", at_ms = 850, hold_ms = 40 },
+    { key = "UP", at_ms = 920, hold_ms = 40 },
+    { key = "UP", at_ms = 990, hold_ms = 40 },
+    { key = "UP", at_ms = 1060, hold_ms = 40 },
+    { key = "UP", at_ms = 1130, hold_ms = 40 },
+    { key = "UP", at_ms = 1200, hold_ms = 40 },
+    { key = "UP", at_ms = 1270, hold_ms = 40 },
+    { key = "OK", at_ms = 1450, hold_ms = 60 },  # open Storage
+    { key = "DOWN", at_ms = 1750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1950, hold_ms = 60 },
+    { key = "OK", at_ms = 2250, hold_ms = 60 },  # write test 1
+    { key = "OK", at_ms = 4850, hold_ms = 60 },  # write test 2
+    { key = "UP", at_ms = 7850, hold_ms = 60 },
+    { key = "UP", at_ms = 8050, hold_ms = 60 },  # Eject
+    { key = "OK", at_ms = 8350, hold_ms = 60 },
+    { key = "OK", at_ms = 8650, hold_ms = 60 },  # confirm
+    { key = "DOWN", at_ms = 9850, hold_ms = 60 },  # Mount
+    { key = "OK", at_ms = 10150, hold_ms = 60 },
+    { key = "BACK", at_ms = 10850, hold_ms = 60 },
+    { key = "UP", at_ms = 11150, hold_ms = 60 },  # Settings
+    { key = "OK", at_ms = 11450, hold_ms = 60 },
+    { key = "LEFT", at_ms = 11750, hold_ms = 60 },
+    { key = "LEFT", at_ms = 12050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12350, hold_ms = 60 },
+    { key = "LEFT", at_ms = 12550, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13250, hold_ms = 60 },  # Screen off (AKN-1302)
+    { key = "DOWN", at_ms = 13370, hold_ms = 60 },  # Restore defaults
+    { key = "OK", at_ms = 13750, hold_ms = 60 },
+    { key = "OK", at_ms = 14050, hold_ms = 60 },  # confirm
+    { key = "BACK", at_ms = 14350, hold_ms = 60 },
+    { key = "OK", at_ms = 16850, hold_ms = 60 },  # close "SD card removed"
+    { key = "DOWN", at_ms = 20850, hold_ms = 60 },  # Storage
+    { key = "OK", at_ms = 21150, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21650, hold_ms = 60 },
+    { key = "OK", at_ms = 21950, hold_ms = 60 },  # write test 3
+    { key = "BACK", at_ms = 25850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 26150, hold_ms = 60 },  # wraps to About
+    { key = "OK", at_ms = 26450, hold_ms = 60 },
+    { key = "BACK", at_ms = 27450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 27750, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 28050, hold_ms = 60 },
+    { key = "BACK", at_ms = 30850, hold_ms = 60 },
 ]
 expect = [
     "storage: mounted emu-flashfat",

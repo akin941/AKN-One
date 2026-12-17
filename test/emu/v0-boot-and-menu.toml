@@ -15,11 +15,11 @@ presses = [
 expect = [
     "boot: ui_ready in ",
     "key: DOWN press",
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=2 "WiFi: Beacon/Probe"',
     "key: UP press",
-    'menu: sel=1 "About"',
+    'menu: sel=1 "WiFi/BLE"',
     "key: OK short",
-    "app: start about",
+    "app: start wifi",
     "key: BACK short",
-    "app: stop about",
+    "app: stop wifi",
 ]

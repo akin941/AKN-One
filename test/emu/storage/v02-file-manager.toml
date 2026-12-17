@@ -6,29 +6,38 @@
 # the reference; not executed in this environment (emulator run pending).
 name = "emu-v02-file-manager"
 image = "storage"
-end_ms = 7400
+end_ms = 7800
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },    # Crypto (new last row)
-    { key = "UP", at_ms = 550, hold_ms = 60 },    # Net: Toolkit
-    { key = "UP", at_ms = 700, hold_ms = 60 },    # Storage
-    { key = "OK", at_ms = 950, hold_ms = 60 },    # open Storage
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 }, # Mount
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 }, # Write test
-    { key = "DOWN", at_ms = 1700, hold_ms = 60 }, # USB export
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 }, # Browse files
-    { key = "OK", at_ms = 2150, hold_ms = 60 },   # open Files
-    { key = "OK", at_ms = 2800, hold_ms = 60 },   # captures (first directory)
-    { key = "BACK", at_ms = 3700, hold_ms = 60 }, # list -> dirs
-    { key = "BACK", at_ms = 4200, hold_ms = 60 }, # dirs -> Storage menu
-    { key = "DOWN", at_ms = 4600, hold_ms = 60 }, # Browse files -> Export log
-    { key = "OK", at_ms = 4900, hold_ms = 60 },   # start export on the worker
-    { key = "OK", at_ms = 6200, hold_ms = 60 },   # dismiss the Log export alert
-    { key = "BACK", at_ms = 6800, hold_ms = 60 }, # leave Storage
+    { key = "UP", at_ms = 400, hold_ms = 35 },
+    { key = "UP", at_ms = 460, hold_ms = 35 },
+    { key = "UP", at_ms = 520, hold_ms = 35 },
+    { key = "UP", at_ms = 580, hold_ms = 35 },
+    { key = "UP", at_ms = 640, hold_ms = 35 },
+    { key = "UP", at_ms = 700, hold_ms = 35 },
+    { key = "UP", at_ms = 760, hold_ms = 35 },
+    { key = "UP", at_ms = 820, hold_ms = 35 },
+    { key = "UP", at_ms = 880, hold_ms = 35 },
+    { key = "UP", at_ms = 940, hold_ms = 35 },
+    { key = "UP", at_ms = 1000, hold_ms = 35 },
+    { key = "UP", at_ms = 1060, hold_ms = 35 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },  # open Storage
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Mount
+    { key = "DOWN", at_ms = 1800, hold_ms = 60 },  # Write test
+    { key = "DOWN", at_ms = 2000, hold_ms = 60 },  # USB export
+    { key = "DOWN", at_ms = 2200, hold_ms = 60 },  # Browse files
+    { key = "OK", at_ms = 2450, hold_ms = 60 },  # open Files
+    { key = "OK", at_ms = 3100, hold_ms = 60 },  # captures (first directory)
+    { key = "BACK", at_ms = 4000, hold_ms = 60 },  # list -> dirs
+    { key = "BACK", at_ms = 4500, hold_ms = 60 },  # dirs -> Storage menu
+    { key = "DOWN", at_ms = 4900, hold_ms = 60 },  # Browse files -> Export log
+    { key = "OK", at_ms = 5200, hold_ms = 60 },  # start export on the worker
+    { key = "OK", at_ms = 6500, hold_ms = 60 },  # dismiss the Log export alert
+    { key = "BACK", at_ms = 7100, hold_ms = 60 },  # leave Storage
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=34 "Storage"',
+    'menu: sel=22 "Storage"',
     "app: start storage",
     "storageapp: files open",
     "storageapp: files list dir=captures n=",

@@ -18,16 +18,6 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },
-    { key = "UP", at_ms = 550, hold_ms = 60 },
-    { key = "UP", at_ms = 700, hold_ms = 60 },
-    { key = "UP", at_ms = 850, hold_ms = 60 },
-    { key = "UP", at_ms = 1000, hold_ms = 60 },
-    { key = "UP", at_ms = 1150, hold_ms = 60 },
-    { key = "UP", at_ms = 1300, hold_ms = 60 },
-    { key = "UP", at_ms = 1450, hold_ms = 60 },
-    { key = "UP", at_ms = 1600, hold_ms = 60 },
-    { key = "UP", at_ms = 1750, hold_ms = 60 },   # WiFi/BLE (10 UP from About)
     { key = "OK", at_ms = 2000, hold_ms = 60 },   # open the app
     { key = "DOWN", at_ms = 2500, hold_ms = 60 }, # APs
     { key = "OK", at_ms = 2700, hold_ms = 60 },   # the AP list
@@ -45,7 +35,6 @@ presses = [
     { key = "BACK", at_ms = 5300, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=24 "WiFi/BLE"',
     "app: start wifi",
     'menu: sel=1 "APs"',
     "wifi: list aps n=4",

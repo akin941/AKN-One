@@ -21,13 +21,12 @@ pokes = [
     { at_ms = 11900, var = "emu_nfc_fault", value = 0 },
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 600, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules (AKN-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1100, hold_ms = 60 },     # NFC (Lab sorts by title: IR 13, NFC 14)
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 740, hold_ms = 60 },
+    { key = "DOWN", at_ms = 860, hold_ms = 60 },
+    { key = "DOWN", at_ms = 980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
     { key = "OK", at_ms = 1450, hold_ms = 60 },
     { key = "OK", at_ms = 4800, hold_ms = 60 },    # Write URI (the only selectable row)
     { key = "OK", at_ms = 5200, hold_ms = 60 },    # https://example.com/akn
@@ -37,7 +36,7 @@ presses = [
 ]
 expect = [
     "nfc: pn532 fw 1.6",
-    'menu: sel=18 "NFC"',
+    'menu: sel=9 "NFC"',
     "app: start nfc",
     "nfc: field on",
     "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",

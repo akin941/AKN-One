@@ -10,16 +10,56 @@ static int cmp_str(const char *a, const char *b)
     return strcmp(a != NULL ? a : "", b != NULL ? b : "");
 }
 
-/* A category's rank: the registry index of the first app that has it
- * (AKN-0107 — the registry, not the alphabet, orders the categories). */
-static size_t rank(const akn_app_t *const *apps, size_t n, const char *category)
+/* The launcher's fixed category order (AKN-0020): product features first,
+ * baseline test/example apps last. Unknown categories follow, in registry
+ * first-appearance order (AKN-0107). */
+static const char *const k_category_order[] = {
+    "WiFi", "Bluetooth", "NFC/RFID", "Infrared", "Network", "System", "Tools", "Developer",
+};
+
+static size_t fixed_rank(const char *category)
 {
-    for (size_t i = 0; i < n; i++) {
-        if (cmp_str(apps[i]->category, category) == 0) {
+    const char *cat = category != NULL ? category : "";
+    for (size_t i = 0; i < sizeof k_category_order / sizeof k_category_order[0]; i++) {
+        if (strcmp(cat, k_category_order[i]) == 0) {
             return i;
         }
     }
-    return n;
+    return sizeof k_category_order / sizeof k_category_order[0];
+}
+
+/* A category's rank: fixed for the V1 categories; anything else one past
+ * the fixed list, in registry first-appearance order. */
+static size_t rank(const akn_app_t *const *apps, size_t n, const char *category)
+{
+    const size_t fixed_count = sizeof k_category_order / sizeof k_category_order[0];
+    size_t fixed = fixed_rank(category);
+    if (fixed < fixed_count) {
+        return fixed;
+    }
+    const char *want = category != NULL ? category : "";
+    size_t next = fixed_count;
+    for (size_t i = 0; i < n; i++) {
+        const char *cat = apps[i]->category != NULL ? apps[i]->category : "";
+        if (fixed_rank(cat) < fixed_count) {
+            continue;
+        }
+        bool seen = false;
+        for (size_t j = 0; j < i; j++) {
+            const char *prev = apps[j]->category != NULL ? apps[j]->category : "";
+            if (fixed_rank(prev) >= fixed_count && strcmp(prev, cat) == 0) {
+                seen = true;
+                break;
+            }
+        }
+        if (!seen) {
+            if (strcmp(cat, want) == 0) {
+                return next;
+            }
+            next++;
+        }
+    }
+    return next;
 }
 
 size_t app_catalog_sort(const akn_app_t *const *apps, size_t n, const akn_app_t **out,

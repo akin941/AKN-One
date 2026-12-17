@@ -28,9 +28,11 @@ typedef struct {
  * Takes the registry — the explicit static array the composition root
  * defines (main/app_registry.c, ADR-0009/ADR-0016); it must outlive the
  * firmware — logs it (`app: registry n=<N> <id>,<id>,…`, registry order),
- * builds the launcher — the root menu: a header row per category, the
- * categories in the order their first app appears in the registry, apps
- * by title within each, with their icons (AKN-0107) — and pushes it. Call after akn_ui_init().
+ * builds the launcher — the root menu: a header row per category, fixed V1
+ * category order (WiFi, Bluetooth, NFC/RFID, Infrared, Network, System, Tools,
+ * Developer; unknown categories after, in registry order), apps by title
+ * within each, with their icons (AKN-0107, AKN-0020) — and pushes it. Call
+ * after akn_ui_init().
  * AKN_ERR_STATE if already initialised; AKN_ERR_INVALID_ARG for a NULL array with n > 0 or
  * an entry (or its id) that is NULL.
  */

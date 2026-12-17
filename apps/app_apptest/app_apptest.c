@@ -89,7 +89,7 @@ static const uint8_t k_icon[32] = {
 const akn_app_t app_apptest = {
     .id = "apptest",
     .title = "App Test",
-    .category = "Tests",
+    .category = "Developer",
     .screen = apptest_screen,
     .icon = k_icon,
 };

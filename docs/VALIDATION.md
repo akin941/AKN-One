@@ -6,6 +6,13 @@
 > [TASKS.md](../TASKS.md) and [V1_PLAN.md](V1_PLAN.md). Archived bring-up checklists now live
 > under `docs/archive/legacy-bringup/` and are not current requirements.
 
+**Status labels (AKN-0020).** Every feature is labelled with the evidence it has:
+`HOST_VERIFIED` (host tests pass), `EMU_VERIFIED` (emulator scenario provided and run
+where stated), and `HIL_OPEN` (physical hardware check not yet run; listed in the HIL
+checklists under `docs/archive/legacy-bringup/`). Historical **V0.x** sections below
+record software-level verification of their milestone scope only — they are **not**
+V1 completion claims, and every physical row remains **HIL_OPEN** until HIL is run.
+
 **Owner decision (final): AKN ONE never depends on a paid Wokwi plan.** Every
 mandatory check is free and runs both locally and in GitHub Actions. Wokwi remains an
 optional, supplemental simulator. ADR-0017 records the decision; this document is the
@@ -149,7 +156,7 @@ peripheral, deferred to HIL.
 
 | # | Wokwi assertion | Cat. | Replacement evidence |
 | --- | --- | --- | --- |
-| 1 | DOWN presses to Input Test (past the Tests header), OK → `app: start inputtest` | 3 | emu `expect` (`menu: sel=1/2/3`, `app: start inputtest`) + host pad test |
+| 1 | UP from WiFi/BLE wraps to Input Test (row 36, under the Developer header), OK → `app: start inputtest` | 3 | emu `expect` (`menu: sel=36 "Input Test"`, `app: start inputtest`) + host pad test |
 | 2–19 | for UP, DOWN, LEFT, RIGHT, OK, BACK: `key: <K> press`, `key: <K> release`, `key: <K> short` in order | 3 | emu `expect` (all 18 lines, in order, logged by the production input service) + host `test_input_sample.c` (each of GPIO 4/5/6/7/15/16 maps to its bit, active-low, pull-up idle) + host `test_input_core.c` (press/release/short semantics, 100 % lines) |
 | 20 | `app: stop inputtest` after BACK | 3 | emu `expect` |
 | 21 | runner: heap, no panic | 2 | emu `heap_min`, default `forbid` |
@@ -221,7 +228,7 @@ labelled **physical, deferred to HIL** in the task's evidence.
 
 ### 3.5 V0.2 — storage and settings (ADR-0018)
 
-V0.2 completion means **storage and settings software logic verified**; physical
+V0.2 status: **HOST_VERIFIED / EMU_VERIFIED** (storage and settings software logic); **HIL_OPEN** — physical
 microSD behaviour is never claimed below V1. Per exit criterion:
 
 | Exit criterion | Host (Tier 1/4A) | Emulator, production image (Tier 3) | Emulator, storage test image (Tier 4B) | Physical, deferred to HIL (V1) |
@@ -242,7 +249,7 @@ it (no conditional, no fake path, no test symbol).
 
 ### 3.6 V0.3 — infrared (ADR-0019)
 
-V0.3 completion means **IR software / protocol verified**; optical IR is never claimed
+V0.3 status: **HOST_VERIFIED / EMU_VERIFIED** (IR software / protocol); **HIL_OPEN** — optical IR is not claimed
 below V1.
 
 **The esp-emu RMT loopback, exactly.** `--rmt-loopback 0:4` on the esp32s3 model feeds
@@ -256,7 +263,7 @@ carrier was generated, light left an LED, a receiver demodulated it, or that tim
 survive real hardware — tolerance is proven on the host with jittered spec-derived
 vectors.
 
-**Status (AKN-0307): every software half met** — evidence in docs/measurements.md
+**Status (AKN-0307): software half HOST_VERIFIED / EMU_VERIFIED; HIL_OPEN** — evidence in docs/measurements.md
 "V0.3 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-ir.md`.
 
 | Exit criterion | Host | Emulator (production / storage image, loopback) | Physical, deferred to HIL (V1) |
@@ -267,7 +274,7 @@ vectors.
 
 ### 3.7 V0.4 — NFC (ADR-0020)
 
-V0.4 completion means **NFC software / protocol verified**; reading a real tag is never
+V0.4 status: **HOST_VERIFIED / EMU_VERIFIED** (NFC software / protocol); **HIL_OPEN** — reading a real tag is not
 claimed below V1.
 
 **What runs where.**
@@ -287,7 +294,7 @@ claimed below V1.
 * **Not proven anywhere before V1:** PN532 electrical I²C, the RF field and antenna,
   ISO 14443 timing, range and orientation, real tags.
 
-**Status (AKN-0405): every software half met** — evidence in docs/measurements.md
+**Status (AKN-0405): software half HOST_VERIFIED / EMU_VERIFIED; HIL_OPEN** — evidence in docs/measurements.md
 "V0.4 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-nfc.md`.
 
 | Exit criterion | Host | Emulator (production / test image) | Physical, deferred to HIL (V1) |
@@ -300,8 +307,8 @@ claimed below V1.
 
 ### 3.8 V0.5 — module bus (ADR-0021)
 
-V0.5 completion means **software / module-protocol verified**; a real module, connector
-or shared-SPI signal is never claimed below V1.
+V0.5 status: **HOST_VERIFIED / EMU_VERIFIED** (software / module-protocol); **HIL_OPEN** — a real module, connector
+or shared-SPI signal is not claimed below V1.
 
 **What runs where.**
 * **Host:** the pure descriptor parser and discovery core against catalogue vectors from
@@ -320,7 +327,7 @@ or shared-SPI signal is never claimed below V1.
   supply limits, insertion and removal, hotplug safety, bus recovery, two modules on SPI
   with the panel, chip-select isolation, contention and timing, module power-up.
 
-**Status (AKN-0505): exits 1 and 2 met in software; exit 3 is a V1 gate.** Evidence in
+**Status (AKN-0505): exits 1 and 2 HOST_VERIFIED / EMU_VERIFIED; exit 3 is HIL_OPEN (V1 gate).** Evidence in
 docs/measurements.md "V0.5 exit criteria"; every physical half is open in
 `docs/archive/legacy-bringup/v1-modules.md`.
 
@@ -332,8 +339,8 @@ docs/measurements.md "V0.5 exit criteria"; every physical half is open in
 
 ### 3.9 V0.6 — Sub-GHz laboratory module (ADR-0022)
 
-V0.6 completion means **software / RF-protocol verified**; a radio transmitting or
-receiving is never claimed below V1.
+V0.6 status: **HOST_VERIFIED / EMU_VERIFIED** (software / RF-protocol); **HIL_OPEN** — a radio transmitting or
+receiving is not claimed below V1.
 
 **What runs where.**
 * **Host:** the pure cores (CC1101 register profiles, the RSSI conversion and scan, the
@@ -357,7 +364,7 @@ receiving is never claimed below V1.
   GDO0, RSSI against a real level, timing of a real remote, power, on-air time, spurious
   emissions, antenna and matching, the shared SPI bus with a real chip.
 
-**Status (AKN-0606): every software half met** — evidence in docs/measurements.md
+**Status (AKN-0606): software half HOST_VERIFIED / EMU_VERIFIED; HIL_OPEN** — evidence in docs/measurements.md
 "V0.6 exit criteria"; every physical half open in `docs/archive/legacy-bringup/v1-subghz.md`.
 
 | Exit criterion | Host | Emulator (test image) | Physical, deferred to HIL (V1) |
@@ -369,11 +376,11 @@ receiving is never claimed below V1.
 
 ### 3.10 V0.7 — lab tools (ADR-0023)
 
-V0.7 completion means **software / lab-protocol verified**: a pad driven, a wire measured or a
-real peripheral answering is never claimed below V1 (ROADMAP V1 exit 13). Landed so far:
+V0.7 status: **HOST_VERIFIED / EMU_VERIFIED** (software / lab-protocol); **HIL_OPEN** — a pad driven, a wire measured or a
+real peripheral answering is not claimed below V1 (ROADMAP V1 exit 13). Landed so far:
 AKN-0701 (pin safety and the lab seam), AKN-0702 (the GPIO app), AKN-0703 (frequency and duty
 measurement), AKN-0704 (the I²C scanner), AKN-0705 (the UART tool), AKN-0706 (the SPI probe), AKN-0707 (the self-test and the report) and AKN-0708 (the exit: the soak, the
-measurements, the restated budget and the V1 checklist). **V0.7 is complete as software / lab-protocol verified.**
+measurements, the restated budget and the V1 checklist). **V0.7 software/lab-protocol checks are HOST_VERIFIED and EMU_VERIFIED; physical checks remain HIL_OPEN.**
 
 **What runs where (AKN-0701).**
 * **Host:** the board's pin classes for every number from -1 to 64 and the offer table derived
@@ -650,8 +657,9 @@ broadcast confirmation dialogs, PMF warning, live counters, duration end, user s
 and TX failures, long-BACK exit during a run closing radio/timer, no identifiers in logs).
 Radio policy and layer checks cover the pure `deauth_ctrl` core and the port-only TX calls. Real
 over-the-air client disconnection, WPA3/802.11w behavior and true TX timing remain the HIL gate;
-the radio emulator image has no deauth scenario or fake attack-port substitution yet, so emulator
-TOMLs and launcher row indices are not updated.
+the radio emulator image still has no deauth-specific scenario or fake attack-port substitution;
+AKN-0020 migrated the existing TOMLs to the fixed category layout and added the V1 smoke
+scenarios that launch the app on the production image.
 
 AKN-0007 (ADR-0058) adds host-verified evidence for beacon spam / probe flood: `test_dot11_mgmt`
 extends the builder suite with fixed-parameter beacon and raw probe byte vectors (LE timestamp/
@@ -748,7 +756,7 @@ discovery against an owned BLE peripheral remains the gate and was not run; the 
 scenario was not executed (and `check_emu_image.py --image radio` reports a pre-existing
 `SPIFFS_OBJ_NAME_LEN` difference between the committed root sdkconfig and fresh defaults).
 
-AKN-0014 (ADR-0063) completes the NFC/RFID ISO14443A toolkit as host-verified evidence:
+AKN-0014 (ADR-0063) delivers the NFC/RFID ISO14443A toolkit with **HOST_VERIFIED** evidence (**HIL_OPEN**):
 `test_nfc_ident` covers inferred labels/action masks (Classic Mini/1K/4K, NTAG, Ultralight,
 generic Type 2, `unknown`, `unsupported (ISO-DEP)`); `test_nfc_type2`/`test_nfc_writer`
 cover capacity derivation and the writer's capacity boundary, read-only/malformed CC
@@ -765,8 +773,8 @@ a real RC522 and the verified card types present (card types not yet known) rema
 gate and was not run; no emulator scenario was added for RC522 (the emulator keeps the
 PN532 path).
 
-AKN-0015 (ADR-0064) completes feature 9, IR learn/replay and the `.ir` profile manager, as
-host-verified evidence: `test_ir_profile` covers the pure name rules (1–29 chars
+AKN-0015 (ADR-0064) delivers feature 9, IR learn/replay and the `.ir` profile manager, with
+**HOST_VERIFIED** evidence (**HIL_OPEN**): `test_ir_profile` covers the pure name rules (1–29 chars
 `[A-Za-z0-9._-]`, no leading dot, reason strings, buffer bounds, case-insensitive equality)
 and the documented `akn-ir 1` round-trip (write → parse → identical timings/frame/carrier)
 for NEC, NECX, RC5, RC6, SIRC-12/15/20, NEC repeat and raw; existing `test_ir_codecs`,
@@ -955,6 +963,37 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 | Older version refused | ✅ `test_fw_image`, `test_fw_apply` (host only, ADR-0044 §3) | **UNVERIFIED** — check 14 (burns an eFuse) |
 | Three applies in a row, alternating slots; memory stable | ✅ `soak/v15-soak` (lowest `int_min` 200 452 B) | **UNVERIFIED** — check 15 |
 | A power loss during the apply; a rollback on real flash | — (not modelled) | **UNVERIFIED** — checks 12, 13 |
+
+
+### 3.16 V1 acceptance — UI integration and launcher categories (AKN-0020)
+
+**Status: HOST_VERIFIED; emulator scenarios written/updated (run status reported in TASKS AKN-0020); HIL_OPEN (not run).**
+
+* **Launcher categories.** `app_catalog.c` orders categories by the fixed table
+  **WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools → Developer**
+  (unknown categories follow after, in registry first-appearance order) and sorts app
+  titles case-insensitively inside a category. Developer holds the test/example apps
+  (App Test, Buzzer Test, Display Test, Hello, Input Test) and sorts last. The registry
+  contains 29 apps; all baseline apps still launch.
+* **Launcher render/layout tests.** `test_app_catalog` covers the fixed order, unknown
+  categories and per-category title sorting; `test_ui_apps` and `test_ui_narrow` pin the
+  launcher's first frame and category header at 320×240 and 240×240 (golden updated in
+  the same change); host UI suites cover every app screen at 240×240.
+* **Flow audit.** Every V1 run screen shows a visible stop affordance (`BACK stops now`,
+  `Stop`, `Stop TX`, or app-specific stop row) and a post-stop result/summary; the IR
+  Learn row now reads `Stop learn` while listening. BACK returns to the launcher or
+  menu from every screen; modal dialogs close on BACK.
+* **Honest no-hardware states.** Host UI tests cover RC522/PN532 absent, IR
+  receiver/transmitter absent, storage unavailable/exported, and network connect
+  failure with clear messages and no crash.
+* **Emulator scenarios.** All launcher-row references in the existing TOMLs were
+  migrated to the category layout; new smoke scenarios launch every V1 app:
+  `test/emu/v1-smoke-core.toml` (production, 26 enabled apps),
+  `test/emu/storage/v1-smoke-nfc-subghz.toml` (storage image, NFC + Sub-GHz with
+  fake-module pokes) and `test/emu/lf/v1-smoke-lf.toml` (LF image).
+* **HIL checklist.** Physical checks (panel, buttons, buzzer, RC522 tags, IR
+  receiver/transmitter, SD card, radio on-air, USB) remain **HIL_OPEN** and were not
+  run for this task.
 
 ---
 

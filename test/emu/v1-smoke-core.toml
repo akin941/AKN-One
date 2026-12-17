@@ -1,0 +1,170 @@
+# AKN-0020 V1 smoke on the production image: every app the production build
+# enables is opened from the launcher and stopped with BACK, in the fixed
+# launcher order (WiFi, Bluetooth, Infrared, Network, System, Tools,
+# Developer). No action inside an app is taken: this is the "every V1 app
+# launches and leaves cleanly" acceptance pass; the per-flow scenarios cover
+# what each app does. NFC, RFID/1-Wire and Sub-GHz are dimmed on production
+# (no confirmed module) and are opened by the storage/lf smoke scenarios.
+name = "emu-v1-smoke-core"
+end_ms = 63000
+heap_min = 200000
+presses = [
+    { key = "OK", at_ms = 800, hold_ms = 60 },      # WiFi/BLE
+    { key = "BACK", at_ms = 2600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2800, hold_ms = 60 },   # WiFi: Beacon/Probe
+    { key = "OK", at_ms = 3100, hold_ms = 60 },
+    { key = "BACK", at_ms = 4900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5100, hold_ms = 60 },   # WiFi: Deauth
+    { key = "OK", at_ms = 5400, hold_ms = 60 },
+    { key = "BACK", at_ms = 7200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7400, hold_ms = 60 },   # WiFi: Evil Twin
+    { key = "OK", at_ms = 7700, hold_ms = 60 },
+    { key = "BACK", at_ms = 9500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9700, hold_ms = 60 },   # WiFi: PMKID/Handshake
+    { key = "OK", at_ms = 10000, hold_ms = 60 },
+    { key = "BACK", at_ms = 11800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12000, hold_ms = 60 },  # BLE: Scanner/Spam
+    { key = "OK", at_ms = 12300, hold_ms = 60 },
+    { key = "BACK", at_ms = 14100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 14300, hold_ms = 60 },  # IR
+    { key = "OK", at_ms = 14600, hold_ms = 60 },
+    { key = "BACK", at_ms = 16400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16600, hold_ms = 60 },  # Net: Toolkit
+    { key = "OK", at_ms = 16900, hold_ms = 60 },
+    { key = "BACK", at_ms = 18700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 18900, hold_ms = 60 },  # About
+    { key = "OK", at_ms = 19200, hold_ms = 60 },
+    { key = "BACK", at_ms = 21000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 21200, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 21500, hold_ms = 60 },
+    { key = "BACK", at_ms = 23300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 23500, hold_ms = 60 },  # HID Keyboard
+    { key = "OK", at_ms = 23800, hold_ms = 60 },
+    { key = "BACK", at_ms = 25600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 25800, hold_ms = 60 },  # Modules
+    { key = "OK", at_ms = 26100, hold_ms = 60 },
+    { key = "BACK", at_ms = 27900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 28100, hold_ms = 60 },  # Self-Test
+    { key = "OK", at_ms = 28400, hold_ms = 60 },
+    { key = "BACK", at_ms = 30200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 30400, hold_ms = 60 },  # Settings
+    { key = "OK", at_ms = 30700, hold_ms = 60 },
+    { key = "BACK", at_ms = 32500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 32700, hold_ms = 60 },  # Storage
+    { key = "OK", at_ms = 33000, hold_ms = 60 },
+    { key = "BACK", at_ms = 34800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 35000, hold_ms = 60 },  # Update firmware
+    { key = "OK", at_ms = 35300, hold_ms = 60 },
+    { key = "BACK", at_ms = 37100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 37300, hold_ms = 60 },  # Crypto
+    { key = "OK", at_ms = 37600, hold_ms = 60 },
+    { key = "BACK", at_ms = 39400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 39600, hold_ms = 60 },  # GPIO
+    { key = "OK", at_ms = 39900, hold_ms = 60 },
+    { key = "BACK", at_ms = 41700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 41900, hold_ms = 60 },  # I2C
+    { key = "OK", at_ms = 42200, hold_ms = 60 },
+    { key = "BACK", at_ms = 44000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44200, hold_ms = 60 },  # SPI
+    { key = "OK", at_ms = 44500, hold_ms = 60 },
+    { key = "BACK", at_ms = 46300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 46500, hold_ms = 60 },  # UART
+    { key = "OK", at_ms = 46800, hold_ms = 60 },
+    { key = "BACK", at_ms = 48600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 48800, hold_ms = 60 },  # App Test
+    { key = "OK", at_ms = 49100, hold_ms = 60 },
+    { key = "BACK", at_ms = 50900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 51100, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 51400, hold_ms = 60 },
+    { key = "BACK", at_ms = 53200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 53400, hold_ms = 60 },  # Display Test
+    { key = "OK", at_ms = 53700, hold_ms = 60 },
+    { key = "BACK", at_ms = 55500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 55700, hold_ms = 60 },  # Hello
+    { key = "OK", at_ms = 56000, hold_ms = 60 },
+    { key = "BACK", at_ms = 57800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 58000, hold_ms = 60 },  # Input Test
+    { key = "OK", at_ms = 58300, hold_ms = 60 },
+    { key = "BACK", at_ms = 60100, hold_ms = 60 },
+]
+expect = [
+    'menu: sel=1 "WiFi/BLE"',
+    "app: start wifi",
+    "app: stop wifi",
+    'menu: sel=2 "WiFi: Beacon/Probe"',
+    "app: start beacon",
+    "app: stop beacon",
+    'menu: sel=3 "WiFi: Deauth"',
+    "app: start deauth",
+    "app: stop deauth",
+    'menu: sel=4 "WiFi: Evil Twin"',
+    "app: start eviltwin",
+    "app: stop eviltwin",
+    'menu: sel=5 "WiFi: PMKID/Handshake"',
+    "app: start pmkid",
+    "app: stop pmkid",
+    'menu: sel=7 "BLE: Scanner/Spam"',
+    "app: start ble",
+    "app: stop ble",
+    'menu: sel=12 "IR"',
+    "app: start ir",
+    "app: stop ir",
+    'menu: sel=14 "Net: Toolkit"',
+    "app: start nettool",
+    "app: stop nettool",
+    'menu: sel=16 "About"',
+    "app: start about",
+    "app: stop about",
+    'menu: sel=17 "Diagnostics"',
+    "app: start diagnostics",
+    "app: stop diagnostics",
+    'menu: sel=18 "HID Keyboard"',
+    "app: start hid",
+    "app: stop hid",
+    'menu: sel=19 "Modules"',
+    "app: start modules",
+    "app: stop modules",
+    'menu: sel=20 "Self-Test"',
+    "app: start selftest",
+    "app: stop selftest",
+    'menu: sel=21 "Settings"',
+    "app: start settings",
+    "app: stop settings",
+    'menu: sel=22 "Storage"',
+    "app: start storage",
+    "app: stop storage",
+    'menu: sel=23 "Update firmware"',
+    "app: start fwupdate",
+    "app: stop fwupdate",
+    'menu: sel=25 "Crypto"',
+    "app: start crypto",
+    "app: stop crypto",
+    'menu: sel=26 "GPIO"',
+    "app: start gpio",
+    "app: stop gpio",
+    'menu: sel=27 "I2C"',
+    "app: start i2c",
+    "app: stop i2c",
+    'menu: sel=28 "SPI"',
+    "app: start spi",
+    "app: stop spi",
+    'menu: sel=30 "UART"',
+    "app: start uart",
+    "app: stop uart",
+    'menu: sel=32 "App Test"',
+    "app: start apptest",
+    "app: stop apptest",
+    'menu: sel=33 "Buzzer Test"',
+    "app: start buzzertest",
+    "app: stop buzzertest",
+    'menu: sel=34 "Display Test"',
+    "app: start displaytest",
+    "app: stop displaytest",
+    'menu: sel=35 "Hello"',
+    "app: start hello",
+    "app: stop hello",
+    'menu: sel=36 "Input Test"',
+    "app: start inputtest",
+    "app: stop inputtest",
+]
+forbid = ["panic", "app: fault", "task_wdt"]

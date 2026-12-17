@@ -11,9 +11,11 @@
 
 /*
  * Stable sort of the first min(n, max) apps into out, returning that count:
- * categories in the order their first app appears in the registry, apps
- * within a category by title (NULL sorts as ""); equal keys keep registry
- * order (AKN-0107). The launcher passes max = n.
+ * fixed V1 categories in the order WiFi, Bluetooth, NFC/RFID, Infrared,
+ * Network, System, Tools, Developer; unknown categories after those in
+ * registry first-appearance order (AKN-0107, AKN-0020). Apps within a
+ * category by title (NULL sorts as ""); equal keys keep registry order.
+ * The launcher passes max = n.
  */
 size_t app_catalog_sort(const akn_app_t *const *apps, size_t n, const akn_app_t **out,
                         size_t max);

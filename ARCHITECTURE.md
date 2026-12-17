@@ -663,7 +663,7 @@ Navigation contract, global and non-negotiable:
 typedef struct {
     const char *id;              /* "about", "i2c_scan" — stable, used in settings */
     const char *title;           /* menu label */
-    const char *category;        /* "System", "Lab", "Radio" — menu grouping */
+    const char *category;        /* "System", "Tools", "WiFi" — menu grouping */
     akn_err_t (*on_start)(void **state);
     void        (*on_stop)(void *state);
     akn_screen_t *(*screen)(void *state);
@@ -699,8 +699,9 @@ repository).
 
 AKN-0019 specifics: `akn_app_init()` logs `app: registry n=<N> <id>,…` (registry
 order), builds the launcher — the root `ui_menu_t`, "AKN ONE": a header row per
-category, the categories in the order their first app appears in the registry (so the
-composition root controls it), apps by title within each, with their icons
+category, the categories in the fixed V1 order **WiFi, Bluetooth, NFC/RFID, Infrared, Network,
+System, Tools, Developer** (unknown categories follow in registry first-appearance order;
+AKN-0020), apps by title within each, with their icons
 (`app_catalog_sort()` / `app_catalog_layout()`, pure and host-tested; AKN-0107) — and
 pushes it. `akn_app_launch()`
 runs `on_start`, pushes the app's screen and logs `app: start <id>`; popping that screen
@@ -798,7 +799,7 @@ akn_err_t akn_selftest_export(char *name, size_t cap, size_t *bytes);           
 * **The report** (`main/selftest_export.c`): `logs/report_NNNN.txt`, streamed through the formatter into an atomic card file, read
   back and compared (length and CRC-32), never partial and never sent anywhere (SECURITY_SCOPE §2). `akn_log_ring_tail()` gives
   its log tail without consuming the ring the storage service drains.
-* **The app** (`apps/app_selftest`, System, launcher row 3): Run all, a summary row, one row per check with its result, Export
+* **The app** (`apps/app_selftest`, System, launcher row 20): Run all, a summary row, one row per check with its result, Export
   report; the walk screen (Buttons, Display, Buzzer, Status LED) is `selftest_views.c`, pure. Only the app, the root and the
   tests know the check order; the indices the app uses are compared with the root's in `test_selftest_checks`.
 
@@ -1030,7 +1031,7 @@ UID; the pure writer (`nfc_writer.c`) carries it out:
 - it reads back and compares.
 
 `WRITE_DONE` / `WRITE_FAILED` follow, then the tag is read again. The NFC app
-(`apps/app_nfc`, Lab, row 13) only calls it after a confirmation that names the UID and
+(`apps/app_nfc`, NFC/RFID, row 9) only calls it after a confirmation that names the UID and
 the content.
 
 Host tests inject `test/fake/fake_pn532.c`; the emulator test
@@ -1179,7 +1180,7 @@ withdrawn, re-identified with a reset), so a chip that cannot reach IDLE is neve
 again without a reset. Logs: `subghz: meter 433.920 MHz`, `subghz: rssi -40 dBm` (the meter
 logs a level only when it moved by 3 dB or more since the last logged one),
 `subghz: peak 433.925 MHz -40 dBm`, `subghz: idle` (once the chip reports IDLE after a
-stop). The Sub-GHz app (`apps/app_subghz`, Lab, row 14) is a home list with the two views;
+stop). The Sub-GHz app (`apps/app_subghz`, Tools, row 29) is a home list with the two views;
 LEFT/RIGHT step the meter 25 kHz inside the band; with no module it shows
 `No Sub-GHz module`, and a module lost while open returns it to the home list showing
 `Sub-GHz module lost`.
@@ -1324,7 +1325,7 @@ named by the lab); the arm is required; any other mode of the pin, release, with
 stop it first and leave the pad in hi-Z. A pulse drives the idle level (read back), the level for
 the width, the idle level again, and restores the mode the pad had; it runs on the app worker, and
 its wait is cut short by `akn_lab_pulse_cancel()` (BACK, the screen's `on_exit`, the hot-plug
-refresh). `apps/app_gpio` (Lab, row 11, first of the category; no capability required) is a home
+refresh). `apps/app_gpio` (Tools, row 26; no capability required) is a home
 list of the offered pins and a pin view per mode; `gpio_views.c` is its pure row logic (100 %
 lines), `app_gpio.c` binds it to the service. Before the first drive of a pin in a session a
 confirmation shows the pin, its name and what the pad reads; OK arms the pin, BACK touches nothing.
@@ -1380,8 +1381,7 @@ which the bus's own lock guarantees); the production file `lab_transport_i2c.c` 
 builds a shim over `test/fake/fake_lab.c`'s bus of five known devices, and the test image's substituted
 transport (still the fifth and last) routes the module EEPROMs and the PN532 to their own fakes, so one scan
 shows one consistent bus. The service has its own mutex (a dump never holds up a pin) and no task: the sweep
-is a synchronous call, at most 112 x 5 ms. *App:* `apps/app_i2c` (Lab category, title "I2C", launcher row 12 between
-GPIO and IR; no capability required): Scan, Speed
+is a synchronous call, at most 112 x 5 ms. *App:* `apps/app_i2c` (Tools category, title "I2C", launcher row 27; no capability required): Scan, Speed
 (100 or 400 kHz), the list of what answered with a "may be ..." hint beside each address (a lookup in a
 table of at most 48 generic phrases; nothing is probed to confirm it), and per device Read, Dump and Write
 editors made of rows (register, width, nibble, length or byte count, bytes) with the confirmations of §5. The
@@ -1404,8 +1404,8 @@ over `test/fake/fake_lab.c`'s UART peer, the test image's transport carries the 
 substitution), and the pin guard (`akn_lab_uart_pins_ok()`) is one inline function all three share. *Threading:* the
 monitor, the loopback test, a send from the file and the auto-baud capture run on the app's worker (no task is added); the
 UI task reads the ring and counters under the short lock and closes the session when the monitor screen leaves. The log
-(`logs/uart_NNNN.log`, 2 kB buffer, synced every 4 kB, 1 MiB at most) is written on that worker. *App:* `apps/app_uart` (Lab
-category, title "UART", launcher row 16 between Sub-GHz and the Device header; no capability required): Monitor, Send,
+(`logs/uart_NNNN.log`, 2 kB buffer, synced every 4 kB, 1 MiB at most) is written on that worker. *App:* `apps/app_uart` (Tools
+category, title "UART", launcher row 30; no capability required): Monitor, Send,
 Loopback test, Auto-baud, Log, Baud, Format; the monitor is a screen of its own over the 4 kB ring, hex (16 per row) or ASCII
 (48); rows and texts are `uart_views.c` (pure, 100 % lines), the card log is `uart_log.c` (host-tested over an in-memory
 `akn_storage`).
@@ -1430,8 +1430,7 @@ then `akn_module_spi_attach`, `_xfer` and `_detach` (`lab_transport_spi.c`, whic
 `check_layers.py` are unchanged). The chip select is the lease's, so the panel's and the card's devices on the same SPI2 bus cannot
 be addressed; ESP-IDF's bus lock keeps the transaction from interleaving with theirs. The host builds a shim over `test/fake/fake_lab.c`'s
 SPI devices (none, a JEDEC flash, an echo, with `SPI_ERROR` and `NO_ANSWER` faults), the test image's transport carries the same
-group (still the fifth and last substitution). *App:* `apps/app_spi` (Lab category, title "SPI", launcher row 15 between NFC and
-Sub-GHz; no capability required): home lists both slots with the module's name or the reason there is no probe, Setup has
+group (still the fifth and last substitution). *App:* `apps/app_spi` (Tools category, title "SPI", launcher row 28; no capability required): home lists both slots with the module's name or the reason there is no probe, Setup has
 Clock, Mode, three presets (JEDEC ID, Read status, Dummy read) and a byte editor of rows, Send asks the confirmation and shows
 MISO as hex and ASCII; rows and texts are `spi_views.c` (pure, 100 % lines). The module catalogue gains entry 34, the SPI
 breakout (`0x0B01`, `0x00000008`).
@@ -1452,11 +1451,11 @@ storage is mounted; the Self-Test app names those cases in its dialog and log, a
 | --- | --- | --- |
 | `akn_storage` | V0.2 | Implemented (§6.9b, AKN-0201…0203, 0206): mount state machine, task, medium port, removal, eject, file helpers, log file |
 | `akn_settings` | V0.2 | Implemented (§6.9c, AKN-0204); edited in the Settings app (AKN-0205), which commits on exit |
-| `akn_ir` | V0.3 | Codec core, RX and gated TX implemented (§6.9d, AKN-0301…0304); the IR app (Lab category, receive + save, AKN-0305); browse/replay per AKN-0306; AKN-0015 (ADR-0064) completes learn timeout/raw detail, TX stop/status, the `.ir` profile manager (`ir_profile.c`, save-as/rename/delete), per-direction optional hardware and host tests |
+| `akn_ir` | V0.3 | Codec core, RX and gated TX implemented (§6.9d, AKN-0301…0304); the IR app (Infrared category, receive + save, AKN-0305); browse/replay per AKN-0306; AKN-0015 (ADR-0064) completes learn timeout/raw detail, TX stop/status, the `.ir` profile manager (`ir_profile.c`, save-as/rename/delete), per-direction optional hardware and host tests |
 | `akn_nfc` + `akn_nfc_transport` | V0.4 | NDEF, PN532 framing and driver, transport and detection implemented (§6.9e, AKN-0401/0402); the rest planned (ADR-0020, TASKS AKN-0403…0405). Pure L2 cores in `akn_nfc` — NDEF, PN532 framing and protocol driver over an **injected** transport, Type 2 operations, identification, poll state machine, reader, writer, dump format — and the L3 NFC task (polling only while an app asks; RF field off otherwise). `akn_nfc_transport` (L1) is the only code on the I²C bus: ESP-IDF `i2c_master` to the PN532 at 0x24 on `akn_board_i2c_bus()`. Tests inject `test/fake/fake_pn532.c`; the emulator test image substitutes the transport component with one built on it. AKN-1603: a frontend seam (`nfc_frontend.h`) and a pure MFRC522 driver (`rc522.c`, host-tested against `test/fake/fake_rc522.c`) behind the same reader/writer/dump, tried only when no PN532 answers; `akn_nfc_transport` gains the RC522's SPI2 port (`nfc_transport_spi.c`). AKN-0013/0014 (ADR-0054/0063) add MFRC522 MFAuthent (hardware Crypto1), dictionary auth, block read/write, trailer gating, the `akn-mifare 2` dump + strict parser and the type/action/status tag view; UNVERIFIED on hardware; the emulator keeps the PN532 path. No raw-command passthrough, no emulation or UID writes. *Status: superseded for AKN ONE V1 (see SECURITY_SCOPE.md §3, ADR superseded note in DECISIONS.md).* |
 | `akn_module` + `akn_module_transport` | V0.5 | Descriptor, discovery, capabilities, arbitration and the IR/NFC retrofit implemented (§6.9f, AKN-0501…0504); the inspector and gated launcher implemented (AKN-0505); ADR-0009 revisit per AKN-0506 (ADR-0021). Enumerates expansion modules (I²C ID EEPROM), introduces capability bits and `caps_required`, arbitrates bus/CS. A capability is effective only once a driver confirms it. Tests inject `test/fake/fake_24c02.c`; the emulator test image substitutes the transport. **Nothing of this exists before V0.5** — no bits, no fields, no stubs |
 | `akn_subghz` + `akn_subghz_transport` | V0.6 | Chip detection, the 433 MHz register profiles and the capability implemented (§6.9g, AKN-0601); RSSI meter, band scan and the Sub-GHz app implemented (§6.9g, AKN-0602); raw capture, the `rf` file, save and the saved view implemented (§6.9g, AKN-0603); the generic PWM/PPM/Manchester decoders and the read-only analysis view implemented (§6.9g, AKN-0604); the fixed transmit policy and the gated replay of a saved capture implemented (§6.9g, AKN-0605). Tests inject `test/fake/fake_cc1101.c`; the emulator test image substitutes the transport |
-| `akn_lab` + `akn_lab_transport` | V0.7 | Pin safety, the pad calls and the fifth and last test-image substitution implemented (§6.9h, AKN-0701); the GPIO app with PWM and pulse outputs implemented (§6.9h, AKN-0702); frequency and duty measurement from timestamped edges implemented (§6.9h, AKN-0703); the I²C scanner implemented (§6.9h, AKN-0704); the UART tool implemented (§6.9h, AKN-0705); the SPI probe implemented (§6.9h, AKN-0706); the self-test is implemented in `akn_diag` and the root (§6.9a, AKN-0707). Tests inject `test/fake/fake_lab.c`; the emulator test image substitutes the transport. **V0.7 is complete (software / lab-protocol verified, AKN-0708):** the soak, the measurements and the restated budget are in docs/measurements.md and ADR-0023's 0708 addendum, the physical half is ROADMAP V1 exit 13 (`docs/archive/legacy-bringup/v1-labtools.md`) |
+| `akn_lab` + `akn_lab_transport` | V0.7 | Pin safety, the pad calls and the fifth and last test-image substitution implemented (§6.9h, AKN-0701); the GPIO app with PWM and pulse outputs implemented (§6.9h, AKN-0702); frequency and duty measurement from timestamped edges implemented (§6.9h, AKN-0703); the I²C scanner implemented (§6.9h, AKN-0704); the UART tool implemented (§6.9h, AKN-0705); the SPI probe implemented (§6.9h, AKN-0706); the self-test is implemented in `akn_diag` and the root (§6.9a, AKN-0707). Tests inject `test/fake/fake_lab.c`; the emulator test image substitutes the transport. **V0.7 software/lab-protocol checks are HOST_VERIFIED and EMU_VERIFIED (AKN-0708); physical checks remain HIL_OPEN:** the soak, the measurements and the restated budget are in docs/measurements.md and ADR-0023's 0708 addendum, the physical half is ROADMAP V1 exit 13 (`docs/archive/legacy-bringup/v1-labtools.md`) |
 | `akn_power` | V1/V2 | Battery voltage/SoC, charge state, backlight dimming, light-sleep policy |
 | `akn_fwupdate` | V2 | USB firmware update (ADR-0040). The pure core is implemented (AKN-1502): `fw_image` verifies a staged ESP-IDF app image as a stream (image and descriptor magic, segment walk, chip id, project name, anti-rollback against the running secure version, slot fit, XOR checksum, the appended SHA-256 recomputed by `fw_sha256`, nothing trailing) and refuses with exactly one reason; `fw_update` is the state machine `IDLE → RECEIVING → VERIFYING → READY → APPLYING → PENDING_VERIFY → CONFIRMED \| ROLLED_BACK`, where PENDING_VERIFY holds against every event but its own boot's verdict. No ESP-IDF header. AKN-1503 (ADR-0041): `fw_apply` runs verify-then-write over a port (the whole file verified with no slot call, then read, verified again and written, finished and selected only for the confirmed image), host-tested with a fake port; `akn_fwupdate.c` is the L3 service and the only `esp_ota` includer, and confirms a pending image once the UI task runs. AKN-1504 (ADR-0042): arming exports the `fwstage` volume over USB through `akn_usb_msc` (its only caller); `check` takes it back (USB uninstalled, FAT mounted at `/fwstage`) before reading `AKN_FWUPDATE_STAGED`, and a refusal, a decline, an apply or a disarm closes it. AKN-1505 (ADR-0043): `apps/app_fwupdate` arms, checks on its worker, shows the image's project, version, size and SHA-256, and applies only after a confirm dialog; a check or an apply polls a stop callback between 4 KB chunks (`AKN_ERR_CANCELLED`), the state is readable without the lock, and `akn_fwupdate_restart` reboots only a PENDING_VERIFY image |
 | `akn_diag` | V0.7 | v1 is implemented (§6.9a, AKN-0109); the self-test runner, report formatter and Self-Test app are implemented (§6.9a, AKN-0707); the V0.7 exit (AKN-0708) adds no component code |

@@ -10,12 +10,13 @@ name = "emu-v07-spi-prod"
 end_ms = 6150
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 520, hold_ms = 60 },
+    { key = "UP", at_ms = 640, hold_ms = 60 },
+    { key = "UP", at_ms = 760, hold_ms = 60 },
+    { key = "UP", at_ms = 880, hold_ms = 60 },
+    { key = "UP", at_ms = 1000, hold_ms = 60 },
+    { key = "UP", at_ms = 1120, hold_ms = 60 },
     { key = "OK", at_ms = 1650, hold_ms = 60 },  # open the app: both slots listed
     { key = "OK", at_ms = 2150, hold_ms = 60 },  # Slot 0: refused (generic module), an alert
     { key = "OK", at_ms = 2850, hold_ms = 60 },  # close the alert
@@ -26,7 +27,7 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=20 "SPI"',
+    'menu: sel=28 "SPI"',
     "spiapp: home",
     "app: start spi",
     "spiapp: slot 0 refused: generic module",

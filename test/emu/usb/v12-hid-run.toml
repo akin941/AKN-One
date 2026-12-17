@@ -13,14 +13,16 @@ mem_min = 200000
 mem_medium_transient = "the flash-FAT test medium's mount, as on the LF image (ADR-0035 addendum)"
 mem_points = ["boot", "hid-open", "hid-load", "hid-arm", "hid-run", "hid-save", "hid-stop"]
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },   # Diagnostics
-    { key = "DOWN", at_ms = 520, hold_ms = 60 },   # Self-Test
-    { key = "DOWN", at_ms = 640, hold_ms = 60 },   # App Test
-    { key = "DOWN", at_ms = 760, hold_ms = 60 },   # Buzzer Test
-    { key = "DOWN", at_ms = 880, hold_ms = 60 },   # Display Test
-    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # Input Test
-    { key = "DOWN", at_ms = 1120, hold_ms = 60 },  # Hello
-    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # HID Keyboard
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 506, hold_ms = 60 },
+    { key = "DOWN", at_ms = 612, hold_ms = 60 },
+    { key = "DOWN", at_ms = 718, hold_ms = 60 },
+    { key = "DOWN", at_ms = 824, hold_ms = 60 },
+    { key = "DOWN", at_ms = 930, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1036, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1142, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1248, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1354, hold_ms = 60 },
     { key = "OK", at_ms = 1440, hold_ms = 60 },    # open the app
     { key = "OK", at_ms = 1800, hold_ms = 60 },    # Script: list /akn/scripts
     { key = "DOWN", at_ms = 2300, hold_ms = 60 },  # Script 2
@@ -42,7 +44,7 @@ presses = [
     { key = "BACK", at_ms = 8000, hold_ms = 60 },  # leave the app
 ]
 expect = [
-    'menu: sel=12 "HID Keyboard"',
+    'menu: sel=18 "HID Keyboard"',
     "app: start hid",
     "hidapp: list n=9 (OK)",
     "hidapp: pick script 4",

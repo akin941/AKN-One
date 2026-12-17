@@ -8,7 +8,7 @@ done.**
 
 ## What the milestone's completion rests on
 
-The milestone is complete as *software / emulator verified*. The evidence:
+The milestone software/emulator checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence:
 * `akn_fwupdate`'s pure core, host-tested over every transition and every refusal, older version
   included (`test_fw_image`, `test_fw_sha256`, `test_fw_update`, `test_fw_apply`);
 * the production image built on the dual-OTA layout, booting with ≥ 200 000 B of internal RAM, with

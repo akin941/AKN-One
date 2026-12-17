@@ -6,9 +6,11 @@ name = "emu-v03-ir-noloop"
 end_ms = 14350
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 650, hold_ms = 60 },   # Self-Test (AKN-0707)
-    { key = "DOWN", at_ms = 800, hold_ms = 60 },   # App Test
+    { key = "UP", at_ms = 500, hold_ms = 60 },
+    { key = "UP", at_ms = 605, hold_ms = 60 },
+    { key = "UP", at_ms = 710, hold_ms = 60 },
+    { key = "UP", at_ms = 815, hold_ms = 60 },
+    { key = "UP", at_ms = 920, hold_ms = 60 },
     { key = "OK", at_ms = 1000, hold_ms = 60 },
     { key = "UP", at_ms = 1250, hold_ms = 60 },
     { key = "OK", at_ms = 1450, hold_ms = 60 },

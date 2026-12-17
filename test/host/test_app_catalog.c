@@ -1,7 +1,8 @@
 /*
  * test_app_catalog.c — host tests for the app registry helpers
- * (AKN-0019): launcher order (categories in registry order since
- * AKN-0107, titles within, stable), the header/app row layout, lookup.
+ * (AKN-0019, AKN-0020): launcher order (fixed V1 category order, unknown
+ * categories in registry order, titles within, stable), the header/app row
+ * layout, lookup.
  */
 #include "app_internal.h"
 #include "unity.h"
@@ -25,21 +26,49 @@ void setUp(void)
 void tearDown(void)
 {}
 
-void test_categories_follow_the_registry_titles_sort_within(void)
+void test_fixed_category_order_titles_sort_within(void)
 {
     const akn_app_t *const reg[] = {&a_about, &a_input, &a_display, &a_buzzer};
     const akn_app_t *out[4];
     TEST_ASSERT_EQUAL_size_t(4, app_catalog_sort(reg, 4, out, 4));
-    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]);   /* System: its first app is registry #0 */
+    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]);   /* System precedes unknown Lab */
     TEST_ASSERT_EQUAL_PTR(&a_buzzer, out[1]);  /* Lab: Buzzer Test */
     TEST_ASSERT_EQUAL_PTR(&a_display, out[2]); /* Lab: Display Test */
     TEST_ASSERT_EQUAL_PTR(&a_input, out[3]);   /* Lab: Input Test */
 
     const akn_app_t *const lab_first[] = {&a_input, &a_about, &a_buzzer};
     app_catalog_sort(lab_first, 3, out, 3);
-    TEST_ASSERT_EQUAL_PTR(&a_buzzer, out[0]); /* Lab first now: its first app leads */
-    TEST_ASSERT_EQUAL_PTR(&a_input, out[1]);
-    TEST_ASSERT_EQUAL_PTR(&a_about, out[2]);
+    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]); /* the fixed order wins over registry order */
+    TEST_ASSERT_EQUAL_PTR(&a_buzzer, out[1]);
+    TEST_ASSERT_EQUAL_PTR(&a_input, out[2]);
+}
+
+/* AKN-0020: the V1 categories keep their order whatever the registry order,
+ * and all of them precede unknown categories; Developer is always last. */
+void test_all_v1_categories_have_a_fixed_order(void)
+{
+    static const akn_app_t dev = APP("dev", "Dev", "Developer");
+    static const akn_app_t tools = APP("tools", "Tools", "Tools");
+    static const akn_app_t sys = APP("sys", "Sys", "System");
+    static const akn_app_t net = APP("net", "Net", "Network");
+    static const akn_app_t ir = APP("ir", "IR", "Infrared");
+    static const akn_app_t nfc = APP("nfc", "NFC", "NFC/RFID");
+    static const akn_app_t bt = APP("bt", "BT", "Bluetooth");
+    static const akn_app_t wifi = APP("wifi", "WiFi", "WiFi");
+    static const akn_app_t unknown = APP("x", "X", "Misc");
+    const akn_app_t *const reg[] = {&unknown, &dev, &tools, &sys, &net,
+                                    &ir,      &nfc, &bt,    &wifi};
+    const akn_app_t *out[9];
+    TEST_ASSERT_EQUAL_size_t(9, app_catalog_sort(reg, 9, out, 9));
+    TEST_ASSERT_EQUAL_PTR(&wifi, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&bt, out[1]);
+    TEST_ASSERT_EQUAL_PTR(&nfc, out[2]);
+    TEST_ASSERT_EQUAL_PTR(&ir, out[3]);
+    TEST_ASSERT_EQUAL_PTR(&net, out[4]);
+    TEST_ASSERT_EQUAL_PTR(&sys, out[5]);
+    TEST_ASSERT_EQUAL_PTR(&tools, out[6]);
+    TEST_ASSERT_EQUAL_PTR(&dev, out[7]);
+    TEST_ASSERT_EQUAL_PTR(&unknown, out[8]);
 }
 
 void test_equal_keys_keep_registry_order(void)
@@ -48,12 +77,13 @@ void test_equal_keys_keep_registry_order(void)
     const akn_app_t *const rev[] = {&a_twin2, &a_about, &a_twin1};
     const akn_app_t *out[3];
     app_catalog_sort(fwd, 3, out, 3);
-    TEST_ASSERT_EQUAL_PTR(&a_twin1, out[0]);
-    TEST_ASSERT_EQUAL_PTR(&a_twin2, out[1]);
-    app_catalog_sort(rev, 3, out, 3);
-    TEST_ASSERT_EQUAL_PTR(&a_twin2, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]); /* System is fixed before unknown Lab */
     TEST_ASSERT_EQUAL_PTR(&a_twin1, out[1]);
-    TEST_ASSERT_EQUAL_PTR(&a_about, out[2]);
+    TEST_ASSERT_EQUAL_PTR(&a_twin2, out[2]);
+    app_catalog_sort(rev, 3, out, 3);
+    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&a_twin2, out[1]);
+    TEST_ASSERT_EQUAL_PTR(&a_twin1, out[2]);
 }
 
 void test_null_category_groups_as_empty_in_registry_order(void)
@@ -65,7 +95,8 @@ void test_null_category_groups_as_empty_in_registry_order(void)
     TEST_ASSERT_EQUAL_PTR(&a_nocat, out[1]);
     const akn_app_t *const rev[] = {&a_nocat, &a_about};
     app_catalog_sort(rev, 2, out, 2);
-    TEST_ASSERT_EQUAL_PTR(&a_nocat, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&a_about, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&a_nocat, out[1]);
 }
 
 void test_empty_and_single_registries(void)
@@ -134,7 +165,8 @@ void test_find_by_id_including_not_found(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_categories_follow_the_registry_titles_sort_within);
+    RUN_TEST(test_fixed_category_order_titles_sort_within);
+    RUN_TEST(test_all_v1_categories_have_a_fixed_order);
     RUN_TEST(test_equal_keys_keep_registry_order);
     RUN_TEST(test_null_category_groups_as_empty_in_registry_order);
     RUN_TEST(test_empty_and_single_registries);

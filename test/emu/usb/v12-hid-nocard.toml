@@ -13,14 +13,16 @@ pokes = [
 ]
 presses = [
     { key = "OK", at_ms = 900, hold_ms = 60 },  # close the system "SD card removed" alert
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },   # Diagnostics
-    { key = "DOWN", at_ms = 1220, hold_ms = 60 },   # Self-Test
-    { key = "DOWN", at_ms = 1340, hold_ms = 60 },   # App Test
-    { key = "DOWN", at_ms = 1460, hold_ms = 60 },   # Buzzer Test
-    { key = "DOWN", at_ms = 1580, hold_ms = 60 },   # Display Test
-    { key = "DOWN", at_ms = 1700, hold_ms = 60 },  # Input Test
-    { key = "DOWN", at_ms = 1820, hold_ms = 60 },  # Hello
-    { key = "DOWN", at_ms = 1940, hold_ms = 60 },  # HID Keyboard
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1210, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1430, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1760, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1870, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2090, hold_ms = 60 },
     { key = "OK", at_ms = 2340, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2740, hold_ms = 60 },  # Script: list
     { key = "OK", at_ms = 3140, hold_ms = 60 },  # close "No card"

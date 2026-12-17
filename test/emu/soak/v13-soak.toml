@@ -12,47 +12,61 @@
 #   * no dim while the first pass's worker runs;
 #   * no key acting on a dark screen.
 name = "emu-v13-power-soak"
-end_ms = 316850
+end_ms = 317600
 wall_limit_s = 3600
 heap_min = 200000
 heap_delta_max = 1024
 mem_min = 200000
 mem_points = ["boot"]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # from About, wrap to Storage
-    { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
-    { key = "OK", at_ms = 850, hold_ms = 60 },  # open Settings
-    { key = "DOWN", at_ms = 1150, hold_ms = 60 },  # Volume
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },  # Key repeat
-    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Log level
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Screen off
-    { key = "LEFT", at_ms = 1750, hold_ms = 60 },  # Screen off: 2 min -> 1 min
-    { key = "BACK", at_ms = 2050, hold_ms = 60 },  # leave: committed
-    { key = "DOWN", at_ms = 2350, hold_ms = 60 },  # Storage
-    { key = "DOWN", at_ms = 2500, hold_ms = 60 },  # About
-    { key = "DOWN", at_ms = 2650, hold_ms = 60 },  # Diagnostics
-    { key = "DOWN", at_ms = 2800, hold_ms = 60 },  # Self-Test
-    { key = "DOWN", at_ms = 2950, hold_ms = 60 },  # App Test
-    { key = "OK", at_ms = 3100, hold_ms = 60 },  # pass 1: open App Test
-    { key = "DOWN", at_ms = 3500, hold_ms = 60 },  # Alert dialog
-    { key = "DOWN", at_ms = 3650, hold_ms = 60 },  # Worker demo
-    { key = "OK", at_ms = 3850, hold_ms = 60 },  # start the worker
-    { key = "BACK", at_ms = 43850, hold_ms = 60 },  # leave: the worker is joined, its hold released
-    { key = "OK", at_ms = 105850, hold_ms = 60 },  # wake: consumed
-    { key = "OK", at_ms = 107350, hold_ms = 60 },  # pass 2: open App Test
-    { key = "DOWN", at_ms = 107750, hold_ms = 60 },  # Alert dialog
-    { key = "DOWN", at_ms = 107900, hold_ms = 60 },  # Worker demo
-    { key = "OK", at_ms = 108100, hold_ms = 60 },  # start the worker
-    { key = "BACK", at_ms = 148100, hold_ms = 60 },  # leave: the worker is joined, its hold released
-    { key = "OK", at_ms = 210100, hold_ms = 60 },  # wake: consumed
-    { key = "OK", at_ms = 211600, hold_ms = 60 },  # pass 3: open App Test
-    { key = "DOWN", at_ms = 212000, hold_ms = 60 },  # Alert dialog
-    { key = "DOWN", at_ms = 212150, hold_ms = 60 },  # Worker demo
-    { key = "OK", at_ms = 212350, hold_ms = 60 },  # start the worker
-    { key = "BACK", at_ms = 252350, hold_ms = 60 },  # leave: the worker is joined, its hold released
-    { key = "OK", at_ms = 314350, hold_ms = 60 },  # wake: consumed
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "DOWN", at_ms = 880, hold_ms = 35 },
+    { key = "DOWN", at_ms = 940, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1060, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1120, hold_ms = 35 },
+    { key = "OK", at_ms = 1400, hold_ms = 60 },  # open Settings
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },  # Volume
+    { key = "DOWN", at_ms = 1850, hold_ms = 60 },  # Key repeat
+    { key = "DOWN", at_ms = 2000, hold_ms = 60 },  # Log level
+    { key = "DOWN", at_ms = 2150, hold_ms = 60 },  # Screen off
+    { key = "LEFT", at_ms = 2300, hold_ms = 60 },  # 2 min -> 1 min
+    { key = "BACK", at_ms = 2600, hold_ms = 60 },  # leave: committed
+    { key = "DOWN", at_ms = 3000, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3090, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3180, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3270, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3360, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3450, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3540, hold_ms = 50 },
+    { key = "DOWN", at_ms = 3630, hold_ms = 50 },
+    { key = "OK", at_ms = 3850, hold_ms = 60 },  # pass 1: open App Test
+    { key = "DOWN", at_ms = 4250, hold_ms = 60 },  # Alert dialog
+    { key = "DOWN", at_ms = 4400, hold_ms = 60 },  # Worker demo
+    { key = "OK", at_ms = 4600, hold_ms = 60 },  # start the worker
+    { key = "BACK", at_ms = 44600, hold_ms = 60 },  # leave: the worker is joined, its hold released
+    { key = "OK", at_ms = 106600, hold_ms = 60 },  # wake: consumed
+    { key = "OK", at_ms = 108100, hold_ms = 60 },  # pass 2: open App Test
+    { key = "DOWN", at_ms = 108500, hold_ms = 60 },  # Alert dialog
+    { key = "DOWN", at_ms = 108650, hold_ms = 60 },  # Worker demo
+    { key = "OK", at_ms = 108850, hold_ms = 60 },  # start the worker
+    { key = "BACK", at_ms = 148850, hold_ms = 60 },  # leave: the worker is joined, its hold released
+    { key = "OK", at_ms = 210850, hold_ms = 60 },  # wake: consumed
+    { key = "OK", at_ms = 212350, hold_ms = 60 },  # pass 3: open App Test
+    { key = "DOWN", at_ms = 212750, hold_ms = 60 },  # Alert dialog
+    { key = "DOWN", at_ms = 212900, hold_ms = 60 },  # Worker demo
+    { key = "OK", at_ms = 213100, hold_ms = 60 },  # start the worker
+    { key = "BACK", at_ms = 253100, hold_ms = 60 },  # leave: the worker is joined, its hold released
+    { key = "OK", at_ms = 315100, hold_ms = 60 },  # wake: consumed
 ]
-expect = [ 'menu: sel=33 "Settings"' ]
+expect = [ 'menu: sel=21 "Settings"' ]
 expect_re = [
     'settings: scroff=1',
     'power: screen off after 1 min',

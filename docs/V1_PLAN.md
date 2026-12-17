@@ -181,6 +181,18 @@ Shared confirmation dialogs (target + duration + warning), progress/stop screens
 unavailable states, consistent categories and result/save flows. All screens use the 240×240
 width-driven layout rules; no hardcoded coordinates outside layout helpers.
 
+**Status (AKN-0020).** Implemented and **HOST_VERIFIED**. Launcher categories use the
+fixed order WiFi, Bluetooth, NFC/RFID, Infrared, Network, System, Tools, Developer;
+test/example apps (App Test, Buzzer Test, Display Test, Hello, Input Test) sort last
+under Developer. `app_catalog` unit tests pin the order and unknown-category fallback;
+the launcher render tests cover 320×240 and 240×240. Every V1 run screen exposes a
+visible stop action and a post-stop result/summary; unavailable hardware (no
+RC522/PN532, no IR, no card, no network) renders an explicit message without a crash
+in host UI tests. Emulator scenarios were updated for the new launcher rows and smoke
+scenarios launch every V1 app (`v1-smoke-core`, `storage/v1-smoke-nfc-subghz`,
+`lf/v1-smoke-lf`); emulator run status is reported in TASKS AKN-0020 and docs/VALIDATION.md.
+Physical checks remain **HIL_OPEN** and were not run.
+
 ---
 
 ## 4. Feature plans
@@ -242,8 +254,9 @@ running; BACK/OK or app exit stops immediately (reason user) and closes the radi
 background tick after stop. Host suites `test_deauth_ctrl` and `test_ui_wifi_attack`
 (240×240) cover state transitions, byte vectors, duration/user/error paths, broadcast on a
 channel and identifier-free logs. HIL observing a real client disconnect on an owned test
-network remains unverified (§6.3); emulator scenarios were not re-run/updated for the new
-launcher row.
+network remains unverified (§6.3); emulator scenarios were migrated to the category layout
+in AKN-0020 and the V1 smoke scenario launches the app, while no dedicated deauth scenario
+is claimed (the radio test image has no fake attack-port substitution).
 
 ### Feature 3 — Beacon Spam / Probe Request Flood (AKN-0007)
 

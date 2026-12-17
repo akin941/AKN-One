@@ -356,7 +356,7 @@ static akn_screen_t *lf_screen(void *state)
 const akn_app_t app_lf = {
     .id = "lf",
     .title = "RFID/1-Wire",
-    .category = "Lab",
+    .category = "NFC/RFID",
     .on_start = lf_on_start,
     .on_stop = lf_on_stop,
     .screen = lf_screen,

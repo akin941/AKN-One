@@ -66,8 +66,8 @@ static void test_app_frames(void)
     TEST_ASSERT_EQUAL(AKN_OK, akn_app_init(k_apps, sizeof k_apps / sizeof k_apps[0]));
     akn_ui_tick();
     /* The launcher with a category header and the apps' own icons (AKN-0107). */
-    check_frame("launcher_icons", UINT64_C(0x31569ef9694a4a80));
-    /* Row 0: the "Tests" header, in the accent colour. */
+    check_frame("launcher_icons", UINT64_C(0x3918306e03c92700));
+    /* Row 0: the "Developer" header, in the accent colour. */
     size_t accent = 0;
     for (int y = AKN_THEME_STATUSBAR_H; y < AKN_THEME_STATUSBAR_H + AKN_THEME_ROW_H; y++) {
         for (int x = 0; x < UI_PORT_W; x++) {

@@ -451,7 +451,7 @@ static akn_screen_t *fw_screen(void *state)
 const akn_app_t app_fwupdate = {
     .id = "fwupdate",
     .title = "Update firmware",
-    .category = "USB", /* beside HID Keyboard; sorts after it, so no other row moves up */
+    .category = "System", /* device utility, beside HID Keyboard */
     .on_start = fw_on_start,
     .on_stop = fw_on_stop,
     .screen = fw_screen,

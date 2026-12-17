@@ -39,13 +39,12 @@ pokes = [
     { at_ms = 25300, var = "emu_nfc_fault", value = 0 },
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 600, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (AKN-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (Lab: IR 13, NFC 14)
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "OK", at_ms = 4300, hold_ms = 60 },  # Write URI
     { key = "OK", at_ms = 4600, hold_ms = 60 },  # https://example.com/akn
@@ -57,7 +56,7 @@ presses = [
     { key = "DOWN", at_ms = 15800, hold_ms = 60 },  # Save dump
     { key = "OK", at_ms = 16100, hold_ms = 60 },
     { key = "BACK", at_ms = 27500, hold_ms = 60 },  # leave NFC: field off
-    { key = "UP", at_ms = 27900, hold_ms = 60 },  # IR
+    { key = "DOWN", at_ms = 27900, hold_ms = 60 },  # IR
     { key = "OK", at_ms = 28200, hold_ms = 60 },
     { key = "DOWN", at_ms = 28500, hold_ms = 60 },  # Browse saved
     { key = "OK", at_ms = 28700, hold_ms = 60 },  # 9 files, on lab_nec.ir
@@ -65,13 +64,14 @@ presses = [
     { key = "OK", at_ms = 29600, hold_ms = 60 },  # confirm
     { key = "BACK", at_ms = 30500, hold_ms = 60 },  # receive view
     { key = "BACK", at_ms = 30900, hold_ms = 60 },  # leave IR
-    { key = "DOWN", at_ms = 31300, hold_ms = 60 },  # NFC
-    { key = "DOWN", at_ms = 31600, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 31900, hold_ms = 60 },  # UART (AKN-0705): crossed on the way down
-    { key = "DOWN", at_ms = 32200, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way down
-    { key = "DOWN", at_ms = 32300, hold_ms = 60 },  # Modules (AKN-0505)
-    { key = "DOWN", at_ms = 32400, hold_ms = 60 },  # Settings
-    { key = "DOWN", at_ms = 32500, hold_ms = 60 },  # Storage
+    { key = "DOWN", at_ms = 31300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 32050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 32200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 32350, hold_ms = 60 },
     { key = "OK", at_ms = 32800, hold_ms = 60 },
     { key = "DOWN", at_ms = 33100, hold_ms = 60 },
     { key = "DOWN", at_ms = 33300, hold_ms = 60 },

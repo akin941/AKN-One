@@ -18,10 +18,10 @@ expect = [
     "power: dim",
     "power: off",
     "power: wake (key consumed)",
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=2 "WiFi: Beacon/Probe"',
 ]
-forbid = [ 'menu: sel=3 "Self-Test"', "task_wdt" ]
+forbid = [ 'menu: sel=3 "WiFi: Deauth"', "task_wdt" ]
 forbid_between = [
     { after = "power: off", before = "power: wake (key consumed)", text = "menu: sel=" },
-    { after = "power: wake (key consumed)", before = 'menu: sel=2 "Diagnostics"', text = "menu: sel=" },
+    { after = "power: wake (key consumed)", before = 'menu: sel=2 "WiFi: Beacon/Probe"', text = "menu: sel=" },
 ]

@@ -20,9 +20,9 @@ presses = [
 expect = [
     "module: slot 0 SPI lab module",
     "module: slot 0 claimed by emu",
-    'menu: sel=2 "Diagnostics"',
-    'menu: sel=3 "Self-Test"',  # the second DOWN lands on the row AKN-0707 added (it was App Test)
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=2 "WiFi: Beacon/Probe"',
+    'menu: sel=3 "WiFi: Deauth"',
+    'menu: sel=2 "WiFi: Beacon/Probe"',
     "module: slot 0 no id",
     "stopped: Invalid state",
 ]

@@ -38,6 +38,11 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > delivered as host-verified apps; raw L2 is still to be built.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [Baslangıc.md](Baslangıc.md) §3.
+>
+> **Verification labels:** `HOST_VERIFIED` = host tests pass; `EMU_VERIFIED` = emulator
+> scenario provided/passing where run; `HIL_OPEN` = physical hardware check not yet run.
+> V1 apps are host-verified and emulator scenarios are provided; no physical HIL check is
+> claimed here (see [docs/VALIDATION.md](docs/VALIDATION.md)).
 
 ## Hardware inventory (single source: Baslangıc.md §3)
 
@@ -78,7 +83,11 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Applications
 
-### Existing 24 apps (infrastructure / lab baseline)
+### V1 apps (29 in the launcher)
+
+The launcher groups apps under fixed categories in this order: **WiFi, Bluetooth,
+NFC/RFID, Infrared, Network, System, Tools, Developer**. Test/example apps (App Test,
+Buzzer Test, Display Test, Hello, Input Test) are grouped last under **Developer**.
 
 | App | Actual function |
 | --- | --- |
@@ -88,7 +97,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | Input Test | Live key state, last action and press counters |
 | Display Test | Colour bars, gradient, grid, font samples and live FPS |
 | Buzzer Test | Fixed tones and a short melody |
-| App Test | Dialog, worker and fault-handling service test harness |
+| App Test | Dialog, worker and fault-handling service test harness (Developer category) |
 | Hello | Reference app showing uptime |
 | HID Keyboard | USB HID typing of user-owned scripts on the card (dormant in V1) |
 | Update firmware | USB-staged `firmware.bin` verify, apply and rollback (dormant in V1) |
@@ -103,6 +112,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007) |
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
+| WiFi: PMKID/Handshake | PMKID / EAPOL 4-way capture with bounded trigger, explicit confirmation, duration/stop and hashcat 22000 / pcap export; console-safe reporting and read-back validation (feature 5, AKN-0009, ADR-0060) |
 | BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012) |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
@@ -111,7 +121,11 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 
-### Planned V1 attack / test apps (priority order)
+### V1 feature delivery status (priority order)
+
+All 12 V1 features have **HOST_VERIFIED** cores/UI wiring and emulator scenarios
+(the scenario run status is in [docs/VALIDATION.md](docs/VALIDATION.md)); physical
+checks remain **HIL_OPEN** and are listed in the HIL checklists.
 
 | # | App / feature |
 | --- | --- |
@@ -126,7 +140,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | 9 | IR Learn/Replay + profile manager (NEC/NECX/RC5/RC6/SIRC/raw, `.ir` files) — delivered inside the `IR` app with pure `ir_profile` naming core, learn timeout/raw detail, confirmed gated replay with stop and the `.ir` profile manager (AKN-0015, ADR-0064) |
 | 10 | Network Toolkit (STA): ping sweep, ARP table, TCP port scan, DNS, HTTP client, TLS inspection, subnet calculator — delivered as the `Net: Toolkit` app and `akn_net_toolkit` pure cores/STA+mbedTLS port (AKN-0016, ADR-0065; AKN-0017, ADR-0066) |
 | 11 | System / Files / Crypto — delivered as the Storage file manager + log export, Diagnostics system/tasks monitor, new `Crypto` app (SHA-256/SHA-512/MD5 legacy/Base64/HEX/ASCII/random bytes) and Settings info + factory reset with pure `storage_files_core`, `sysmon_view`, `crypto_core`/`crypto_views` (AKN-0018, ADR-0067) |
-| 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test |
+| 12 | Hardware Lab & Diagnostics: UART console, I2C scan, GPIO/PWM/frequency measurement, self-test — delivered as the GPIO/I2C/SPI/UART, Self-Test, Diagnostics and Modules apps (AKN-0019, ADR-0055) |
 
 ## Documents
 

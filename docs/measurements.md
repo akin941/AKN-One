@@ -87,7 +87,7 @@ internal-flash partition; its figures describe software logic, never a microSD c
 
 ### V0.2 exit criteria — evidence (ROADMAP.md "V0.2", ADR-0018)
 
-V0.2 completion is **software logic verified**. Every physical half is open until the V1
+V0.2 status: **HOST_VERIFIED / EMU_VERIFIED** (software logic); **HIL_OPEN**. Every physical half is open until the V1
 prototype (ROADMAP V1 exit 8) and is **not claimed** here.
 
 | # | Criterion | Software evidence (V0.2) | Physical evidence |
@@ -126,7 +126,7 @@ VALIDATION §3.6). Nothing below is optical evidence.
 
 ### V0.3 exit criteria — evidence (ROADMAP.md "V0.3", ADR-0019)
 
-V0.3 completion is **IR software / protocol verified**. Every physical half is open until
+V0.3 status: **HOST_VERIFIED / EMU_VERIFIED** (IR software / protocol); **HIL_OPEN**. Every physical half is open until
 the V1 prototype (ROADMAP V1 exit 9, `docs/archive/legacy-bringup/v1-ir.md`) and is **not claimed** here.
 
 | # | Criterion | Software evidence (V0.3) | Physical evidence |
@@ -159,7 +159,7 @@ evidence of a real tag, a PN532 on the bus, or an RF field.
 
 ### V0.4 exit criteria — evidence (ROADMAP.md "V0.4", ADR-0020)
 
-V0.4 completion is **NFC software / protocol verified**. Every physical half is open
+V0.4 status: **HOST_VERIFIED / EMU_VERIFIED** (NFC software / protocol); **HIL_OPEN**. Every physical half is open
 until the V1 prototype (ROADMAP V1 exit 10, `docs/archive/legacy-bringup/v1-nfc.md`) and is **not
 claimed** here.
 
@@ -186,7 +186,7 @@ claimed** here.
 
 ### V0.5 exit criteria — evidence (ROADMAP.md "V0.5", ADR-0021)
 
-V0.5 completion is **software / module-protocol verified**. Every physical half is open
+V0.5 status: **HOST_VERIFIED / EMU_VERIFIED** (software / module-protocol); **HIL_OPEN**. Every physical half is open
 until the V1 prototype (ROADMAP V1 exit 11, `docs/archive/legacy-bringup/v1-modules.md`) and is **not
 claimed** here.
 
@@ -271,7 +271,7 @@ claimed** here.
 
 ### V0.6 exit criteria — evidence (ROADMAP.md "V0.6", ADR-0022)
 
-V0.6 completion is **software / RF-protocol verified**. Every physical half is open until
+V0.6 status: **HOST_VERIFIED / EMU_VERIFIED** (software / RF-protocol); **HIL_OPEN**. Every physical half is open until
 the V1 prototype (ROADMAP V1 exit 12, `docs/archive/legacy-bringup/v1-subghz.md`) and is **not claimed**
 here: no radio has transmitted or received, and nothing below measures a signal.
 
@@ -457,7 +457,7 @@ Self-Test) or on the UI task (the I²C sweep and transactions and the SPI probe,
 
 ### V0.7 exit criteria — evidence (ROADMAP.md "V0.7", ADR-0023)
 
-V0.7 completion is **software / lab-protocol verified**. Every physical half is open until the V1 prototype (ROADMAP V1 exit 13,
+V0.7 status: **HOST_VERIFIED / EMU_VERIFIED** (software / lab-protocol); **HIL_OPEN**. Every physical half is open until the V1 prototype (ROADMAP V1 exit 13,
 `docs/archive/legacy-bringup/v1-labtools.md`, 36 blank checks) and is **not claimed** here: no pad has been driven, no wire measured and no real
 peripheral has answered on real hardware, and nothing below shows a level on a pin.
 
@@ -520,7 +520,7 @@ under load and passed alone in 125 s), test image 39 of 39.
 
 ### V2 Wi-Fi/BLE exit criteria — evidence (ROADMAP.md "V2 — Wi-Fi / BLE analysis", ADR-0027 … ADR-0033)
 
-V2 Wi-Fi/BLE completion is **software / emulator verified** (AKN-1009, 2026-12-04). The on-air half
+V2 Wi-Fi/BLE status: **HOST_VERIFIED / EMU_VERIFIED** (AKN-1009, 2026-12-04); **HIL_OPEN**. The on-air half
 (exit 5) is ROADMAP V1 exit 14 and `docs/archive/legacy-bringup/v1-radio.md` (25 blank checks), **not claimed**: no
 frame has been received from real air, and every in-app figure below comes from the radio test
 image's fake transports, never from the real radio stacks (ADR-0031 §7).
@@ -552,7 +552,7 @@ minimum after boot (198 816 B) is the flash-FAT test medium's mount transient (A
 
 ### V2 RFID/1-Wire exit criteria — evidence (ROADMAP.md "V2 — 125 kHz RFID and 1-Wire", ADR-0034, ADR-0035)
 
-V2 RFID/1-Wire completion is **software / emulator verified** (AKN-1108, 2026-12-05). The physical
+V2 RFID/1-Wire status: **HOST_VERIFIED / EMU_VERIFIED** (AKN-1108, 2026-12-05); **HIL_OPEN**. The physical
 half (exit 5) is ROADMAP V1 exit 15 and `docs/archive/legacy-bringup/v1-lf.md` (25 blank checks). It is **not
 claimed**: every in-app figure below comes from the LF test image's fakes.
 

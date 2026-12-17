@@ -132,7 +132,7 @@ static void test_ir_learn_detail_and_timeout(void)
     size_t n = 0;
     const ui_menu_item_t *vi = irview_items(&n);
     TEST_ASSERT_EQUAL_UINT(6 + IRAPP_RECENT, n);
-    TEST_ASSERT_EQUAL_STRING("Learn", vi[0].label);
+    TEST_ASSERT_EQUAL_STRING("Stop learn", vi[0].label); /* visible stop while listening */
     TEST_ASSERT_EQUAL_STRING("Save last", vi[1].label);
     TEST_ASSERT_EQUAL_STRING("Save as...", vi[2].label);
     TEST_ASSERT_EQUAL_STRING("Browse saved", vi[3].label);

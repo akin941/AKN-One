@@ -33,7 +33,7 @@ presses = [
 ]
 expect = [
     "lab: pins 38 39",
-    'menu: sel=15 "GPIO"',
+    'menu: sel=26 "GPIO"',
     "gpioapp: open pin 38 LAB_UART_TX",
     "gpioapp: pin 38 IN H",
     "gpioapp: pin 38 measuring",

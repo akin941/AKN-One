@@ -12,17 +12,14 @@ image = "storage"
 end_ms = 15350
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 540, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (1 of 9)
-    { key = "DOWN", at_ms = 680, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (2 of 9)
-    { key = "DOWN", at_ms = 820, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (3 of 9)
-    { key = "DOWN", at_ms = 960, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (4 of 9)
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (5 of 9)
-    { key = "DOWN", at_ms = 1240, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (6 of 9)
-    { key = "DOWN", at_ms = 1380, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (7 of 9)
-    { key = "DOWN", at_ms = 1520, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (8 of 9)
-    { key = "DOWN", at_ms = 1660, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO, I2C (9 of 9)
-    { key = "DOWN", at_ms = 1780, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
+    { key = "UP", at_ms = 540, hold_ms = 60 },
+    { key = "UP", at_ms = 660, hold_ms = 60 },
+    { key = "UP", at_ms = 780, hold_ms = 60 },
+    { key = "UP", at_ms = 900, hold_ms = 60 },
+    { key = "UP", at_ms = 1020, hold_ms = 60 },
+    { key = "UP", at_ms = 1140, hold_ms = 60 },
+    { key = "UP", at_ms = 1260, hold_ms = 60 },
+    { key = "UP", at_ms = 1380, hold_ms = 60 },
     { key = "OK", at_ms = 2030, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2280, hold_ms = 60 },  # Scan: the five devices (the PN532 is off: emu_nfc_fault)
     { key = "DOWN", at_ms = 2420, hold_ms = 60 },  # 0x23, 0x3c, 0x48, 0x68 (1 of 3)
@@ -95,7 +92,7 @@ pokes = [
 ]
 expect = [
     "lab: pins 38 39 40 41 42",
-    'menu: sel=16 "I2C"',
+    'menu: sel=27 "I2C"',
     "i2capp: home",
     "app: start i2c",
     "lab: i2c scan found 0x23 0x3c 0x48 0x68 0x76",

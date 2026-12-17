@@ -12,11 +12,12 @@ pokes = [
     { at_ms = 400, var = "emu_lab_uart", value = 1 },  # TX looped to RX
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1100, hold_ms = 60 },  # UART
+    { key = "UP", at_ms = 500, hold_ms = 60 },
+    { key = "UP", at_ms = 620, hold_ms = 60 },
+    { key = "UP", at_ms = 740, hold_ms = 60 },
+    { key = "UP", at_ms = 860, hold_ms = 60 },
+    { key = "UP", at_ms = 980, hold_ms = 60 },
+    { key = "UP", at_ms = 1100, hold_ms = 60 },
     { key = "OK", at_ms = 1550, hold_ms = 60 },  # open the app
     { key = "DOWN", at_ms = 2050, hold_ms = 60 },  # Send
     { key = "DOWN", at_ms = 2200, hold_ms = 60 },  # Loopback test

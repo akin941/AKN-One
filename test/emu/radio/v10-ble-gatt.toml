@@ -18,11 +18,11 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },
-    { key = "UP", at_ms = 550, hold_ms = 60 },
-    { key = "UP", at_ms = 700, hold_ms = 60 },
-    { key = "UP", at_ms = 850, hold_ms = 60 },
-    { key = "UP", at_ms = 1000, hold_ms = 60 },   # Net: Toolkit, Storage, Settings, Modules, BLE
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 520, hold_ms = 60 },
+    { key = "DOWN", at_ms = 640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 760, hold_ms = 60 },
+    { key = "DOWN", at_ms = 880, hold_ms = 60 },
     { key = "OK", at_ms = 1200, hold_ms = 60 },   # open BLE: Scanner/Spam
     { key = "OK", at_ms = 2300, hold_ms = 60 },   # device 1 detail
     { key = "OK", at_ms = 2600, hold_ms = 60 },   # GATT connect confirm dialog
@@ -38,7 +38,7 @@ presses = [
     { key = "BACK", at_ms = 5600, hold_ms = 60 }, # leave app
 ]
 expect = [
-    'menu: sel=30 "BLE: Scanner/Spam"',
+    'menu: sel=7 "BLE: Scanner/Spam"',
     "app: start ble",
     "ble: detail dev 1",
     "ble: gatt confirm dev=1 type=1",

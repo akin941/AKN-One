@@ -12,109 +12,135 @@ heap_min = 200000
 heap_delta_max = 1024
 wall_limit_s = 1800
 presses = [
-    { key = "OK", at_ms = 400, hold_ms = 60 },
-    { key = "BACK", at_ms = 2210, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2520, hold_ms = 60 },
-    { key = "OK", at_ms = 2830, hold_ms = 60 },
-    { key = "BACK", at_ms = 5140, hold_ms = 60 },
-    { key = "DOWN", at_ms = 5450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 5590, hold_ms = 60 },  # Diagnostics -> Self-Test (AKN-0707) -> App Test
-    { key = "OK", at_ms = 5760, hold_ms = 60 },
-    { key = "OK", at_ms = 6070, hold_ms = 60 },
-    { key = "OK", at_ms = 6380, hold_ms = 60 },
-    { key = "OK", at_ms = 6690, hold_ms = 60 },
-    { key = "DOWN", at_ms = 7000, hold_ms = 60 },
-    { key = "OK", at_ms = 7310, hold_ms = 60 },
-    { key = "BACK", at_ms = 7620, hold_ms = 60 },
-    { key = "DOWN", at_ms = 7930, hold_ms = 60 },
-    { key = "OK", at_ms = 8240, hold_ms = 60 },
-    { key = "DOWN", at_ms = 9550, hold_ms = 60 },
-    { key = "OK", at_ms = 9860, hold_ms = 60 },
-    { key = "OK", at_ms = 10470, hold_ms = 60 },
-    { key = "OK", at_ms = 10780, hold_ms = 60 },
-    { key = "BACK", at_ms = 11090, hold_ms = 700 },
-    { key = "DOWN", at_ms = 12040, hold_ms = 60 },
-    { key = "OK", at_ms = 12350, hold_ms = 60 },
-    { key = "OK", at_ms = 12660, hold_ms = 60 },
-    { key = "BACK", at_ms = 13470, hold_ms = 60 },
-    { key = "DOWN", at_ms = 13780, hold_ms = 60 },
-    { key = "OK", at_ms = 14090, hold_ms = 60 },
-    { key = "BACK", at_ms = 16400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 16710, hold_ms = 60 },
-    { key = "OK", at_ms = 17020, hold_ms = 60 },
-    { key = "UP", at_ms = 17330, hold_ms = 60 },
-    { key = "LEFT", at_ms = 17640, hold_ms = 60 },
-    { key = "RIGHT", at_ms = 17950, hold_ms = 60 },
-    { key = "BACK", at_ms = 18260, hold_ms = 60 },
-    { key = "DOWN", at_ms = 18570, hold_ms = 60 },
-    { key = "OK", at_ms = 18880, hold_ms = 60 },
-    { key = "BACK", at_ms = 21190, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21300, hold_ms = 60 },  # Hello -> IR (AKN-0305)
-    { key = "DOWN", at_ms = 21410, hold_ms = 60 },  # ... NFC (AKN-0404)
-    { key = "DOWN", at_ms = 21520, hold_ms = 60 },  # ... Settings (AKN-0205)
-    { key = "DOWN", at_ms = 21630, hold_ms = 60 },  # ... Storage (AKN-0202)
-    { key = "DOWN", at_ms = 21740, hold_ms = 60 },  # ... wraps to About
-    { key = "DOWN", at_ms = 21850, hold_ms = 60 },  # one more: the walk crosses GPIO (AKN-0702)
-    { key = "DOWN", at_ms = 21960, hold_ms = 60 },  # and I2C (AKN-0704)
-    { key = "DOWN", at_ms = 22070, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 22180, hold_ms = 60 },  # and UART (AKN-0705)
-    { key = "DOWN", at_ms = 22290, hold_ms = 60 },  # and WiFi/BLE (AKN-1007)
-    { key = "DOWN", at_ms = 22410, hold_ms = 60 },  # and HID Keyboard (AKN-1206)
-    { key = "DOWN", at_ms = 22530, hold_ms = 60 },  # and Update firmware (AKN-1505)
-    { key = "OK", at_ms = 22680, hold_ms = 60 },
-    { key = "BACK", at_ms = 24190, hold_ms = 60 },
-    { key = "DOWN", at_ms = 24500, hold_ms = 60 },
-    { key = "OK", at_ms = 24810, hold_ms = 60 },
-    { key = "BACK", at_ms = 27120, hold_ms = 60 },
-    { key = "DOWN", at_ms = 27430, hold_ms = 60 },
-    { key = "DOWN", at_ms = 27570, hold_ms = 60 },  # Diagnostics -> Self-Test (AKN-0707) -> App Test
-    { key = "OK", at_ms = 27740, hold_ms = 60 },
-    { key = "OK", at_ms = 28050, hold_ms = 60 },
-    { key = "OK", at_ms = 28360, hold_ms = 60 },
-    { key = "OK", at_ms = 28670, hold_ms = 60 },
-    { key = "DOWN", at_ms = 28980, hold_ms = 60 },
-    { key = "OK", at_ms = 29290, hold_ms = 60 },
-    { key = "BACK", at_ms = 29600, hold_ms = 60 },
-    { key = "DOWN", at_ms = 29910, hold_ms = 60 },
-    { key = "OK", at_ms = 30220, hold_ms = 60 },
-    { key = "DOWN", at_ms = 31530, hold_ms = 60 },
-    { key = "OK", at_ms = 31840, hold_ms = 60 },
-    { key = "OK", at_ms = 32450, hold_ms = 60 },
-    { key = "OK", at_ms = 32760, hold_ms = 60 },
-    { key = "BACK", at_ms = 33070, hold_ms = 700 },
-    { key = "DOWN", at_ms = 34020, hold_ms = 60 },
-    { key = "OK", at_ms = 34330, hold_ms = 60 },
-    { key = "OK", at_ms = 34640, hold_ms = 60 },
-    { key = "BACK", at_ms = 35450, hold_ms = 60 },
-    { key = "DOWN", at_ms = 35760, hold_ms = 60 },
-    { key = "OK", at_ms = 36070, hold_ms = 60 },
-    { key = "BACK", at_ms = 38380, hold_ms = 60 },
-    { key = "DOWN", at_ms = 38690, hold_ms = 60 },
-    { key = "OK", at_ms = 39000, hold_ms = 60 },
-    { key = "UP", at_ms = 39310, hold_ms = 60 },
-    { key = "LEFT", at_ms = 39620, hold_ms = 60 },
-    { key = "RIGHT", at_ms = 39930, hold_ms = 60 },
-    { key = "BACK", at_ms = 40240, hold_ms = 60 },
-    { key = "DOWN", at_ms = 40550, hold_ms = 60 },
-    { key = "OK", at_ms = 40860, hold_ms = 60 },
-    { key = "BACK", at_ms = 43170, hold_ms = 60 },
-    { key = "DOWN", at_ms = 43280, hold_ms = 60 },  # Hello -> IR (AKN-0305)
-    { key = "DOWN", at_ms = 43390, hold_ms = 60 },  # ... NFC (AKN-0404)
-    { key = "DOWN", at_ms = 43500, hold_ms = 60 },  # ... Settings (AKN-0205)
-    { key = "DOWN", at_ms = 43610, hold_ms = 60 },  # ... Storage (AKN-0202)
-    { key = "DOWN", at_ms = 43720, hold_ms = 60 },  # ... wraps to About
-    { key = "DOWN", at_ms = 43830, hold_ms = 60 },  # one more: the walk crosses GPIO (AKN-0702)
-    { key = "DOWN", at_ms = 43940, hold_ms = 60 },  # and I2C (AKN-0704)
-    { key = "DOWN", at_ms = 44050, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 44160, hold_ms = 60 },  # and UART (AKN-0705)
-    { key = "DOWN", at_ms = 44270, hold_ms = 60 },  # and WiFi/BLE (AKN-1007)
-    { key = "DOWN", at_ms = 44390, hold_ms = 60 },  # and HID Keyboard (AKN-1206)
-    { key = "DOWN", at_ms = 44510, hold_ms = 60 },  # and Update firmware (AKN-1505)
-    { key = "OK", at_ms = 44660, hold_ms = 60 },
-    { key = "BACK", at_ms = 46170, hold_ms = 60 },
-    { key = "DOWN", at_ms = 46480, hold_ms = 60 },
-    { key = "OK", at_ms = 46790, hold_ms = 60 },
-    { key = "BACK", at_ms = 49100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "OK", at_ms = 950, hold_ms = 60 },  # About
+    { key = "BACK", at_ms = 1450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 2050, hold_ms = 60 },  # Diagnostics
+    { key = "BACK", at_ms = 2750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },
+    { key = "OK", at_ms = 6600, hold_ms = 60 },  # App Test pass 1
+    { key = "OK", at_ms = 6910, hold_ms = 60 },
+    { key = "OK", at_ms = 7220, hold_ms = 60 },
+    { key = "OK", at_ms = 7530, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7840, hold_ms = 60 },
+    { key = "OK", at_ms = 8150, hold_ms = 60 },
+    { key = "BACK", at_ms = 8460, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8770, hold_ms = 60 },
+    { key = "OK", at_ms = 9080, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10390, hold_ms = 60 },
+    { key = "OK", at_ms = 10700, hold_ms = 60 },
+    { key = "OK", at_ms = 11310, hold_ms = 60 },
+    { key = "OK", at_ms = 11620, hold_ms = 60 },
+    { key = "BACK", at_ms = 11930, hold_ms = 700 },
+    { key = "DOWN", at_ms = 12880, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 13190, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 13500, hold_ms = 60 },
+    { key = "BACK", at_ms = 14310, hold_ms = 60 },
+    { key = "DOWN", at_ms = 14620, hold_ms = 60 },  # Display Test
+    { key = "OK", at_ms = 14930, hold_ms = 60 },  # Display Test
+    { key = "BACK", at_ms = 17240, hold_ms = 60 },
+    { key = "DOWN", at_ms = 17550, hold_ms = 60 },
+    { key = "DOWN", at_ms = 17710, hold_ms = 60 },
+    { key = "OK", at_ms = 17860, hold_ms = 60 },  # Input Test
+    { key = "UP", at_ms = 18170, hold_ms = 60 },
+    { key = "LEFT", at_ms = 18480, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 18790, hold_ms = 60 },
+    { key = "BACK", at_ms = 19100, hold_ms = 60 },
+    { key = "UP", at_ms = 19410, hold_ms = 60 },  # Hello
+    { key = "OK", at_ms = 19720, hold_ms = 60 },  # Hello
+    { key = "BACK", at_ms = 22030, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22140, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22250, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22360, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22470, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22580, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22690, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22910, hold_ms = 60 },
+    { key = "DOWN", at_ms = 23020, hold_ms = 60 },
+    { key = "DOWN", at_ms = 23130, hold_ms = 60 },
+    { key = "OK", at_ms = 23520, hold_ms = 60 },  # About
+    { key = "BACK", at_ms = 25030, hold_ms = 60 },
+    { key = "DOWN", at_ms = 25340, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 25650, hold_ms = 60 },  # Diagnostics
+    { key = "BACK", at_ms = 27960, hold_ms = 60 },
+    { key = "DOWN", at_ms = 28100, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28160, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28220, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28280, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28340, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 28760, hold_ms = 35 },
+    { key = "OK", at_ms = 28950, hold_ms = 60 },  # App Test pass 2
+    { key = "OK", at_ms = 29260, hold_ms = 60 },
+    { key = "OK", at_ms = 29570, hold_ms = 60 },
+    { key = "OK", at_ms = 29880, hold_ms = 60 },
+    { key = "DOWN", at_ms = 30190, hold_ms = 60 },
+    { key = "OK", at_ms = 30500, hold_ms = 60 },
+    { key = "BACK", at_ms = 30810, hold_ms = 60 },
+    { key = "DOWN", at_ms = 31120, hold_ms = 60 },
+    { key = "OK", at_ms = 31430, hold_ms = 60 },
+    { key = "DOWN", at_ms = 32740, hold_ms = 60 },
+    { key = "OK", at_ms = 33050, hold_ms = 60 },
+    { key = "OK", at_ms = 33660, hold_ms = 60 },
+    { key = "OK", at_ms = 33970, hold_ms = 60 },
+    { key = "BACK", at_ms = 34280, hold_ms = 700 },
+    { key = "DOWN", at_ms = 35230, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 35540, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 35850, hold_ms = 60 },
+    { key = "BACK", at_ms = 36660, hold_ms = 60 },
+    { key = "DOWN", at_ms = 36970, hold_ms = 60 },  # Display Test
+    { key = "OK", at_ms = 37280, hold_ms = 60 },  # Display Test
+    { key = "BACK", at_ms = 39590, hold_ms = 60 },
+    { key = "DOWN", at_ms = 39900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 40060, hold_ms = 60 },
+    { key = "OK", at_ms = 40210, hold_ms = 60 },  # Input Test
+    { key = "UP", at_ms = 40520, hold_ms = 60 },
+    { key = "LEFT", at_ms = 40830, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 41140, hold_ms = 60 },
+    { key = "BACK", at_ms = 41450, hold_ms = 60 },
+    { key = "UP", at_ms = 41760, hold_ms = 60 },  # Hello
+    { key = "OK", at_ms = 42070, hold_ms = 60 },  # Hello
+    { key = "BACK", at_ms = 44380, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44490, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44710, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44820, hold_ms = 60 },
+    { key = "DOWN", at_ms = 44930, hold_ms = 60 },
+    { key = "DOWN", at_ms = 45040, hold_ms = 60 },
+    { key = "DOWN", at_ms = 45150, hold_ms = 60 },
+    { key = "DOWN", at_ms = 45260, hold_ms = 60 },
+    { key = "DOWN", at_ms = 45370, hold_ms = 60 },
+    { key = "DOWN", at_ms = 45480, hold_ms = 60 },
+    { key = "OK", at_ms = 45870, hold_ms = 60 },  # About
+    { key = "BACK", at_ms = 47380, hold_ms = 60 },
+    { key = "DOWN", at_ms = 47690, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 48000, hold_ms = 60 },  # Diagnostics
+    { key = "BACK", at_ms = 50310, hold_ms = 60 },
 ]
 expect = [
     "app: start about",

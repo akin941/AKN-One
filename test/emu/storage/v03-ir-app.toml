@@ -9,14 +9,13 @@ image = "storage"
 end_ms = 4000
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 600, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules (AKN-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1100, hold_ms = 60 },     # NFC (AKN-0404)
-    { key = "UP", at_ms = 1200, hold_ms = 60 },     # IR
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 740, hold_ms = 60 },
+    { key = "DOWN", at_ms = 860, hold_ms = 60 },
+    { key = "DOWN", at_ms = 980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1220, hold_ms = 60 },
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Save last (row 1, after Learn)
     { key = "OK", at_ms = 1700, hold_ms = 60 },    # Save last
@@ -24,7 +23,7 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=17 "IR"',
+    'menu: sel=12 "IR"',
     "ir: rx on",
     "irapp: learn start",
     "app: start ir",

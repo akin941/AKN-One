@@ -5411,3 +5411,54 @@ does not assert a heap floor; production HIL/emulator memory gates are unchanged
 example SAN or key type unavailable), HTTP needs POST/redirects/keep-alive, TLS verification
 with a CA bundle becomes a requirement (new policy/ADR for trust handling), or the tools list
 outgrows the scrolling pattern.
+
+---
+
+## ADR-0068 — Fixed launcher category order and V1 UI acceptance pass
+
+**Status:** accepted
+
+**Context.** AKN-0020 requires the V1 apps to sit under clear, stable launcher categories with
+test/example apps grouped separately and sorted last, while preserving the existing baseline
+apps and their launch paths. Before this change the catalog ordered categories by their first
+appearance in the static registry, so adding an app could move a category or shift every
+launcher row. Emulator scenarios, golden render hashes and narrow (240×240) tests referenced
+those row numbers directly.
+
+**Decision.**
+1. `app_catalog.c` ranks known categories by a fixed table:
+   `WiFi → Bluetooth → NFC/RFID → Infrared → Network → System → Tools → Developer`.
+   Unknown categories follow after the fixed table in registry first-appearance order; titles
+   still sort case-insensitively within a category, and category header rows remain visible
+   but non-selectable.
+2. App descriptors were moved to the canonical categories: `NFC`/`RFID/1-Wire` under
+   `NFC/RFID`, `IR` under `Infrared`, network analysis under `Network`, system utilities
+   under `System`, GPIO/I2C/SPI/UART and Crypto under `Tools`, and test/example apps
+   (`App Test`, `Buzzer Test`, `Display Test`, `Hello`, `Input Test`) under `Developer`
+   sorted last.
+3. The visible stop affordance audit fixed the one missing label (IR Learn shows
+   `Stop learn` while listening); every run screen already exposes a stop key and post-stop
+   result summary, and unavailable-hardware states are covered in host UI tests.
+4. Existing emulator TOMLs are migrated to the row layout derived from the fixed order
+   (category headers included), and V1 smoke scenarios launch all apps across the production,
+   storage (NFC + Sub-GHz with fake-module pokes) and LF test images.
+
+**Alternatives rejected**
+
+| Option | Why rejected |
+| --- | --- |
+| Keep registry-order categories | Adding or moving an app silently reorders categories and invalidates every stored TOML row and render golden; the required category grouping was not explicit. |
+| Put Developer/Test apps first or mixed by title | Test and example apps would sit among production tools; the acceptance criteria require them grouped separately and last. |
+| Hide category headers entirely | The existing launcher design and tests rely on header rows for context; keeping headers non-selectable preserves navigation behavior while making the grouping explicit. |
+| Hard-code row indices in apps | Apps are found by catalog lookup; rows stay derived from the catalog so tests and launcher agree. |
+
+**Consequences.** Category order is now a documented, host-tested invariant. Launcher row
+indices are stable for existing categories as long as this table is preserved; adding a new
+category requires appending it to the table or placing it deliberately. Emulator scenarios
+and render goldens must be updated together when categories change. This task changes no
+attack behavior and runs no physical HIL: HIL checks remain open for AKN-0021 and the V1
+checklists.
+
+**Revisit trigger.** A user-facing category edit that cannot be represented in the fixed
+table, a V2 feature requiring a new top-level category, or HIL feedback that the launcher
+grouping does not match the physical device workflow.

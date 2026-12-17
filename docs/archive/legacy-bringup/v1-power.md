@@ -8,7 +8,7 @@ has been done.**
 
 ## What part 1's completion rests on
 
-Part 1 is complete as *software / emulator verified*. The evidence:
+Part 1 software/emulator checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence:
 * the idle policy, host-tested to the millisecond;
 * the production image dimming, turning off and waking, with the waking key consumed on a dark
   screen;

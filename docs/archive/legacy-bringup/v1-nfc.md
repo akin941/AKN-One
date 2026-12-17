@@ -5,7 +5,7 @@
 These are the physical half of ROADMAP V0.4's exit criteria, carried to the V1 prototype
 by ADR-0020 and listed as ROADMAP V1 exit 10. **Nothing here has been done.**
 
-V0.4 is complete as *NFC software / protocol verified*. The evidence for that is host
+V0.4 NFC software/protocol checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is host
 vectors and fault injection, the production PN532 driver run against a test-only fake
 PN532 at its I²C transport seam, the ESP-IDF build, and the firmware in esp-emu (an
 empty I²C bus on the production image; the fake transport on the test image;

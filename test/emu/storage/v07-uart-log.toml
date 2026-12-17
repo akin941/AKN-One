@@ -16,11 +16,15 @@ pokes = [
     { at_ms = 8150, var = "emu_lab_uart", value = 4 },  # the binary scene: 1 024 bytes
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 950, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1100, hold_ms = 60 },  # UART
+    { key = "UP", at_ms = 500, hold_ms = 60 },
+    { key = "UP", at_ms = 620, hold_ms = 60 },
+    { key = "UP", at_ms = 740, hold_ms = 60 },
+    { key = "UP", at_ms = 860, hold_ms = 60 },
+    { key = "UP", at_ms = 980, hold_ms = 60 },
+    { key = "UP", at_ms = 1100, hold_ms = 60 },
+    { key = "UP", at_ms = 1220, hold_ms = 60 },
+    { key = "UP", at_ms = 1340, hold_ms = 60 },
+    { key = "UP", at_ms = 1460, hold_ms = 60 },
     { key = "OK", at_ms = 1550, hold_ms = 60 },  # open the app
     { key = "DOWN", at_ms = 2050, hold_ms = 60 },  # toward Log (1 of 4)
     { key = "DOWN", at_ms = 2200, hold_ms = 60 },  # toward Log (2 of 4)
@@ -49,7 +53,7 @@ presses = [
     { key = "BACK", at_ms = 14900, hold_ms = 60 },  # leave the app
 ]
 expect = [
-    'menu: sel=22 "UART"',
+    'menu: sel=30 "UART"',
     "uartapp: log on",
     "lab: uart open 115200 8N1",
     "uartapp: monitor 115200 8N1",
@@ -62,7 +66,7 @@ expect = [
     "uartapp: monitor closed",
     "uartapp: log closed uart_0002.log 1024 bytes crc 0x5d3de8ed",
     "app: stop uart",
-    'menu: sel=15 "GPIO"',
+    'menu: sel=26 "GPIO"',
     "app: start gpio",
     "gpioapp: open pin 38 LAB_UART_TX",
     "lab: released pin 38",

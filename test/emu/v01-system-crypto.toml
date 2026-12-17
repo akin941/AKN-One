@@ -7,30 +7,43 @@ name = "emu-v01-system-crypto"
 end_ms = 7600
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },   # Diagnostics
-    { key = "OK", at_ms = 750, hold_ms = 60 },     # launch
-    { key = "RIGHT", at_ms = 2600, hold_ms = 60 }, # System -> Tasks page
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "DOWN", at_ms = 880, hold_ms = 35 },
+    { key = "OK", at_ms = 960, hold_ms = 60 },  # launch Diagnostics
+    { key = "RIGHT", at_ms = 2600, hold_ms = 60 },  # System -> Tasks page
     { key = "LEFT", at_ms = 3200, hold_ms = 60 },  # Tasks -> System page
     { key = "BACK", at_ms = 3700, hold_ms = 60 },  # leave Diagnostics
-    { key = "UP", at_ms = 4100, hold_ms = 60 },    # Diagnostics -> About
-    { key = "UP", at_ms = 4300, hold_ms = 60 },    # About wraps to Crypto (last row)
-    { key = "OK", at_ms = 4550, hold_ms = 60 },    # launch Crypto
-    { key = "OK", at_ms = 4900, hold_ms = 60 },    # SHA-256: editor
-    { key = "OK", at_ms = 5150, hold_ms = 60 },    # run default "abc"
-    { key = "OK", at_ms = 5500, hold_ms = 60 },    # result -> menu
-    { key = "UP", at_ms = 5800, hold_ms = 60 },    # wrap to Random bytes (row 7)
-    { key = "OK", at_ms = 6050, hold_ms = 60 },    # draw 16 random bytes
-    { key = "OK", at_ms = 6400, hold_ms = 60 },    # result -> menu
+    { key = "DOWN", at_ms = 4050, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4110, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4170, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4230, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4290, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4350, hold_ms = 35 },
+    { key = "DOWN", at_ms = 4410, hold_ms = 35 },
+    { key = "OK", at_ms = 4550, hold_ms = 60 },  # launch Crypto
+    { key = "OK", at_ms = 4900, hold_ms = 60 },  # SHA-256: editor
+    { key = "OK", at_ms = 5150, hold_ms = 60 },  # run default "abc"
+    { key = "OK", at_ms = 5500, hold_ms = 60 },  # result -> menu
+    { key = "UP", at_ms = 5800, hold_ms = 60 },  # wrap to Random bytes (row 7)
+    { key = "OK", at_ms = 6050, hold_ms = 60 },  # draw 16 random bytes
+    { key = "OK", at_ms = 6400, hold_ms = 60 },  # result -> menu
     { key = "BACK", at_ms = 6700, hold_ms = 60 },  # leave Crypto
 ]
 expect = [
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=17 "Diagnostics"',
     "app: start diagnostics",
     "diagnostics: heap=",
     "diagnostics: page=tasks",
     "diagnostics: page=system",
     "app: stop diagnostics",
-    'menu: sel=38 "Crypto"',
+    'menu: sel=25 "Crypto"',
     "app: start crypto",
     "crypto: edit sha256",
     "crypto: sha256 len=3",

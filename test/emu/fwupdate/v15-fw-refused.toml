@@ -19,15 +19,17 @@ pokes = [
     { at_ms = 8200, var = "emu_fw_file", value = 2 },  # its second: other.bin
 ]
 presses = [
-    { key = "DOWN", at_ms = 600, hold_ms = 60 },    # Diagnostics
-    { key = "DOWN", at_ms = 720, hold_ms = 60 },    # Self-Test
-    { key = "DOWN", at_ms = 840, hold_ms = 60 },    # App Test
-    { key = "DOWN", at_ms = 960, hold_ms = 60 },    # Buzzer Test
-    { key = "DOWN", at_ms = 1080, hold_ms = 60 },   # Display Test
-    { key = "DOWN", at_ms = 1200, hold_ms = 60 },   # Input Test
-    { key = "DOWN", at_ms = 1320, hold_ms = 60 },   # Hello
-    { key = "DOWN", at_ms = 1440, hold_ms = 60 },   # HID Keyboard
-    { key = "DOWN", at_ms = 1560, hold_ms = 60 },   # Update firmware
+    { key = "UP", at_ms = 600, hold_ms = 60 },
+    { key = "UP", at_ms = 708, hold_ms = 60 },
+    { key = "UP", at_ms = 816, hold_ms = 60 },
+    { key = "UP", at_ms = 924, hold_ms = 60 },
+    { key = "UP", at_ms = 1032, hold_ms = 60 },
+    { key = "UP", at_ms = 1140, hold_ms = 60 },
+    { key = "UP", at_ms = 1248, hold_ms = 60 },
+    { key = "UP", at_ms = 1356, hold_ms = 60 },
+    { key = "UP", at_ms = 1464, hold_ms = 60 },
+    { key = "UP", at_ms = 1572, hold_ms = 60 },
+    { key = "UP", at_ms = 1680, hold_ms = 60 },
     { key = "OK", at_ms = 1760, hold_ms = 60 },     # open the app
     { key = "DOWN", at_ms = 2100, hold_ms = 60 },   # Arm
     { key = "OK", at_ms = 2300, hold_ms = 60 },     # arm: the host stages badhash.bin

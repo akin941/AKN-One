@@ -5,7 +5,7 @@
 These are the physical half of ROADMAP V0.6's exit criteria, carried to the V1 prototype
 by ADR-0022 and listed as ROADMAP V1 exit 12. **Nothing here has been done.**
 
-V0.6 is complete as *software / RF-protocol verified*. The evidence for that is host
+V0.6 software/RF-protocol checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is host
 vectors and fault injection, the production service, app and transmit policy run against
 a test-only fake CC1101 at the `akn_subghz_transport` seam, the ESP-IDF build, and the
 firmware in esp-emu (an empty module slot on the production image; the fake transport on

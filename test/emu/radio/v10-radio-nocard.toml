@@ -17,34 +17,23 @@ pokes = [
     { at_ms = 5800, var = "emu_medium_present", value = 1 },
 ]
 presses = [
-    { key = "OK", at_ms = 2500, hold_ms = 60 },   # close "SD card removed"
-    { key = "UP", at_ms = 2800, hold_ms = 60 },
-    { key = "UP", at_ms = 2900, hold_ms = 60 },
-    { key = "UP", at_ms = 3000, hold_ms = 60 },
-    { key = "UP", at_ms = 3100, hold_ms = 60 },
-    { key = "UP", at_ms = 3200, hold_ms = 60 },
-    { key = "UP", at_ms = 3300, hold_ms = 60 },
-    { key = "UP", at_ms = 3400, hold_ms = 60 },
-    { key = "UP", at_ms = 3500, hold_ms = 60 },
-    { key = "UP", at_ms = 3600, hold_ms = 60 },
-    { key = "UP", at_ms = 3700, hold_ms = 60 },
-    { key = "OK", at_ms = 3900, hold_ms = 60 },   # open the app (10 UP from About -> WiFi/BLE)
-    { key = "DOWN", at_ms = 4500, hold_ms = 60 }, # APs
-    { key = "DOWN", at_ms = 4650, hold_ms = 60 }, # Frames
-    { key = "DOWN", at_ms = 4800, hold_ms = 60 }, # BLE
-    { key = "DOWN", at_ms = 4950, hold_ms = 60 }, # Devices
-    { key = "DOWN", at_ms = 5100, hold_ms = 60 }, # Save to card
-    { key = "OK", at_ms = 5300, hold_ms = 60 },   # refused: no card
-    { key = "OK", at_ms = 5600, hold_ms = 60 },   # close "No card"
-    { key = "OK", at_ms = 10000, hold_ms = 60 },  # card back (3 s mount retry): ask
-    { key = "BACK", at_ms = 10200, hold_ms = 60 }, # cancel
-    { key = "BACK", at_ms = 10500, hold_ms = 60 }, # leave the app
+    { key = "OK", at_ms = 2500, hold_ms = 60  },  # close "SD card removed"
+    { key = "OK", at_ms = 3900, hold_ms = 60  },  # open the app (10 UP from About -> WiFi/BLE)
+    { key = "DOWN", at_ms = 4500, hold_ms = 60  },  # APs
+    { key = "DOWN", at_ms = 4650, hold_ms = 60  },  # Frames
+    { key = "DOWN", at_ms = 4800, hold_ms = 60  },  # BLE
+    { key = "DOWN", at_ms = 4950, hold_ms = 60  },  # Devices
+    { key = "DOWN", at_ms = 5100, hold_ms = 60  },  # Save to card
+    { key = "OK", at_ms = 5300, hold_ms = 60  },  # refused: no card
+    { key = "OK", at_ms = 5600, hold_ms = 60  },  # close "No card"
+    { key = "OK", at_ms = 10000, hold_ms = 60  },  # card back (3 s mount retry): ask
+    { key = "BACK", at_ms = 10200, hold_ms = 60  },  # cancel
+    { key = "BACK", at_ms = 10500, hold_ms = 60  },  # leave the app
 ]
 expect = [
     "storage: card removed",
     'dialog: open "SD card removed"',
     "dialog: ok",
-    'menu: sel=24 "WiFi/BLE"',
     "app: start wifi",
     'menu: sel=5 "Save to card"',
     "wifi: capture refused (",

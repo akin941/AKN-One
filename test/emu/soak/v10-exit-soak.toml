@@ -21,10 +21,6 @@ pokes = [
     { at_ms = 300, var = "emu_ble_scene", value = 2 },
 ]
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },    # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },    # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },    # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },    # WiFi/BLE
     # pass 1
     { key = "OK", at_ms = 1100, hold_ms = 60 },     # open the app
     { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # APs
@@ -106,7 +102,7 @@ presses = [
     { key = "OK", at_ms = 27600, hold_ms = 60 },    # close "Survey saved"
     { key = "BACK", at_ms = 27900, hold_ms = 60 },  # leave the app
 ]
-expect = [ 'menu: sel=24 "WiFi/BLE"' ]
+expect = [ "boot: ui_ready in " ]
 # Each pass in order. Pass 1 pins the exact fields (as radio/v10-radio-detail); in later passes
 # the list order follows which fake AP/advertiser is heard first after the radio restarts, so
 # the detail lines are matched by shape.

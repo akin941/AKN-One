@@ -17,15 +17,14 @@ heap_min = 200000
 heap_delta_max = 1024
 rmt_loopback = "0:4"
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 600, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },  # Modules (AKN-0505)
-    { key = "UP", at_ms = 800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 900, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1100, hold_ms = 60 },  # NFC (AKN-0404)
-    { key = "UP", at_ms = 1200, hold_ms = 60 },  # IR
-    { key = "OK", at_ms = 1300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 500, hold_ms = 50 },
+    { key = "DOWN", at_ms = 590, hold_ms = 50 },
+    { key = "DOWN", at_ms = 680, hold_ms = 50 },
+    { key = "DOWN", at_ms = 770, hold_ms = 50 },
+    { key = "DOWN", at_ms = 860, hold_ms = 50 },
+    { key = "DOWN", at_ms = 950, hold_ms = 50 },
+    { key = "DOWN", at_ms = 1040, hold_ms = 50 },
+    { key = "OK", at_ms = 1300, hold_ms = 60 },  # open IR
     { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Browse saved
     { key = "OK", at_ms = 1800, hold_ms = 60 },  # 9 files, on lab_nec.ir
     { key = "OK", at_ms = 2300, hold_ms = 60 },  # replay 1: lab_nec.ir
@@ -63,25 +62,31 @@ presses = [
     { key = "BACK", at_ms = 19700, hold_ms = 60 },  # receive view
     { key = "OK", at_ms = 20000, hold_ms = 60 },  # Save last -> ir_0002.ir (NEC)
     { key = "BACK", at_ms = 20500, hold_ms = 60 },  # leave IR: RX off
-    { key = "UP", at_ms = 20750, hold_ms = 60 },  # GPIO (AKN-0702): the walk back crosses it
-    { key = "UP", at_ms = 20900, hold_ms = 60 },
+    { key = "UP", at_ms = 20750, hold_ms = 60 },
+    { key = "UP", at_ms = 20850, hold_ms = 60 },
+    { key = "UP", at_ms = 20950, hold_ms = 60 },
     { key = "UP", at_ms = 21050, hold_ms = 60 },
-    { key = "UP", at_ms = 21200, hold_ms = 60 },
+    { key = "UP", at_ms = 21150, hold_ms = 60 },
+    { key = "UP", at_ms = 21250, hold_ms = 60 },
     { key = "UP", at_ms = 21350, hold_ms = 60 },
-    { key = "UP", at_ms = 21500, hold_ms = 60 },
-    { key = "UP", at_ms = 21650, hold_ms = 60 },  # Input Test (I2C, AKN-0704: crossed too)
-    { key = "UP", at_ms = 21770, hold_ms = 60 },  # App Test, past HID Keyboard (AKN-1206)
-    { key = "UP", at_ms = 21890, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
-    { key = "OK", at_ms = 22040, hold_ms = 60 },
+    { key = "UP", at_ms = 21450, hold_ms = 60 },
+    { key = "UP", at_ms = 21550, hold_ms = 60 },
+    { key = "UP", at_ms = 21650, hold_ms = 60 },
+    { key = "UP", at_ms = 21750, hold_ms = 60 },
+    { key = "UP", at_ms = 21850, hold_ms = 60 },
+    { key = "OK", at_ms = 22040, hold_ms = 60 },  # open App Test
     { key = "UP", at_ms = 22340, hold_ms = 60 },  # wraps to IR self-test
     { key = "OK", at_ms = 22540, hold_ms = 60 },
     { key = "OK", at_ms = 22840, hold_ms = 60 },  # confirm: 7 frames
     { key = "BACK", at_ms = 36740, hold_ms = 60 },  # leave App Test
-    { key = "UP", at_ms = 37140, hold_ms = 60 },
-    { key = "UP", at_ms = 37290, hold_ms = 60 },
-    { key = "UP", at_ms = 37440, hold_ms = 60 },  # Self-Test (AKN-0707): crossed on the way up
-    { key = "UP", at_ms = 37590, hold_ms = 60 },  # wraps to Storage
-    { key = "OK", at_ms = 37740, hold_ms = 60 },
+    { key = "UP", at_ms = 36850, hold_ms = 60 },
+    { key = "UP", at_ms = 36940, hold_ms = 60 },
+    { key = "UP", at_ms = 37030, hold_ms = 60 },
+    { key = "UP", at_ms = 37120, hold_ms = 60 },
+    { key = "UP", at_ms = 37210, hold_ms = 60 },
+    { key = "UP", at_ms = 37300, hold_ms = 60 },
+    { key = "UP", at_ms = 37390, hold_ms = 60 },
+    { key = "OK", at_ms = 37740, hold_ms = 60 },  # open Storage
     { key = "DOWN", at_ms = 38040, hold_ms = 60 },
     { key = "DOWN", at_ms = 38240, hold_ms = 60 },
     { key = "OK", at_ms = 38540, hold_ms = 60 },  # write test

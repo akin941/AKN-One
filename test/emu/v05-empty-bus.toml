@@ -15,6 +15,6 @@ expect = [
     "module: slot 0 generic (blank)",
     "module: slot 1 no id",
     "module: caps 0x00000003",
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=2 "WiFi: Beacon/Probe"',
 ]
 forbid = ["module: not fitted", "module: slot 1 generic", "module: caps 0x00000007", "i2c.master:"]

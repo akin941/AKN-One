@@ -1,0 +1,46 @@
+# AKN-0020 V1 smoke on the storage test image: the two module apps that the
+# production image leaves dimmed are opened and stopped. Pokes at 500 ms fit
+# the fake CC1101 descriptor in slot 0 and answer as the chip; the fake PN532
+# answers on the fake NFC transport, so both capability bits are confirmed.
+name = "emu-v1-smoke-nfc-subghz"
+image = "storage"
+end_ms = 14000
+heap_min = 200000
+pokes = [
+    { at_ms = 500, var = "emu_mod_slot0", value = 32 },
+    { at_ms = 500, var = "emu_sg_chip", value = 1 },
+]
+presses = [
+    { key = "DOWN", at_ms = 4000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4150, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4750, hold_ms = 60 },  # NFC (row 9)
+    { key = "OK", at_ms = 5200, hold_ms = 60 },
+    { key = "BACK", at_ms = 7200, hold_ms = 60 },
+    { key = "UP", at_ms = 7500, hold_ms = 60 },
+    { key = "UP", at_ms = 7600, hold_ms = 60 },
+    { key = "UP", at_ms = 7700, hold_ms = 60 },
+    { key = "UP", at_ms = 7800, hold_ms = 60 },
+    { key = "UP", at_ms = 7900, hold_ms = 60 },
+    { key = "UP", at_ms = 8000, hold_ms = 60 },
+    { key = "UP", at_ms = 8100, hold_ms = 60 },
+    { key = "UP", at_ms = 8200, hold_ms = 60 },
+    { key = "UP", at_ms = 8300, hold_ms = 60 },
+    { key = "UP", at_ms = 8400, hold_ms = 60 },
+    { key = "UP", at_ms = 8500, hold_ms = 60 },
+    { key = "UP", at_ms = 8600, hold_ms = 60 },
+    { key = "UP", at_ms = 8700, hold_ms = 60 },  # Sub-GHz (row 29)
+    { key = "OK", at_ms = 9200, hold_ms = 60 },
+    { key = "BACK", at_ms = 11200, hold_ms = 60 },
+]
+expect = [
+    'menu: sel=9 "NFC"',
+    "app: start nfc",
+    "app: stop nfc",
+    'menu: sel=29 "Sub-GHz"',
+    "app: start subghz",
+    "app: stop subghz",
+]
+forbid = ["panic", "app: fault", "task_wdt"]

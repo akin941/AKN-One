@@ -17,13 +17,12 @@ pokes = [
     { at_ms = 8100, var = "emu_lf_scene", value = 0 },
 ]
 presses = [
-    { key = "UP", at_ms = 1500, hold_ms = 60 },
-    { key = "UP", at_ms = 1650, hold_ms = 60 },
-    { key = "UP", at_ms = 1800, hold_ms = 60 },
-    { key = "UP", at_ms = 1950, hold_ms = 60 },
-    { key = "UP", at_ms = 2100, hold_ms = 60 },
-    { key = "UP", at_ms = 2250, hold_ms = 60 },
-    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1740, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1860, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
     { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
     { key = "OK", at_ms = 3500, hold_ms = 60 },    # Read tag (EM4100)
     { key = "DOWN", at_ms = 5000, hold_ms = 60 },  # Tag
@@ -40,7 +39,7 @@ presses = [
     { key = "BACK", at_ms = 13300, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=19 "RFID/1-Wire"',
+    'menu: sel=10 "RFID/1-Wire"',
     "app: start lf",
     "lfapp: read start",
     "emu-lf: carrier on",

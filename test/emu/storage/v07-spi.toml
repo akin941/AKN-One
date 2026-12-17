@@ -25,12 +25,13 @@ pokes = [
     { at_ms = 15440, var = "emu_mod_slot0", value = 0 },  # and pulled
 ]
 presses = [
-    { key = "UP", at_ms = 2540, hold_ms = 60 },  # Storage
-    { key = "UP", at_ms = 2680, hold_ms = 60 },  # Settings
-    { key = "UP", at_ms = 2820, hold_ms = 60 },  # Modules
-    { key = "UP", at_ms = 2960, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 3100, hold_ms = 60 },  # UART
-    { key = "UP", at_ms = 3240, hold_ms = 60 },  # SPI (Sub-GHz is dimmed without a radio module)
+    { key = "UP", at_ms = 2540, hold_ms = 60 },
+    { key = "UP", at_ms = 2660, hold_ms = 60 },
+    { key = "UP", at_ms = 2780, hold_ms = 60 },
+    { key = "UP", at_ms = 2900, hold_ms = 60 },
+    { key = "UP", at_ms = 3020, hold_ms = 60 },
+    { key = "UP", at_ms = 3140, hold_ms = 60 },
+    { key = "UP", at_ms = 3260, hold_ms = 60 },
     { key = "OK", at_ms = 3910, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 4440, hold_ms = 60 },  # Slot 0: SPI breakout: the setup
     { key = "DOWN", at_ms = 4740, hold_ms = 60 },  # Clock, Mode, 3 presets, Bytes, Nibble, Byte 0-3, Send (1 of 11)

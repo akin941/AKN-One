@@ -11,13 +11,12 @@ pokes = [
     { at_ms = 4500, var = "emu_mod_slot0", value = 0 },
 ]
 presses = [
-    { key = "UP", at_ms = 1500, hold_ms = 60 },
-    { key = "UP", at_ms = 1650, hold_ms = 60 },
-    { key = "UP", at_ms = 1800, hold_ms = 60 },
-    { key = "UP", at_ms = 1950, hold_ms = 60 },
-    { key = "UP", at_ms = 2100, hold_ms = 60 },
-    { key = "UP", at_ms = 2250, hold_ms = 60 },
-    { key = "UP", at_ms = 2400, hold_ms = 60 },    # RFID/1-Wire
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1740, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1860, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1980, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
     { key = "OK", at_ms = 2700, hold_ms = 60 },    # open the app
     { key = "OK", at_ms = 3500, hold_ms = 60 },    # Read tag (nothing there)
     { key = "OK", at_ms = 7800, hold_ms = 60 },    # close "No tag"

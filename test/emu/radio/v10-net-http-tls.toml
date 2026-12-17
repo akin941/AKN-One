@@ -9,35 +9,41 @@
 # console.
 name = "emu-v10-net-http-tls"
 image = "radio"
-end_ms = 8000
+end_ms = 8200
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },    # wrap to Net: Toolkit (last app)
-    { key = "OK", at_ms = 700, hold_ms = 60 },    # open the app
-    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # SSID -> Password
-    { key = "DOWN", at_ms = 1150, hold_ms = 60 }, # Password -> Connect
-    { key = "OK", at_ms = 1300, hold_ms = 60 },   # Connect confirm dialog
-    { key = "OK", at_ms = 1600, hold_ms = 60 },   # confirm connect
-    { key = "DOWN", at_ms = 2300, hold_ms = 60 }, # Ping sweep
-    { key = "DOWN", at_ms = 2450, hold_ms = 60 }, # ARP table
-    { key = "DOWN", at_ms = 2600, hold_ms = 60 }, # Port scan
-    { key = "DOWN", at_ms = 2750, hold_ms = 60 }, # DNS lookup
-    { key = "DOWN", at_ms = 2900, hold_ms = 60 }, # HTTP GET/HEAD
-    { key = "OK", at_ms = 3100, hold_ms = 60 },   # HTTP setup
-    { key = "DOWN", at_ms = 3300, hold_ms = 60 }, # Method
-    { key = "DOWN", at_ms = 3450, hold_ms = 60 }, # Request
-    { key = "OK", at_ms = 3600, hold_ms = 60 },   # HTTP request dialog
-    { key = "OK", at_ms = 3900, hold_ms = 60 },   # confirm request
-    { key = "BACK", at_ms = 4500, hold_ms = 60 }, # result -> tools row 5
-    { key = "DOWN", at_ms = 4700, hold_ms = 60 }, # TLS inspect
-    { key = "OK", at_ms = 4900, hold_ms = 60 },   # TLS setup
-    { key = "DOWN", at_ms = 5100, hold_ms = 60 }, # Inspect
-    { key = "OK", at_ms = 5300, hold_ms = 60 },   # TLS confirm dialog
-    { key = "OK", at_ms = 5600, hold_ms = 60 },   # confirm inspect
-    { key = "BACK", at_ms = 6200, hold_ms = 60 }, # result -> tools
-    { key = "BACK", at_ms = 6500, hold_ms = 60 }, # leave the app
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "OK", at_ms = 900, hold_ms = 60 },  # open the app
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },  # SSID -> Password
+    { key = "DOWN", at_ms = 1350, hold_ms = 60 },  # Password -> Connect
+    { key = "OK", at_ms = 1500, hold_ms = 60 },  # Connect confirm dialog
+    { key = "OK", at_ms = 1800, hold_ms = 60 },  # confirm connect
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },  # Ping sweep
+    { key = "DOWN", at_ms = 2650, hold_ms = 60 },  # ARP table
+    { key = "DOWN", at_ms = 2800, hold_ms = 60 },  # Port scan
+    { key = "DOWN", at_ms = 2950, hold_ms = 60 },  # DNS lookup
+    { key = "DOWN", at_ms = 3100, hold_ms = 60 },  # HTTP GET/HEAD
+    { key = "OK", at_ms = 3300, hold_ms = 60 },  # HTTP setup
+    { key = "DOWN", at_ms = 3500, hold_ms = 60 },  # Method
+    { key = "DOWN", at_ms = 3650, hold_ms = 60 },  # Request
+    { key = "OK", at_ms = 3800, hold_ms = 60 },  # HTTP request dialog
+    { key = "OK", at_ms = 4100, hold_ms = 60 },  # confirm request
+    { key = "BACK", at_ms = 4700, hold_ms = 60 },  # result -> tools row 5
+    { key = "DOWN", at_ms = 4900, hold_ms = 60 },  # TLS inspect
+    { key = "OK", at_ms = 5100, hold_ms = 60 },  # TLS setup
+    { key = "DOWN", at_ms = 5300, hold_ms = 60 },  # Inspect
+    { key = "OK", at_ms = 5500, hold_ms = 60 },  # TLS confirm dialog
+    { key = "OK", at_ms = 5800, hold_ms = 60 },  # confirm inspect
+    { key = "BACK", at_ms = 6400, hold_ms = 60 },  # result -> tools
+    { key = "BACK", at_ms = 6700, hold_ms = 60 },  # leave the app
 ]
 expect = [
-    'menu: sel=36 "Net: Toolkit"',
+    'menu: sel=14 "Net: Toolkit"',
     "app: start nettool",
     "nettool: connected",
     "nettool: http start method=GET",

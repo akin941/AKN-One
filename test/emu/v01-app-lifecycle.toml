@@ -7,9 +7,11 @@ name = "emu-v01-app-lifecycle"
 end_ms = 8750
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 650, hold_ms = 60 },
-    { key = "DOWN", at_ms = 800, hold_ms = 60 },
+    { key = "UP", at_ms = 500, hold_ms = 35 },
+    { key = "UP", at_ms = 592, hold_ms = 35 },
+    { key = "UP", at_ms = 684, hold_ms = 35 },
+    { key = "UP", at_ms = 776, hold_ms = 35 },
+    { key = "UP", at_ms = 868, hold_ms = 35 },
     { key = "OK", at_ms = 950, hold_ms = 60 },
     { key = "DOWN", at_ms = 1150, hold_ms = 60 },
     { key = "DOWN", at_ms = 1350, hold_ms = 60 },
@@ -38,7 +40,7 @@ presses = [
     { key = "BACK", at_ms = 7150, hold_ms = 60 },
 ]
 expect = [
-    'menu: sel=5 "App Test"',
+    'menu: sel=32 "App Test"',
     "app: start apptest",
     'menu: sel=2 "Worker demo"',
     "apptest: worker started: demo",

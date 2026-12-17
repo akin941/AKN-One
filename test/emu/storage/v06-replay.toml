@@ -28,12 +28,13 @@ pokes = [
     { at_ms = 17900, var = "emu_sg_own_rx", value = 1 }, # GDO0 is heard on GDO2
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },      # Storage
-    { key = "UP", at_ms = 5500, hold_ms = 60 },      # Settings
-    { key = "UP", at_ms = 5700, hold_ms = 60 },      # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 6300, hold_ms = 60 },      # Sub-GHz
+    { key = "UP", at_ms = 5300, hold_ms = 60 },
+    { key = "UP", at_ms = 5420, hold_ms = 60 },
+    { key = "UP", at_ms = 5540, hold_ms = 60 },
+    { key = "UP", at_ms = 5660, hold_ms = 60 },
+    { key = "UP", at_ms = 5780, hold_ms = 60 },
+    { key = "UP", at_ms = 5900, hold_ms = 60 },
+    { key = "UP", at_ms = 6020, hold_ms = 60 },
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "DOWN", at_ms = 7400, hold_ms = 60 },    # Band scan
     { key = "DOWN", at_ms = 7700, hold_ms = 60 },    # Capture
@@ -74,7 +75,7 @@ presses = [
 ]
 expect = [
     "subghz: cc1101 version 0x14",
-    'menu: sel=21 "Sub-GHz"',
+    'menu: sel=29 "Sub-GHz"',
     "app: start subghz",
     "subghz: capture 192 sym hash 0x78a82ac5",
     "subghzapp: saved rf_0001.rf (192 sym) hash 0x78a82ac5",

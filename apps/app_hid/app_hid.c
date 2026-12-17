@@ -541,7 +541,7 @@ static akn_screen_t *hid_screen(void *state)
 const akn_app_t app_hid = {
     .id = "hid",
     .title = "HID Keyboard",
-    .category = "USB", /* its own, between Examples and Lab (registered after Hello) */
+    .category = "System", /* device utility, grouped with firmware update */
     .on_start = hid_on_start,
     .on_stop = hid_on_stop,
     .screen = hid_screen,

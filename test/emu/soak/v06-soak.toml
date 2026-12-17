@@ -39,79 +39,80 @@ pokes = [
     { at_ms = 38600, var = "emu_mod_slot0", value = 32 },   # plugged back in: found, claimed and identified again
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },   # Storage
-    { key = "UP", at_ms = 5500, hold_ms = 60 },   # Settings
-    { key = "UP", at_ms = 5700, hold_ms = 60 },   # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 6300, hold_ms = 60 },   # Sub-GHz
-    { key = "OK", at_ms = 6700, hold_ms = 60 },   # open Sub-GHz: the home list
-    { key = "OK", at_ms = 7400, hold_ms = 60 },   # RSSI meter
-    { key = "DOWN", at_ms = 15300, hold_ms = 60 },   # Band scan
-    { key = "OK", at_ms = 15600, hold_ms = 60 },   # the sweep
-    { key = "BACK", at_ms = 16900, hold_ms = 60 },   # scan -> home
-    { key = "DOWN", at_ms = 17400, hold_ms = 60 },   # Band scan
-    { key = "DOWN", at_ms = 17700, hold_ms = 60 },   # Capture
-    { key = "OK", at_ms = 18000, hold_ms = 60 },   # the setup: Frequency, Modulation, Start
-    { key = "DOWN", at_ms = 18700, hold_ms = 60 },   # Modulation
-    { key = "DOWN", at_ms = 19000, hold_ms = 60 },   # Start
-    { key = "OK", at_ms = 19300, hold_ms = 60 },   # captures the scene
-    { key = "OK", at_ms = 20700, hold_ms = 60 },   # Stop
-    { key = "OK", at_ms = 21700, hold_ms = 60 },   # Save
-    { key = "BACK", at_ms = 22700, hold_ms = 60 },   # capture -> home (the radio idles)
-    { key = "DOWN", at_ms = 23200, hold_ms = 60 },   # Band scan
-    { key = "DOWN", at_ms = 23500, hold_ms = 60 },   # Capture
-    { key = "DOWN", at_ms = 23800, hold_ms = 60 },   # Saved
-    { key = "OK", at_ms = 24200, hold_ms = 60 },   # the list: the newest file
-    { key = "OK", at_ms = 25100, hold_ms = 60 },   # reads it back: Decode, Replay
-    { key = "OK", at_ms = 25900, hold_ms = 60 },   # Decode
-    { key = "BACK", at_ms = 26900, hold_ms = 60 },   # decode -> file
-    { key = "DOWN", at_ms = 27400, hold_ms = 60 },   # Replay
-    { key = "OK", at_ms = 27700, hold_ms = 60 },   # the confirmation
-    { key = "OK", at_ms = 28400, hold_ms = 60 },   # OK: one transmission
-    { key = "DOWN", at_ms = 29500, hold_ms = 60 },   # Replay again, at once
-    { key = "OK", at_ms = 29800, hold_ms = 60 },   # refused for the off-time, an alert
-    { key = "OK", at_ms = 30500, hold_ms = 60 },   # dismiss it
-    { key = "BACK", at_ms = 31000, hold_ms = 60 },   # file -> list
-    { key = "BACK", at_ms = 31400, hold_ms = 60 },   # list -> home
-    { key = "BACK", at_ms = 31800, hold_ms = 60 },   # home -> launcher (the radio idles, the buffer is freed)
-    { key = "OK", at_ms = 32800, hold_ms = 60 },   # open Sub-GHz: the home list
-    { key = "OK", at_ms = 33500, hold_ms = 60 },   # RSSI meter
-    { key = "DOWN", at_ms = 41400, hold_ms = 60 },   # Band scan
-    { key = "OK", at_ms = 41700, hold_ms = 60 },   # the sweep
-    { key = "BACK", at_ms = 43000, hold_ms = 60 },   # scan -> home
-    { key = "DOWN", at_ms = 43500, hold_ms = 60 },   # Band scan
-    { key = "DOWN", at_ms = 43800, hold_ms = 60 },   # Capture
-    { key = "OK", at_ms = 44100, hold_ms = 60 },   # the setup: Frequency, Modulation, Start
-    { key = "DOWN", at_ms = 44800, hold_ms = 60 },   # Modulation
-    { key = "DOWN", at_ms = 45100, hold_ms = 60 },   # Start
-    { key = "OK", at_ms = 45400, hold_ms = 60 },   # captures the scene
-    { key = "OK", at_ms = 46800, hold_ms = 60 },   # Stop
-    { key = "OK", at_ms = 47800, hold_ms = 60 },   # Save
-    { key = "BACK", at_ms = 48800, hold_ms = 60 },   # capture -> home (the radio idles)
-    { key = "DOWN", at_ms = 49300, hold_ms = 60 },   # Band scan
-    { key = "DOWN", at_ms = 49600, hold_ms = 60 },   # Capture
-    { key = "DOWN", at_ms = 49900, hold_ms = 60 },   # Saved
-    { key = "OK", at_ms = 50300, hold_ms = 60 },   # the list: the newest file
-    { key = "OK", at_ms = 51200, hold_ms = 60 },   # reads it back: Decode, Replay
-    { key = "OK", at_ms = 52000, hold_ms = 60 },   # Decode
-    { key = "BACK", at_ms = 53000, hold_ms = 60 },   # decode -> file
-    { key = "DOWN", at_ms = 53500, hold_ms = 60 },   # Replay
-    { key = "OK", at_ms = 53800, hold_ms = 60 },   # the confirmation
-    { key = "OK", at_ms = 54500, hold_ms = 60 },   # OK: one transmission
-    { key = "DOWN", at_ms = 55600, hold_ms = 60 },   # Replay again, at once
-    { key = "OK", at_ms = 55900, hold_ms = 60 },   # refused for the off-time, an alert
-    { key = "OK", at_ms = 56600, hold_ms = 60 },   # dismiss it
-    { key = "BACK", at_ms = 57100, hold_ms = 60 },   # file -> list
-    { key = "BACK", at_ms = 57500, hold_ms = 60 },   # list -> home
-    { key = "BACK", at_ms = 57900, hold_ms = 60 },   # home -> launcher (the radio idles, the buffer is freed)
+    { key = "UP", at_ms = 5300, hold_ms = 60 },
+    { key = "UP", at_ms = 5500, hold_ms = 60 },
+    { key = "UP", at_ms = 5700, hold_ms = 60 },
+    { key = "UP", at_ms = 5900, hold_ms = 60 },
+    { key = "UP", at_ms = 6100, hold_ms = 60 },
+    { key = "UP", at_ms = 6300, hold_ms = 60 },
+    { key = "UP", at_ms = 6500, hold_ms = 60 },
+    { key = "OK", at_ms = 6700, hold_ms = 60 },  # open Sub-GHz: the home list
+    { key = "OK", at_ms = 7400, hold_ms = 60 },  # RSSI meter
+    { key = "DOWN", at_ms = 15300, hold_ms = 60 },  # Band scan
+    { key = "OK", at_ms = 15600, hold_ms = 60 },  # the sweep
+    { key = "BACK", at_ms = 16900, hold_ms = 60 },  # scan -> home
+    { key = "DOWN", at_ms = 17400, hold_ms = 60 },  # Band scan
+    { key = "DOWN", at_ms = 17700, hold_ms = 60 },  # Capture
+    { key = "OK", at_ms = 18000, hold_ms = 60 },  # the setup: Frequency, Modulation, Start
+    { key = "DOWN", at_ms = 18700, hold_ms = 60 },  # Modulation
+    { key = "DOWN", at_ms = 19000, hold_ms = 60 },  # Start
+    { key = "OK", at_ms = 19300, hold_ms = 60 },  # captures the scene
+    { key = "OK", at_ms = 20700, hold_ms = 60 },  # Stop
+    { key = "OK", at_ms = 21700, hold_ms = 60 },  # Save
+    { key = "BACK", at_ms = 22700, hold_ms = 60 },  # capture -> home (the radio idles)
+    { key = "DOWN", at_ms = 23200, hold_ms = 60 },  # Band scan
+    { key = "DOWN", at_ms = 23500, hold_ms = 60 },  # Capture
+    { key = "DOWN", at_ms = 23800, hold_ms = 60 },  # Saved
+    { key = "OK", at_ms = 24200, hold_ms = 60 },  # the list: the newest file
+    { key = "OK", at_ms = 25100, hold_ms = 60 },  # reads it back: Decode, Replay
+    { key = "OK", at_ms = 25900, hold_ms = 60 },  # Decode
+    { key = "BACK", at_ms = 26900, hold_ms = 60 },  # decode -> file
+    { key = "DOWN", at_ms = 27400, hold_ms = 60 },  # Replay
+    { key = "OK", at_ms = 27700, hold_ms = 60 },  # the confirmation
+    { key = "OK", at_ms = 28400, hold_ms = 60 },  # OK: one transmission
+    { key = "DOWN", at_ms = 29500, hold_ms = 60 },  # Replay again, at once
+    { key = "OK", at_ms = 29800, hold_ms = 60 },  # refused for the off-time, an alert
+    { key = "OK", at_ms = 30500, hold_ms = 60 },  # dismiss it
+    { key = "BACK", at_ms = 31000, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 31400, hold_ms = 60 },  # list -> home
+    { key = "BACK", at_ms = 31800, hold_ms = 60 },  # home -> launcher (the radio idles, the buffer is freed)
+    { key = "OK", at_ms = 32800, hold_ms = 60 },  # open Sub-GHz: the home list
+    { key = "OK", at_ms = 33500, hold_ms = 60 },  # RSSI meter
+    { key = "DOWN", at_ms = 41400, hold_ms = 60 },  # Band scan
+    { key = "OK", at_ms = 41700, hold_ms = 60 },  # the sweep
+    { key = "BACK", at_ms = 43000, hold_ms = 60 },  # scan -> home
+    { key = "DOWN", at_ms = 43500, hold_ms = 60 },  # Band scan
+    { key = "DOWN", at_ms = 43800, hold_ms = 60 },  # Capture
+    { key = "OK", at_ms = 44100, hold_ms = 60 },  # the setup: Frequency, Modulation, Start
+    { key = "DOWN", at_ms = 44800, hold_ms = 60 },  # Modulation
+    { key = "DOWN", at_ms = 45100, hold_ms = 60 },  # Start
+    { key = "OK", at_ms = 45400, hold_ms = 60 },  # captures the scene
+    { key = "OK", at_ms = 46800, hold_ms = 60 },  # Stop
+    { key = "OK", at_ms = 47800, hold_ms = 60 },  # Save
+    { key = "BACK", at_ms = 48800, hold_ms = 60 },  # capture -> home (the radio idles)
+    { key = "DOWN", at_ms = 49300, hold_ms = 60 },  # Band scan
+    { key = "DOWN", at_ms = 49600, hold_ms = 60 },  # Capture
+    { key = "DOWN", at_ms = 49900, hold_ms = 60 },  # Saved
+    { key = "OK", at_ms = 50300, hold_ms = 60 },  # the list: the newest file
+    { key = "OK", at_ms = 51200, hold_ms = 60 },  # reads it back: Decode, Replay
+    { key = "OK", at_ms = 52000, hold_ms = 60 },  # Decode
+    { key = "BACK", at_ms = 53000, hold_ms = 60 },  # decode -> file
+    { key = "DOWN", at_ms = 53500, hold_ms = 60 },  # Replay
+    { key = "OK", at_ms = 53800, hold_ms = 60 },  # the confirmation
+    { key = "OK", at_ms = 54500, hold_ms = 60 },  # OK: one transmission
+    { key = "DOWN", at_ms = 55600, hold_ms = 60 },  # Replay again, at once
+    { key = "OK", at_ms = 55900, hold_ms = 60 },  # refused for the off-time, an alert
+    { key = "OK", at_ms = 56600, hold_ms = 60 },  # dismiss it
+    { key = "BACK", at_ms = 57100, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 57500, hold_ms = 60 },  # list -> home
+    { key = "BACK", at_ms = 57900, hold_ms = 60 },  # home -> launcher (the radio idles, the buffer is freed)
 ]
 expect = [
     "module: slot 0 CC1101 433 MHz id=0x0a01 rev=1 caps=0x00000038",
     "module: slot 0 claimed by subghz",
     "subghz: cc1101 version 0x14",
     "module: caps 0x00000027",
-    'menu: sel=21 "Sub-GHz"',
+    'menu: sel=29 "Sub-GHz"',
     # pass 1
     "app: start subghz",
     "subghz: meter 433.920 MHz",

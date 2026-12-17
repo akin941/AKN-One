@@ -21,22 +21,33 @@ pokes = [
     { at_ms = 2200, var = "emu_mod_fault", value = 3 },  # ... and every module probe times out
 ]
 presses = [
-    { key = "DOWN", at_ms = 1400, hold_ms = 60 },  # Diagnostics
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Self-Test
-    { key = "OK", at_ms = 1900, hold_ms = 60 },  # open the app
-    { key = "OK", at_ms = 2900, hold_ms = 60 },  # close the "SD card removed" alert
-    { key = "OK", at_ms = 3400, hold_ms = 60 },  # Run all: the card is gone and the bus times out
-    { key = "UP", at_ms = 7000, hold_ms = 60 },  # Buttons: UP
-    { key = "DOWN", at_ms = 7250, hold_ms = 60 },  # DOWN
-    { key = "LEFT", at_ms = 7500, hold_ms = 60 },  # LEFT
-    { key = "RIGHT", at_ms = 7750, hold_ms = 60 },  # RIGHT
-    { key = "OK", at_ms = 8000, hold_ms = 60 },  # OK
-    { key = "BACK", at_ms = 8250, hold_ms = 60 },  # BACK
-    { key = "BACK", at_ms = 8800, hold_ms = 60 },  # Display: "not right": the walk ends
-    { key = "BACK", at_ms = 9500, hold_ms = 60 },  # leave the app
+    { key = "DOWN", at_ms = 1200, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1260, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1320, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1380, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1440, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1500, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1560, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1620, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1680, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1740, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1800, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1860, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1920, hold_ms = 35 },
+    { key = "OK", at_ms = 2200, hold_ms = 60 },
+    { key = "OK", at_ms = 3100, hold_ms = 60 },
+    { key = "OK", at_ms = 3600, hold_ms = 60 },
+    { key = "UP", at_ms = 7000, hold_ms = 60  },  # Buttons: UP
+    { key = "DOWN", at_ms = 7250, hold_ms = 60  },  # DOWN
+    { key = "LEFT", at_ms = 7500, hold_ms = 60  },  # LEFT
+    { key = "RIGHT", at_ms = 7750, hold_ms = 60  },  # RIGHT
+    { key = "OK", at_ms = 8000, hold_ms = 60  },  # OK
+    { key = "BACK", at_ms = 8250, hold_ms = 60  },  # BACK
+    { key = "BACK", at_ms = 8800, hold_ms = 60  },  # Display: "not right": the walk ends
+    { key = "BACK", at_ms = 9500, hold_ms = 60  },  # leave the app
 ]
 expect = [
-    'menu: sel=3 "Self-Test"',
+    'menu: sel=20 "Self-Test"',
     "selftestapp: run all",
     "selftest: ram pass ",
     "selftest: flash pass ",

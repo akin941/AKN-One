@@ -42,15 +42,15 @@ class Check(unittest.TestCase):
         self.assertEqual(hw.check(self.scenario, as_monitor(self.log)), [])
         # an end-anchored regex (v07-lab-boot's `lab: pins 38 39$`) sees the bare line
         anchored = dict(self.scenario, expect=["boot: ui_ready in "],
-                        expect_re=["app: stop about$"])
+                        expect_re=["app: stop wifi$"])
         self.assertEqual(hw.check(anchored, as_monitor(self.log)), [])
         self.assertTrue(hw.emu.check_log(anchored, as_monitor(self.log), None))
 
     def test_same_rules_as_the_emulator(self):
         # a missing line, a wrong order, a panic, a drop, a low heap all fail
-        self.assertTrue(hw.check(self.scenario, self.log.replace("app: stop about", "")))
+        self.assertTrue(hw.check(self.scenario, self.log.replace("app: stop wifi", "")))
         lines = self.log.splitlines()
-        i, j = lines.index("app: start about"), lines.index('menu: sel=2 "Diagnostics"')
+        i, j = lines.index("app: start wifi"), lines.index('menu: sel=2 "WiFi: Beacon/Probe"')
         lines[i], lines[j] = lines[j], lines[i]
         self.assertTrue(hw.check(self.scenario, "\n".join(lines)))
         self.assertTrue(hw.check(self.scenario, self.log + "Guru Meditation Error\n"))
@@ -64,7 +64,7 @@ class Check(unittest.TestCase):
 
     def test_phase_markers_not_expected(self):
         s = dict(self.scenario, expect=["boot: ui_ready in ", "--- phase 1 ---",
-                                        "app: start about"])
+                                        "app: start wifi"])
         self.assertEqual(hw.check(s, self.log), [])
 
 
@@ -144,10 +144,10 @@ class Cli(unittest.TestCase):
         self.assertIn("PASS: emu-v0-boot-and-menu", out)
         with tempfile.TemporaryDirectory() as d:
             bad = Path(d) / "bad.log"
-            bad.write_text(FIXTURE.read_text().replace("app: stop about", ""))
+            bad.write_text(FIXTURE.read_text().replace("app: stop wifi", ""))
             code, _, err = run(str(SCENARIO), str(bad))
             self.assertEqual(code, 1)
-            self.assertIn("app: stop about", err)
+            self.assertIn("app: stop wifi", err)
 
     def test_steps_and_list(self):
         code, out, _ = run("--steps", str(SCENARIO))

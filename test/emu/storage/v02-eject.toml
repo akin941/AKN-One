@@ -12,10 +12,21 @@ pokes = [
     { at_ms = 9400, var = "emu_medium_present", value = 1 },
 ]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },
-    { key = "OK", at_ms = 800, hold_ms = 60 },
-    { key = "OK", at_ms = 1100, hold_ms = 60 },
-    { key = "OK", at_ms = 1400, hold_ms = 60 },
+    { key = "UP", at_ms = 400, hold_ms = 35 },
+    { key = "UP", at_ms = 460, hold_ms = 35 },
+    { key = "UP", at_ms = 520, hold_ms = 35 },
+    { key = "UP", at_ms = 580, hold_ms = 35 },
+    { key = "UP", at_ms = 640, hold_ms = 35 },
+    { key = "UP", at_ms = 700, hold_ms = 35 },
+    { key = "UP", at_ms = 760, hold_ms = 35 },
+    { key = "UP", at_ms = 820, hold_ms = 35 },
+    { key = "UP", at_ms = 880, hold_ms = 35 },
+    { key = "UP", at_ms = 940, hold_ms = 35 },
+    { key = "UP", at_ms = 1000, hold_ms = 35 },
+    { key = "UP", at_ms = 1060, hold_ms = 35 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },
+    { key = "OK", at_ms = 1550, hold_ms = 60 },
+    { key = "OK", at_ms = 1850, hold_ms = 60 },
     { key = "DOWN", at_ms = 4900, hold_ms = 60 },
     { key = "OK", at_ms = 5200, hold_ms = 60 },
     { key = "UP", at_ms = 5500, hold_ms = 60 },
@@ -24,7 +35,7 @@ presses = [
 ]
 expect = [
     "storage: mounted emu-flashfat",
-    'menu: sel=34 "Storage"',
+    'menu: sel=22 "Storage"',
     "storageapp: status mounted",  # built with the screen, before the launch is logged
     "app: start storage",
     'dialog: open "Eject card?"',

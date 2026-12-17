@@ -5,7 +5,7 @@
 These are the physical half of ROADMAP V0.5's exit criteria, carried to the V1 prototype
 by ADR-0021 and listed as ROADMAP V1 exit 11. **Nothing here has been done.**
 
-V0.5 is complete as *software / module-protocol verified*. The evidence for that is host
+V0.5 software/module-protocol checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is host
 vectors and fault injection, production discovery run against a test-only fake 24C02 at
 its transport seam, the ESP-IDF build, and the firmware in esp-emu (docs/VALIDATION.md
 §3.8). Neither the fake nor the emulator has a connector, a pull-up, a supply or an SPI

@@ -78,7 +78,7 @@ static void test_the_captures(void)
     ui_port_ir_receive(&raw);
     akn_ui_tick();
     ui_port_narrow_assert_inside("captures", true);
-    ui_port_narrow_assert_row("captures", 0, X, "Learn", "listening", true, true);
+    ui_port_narrow_assert_row("captures", 0, X, "Stop learn", "listening", true, true);
     ui_port_narrow_assert_row("captures", 1, X, "Save last", NULL, false, true);
     ui_port_narrow_assert_row("captures", 2, X, "Save as...", NULL, false, true);
     ui_port_narrow_assert_row("captures", 3, X, "Browse saved", NULL, false, true);

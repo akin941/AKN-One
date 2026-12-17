@@ -8,23 +8,22 @@ name = "emu-v04-nfc-absent"
 end_ms = 3250
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 850, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 1000, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 1150, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 1300, hold_ms = 60 },     # IR: NFC 14 is dimmed, skipped
-    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # back past it to Modules
-    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # UART (AKN-0705): crossed on the way back
-    { key = "DOWN", at_ms = 1900, hold_ms = 60 },  # WiFi/BLE (AKN-1007) crossed, then Modules
+    { key = "DOWN", at_ms = 400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 470, hold_ms = 60 },
+    { key = "DOWN", at_ms = 540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 610, hold_ms = 60 },
+    { key = "DOWN", at_ms = 680, hold_ms = 60 },
+    { key = "DOWN", at_ms = 750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 820, hold_ms = 60 },
+    { key = "DOWN", at_ms = 890, hold_ms = 60 },
+    { key = "DOWN", at_ms = 960, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1030, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
 ]
 expect = [
     "nfc: no module (Not found)",
     "module: caps 0x00000003",
-    'menu: sel=32 "Modules"',
-    'menu: sel=17 "IR"',
-    'menu: sel=32 "Modules"',
+    'menu: sel=12 "IR"',
+    'menu: sel=19 "Modules"',
 ]
-forbid = ['menu: sel=18 "NFC"', "app: start nfc", "nfc: field on", "nfc: tag", "nfcapp: confirm"]
+forbid = ['menu: sel=9 "NFC"', "app: start nfc", "nfc: field on", "nfc: tag", "nfcapp: confirm"]

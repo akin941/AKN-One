@@ -7,13 +7,21 @@ name = "emu-v01-diag"
 end_ms = 4200
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "OK", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "DOWN", at_ms = 880, hold_ms = 35 },
+    { key = "OK", at_ms = 960, hold_ms = 60 },  # launch Diagnostics
     { key = "BACK", at_ms = 3800, hold_ms = 60 },
 ]
 expect = [
     "diag: heap=",
-    'menu: sel=2 "Diagnostics"',
+    'menu: sel=17 "Diagnostics"',
     "app: start diagnostics",
     "diagnostics: heap=",
     "diagnostics: heap=",

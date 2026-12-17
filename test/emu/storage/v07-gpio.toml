@@ -13,16 +13,15 @@ image = "storage"
 end_ms = 18000
 heap_min = 200000
 presses = [
-    { key = "DOWN", at_ms = 400, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (1 of 8)
-    { key = "DOWN", at_ms = 620, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (2 of 8)
-    { key = "DOWN", at_ms = 840, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (3 of 8)
-    { key = "DOWN", at_ms = 1060, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (4 of 8)
-    { key = "DOWN", at_ms = 1280, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (5 of 8)
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (6 of 8)
-    { key = "DOWN", at_ms = 1720, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (7 of 8)
-    { key = "DOWN", at_ms = 1940, hold_ms = 60 },  # About -> Diagnostics, Self-Test, App Test, Buzzer, Display, Input, Hello, GPIO (8 of 8)
-    { key = "DOWN", at_ms = 2060, hold_ms = 60 },  # past HID Keyboard (AKN-1206: the USB row between Hello and the Lab header)
-    { key = "DOWN", at_ms = 2180, hold_ms = 60 },  # past Update firmware (AKN-1505: the second USB row)
+    { key = "UP", at_ms = 400, hold_ms = 60 },
+    { key = "UP", at_ms = 520, hold_ms = 60 },
+    { key = "UP", at_ms = 640, hold_ms = 60 },
+    { key = "UP", at_ms = 760, hold_ms = 60 },
+    { key = "UP", at_ms = 880, hold_ms = 60 },
+    { key = "UP", at_ms = 1000, hold_ms = 60 },
+    { key = "UP", at_ms = 1120, hold_ms = 60 },
+    { key = "UP", at_ms = 1240, hold_ms = 60 },
+    { key = "UP", at_ms = 1360, hold_ms = 60 },
     { key = "OK", at_ms = 2400, hold_ms = 60 },  # open the app
     { key = "OK", at_ms = 2800, hold_ms = 60 },  # open pin 38
     { key = "RIGHT", at_ms = 3200, hold_ms = 60 },  # Mode: Input, Output (1 of 2)
@@ -59,7 +58,7 @@ pokes = [
 ]
 expect = [
     "lab: pins 38 39 40 41 42",
-    'menu: sel=15 "GPIO"',
+    'menu: sel=26 "GPIO"',
     "gpioapp: home 38 39 40 41 42",
     "app: start gpio",
     "gpioapp: open pin 38 LAB_UART_TX",

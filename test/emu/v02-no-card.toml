@@ -8,55 +8,68 @@
 # WiFi/BLE app (AKN-1007) is walked past, not opened: esp-emu models no BLE controller, so its
 # real radios cannot start here (ADR-0031 §7); the radio test image covers the app (ADR-0032).
 name = "emu-v02-no-card"
-end_ms = 16540
+end_ms = 17090
 heap_min = 200000
 presses = [
-    { key = "OK", at_ms = 400, hold_ms = 60 },
-    { key = "BACK", at_ms = 900, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1200, hold_ms = 60 },
-    { key = "OK", at_ms = 1500, hold_ms = 60 },
-    { key = "BACK", at_ms = 2200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # Self-Test (AKN-0707)
-    { key = "OK", at_ms = 2800, hold_ms = 60 },
-    { key = "BACK", at_ms = 3300, hold_ms = 60 },
-    { key = "DOWN", at_ms = 3600, hold_ms = 60 },
-    { key = "OK", at_ms = 3900, hold_ms = 60 },
-    { key = "BACK", at_ms = 4400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 4700, hold_ms = 60 },
-    { key = "OK", at_ms = 5000, hold_ms = 60 },
-    { key = "BACK", at_ms = 5500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 5800, hold_ms = 60 },
-    { key = "OK", at_ms = 6100, hold_ms = 60 },
-    { key = "BACK", at_ms = 6800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 7100, hold_ms = 60 },
-    { key = "OK", at_ms = 7400, hold_ms = 60 },
-    { key = "BACK", at_ms = 7900, hold_ms = 60 },
-    { key = "DOWN", at_ms = 8200, hold_ms = 60 },
-    { key = "OK", at_ms = 8500, hold_ms = 60 },
-    { key = "BACK", at_ms = 9200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 9320, hold_ms = 60 },  # HID Keyboard (AKN-1206): not opened here, skipped
-    { key = "DOWN", at_ms = 9440, hold_ms = 60 },  # Update firmware (AKN-1505): not opened here, skipped
-    { key = "DOWN", at_ms = 9590, hold_ms = 60 },   # GPIO (AKN-0702): not opened here, skipped
-    { key = "DOWN", at_ms = 9710, hold_ms = 60 },   # I2C (AKN-0704): not opened here, skipped
-    { key = "DOWN", at_ms = 9830, hold_ms = 60 },   # IR (AKN-0305)
-    { key = "OK", at_ms = 10040, hold_ms = 60 },
-    { key = "BACK", at_ms = 10340, hold_ms = 60 },
-    { key = "DOWN", at_ms = 10640, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 10940, hold_ms = 60 },  # UART (AKN-0705): not opened here, skipped
-    { key = "DOWN", at_ms = 11240, hold_ms = 60 },  # WiFi/BLE (AKN-1007): skipped, see above
-    { key = "DOWN", at_ms = 11540, hold_ms = 60 },   # Modules: NFC is dimmed, skipped
-    { key = "OK", at_ms = 11840, hold_ms = 60 },
-    { key = "BACK", at_ms = 12140, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12440, hold_ms = 60 },
-    { key = "OK", at_ms = 12740, hold_ms = 60 },
-    { key = "LEFT", at_ms = 13040, hold_ms = 60 },
-    { key = "RIGHT", at_ms = 13340, hold_ms = 60 },
-    { key = "BACK", at_ms = 13640, hold_ms = 60 },
-    { key = "DOWN", at_ms = 13940, hold_ms = 60 },
-    { key = "OK", at_ms = 14240, hold_ms = 60 },
-    { key = "DOWN", at_ms = 14540, hold_ms = 60 },
-    { key = "DOWN", at_ms = 14740, hold_ms = 60 },
-    { key = "BACK", at_ms = 15040, hold_ms = 60 },  # leave Storage without starting the write test
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "OK", at_ms = 950, hold_ms = 60 },  # About
+    { key = "BACK", at_ms = 1450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1750, hold_ms = 60 },  # Diagnostics
+    { key = "OK", at_ms = 2050, hold_ms = 60 },
+    { key = "BACK", at_ms = 2750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3050, hold_ms = 60 },  # Self-Test
+    { key = "OK", at_ms = 3350, hold_ms = 60 },
+    { key = "BACK", at_ms = 3850, hold_ms = 60 },
+    { key = "DOWN", at_ms = 4150, hold_ms = 60 },  # App Test
+    { key = "OK", at_ms = 4450, hold_ms = 60 },
+    { key = "BACK", at_ms = 4950, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5250, hold_ms = 60 },  # Buzzer Test
+    { key = "OK", at_ms = 5550, hold_ms = 60 },
+    { key = "BACK", at_ms = 6050, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6350, hold_ms = 60 },  # Display Test
+    { key = "OK", at_ms = 6650, hold_ms = 60 },
+    { key = "BACK", at_ms = 7350, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7650, hold_ms = 60 },  # Input Test
+    { key = "OK", at_ms = 7950, hold_ms = 60 },
+    { key = "BACK", at_ms = 8450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8750, hold_ms = 60 },  # Hello
+    { key = "OK", at_ms = 9050, hold_ms = 60 },
+    { key = "BACK", at_ms = 9750, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9850, hold_ms = 50 },
+    { key = "DOWN", at_ms = 9940, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10030, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10120, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10210, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10300, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10390, hold_ms = 50 },
+    { key = "DOWN", at_ms = 10480, hold_ms = 50 },
+    { key = "OK", at_ms = 10590, hold_ms = 60 },  # IR
+    { key = "BACK", at_ms = 10890, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11340, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11490, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11790, hold_ms = 60 },
+    { key = "OK", at_ms = 12390, hold_ms = 60 },  # Modules
+    { key = "BACK", at_ms = 12690, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12990, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13140, hold_ms = 60 },
+    { key = "OK", at_ms = 13290, hold_ms = 60 },  # Settings
+    { key = "LEFT", at_ms = 13590, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 13890, hold_ms = 60 },
+    { key = "BACK", at_ms = 14190, hold_ms = 60 },
+    { key = "DOWN", at_ms = 14490, hold_ms = 60 },  # Storage
+    { key = "OK", at_ms = 14790, hold_ms = 60 },
+    { key = "DOWN", at_ms = 15090, hold_ms = 60 },
+    { key = "DOWN", at_ms = 15290, hold_ms = 60 },
+    { key = "BACK", at_ms = 15590, hold_ms = 60 },
 ]
 expect = [
     "storage: mounted flash-fat total=",

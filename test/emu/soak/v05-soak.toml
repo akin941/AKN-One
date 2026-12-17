@@ -12,52 +12,63 @@ wall_limit_s = 1500
 heap_min = 200000
 heap_delta_max = 1024
 pokes = [
-    { at_ms = 2000, var = "emu_mod_slot0", value = 1 },
-    { at_ms = 4300, var = "emu_mod_slot1", value = 2 },
-    { at_ms = 6600, var = "emu_mod_slot0", value = 15 },
-    { at_ms = 8900, var = "emu_mod_fault", value = 4 },
-    { at_ms = 11200, var = "emu_mod_fault", value = 0 },
-    { at_ms = 13500, var = "emu_mod_slot1", value = 21 },
-    { at_ms = 15800, var = "emu_nfc_fault", value = 1 },
-    { at_ms = 18100, var = "emu_mod_slot0", value = 2 },
-    { at_ms = 20400, var = "emu_nfc_fault", value = 0 },
-    { at_ms = 22700, var = "emu_mod_slot0", value = 0 },
-    { at_ms = 25000, var = "emu_mod_slot1", value = 0 },
-    { at_ms = 27300, var = "emu_mod_slot0", value = 1 },
-    { at_ms = 29600, var = "emu_mod_slot1", value = 2 },
-    { at_ms = 31900, var = "emu_mod_slot0", value = 15 },
-    { at_ms = 34200, var = "emu_mod_fault", value = 4 },
-    { at_ms = 36500, var = "emu_mod_fault", value = 0 },
-    { at_ms = 38800, var = "emu_mod_slot1", value = 21 },
-    { at_ms = 41100, var = "emu_nfc_fault", value = 1 },
-    { at_ms = 43400, var = "emu_mod_slot0", value = 2 },
-    { at_ms = 45700, var = "emu_nfc_fault", value = 0 },
-    { at_ms = 48000, var = "emu_mod_slot0", value = 0 },
-    { at_ms = 50300, var = "emu_mod_slot1", value = 0 },
+    { at_ms = 2300, var = "emu_mod_slot0", value = 1 },
+    { at_ms = 4600, var = "emu_mod_slot1", value = 2 },
+    { at_ms = 6900, var = "emu_mod_slot0", value = 15 },
+    { at_ms = 9200, var = "emu_mod_fault", value = 4 },
+    { at_ms = 11500, var = "emu_mod_fault", value = 0 },
+    { at_ms = 13800, var = "emu_mod_slot1", value = 21 },
+    { at_ms = 16100, var = "emu_nfc_fault", value = 1 },
+    { at_ms = 18400, var = "emu_mod_slot0", value = 2 },
+    { at_ms = 20700, var = "emu_nfc_fault", value = 0 },
+    { at_ms = 23000, var = "emu_mod_slot0", value = 0 },
+    { at_ms = 25300, var = "emu_mod_slot1", value = 0 },
+    { at_ms = 27600, var = "emu_mod_slot0", value = 1 },
+    { at_ms = 29900, var = "emu_mod_slot1", value = 2 },
+    { at_ms = 32200, var = "emu_mod_slot0", value = 15 },
+    { at_ms = 34500, var = "emu_mod_fault", value = 4 },
+    { at_ms = 36800, var = "emu_mod_fault", value = 0 },
+    { at_ms = 39100, var = "emu_mod_slot1", value = 21 },
+    { at_ms = 41400, var = "emu_nfc_fault", value = 1 },
+    { at_ms = 43700, var = "emu_mod_slot0", value = 2 },
+    { at_ms = 46000, var = "emu_nfc_fault", value = 0 },
+    { at_ms = 48300, var = "emu_mod_slot0", value = 0 },
+    { at_ms = 50600, var = "emu_mod_slot1", value = 0 },
 ]
 presses = [
-    { key = "UP", at_ms = 400, hold_ms = 60 },   # Storage
-    { key = "UP", at_ms = 550, hold_ms = 60 },   # Settings
-    { key = "UP", at_ms = 700, hold_ms = 60 },   # Modules
-    { key = "OK", at_ms = 950, hold_ms = 60 },   # the inspector follows every change
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "DOWN", at_ms = 880, hold_ms = 35 },
+    { key = "DOWN", at_ms = 940, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1060, hold_ms = 35 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },  # open Modules
     { key = "DOWN", at_ms = 1300, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1500, hold_ms = 60 }, # Slot 0
-    { key = "OK", at_ms = 1800, hold_ms = 60 },   # its details
-    { key = "BACK", at_ms = 54000, hold_ms = 60 },
-    { key = "BACK", at_ms = 54500, hold_ms = 60 },
-    { key = "UP", at_ms = 54800, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way up
-    { key = "UP", at_ms = 55100, hold_ms = 60 },  # UART (AKN-0705): crossed on the way up
-    { key = "UP", at_ms = 55500, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 55900, hold_ms = 60 },  # NFC
-    { key = "OK", at_ms = 56200, hold_ms = 60 },
-    { key = "BACK", at_ms = 58000, hold_ms = 60 },
-    { key = "DOWN", at_ms = 58300, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
-    { key = "DOWN", at_ms = 58600, hold_ms = 60 },  # UART (AKN-0705): crossed on the way down
-    { key = "DOWN", at_ms = 58900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way down
-    { key = "DOWN", at_ms = 59300, hold_ms = 60 }, # Modules
-    { key = "DOWN", at_ms = 59500, hold_ms = 60 }, # Settings
-    { key = "DOWN", at_ms = 59700, hold_ms = 60 }, # Storage
-    { key = "DOWN", at_ms = 59900, hold_ms = 60 }, # wraps to About
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # Slot 0
+    { key = "OK", at_ms = 1800, hold_ms = 60 },  # its details
+    { key = "BACK", at_ms = 54300, hold_ms = 60 },
+    { key = "BACK", at_ms = 54600, hold_ms = 60 },
+    { key = "UP", at_ms = 54900, hold_ms = 60 },
+    { key = "UP", at_ms = 55100, hold_ms = 60 },
+    { key = "UP", at_ms = 55300, hold_ms = 60 },
+    { key = "UP", at_ms = 55500, hold_ms = 60 },
+    { key = "UP", at_ms = 55700, hold_ms = 60 },
+    { key = "UP", at_ms = 55900, hold_ms = 60 },
+    { key = "OK", at_ms = 56500, hold_ms = 60 },  # open NFC
+    { key = "BACK", at_ms = 58300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 58600, hold_ms = 60 },  # SPI (AKN-0706): crossed on the way down
+    { key = "DOWN", at_ms = 58900, hold_ms = 60 },  # UART (AKN-0705): crossed on the way down
+    { key = "DOWN", at_ms = 59200, hold_ms = 60 },  # WiFi/BLE (AKN-1007): crossed on the way down
+    { key = "DOWN", at_ms = 59600, hold_ms = 60 },  # Modules
+    { key = "DOWN", at_ms = 59800, hold_ms = 60 },  # Settings
+    { key = "DOWN", at_ms = 60000, hold_ms = 60 },  # Storage
+    { key = "DOWN", at_ms = 60200, hold_ms = 60 },  # wraps to About
 ]
 expect = [
     "app: start modules",

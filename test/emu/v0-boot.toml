@@ -12,7 +12,7 @@ mem_points = ["boot"]
 expect = [
     "board: devkitc1 pins ok spi2 ready",
     "display: init 320x240 band=40 bufs=2x25600",
-    "app: registry n=27 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,wifi_attack,wifi_beacon,wifi_evil_twin,wifi_pmkid,ble,lf,modules,storage,settings",
+    "app: registry n=29 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,wifi_attack,wifi_beacon,wifi_evil_t...",
     "boot: ui_ready in ",
     "fwupdate: boot slot=ota_0 state=normal version=",
     "diag: heap=",

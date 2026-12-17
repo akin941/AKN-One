@@ -22,12 +22,13 @@ pokes = [
     { at_ms = 13300, var = "emu_sg_level", value = -40 },   # back to -40 for the sweep
 ]
 presses = [
-    { key = "UP", at_ms = 5300, hold_ms = 60 },     # Storage
-    { key = "UP", at_ms = 5500, hold_ms = 60 },     # Settings
-    { key = "UP", at_ms = 5700, hold_ms = 60 },     # Modules
-    { key = "UP", at_ms = 5900, hold_ms = 60 },  # WiFi/BLE (AKN-1007): the new row, between Modules and UART
-    { key = "UP", at_ms = 6100, hold_ms = 60 },  # UART (AKN-0705): the new row, between Sub-GHz and Modules
-    { key = "UP", at_ms = 6300, hold_ms = 60 },     # Sub-GHz (Lab: IR 13, NFC 14 dimmed here, Sub-GHz 15)
+    { key = "UP", at_ms = 5300, hold_ms = 60 },
+    { key = "UP", at_ms = 5420, hold_ms = 60 },
+    { key = "UP", at_ms = 5540, hold_ms = 60 },
+    { key = "UP", at_ms = 5660, hold_ms = 60 },
+    { key = "UP", at_ms = 5780, hold_ms = 60 },
+    { key = "UP", at_ms = 5900, hold_ms = 60 },
+    { key = "UP", at_ms = 6020, hold_ms = 60 },
     { key = "OK", at_ms = 6700, hold_ms = 60 },
     { key = "OK", at_ms = 7400, hold_ms = 60 },     # RSSI meter
     { key = "BACK", at_ms = 12900, hold_ms = 60 },  # meter -> home
@@ -39,7 +40,7 @@ presses = [
 expect = [
     "subghz: cc1101 version 0x14",
     "module: caps 0x00000027",
-    'menu: sel=21 "Sub-GHz"',
+    'menu: sel=29 "Sub-GHz"',
     "app: start subghz",
     "subghz: meter 433.920 MHz",
     "subghz: rssi -40 dBm",

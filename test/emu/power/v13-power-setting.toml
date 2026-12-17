@@ -8,15 +8,26 @@ heap_min = 200000
 mem_min = 200000
 mem_points = ["boot"]
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },  # from About, wrap to Storage
-    { key = "UP", at_ms = 650, hold_ms = 60 },  # Settings
-    { key = "OK", at_ms = 850, hold_ms = 60 },  # open Settings
-    { key = "DOWN", at_ms = 1150, hold_ms = 60 },  # Volume
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },  # Key repeat
-    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Log level
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Screen off
-    { key = "LEFT", at_ms = 1750, hold_ms = 60 },  # 2 min -> 1 min
-    { key = "BACK", at_ms = 2050, hold_ms = 60 },  # leave: committed
+    { key = "DOWN", at_ms = 400, hold_ms = 35 },
+    { key = "DOWN", at_ms = 460, hold_ms = 35 },
+    { key = "DOWN", at_ms = 520, hold_ms = 35 },
+    { key = "DOWN", at_ms = 580, hold_ms = 35 },
+    { key = "DOWN", at_ms = 640, hold_ms = 35 },
+    { key = "DOWN", at_ms = 700, hold_ms = 35 },
+    { key = "DOWN", at_ms = 760, hold_ms = 35 },
+    { key = "DOWN", at_ms = 820, hold_ms = 35 },
+    { key = "DOWN", at_ms = 880, hold_ms = 35 },
+    { key = "DOWN", at_ms = 940, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1060, hold_ms = 35 },
+    { key = "DOWN", at_ms = 1120, hold_ms = 35 },
+    { key = "OK", at_ms = 1250, hold_ms = 60 },  # open Settings
+    { key = "DOWN", at_ms = 1550, hold_ms = 60 },  # Volume
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },  # Key repeat
+    { key = "DOWN", at_ms = 1850, hold_ms = 60 },  # Log level
+    { key = "DOWN", at_ms = 2000, hold_ms = 60 },  # Screen off
+    { key = "LEFT", at_ms = 2150, hold_ms = 60 },  # 2 min -> 1 min
+    { key = "BACK", at_ms = 2450, hold_ms = 60 },  # leave: committed
     { key = "UP", at_ms = 67350, hold_ms = 60 },  # dark screen: consumed
     { key = "OK", at_ms = 68850, hold_ms = 60 },  # open Settings again (the selection stayed on Settings)
     { key = "DOWN", at_ms = 69150, hold_ms = 60 },  # Volume
@@ -28,7 +39,7 @@ presses = [
 ]
 expect = [
     "power: screen off after 2 min",
-    'menu: sel=33 "Settings"',
+    'menu: sel=21 "Settings"',
     "app: start settings",
     'menu: sel=4 "Screen off"',
     "settings: scroff=1",

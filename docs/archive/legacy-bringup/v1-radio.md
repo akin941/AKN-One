@@ -5,7 +5,7 @@
 These are the physical half of ROADMAP "V2 — Wi-Fi / BLE analysis" exit 5, carried to the V1
 prototype by ADR-0031 §7 and listed as ROADMAP V1 exit 14. **Nothing here has been done.**
 
-The V2 Wi-Fi/BLE family is complete as *software / emulator verified*. The evidence for that is
+The V2 Wi-Fi/BLE software/emulator checks are **HOST_VERIFIED / EMU_VERIFIED**; physical checks remain **HIL_OPEN**. The evidence for that is
 host vectors for the 802.11 and BLE advertising dissectors, the survey, the capture record and
 the survey file; the production image built with both radio stacks linked and booting in
 esp-emu with ≥ 200 000 B of internal RAM; and the whole app path (open, scan, lists, detail,

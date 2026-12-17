@@ -1,0 +1,25 @@
+# AKN-0020 V1 smoke on the LF test image: the RFID/1-Wire app opens and leaves
+# cleanly once the fake LF module descriptor is fitted in slot 0.
+name = "emu-v1-smoke-lf"
+image = "lf"
+end_ms = 6000
+heap_min = 200000
+pokes = [
+    { at_ms = 300, var = "emu_mod_slot0", value = 35 },
+]
+presses = [
+    { key = "DOWN", at_ms = 1500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1650, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1950, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2250, hold_ms = 60 },  # RFID/1-Wire (row 10)
+    { key = "OK", at_ms = 2700, hold_ms = 60 },
+    { key = "BACK", at_ms = 4500, hold_ms = 60 },
+]
+expect = [
+    'menu: sel=10 "RFID/1-Wire"',
+    "app: start lf",
+    "app: stop lf",
+]
+forbid = ["panic", "app: fault", "task_wdt"]

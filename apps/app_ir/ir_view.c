@@ -84,7 +84,8 @@ static const char *learn_value(void)
 
 const ui_menu_item_t *irview_items(size_t *count)
 {
-    s_items[ROW_LEARN] = (ui_menu_item_t){.label = "Learn"};
+    s_items[ROW_LEARN] =
+        (ui_menu_item_t){.label = s_learn == LEARN_LISTENING ? "Stop learn" : "Learn"};
     s_items[ROW_SAVE_LAST] = (ui_menu_item_t){.label = "Save last"};
     s_items[ROW_SAVE_AS] = (ui_menu_item_t){.label = "Save as..."};
     s_items[ROW_BROWSE] = (ui_menu_item_t){.label = "Browse saved"};

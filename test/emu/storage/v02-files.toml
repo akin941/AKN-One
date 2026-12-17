@@ -7,15 +7,26 @@
 # exit 2, software half (AKN-0207 adds input during the write).
 name = "emu-v02-files"
 image = "storage"
-end_ms = 14200
+end_ms = 14550
 heap_min = 200000
 presses = [
-    { key = "UP", at_ms = 500, hold_ms = 60 },
-    { key = "OK", at_ms = 800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
-    { key = "OK", at_ms = 1600, hold_ms = 60 },
-    { key = "OK", at_ms = 8200, hold_ms = 60 },
+    { key = "UP", at_ms = 400, hold_ms = 35 },
+    { key = "UP", at_ms = 460, hold_ms = 35 },
+    { key = "UP", at_ms = 520, hold_ms = 35 },
+    { key = "UP", at_ms = 580, hold_ms = 35 },
+    { key = "UP", at_ms = 640, hold_ms = 35 },
+    { key = "UP", at_ms = 700, hold_ms = 35 },
+    { key = "UP", at_ms = 760, hold_ms = 35 },
+    { key = "UP", at_ms = 820, hold_ms = 35 },
+    { key = "UP", at_ms = 880, hold_ms = 35 },
+    { key = "UP", at_ms = 940, hold_ms = 35 },
+    { key = "UP", at_ms = 1000, hold_ms = 35 },
+    { key = "UP", at_ms = 1060, hold_ms = 35 },
+    { key = "OK", at_ms = 1150, hold_ms = 60 },  # open Storage
+    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Mount
+    { key = "DOWN", at_ms = 1650, hold_ms = 60 },  # Write test
+    { key = "OK", at_ms = 1950, hold_ms = 60 },  # write test 1
+    { key = "OK", at_ms = 8550, hold_ms = 60 },  # write test 2
 ]
 expect = [
     "storage: mounted emu-flashfat",

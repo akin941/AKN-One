@@ -79,7 +79,7 @@ static void test_the_launcher_and_the_status_bar(void)
     ui_port_narrow_assert_inside(s, true);
     title_is(s, "AKN ONE");
     ui_port_narrow_assert_text(s, &gfx_font_mono16, AKN_THEME_TEXT_X,
-                               AKN_THEME_STATUSBAR_H + AKN_THEME_ROW_TEXT_Y, "Tests",
+                               AKN_THEME_STATUSBAR_H + AKN_THEME_ROW_TEXT_Y, "Developer",
                                AKN_THEME_ACCENT, AKN_THEME_BG);
     ui_port_narrow_assert_row(s, 1, ICON_LABEL_X, "App Test", NULL, true, false);
     ui_port_narrow_assert_row(s, 2, ICON_LABEL_X, "Buzzer Test", NULL, false, false);
