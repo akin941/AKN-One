@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates docs/bringup/kit/assembly.html, the stage-by-stage breadboard assembly guide
+"""Generates docs/archive/legacy-bringup/kit/assembly.html, the stage-by-stage breadboard assembly guide
 (AKN-1606, ADR-0045).
 
 Every figure and every numbered step comes from the one element list below, so a picture and
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "docs" / "bringup" / "kit" / "assembly.html"
+OUT = REPO / "docs" / "archive" / "legacy-bringup" / "kit" / "assembly.html"
 BOARD_SRC = REPO / "components" / "akn_board" / "board_devkitc1_kit.c"
 
 # ---------------------------------------------------------------------------------------------

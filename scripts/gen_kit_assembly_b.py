@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates docs/bringup/kit/assembly-b.html, the second assembly route (AKN-1608).
+"""Generates docs/archive/legacy-bringup/kit/assembly-b.html, the second assembly route (AKN-1608).
 
 Route B puts everything on the 830-point board: ESP32, display and six buttons, then the
 optional status LED, buzzer, SPI junction and IR LED in columns 31-38; SD, RC522 and the IR
@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_kit_assembly as g  # noqa: E402
 
-OUT = g.REPO / "docs" / "bringup" / "kit" / "assembly-b.html"
+OUT = g.REPO / "docs" / "archive" / "legacy-bringup" / "kit" / "assembly-b.html"
 GPIO, KEYS, J1, J3 = g.GPIO, g.KEYS, g.J1, g.J3
 RED, BLK, ORG, YEL, PUR, GRN = g.RED, g.BLK, g.ORG, "#e6a700", "#7b1fa2", "#2e7d32"
 TEAL, PINK, BRN = "#00897b", "#c2185b", "#6d4c41"

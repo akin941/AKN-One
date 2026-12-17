@@ -1,6 +1,8 @@
 # --- Build / generated ------------------------------------------------------
 build/
 build-host/
+sdkconfig
+managed_components/
 BUILD/
 *.o
 *.elf

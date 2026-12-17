@@ -1,11 +1,11 @@
-"""Unit tests for scripts/check_radio_rx.py (AKN-1009). Run: python3 -m unittest -s scripts."""
+"""Unit tests for scripts/check_radio_policy.py (AKN-0001 AC 4). Run: python3 -m unittest scripts/test_check_radio_policy.py"""
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_radio_rx as crx  # noqa: E402
+import check_radio_policy as crp  # noqa: E402
 
 WIFI_OK = """
 static void up(void)
@@ -23,6 +23,17 @@ static void scan(void)
     (void)ble_gap_disc(0, 0, &params, cb, NULL);
 }
 """
+WIFI_ATTACK_OK = """
+void tx(const uint8_t *f, size_t n)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+}
+"""
+WIFI_ATTACK_CORE_OK = """
+#include <stdint.h>
+size_t dot11_mgmt_build(void) { return 24u; }
+"""
 
 
 class Tree:
@@ -31,6 +42,8 @@ class Tree:
         self.root = Path(self.tmp.name)
         self.put("components/akn_wifi_transport/wifi_transport.c", WIFI_OK)
         self.put("components/akn_ble_transport/ble_transport.c", BLE_OK)
+        self.put("components/akn_wifi_attack/port/wifi_attack_port.c", WIFI_ATTACK_OK)
+        self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
 
     def put(self, rel, text):
         p = self.root / rel
@@ -38,37 +51,48 @@ class Tree:
         p.write_text(text)
 
     def findings(self):
-        return crx.check(self.root)
+        return crp.check(self.root)
 
 
-class CheckRadioRx(unittest.TestCase):
+class CheckRadioPolicy(unittest.TestCase):
     def setUp(self):
         self.t = Tree()
 
     def tearDown(self):
         self.t.tmp.cleanup()
 
-    def test_receive_only_tree_passes(self):
+    def test_policy_tree_passes(self):
         self.assertEqual(self.t.findings(), [])
 
     def test_real_tree_passes(self):
         root = Path(__file__).resolve().parent.parent
-        self.assertEqual(crx.check(root), [])
+        self.assertEqual(crp.check(root), [])
 
-    def test_raw_80211_tx_refused(self):
+    def test_raw_80211_tx_refused_in_receive_transport(self):
         self.t.put("components/akn_wifi_transport/extra.c",
                    "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, false); }\n")
         self.assertTrue(any("esp_wifi_80211_tx" in f for f in self.t.findings()))
 
-    def test_ble_advertising_refused(self):
+    def test_raw_80211_tx_refused_outside_attack_port(self):
+        self.t.put("apps/app_x/app.c",
+                   "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, false); }\n")
+        self.assertTrue(any("outside components/akn_wifi_attack" in f
+                            for f in self.t.findings()))
+
+    def test_ble_advertising_refused_in_scan_transport(self):
         self.t.put("components/akn_ble_transport/adv.c",
                    "void f(void) { ble_gap_adv_start(0, NULL, 0, &p, cb, NULL); }\n")
         self.assertTrue(any("ble_gap_adv_start" in f for f in self.t.findings()))
 
+    def test_ble_advertising_allowed_in_ble_attack_port(self):
+        self.t.put("components/akn_ble_attack/port/ble_attack_port.c",
+                   "void f(void) { ble_gap_adv_start(0, NULL, 0, &p, cb, NULL); }\n")
+        self.assertEqual(self.t.findings(), [])
+
     def test_unlisted_radio_call_refused(self):
         self.t.put("components/akn_wifi_transport/x.c",
                    "void f(void) { esp_wifi_set_max_tx_power(80); }\n")
-        self.assertTrue(any("not on the receive-only list" in f for f in self.t.findings()))
+        self.assertTrue(any("not on the radio policy list" in f for f in self.t.findings()))
 
     def test_allowed_call_outside_its_transport_refused(self):
         self.t.put("apps/app_wifi/app.c", "void f(void) { esp_wifi_set_channel(6, 0); }\n")
@@ -89,20 +113,26 @@ class CheckRadioRx(unittest.TestCase):
         self.assertTrue(any("not passive" in f for f in found))
         self.assertTrue(any("active discovery" in f for f in found))
 
-    def test_send_verbs_with_deauth_or_beacon_refused(self):
-        for ident in ("send_deauth", "wifi_beacon_spam", "deauth_flood", "tx_beacon",
-                      "probe_inject", "ble_jammer"):
-            with self.subTest(ident=ident):
-                t = Tree()
-                t.put("apps/app_x/x.c", f"void {ident}(void) {{ }}\n")
-                self.assertTrue(any(ident in f for f in t.findings()), ident)
-                t.tmp.cleanup()
+    def test_pure_attack_core_must_not_include_esp_headers(self):
+        self.t.put("components/akn_wifi_attack/dot11_mgmt.c",
+                   '#include "esp_wifi.h"\nsize_t dot11_mgmt_build(void) { return 0u; }\n')
+        self.assertTrue(any("ESP-IDF header" in f for f in self.t.findings()))
 
-    def test_dissector_constants_and_comments_are_not_findings(self):
-        self.t.put("components/akn_wifi/include/dot11_frame.h",
-                   "#define DOT11_MGMT_DEAUTH 12u\n#define DOT11_MGMT_DISASSOC 10u\n"
-                   "/* no deauth, no esp_wifi_80211_tx(), no ble_gap_adv_start() */\n"
-                   "static const char *k = \"send_deauth esp_now_send(\";\n")
+    def test_pure_attack_core_must_not_call_radio(self):
+        self.t.put("components/akn_wifi_attack/dot11_mgmt.c",
+                   "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, true); }\n")
+        self.assertTrue(any("pure attack core calls radio API" in f for f in self.t.findings()))
+
+    def test_frame_builder_must_not_name_key_material(self):
+        self.t.put("components/akn_wifi_attack/dot11_mgmt.c",
+                   "uint8_t eapol_frame[64];\nsize_t dot11_mgmt_build(void) { return 0u; }\n")
+        self.assertTrue(any("key material" in f for f in self.t.findings()))
+
+    def test_comments_and_strings_are_not_findings(self):
+        self.t.put("components/akn_wifi_attack/dot11_mgmt.c",
+                   "/* no esp_wifi_80211_tx(), no ble_gap_adv_start() */\n"
+                   "static const char *k = \"send_deauth esp_now_send(\";\n"
+                   "#include <stdint.h>\nsize_t dot11_mgmt_build(void) { return 0u; }\n")
         self.assertEqual(self.t.findings(), [])
 
     def test_transport_header_send_path_refused(self):
@@ -115,9 +145,9 @@ class CheckRadioRx(unittest.TestCase):
         self.assertTrue(any("ble_transport.c: missing" in f for f in self.t.findings()))
 
     def test_main_exit_codes(self):
-        self.assertEqual(crx.main(["--root", str(self.t.root)]), 0)
+        self.assertEqual(crp.main(["--root", str(self.t.root)]), 0)
         self.t.put("main/x.c", "void f(void) { esp_now_init(); }\n")
-        self.assertEqual(crx.main(["--root", str(self.t.root)]), 1)
+        self.assertEqual(crp.main(["--root", str(self.t.root)]), 1)
 
 
 if __name__ == "__main__":

@@ -17,9 +17,9 @@ inventory only ([Baslangıc.md](Baslangıc.md) §3).
 
 ### AKN-0001 — Wi-Fi attack infrastructure (existing skeleton)
 
-**Status.** IN PROGRESS — pure frame builder and radio port skeleton committed; verify and complete ACs.
+**Status.** HOST_VERIFIED — spec-correct 24-octet frame builder (deauth/disassoc/probe), radio port with esp_wifi_80211_tx + monitor/channel, host byte vectors green, radio policy check (ADR-0049, `scripts/check_radio_policy.py`) green; HIL on the real radio belongs to AKN-0006.
 **Goal.** Provide the shared Wi-Fi attack foundation: pure 802.11 management-frame construction and a thin ESP32-S3 radio port for monitor/promiscuous receive and frame transmission.
-**Files.** existing `wifi_attack` component: `core` frame builder (`dot11_mgmt.c`, public header), `port/wifi_attack_port.c`; host test `test_dot11_mgmt.c`; ADR; `scripts/check_radio_rx.py` update.
+**Files.** existing `wifi_attack` component: `core` frame builder (`dot11_mgmt.c`, public header), `port/wifi_attack_port.c`; host test `test_dot11_mgmt.c`; ADR-0049; `scripts/check_radio_policy.py` (replaces `check_radio_rx.py`).
 **Deps.** none.
 **AC.**
 1. Pure builder builds valid deauth, disassoc, probe request/response frames with correct MAC addresses, frame control, reason/status code and IEs; host byte-level vectors pass.

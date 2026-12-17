@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""
+check_radio_policy.py — the AKN ONE V1 radio policy: receive-only transports, TX only in
+attack ports (AKN-0001 AC 4, docs/SECURITY_SCOPE.md §3, ADR-0049).
+
+Replaces the previous "receive-only by construction" lock (check_radio_rx.py), which refused
+every transmit primitive in the tree. The policy is:
+
+  * Receive transports stay receive-only: components/akn_wifi_transport and
+    components/akn_ble_transport may call only their receive-side call set; the BLE
+    discovery stays passive (`params.passive = 1`) and the Wi-Fi transport stays in
+    `WIFI_MODE_NULL` (a promiscuous receiver, no station and no access point).
+  * Transmit-capable attack ports: components/akn_wifi_attack and components/akn_ble_attack
+    may call the radio TX/control primitives on the TX_CALLS list, and only there. The raw
+    802.11 transmit call (`esp_wifi_80211_tx`) and the BLE advertising calls are allowed in
+    those attack ports alone; anywhere else they are findings.
+  * Pure attack cores (an attack component outside its `port/` directory) must stay free of
+    ESP-IDF headers and radio calls: they build bytes and nothing else.
+  * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
+    carries 802.11 fields, never key material.
+  * Every radio call outside the lists is a finding; every unlisted call must be added here
+    with the ADR that permits it in the same change.
+
+Standard library only.
+
+Usage:  scripts/check_radio_policy.py [--root DIR]
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+WIFI_RX = "components/akn_wifi_transport"
+BLE_RX = "components/akn_ble_transport"
+ATTACK_DIRS = ("components/akn_wifi_attack", "components/akn_ble_attack")
+
+# Receive-side call set: name -> transport directory it may live in.
+RX_CALLS = {
+    "esp_wifi_init": WIFI_RX,
+    "esp_wifi_deinit": WIFI_RX,
+    "esp_wifi_set_storage": WIFI_RX,  # RAM only: nothing is written to NVS
+    "esp_wifi_set_mode": WIFI_RX,  # WIFI_MODE_NULL only (checked below)
+    "esp_wifi_start": WIFI_RX,
+    "esp_wifi_stop": WIFI_RX,
+    "esp_wifi_set_channel": WIFI_RX,  # the receiver's channel hop
+    "esp_wifi_set_promiscuous": WIFI_RX,
+    "esp_wifi_set_promiscuous_rx_cb": WIFI_RX,
+    "esp_wifi_set_promiscuous_filter": WIFI_RX,
+    "ble_gap_disc": BLE_RX,  # passive discovery (checked below)
+    "ble_gap_disc_cancel": BLE_RX,
+}
+
+# Transmit-capable call set: name -> attack component that may call it.
+TX_CALLS = {
+    # Wi-Fi attack port (AKN-0001, AKN-0006, AKN-0007, AKN-0008, AKN-0009)
+    "esp_wifi_80211_tx": ATTACK_DIRS[0],
+    "esp_wifi_init": ATTACK_DIRS[0],
+    "esp_wifi_deinit": ATTACK_DIRS[0],
+    "esp_wifi_set_storage": ATTACK_DIRS[0],
+    "esp_wifi_set_mode": ATTACK_DIRS[0],
+    "esp_wifi_start": ATTACK_DIRS[0],
+    "esp_wifi_stop": ATTACK_DIRS[0],
+    "esp_wifi_set_channel": ATTACK_DIRS[0],
+    "esp_wifi_set_promiscuous": ATTACK_DIRS[0],
+    "esp_wifi_set_promiscuous_rx_cb": ATTACK_DIRS[0],
+    "esp_wifi_set_promiscuous_filter": ATTACK_DIRS[0],
+    # BLE attack port (AKN-0010)
+    "ble_gap_adv_start": ATTACK_DIRS[1],
+    "ble_gap_adv_stop": ATTACK_DIRS[1],
+    "ble_gap_adv_active": ATTACK_DIRS[1],
+}
+
+RADIO_CALL = re.compile(
+    r"\b((?:esp_wifi|esp_now|ble_gap|ble_gattc|ble_gatts|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
+)
+
+# Primitives that must never appear in a receive transport.
+RX_FORBIDDEN = re.compile(
+    r"\b("
+    r"esp_wifi_80211_tx|esp_now_[A-Za-z0-9_]+|"
+    r"ble_gap_adv_[A-Za-z0-9_]+|ble_gap_ext_adv_[A-Za-z0-9_]+|ble_gap_connect|"
+    r"ble_gap_ext_connect|ble_gattc_[A-Za-z0-9_]+|ble_gatts_[A-Za-z0-9_]+|"
+    r"WIFI_MODE_AP|WIFI_MODE_STA|WIFI_MODE_APSTA|WIFI_MODE_NAN"
+    r")\b",
+    re.IGNORECASE,
+)
+
+ESP_HEADER = re.compile(r"^\s*#\s*include\s*[<\"](?:esp_|freertos/|driver/|soc/|hal/|nvs|rom/)")
+
+KEY_MATERIAL = re.compile(
+    r"\b[A-Za-z0-9_]*(?:eapol|pmkid|wpa_psk|passphrase|password)[A-Za-z0-9_]*\b", re.IGNORECASE
+)
+
+SEND_NAME = re.compile(r"\b(akn_(?:wifi|ble)_transport_[A-Za-z0-9_]*(?:tx|send|inject|transmit|"
+                       r"adv|beacon|write)[A-Za-z0-9_]*)\s*\(")
+
+COMMENT_OR_STRING = re.compile(
+    r"//[^\n]*|/\*.*?\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", re.DOTALL
+)
+
+
+def strip(text):
+    """Blank comments and string/char literals, keeping line numbers."""
+    return COMMENT_OR_STRING.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def line_of(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def sources(root):
+    for top in ("components", "apps", "main"):
+        base = root / top
+        if base.is_dir():
+            for p in sorted(base.rglob("*")):
+                if p.suffix in (".c", ".h") and p.is_file():
+                    yield p
+
+
+def in_dir(rel, d):
+    return rel == d or rel.startswith(d + "/")
+
+
+def is_attack_core(rel):
+    return any(in_dir(rel, d) and "/port/" not in rel for d in ATTACK_DIRS)
+
+
+def check(root):
+    """Return a list of findings (strings); empty means the tree follows the radio policy."""
+    findings = []
+    for path in sources(root):
+        rel = path.relative_to(root).as_posix()
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        code = strip(raw)
+
+        rx_dir = any(in_dir(rel, d) for d in (WIFI_RX, BLE_RX))
+        if rx_dir:
+            for m in RX_FORBIDDEN.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: forbidden transmit primitive "
+                                f"'{m.group(1)}' in a receive-only transport")
+
+        if is_attack_core(rel):
+            for m in ESP_HEADER.finditer(raw):
+                findings.append(f"{rel}:{line_of(raw, m.start())}: pure attack core includes an "
+                                f"ESP-IDF header")
+            for m in RADIO_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure attack core calls radio "
+                                f"API '{m.group(1)}' (radio calls belong in port/)")
+            if "dot11" in path.name or "beacon" in path.name:
+                for m in KEY_MATERIAL.finditer(code):
+                    findings.append(f"{rel}:{line_of(code, m.start())}: frame builder names key "
+                                    f"material '{m.group(0)}'")
+
+        for m in RADIO_CALL.finditer(code):
+            name = m.group(1)
+            where = f"{rel}:{line_of(code, m.start())}"
+            if rx_dir and RX_FORBIDDEN.fullmatch(name):
+                continue  # already reported above
+            ok_rx = name in RX_CALLS and in_dir(rel, RX_CALLS[name])
+            ok_tx = name in TX_CALLS and in_dir(rel, TX_CALLS[name])
+            if ok_rx or ok_tx:
+                continue
+            if name in RX_CALLS:
+                findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
+            elif name in TX_CALLS:
+                findings.append(f"{where}: transmit call '{name}' outside {TX_CALLS[name]}")
+            else:
+                findings.append(f"{where}: radio call '{name}' is not on the radio policy list")
+
+        if rel.startswith((WIFI_RX + "/include/", BLE_RX + "/include/")):
+            for m in SEND_NAME.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: transport API "
+                                f"'{m.group(1)}' names a send path")
+
+    wifi = root / WIFI_RX / "wifi_transport.c"
+    ble = root / BLE_RX / "ble_transport.c"
+    if wifi.is_file():
+        code = strip(wifi.read_text(encoding="utf-8"))
+        modes = re.findall(r"esp_wifi_set_mode\s*\(\s*([A-Za-z0-9_]+)\s*\)", code)
+        if not modes or any(m != "WIFI_MODE_NULL" for m in modes):
+            findings.append(f"{WIFI_RX}/wifi_transport.c: esp_wifi_set_mode must be "
+                            f"WIFI_MODE_NULL only (found {modes or 'none'})")
+    else:
+        findings.append(f"{WIFI_RX}/wifi_transport.c: missing")
+    if ble.is_file():
+        code = strip(ble.read_text(encoding="utf-8"))
+        if not re.search(r"\.passive\s*=\s*1\s*;", code):
+            findings.append(f"{BLE_RX}/ble_transport.c: the discovery is not passive "
+                            f"(params.passive = 1)")
+        if re.search(r"\.passive\s*=\s*0\s*;", code):
+            findings.append(f"{BLE_RX}/ble_transport.c: an active discovery (passive = 0)")
+    else:
+        findings.append(f"{BLE_RX}/ble_transport.c: missing")
+    return findings
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    args = ap.parse_args(argv)
+    findings = check(Path(args.root))
+    if findings:
+        print("Radio policy violated (AKN-0001 AC 4, SECURITY_SCOPE §3):", file=sys.stderr)
+        for f in findings:
+            print("  " + f, file=sys.stderr)
+        return 1
+    print(f"OK: radio policy ({len(RX_CALLS)} receive calls in their transports, "
+          f"{len(TX_CALLS)} transmit calls in the attack ports only).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

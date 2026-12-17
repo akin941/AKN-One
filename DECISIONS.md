@@ -3946,3 +3946,38 @@ design.
 
 **Revisit trigger:** a Faz 1–3 ADR is written and accepted (it supersedes the matching deferral
 here), or the owner changes the chosen scope.
+
+
+## ADR-0049 — V1 radio policy: receive transports stay receive-only, transmit lives in attack ports
+
+**Status.** Accepted (AKN-0001 AC 4). Supersedes ADR-0027 decision 3 ("radios stay receive-only
+by construction") and replaces the `scripts/check_radio_rx.py` lock with
+`scripts/check_radio_policy.py`.
+
+**Context.** ADR-0048 opened the attack-oriented direction. The V1 feature set (deauth, beacon
+spam, evil twin, PMKID capture, BLE advertising spam, RC522 MIFARE Classic authentication) needs
+transmit primitives that the previous receive-only gate refused everywhere. Locking them out
+globally is now wrong; leaving them uncontrolled is also wrong.
+
+**Decision.**
+1. The receive transports (`components/akn_wifi_transport`, `components/akn_ble_transport`) stay
+   receive-only: their call set is unchanged, the BLE discovery stays passive
+   (`params.passive = 1`) and the Wi-Fi transport stays in `WIFI_MODE_NULL`.
+2. Transmit-capable calls (`esp_wifi_80211_tx`, the Wi-Fi radio control calls and the BLE
+   advertising calls) are allowed only inside the attack components
+   (`components/akn_wifi_attack`, `components/akn_ble_attack`), in their `port/` layer.
+3. The pure cores of the attack components stay pure: no ESP-IDF header, no radio call; frame
+   builders never name EAPOL/PMKID/passphrase-class key material.
+4. `scripts/check_radio_policy.py` enforces all of the above on every CI run (replacing
+   `check_radio_rx.py`); a new radio call is added to its lists in the same change as the ADR
+   that permits it.
+5. Every attack app keeps the SECURITY_SCOPE §8 rules: explicit target, explicit confirmation,
+   bounded duration, immediate stop, no hidden background continuation.
+
+**Consequences.** The V1 Wi-Fi/BLE attack features can be implemented without weakening the
+receive-only guarantees of the survey and scanner paths. The radio does not become generally
+writable: only the attack ports may transmit, and they are covered by their own tests and the
+policy check.
+
+**Revisit trigger.** A component outside the attack directories needs a transmit call, or a V2
+companion radio changes the policy.

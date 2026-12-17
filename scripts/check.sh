@@ -121,11 +121,12 @@ check "ota-adapter-only" bash -c '
         = "components/akn_fwupdate/akn_fwupdate.c"
 '
 
-# --- The radios are receive-only by construction (V2 Wi-Fi/BLE exit 4, AKN-1009) ----
-# Every esp_wifi_*/ble_gap_* call is on a receive-only list and inside its transport; no
-# transmit, inject, advertise, connect or station/AP-mode primitive exists in the tree; the BLE
-# discovery is passive and the Wi-Fi radio stays in WIFI_MODE_NULL (ADR-0027 decision 3).
-check "radio-receive-only" python3 scripts/check_radio_rx.py
+# --- Radio policy: receive-only transports, TX only in attack ports (AKN-0001 AC 4) ----
+# Receive transports stay receive-only (only the receive call set, BLE discovery passive,
+# Wi-Fi in WIFI_MODE_NULL); transmit primitives (esp_wifi_80211_tx, BLE advertising, ...) are
+# allowed only inside components/akn_wifi_attack and components/akn_ble_attack; their pure
+# cores carry no ESP-IDF header and no radio call (ADR-0049, SECURITY_SCOPE §3).
+check "radio-policy" python3 scripts/check_radio_policy.py
 
 # --- RFID / 1-Wire read-only by construction (V2 RFID/1-Wire exit 4, AKN-1107) --------------
 # No emulation, cloning or tag-write identifier in the family; the transport called only by its
@@ -172,9 +173,9 @@ check "kit-assembly-reproducible" bash -c '
     set -e
     tmp=$(mktemp -d); trap "rm -rf \"\$tmp\"" EXIT
     python3 scripts/gen_kit_assembly.py --out "$tmp/assembly.html" >/dev/null
-    cmp -s "$tmp/assembly.html" docs/bringup/kit/assembly.html
+    cmp -s "$tmp/assembly.html" docs/archive/legacy-bringup/kit/assembly.html
     python3 scripts/gen_kit_assembly_b.py --out "$tmp/assembly-b.html" >/dev/null
-    cmp -s "$tmp/assembly-b.html" docs/bringup/kit/assembly-b.html
+    cmp -s "$tmp/assembly-b.html" docs/archive/legacy-bringup/kit/assembly-b.html
 '
 
 # --- Git status after build (no tracked generated files) -----------------
