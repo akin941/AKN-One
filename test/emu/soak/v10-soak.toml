@@ -26,7 +26,8 @@ pokes = [
 presses = [
     { key = "OK", at_ms = 900, hold_ms = 60 },
     { key = "UP", at_ms = 1000, hold_ms = 60 },
-    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "UP", at_ms = 1100, hold_ms = 60 },     # WiFi: Survey (WPS: PIN is now last)
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "BACK", at_ms = 4600, hold_ms = 60 },
     { key = "OK", at_ms = 5400, hold_ms = 60 },
     { key = "BACK", at_ms = 8900, hold_ms = 60 },

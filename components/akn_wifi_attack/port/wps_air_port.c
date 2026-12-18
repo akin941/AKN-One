@@ -13,6 +13,7 @@
 
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_mac.h"
@@ -42,11 +43,14 @@ static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
 
 static QueueHandle_t s_rx_queue;
-static wps_air_rx_frame_t s_rx_stage;
+/* The WPS engine state (~2.7 KB) and the RX staging frame (~1 KB) are zero-initialised and
+ * used only from task context, never DMA or IRAM; keeping them in internal .bss pushed the
+ * fwupdate image's check minimum below the 200 000 B internal floor (AKN-0035, ADR-0083). */
+static EXT_RAM_BSS_ATTR wps_air_rx_frame_t s_rx_stage;
 
 static akn_wps_air_port_cfg_t s_cfg;
 static wps_scan_t s_scan;
-static wps_air_t s_air;
+static EXT_RAM_BSS_ATTR wps_air_t s_air;
 static akn_wps_air_port_state_t s_state;
 static uint8_t s_uuid[WPS_UUID_LEN];
 static uint32_t s_rx_frames;

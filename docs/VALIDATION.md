@@ -1646,3 +1646,103 @@ the port.
   `SECURITY_SCOPE` §3.1/§4.5/§7 (result file plain-text warning), `HIL_CHECKLIST` HIL-08/
   HIL-38, `V1_USER_GUIDE` §1/§2/§15/§16/§17, `V1_PLAN`, `README`, `ARCHITECTURE` §6.9b/§10,
   `TASKS` AKN-0034, `DECISIONS` ADR-0082.
+
+---
+
+### 3.29 Emulator image packages repair — all packages, soaks and power scenes (AKN-0035)
+
+**Status: EMU_VERIFIED + HOST_VERIFIED — all image packages, production, soaks and power
+scenes PASS; one real firmware regression fixed; no HIL in scope.**
+
+**Per-image results (all on rebuilt images).**
+
+| Image / package | Scenarios | Result | Evidence |
+| --- | --- | --- | --- |
+| production (`scripts/test_emu.sh`) | 30 | **30/30 PASS** | two chunks, each `Emulator scenarios: 15 passed, 0 failed.`; production boot heap 212 952 B, `int_min` 212 800 B |
+| storage (`--image storage`) | 41 | **41/41 PASS** | three shards `13 passed, 0 failed` + `14 passed, 0 failed` + `14 passed, 0 failed` |
+| radio (`--image radio`) | 16 | **16/16 PASS** | all 16 scenarios individually `PASS:` (includes `v2-wps-pin`, `v2-node-*`, `v10-*`, `v11-*`); the radio image substitutes `wps_air_port.c` with its fake, so the PSRAM port change does not alter that binary |
+| lf (`--image lf`) | 8 | **8/8 PASS** | two shards `4 passed, 0 failed.` each (v1-smoke-lf 35 s, line-low 28 s, module 52 s, onewire 65 s; open-fails 55 s, pulled 52 s, read 81 s, save 67 s) |
+| usb (`--image usb`) | 8 | **8/8 PASS** | hid-run 50 s, hid-refused 116 s, hid-suspend 47 s, hid-unplug 50 s, usb-boot 20 s, hid-abort 49 s, hid-nocard 31 s, power-hold 350 s |
+| fwupdate (`--image fwupdate`) | 2 | **2/2 PASS** | v15-fw-refused 87 s, v15-fw-apply 97 s; lowest `int_min` 200 580 / 200 524 B (≥ 200 000 B) |
+| soak (`test/emu/soak/`) | 13 | **13/13 PASS** | v01 492 s, v02 438 s, v03 450 s, v04 407 s, v05 366 s, v06 393 s, v07 1159 s, v10 301 s, v10-exit 272 s, v11-lf 173 s, v12-hid 369 s, v13-power 1716 s, v15-fw 379 s |
+| power (`test/emu/power/`) | 3 | **3/3 PASS** | v13-power-dim 267 s, v13-power-idle 457 s, v13-power-setting 671 s |
+
+**Root causes and fixes (ADR-0083).**
+
+1. **Real firmware regression — WPS port internal `.bss` below the 200 000 B floor.**
+   AKN-0034 added zero-init WPS port statics `s_rx_stage` (1 026 B) and `s_air` (2 712 B)
+   in `components/akn_wifi_attack/port/wps_air_port.c`. The fwupdate image's check point
+   logged `diag: mem fw-check int=201776 int_min=197160` (below the ADR-0031 floor) and
+   `v15-fw-*` failed; production boot also lost headroom. Fix: include `esp_attr.h` and mark
+   both statics `EXT_RAM_BSS_ATTR` (PSRAM `.bss`; task-context only, zero-init, never
+   DMA/IRAM), consistent with ADR-0080. Verified: `v15-fw-apply` `int_min=200524`,
+   `v15-fw-refused` `int_min=200580`, `soak/v15-soak` passes with `fw-open int=210268` in
+   all boots; production `diag: heap=212952`, `diag: mem boot int=212916 int_min=212800`.
+   No host test can observe ESP-IDF section placement; the emulator `int_min` gates are
+   the regression guard.
+2. **fwupdate test seed capacity (test-only).** AKN-0034 grew the fwupdate image binary to
+   2 067 504 B. `stage.py` seeding `good.bin` + `badhash.bin` + `other.bin` overflowed the
+   unchanged 4 MB `fwstage` FAT (`NoFreeClusterException`; two full copies of the grown
+   image plus the 64 KB wrong-project file exceeded the partition before FAT overhead). Fix: `stage.py` seeds only `good.bin` and removes
+   stale `badhash.bin`/`other.bin` from the seed directory; `usb_msc_fake.c` keeps the
+   `emu_fw_file` seam (0 good / 1 badhash / 2 other / 3 nothing) and derives the two
+   refused variants in place from `good.bin` (one-sector last-byte flip for SHA mismatch;
+   32-byte NUL-padded `another-project` at app-descriptor project offset 80 for wrong
+   project). Production partition table and `check_emu_image.py --image fwupdate` contract
+   are untouched. Both fwupdate scenarios and the fwupdate soak pass.
+3. **USB-HID stale baseline (no firmware defect).** The seed `hello.txt` is 4 lines /
+   23 keys (22 characters + Enter), 460 ms estimated, 46 reports, run done at 450 ms, both
+   sides hash `0xb8a088d0`. Three TOMLs still expected old 25-key / 500 ms / 50 reports /
+   490 ms / `0xeb8e85c5` values; corrected in `test/emu/usb/v12-hid-run.toml`,
+   `v12-hid-refused.toml`, `test/emu/soak/v12-soak.toml` and `docs/measurements.md`. The
+   `usb/v12-hid-run` both-sides hash check and `soak/v12-soak` pass.
+4. **Stale soak navigation/timing after UI growth (no firmware defect).**
+   * `v03-soak` used the pre-AKN-0015 IR menu; rewritten for the current profile manager
+     (Learn / Save last / Save as / Browse saved, eight protocol replays, save ir_0001 /
+     ir_0002, then App Test IR self-test, Storage write test, Settings), and its bare
+     `timeout` forbid was narrowed because ESP-IDF RMT legitimately logs `flush timeout`.
+   * `v10-soak` gained the sixth WiFi row (`WPS: PIN`) from AKN-0034; added one more UP so
+     the first cycle selects `WiFi: Survey`.
+   * `v04-soak`: current NFC writes `nfc: write ok 6 pages` (not 7), the Classic 1K tag has
+     no enabled action row, the flow saves two dumps in widened tag windows, and post-NFC
+     navigation now returns through the root to Infrared and Storage; expectations follow
+     the real log order.
+   * `v05-soak`: `OK at 1250 hold 60` overlapped `DOWN at 1300`, so the quick OK moved the
+     selection to HID Keyboard; moved DOWN to 1400 ms.
+   * `v07-soak`: after the app grew to ~2.06 MB the self-test automated checks finish at
+     ~7.5 s (the passing `storage/v07-selftest` already starts its walk at 9.7 s), so the
+     old 6.8 s walk keys landed before `walk start`, the Buttons check consumed later keys,
+     export was missed and the run derailed. Shifted all presses after `Run all` (and all
+     non-boot pokes and `end_ms`) by +2900 ms so the walk starts at 9.7 s while preserving
+     the contention/short/wire/PWM alignment. The module poll is 1 s and needs two identical
+     reads; the shifted phase made the slot-0 withdrawal land after the old close-alert key,
+     so the slot-0 poke moved to 34 100 ms (just after pin 40 is armed at ~34 000 ms) and
+     the close-alert/leave-GPIO/I2C keys moved +500 ms (SPI timing and next poke unchanged);
+     pass 2 keeps its +61 690 ms key / +61 450 ms poke offsets plus an extra +2 900 ms on
+     its walk/body keys (indices 161-306), pokes 19-34 and `end_ms` (138 660 ms) so its
+     run-all at 67 190 ms to walk at 74 290 ms keeps the same ~7.1 s check gap. The UART
+     text-scene pokes moved after monitor open (62 020 / 126 610 ms): the monitor opens the
+     driver then clears its ring, so a scene already active at open could lose its first
+     byte (1 299 B, CRC `0x8dbfe7b7` vs the expected 1 300 B, `0x26ff6cd1`). The full
+     two-pass soak, including both `selftest: export report_000N.txt` lines, `Pin withdrawn`
+     ordering and root heap delta ≤ 1 kB, passes.
+5. **Harness.** `scripts/test_emu.py`, `scripts/test_emu.sh` and `scripts/emu_shards.py`
+   required no change; the existing parser, gates and shard helper were used as-is.
+
+**Other verification.**
+
+* Host tests (Docker `akn-host-tools:latest`, `scripts/test_host.sh`): `100% tests passed,
+  0 tests failed out of 189` in 56.31 s.
+* `scripts/check.sh`: `31 passed, 0 failed` (421 script unit tests, exit 0).
+* Builds (`scripts/build.sh --docker`, `--kit`, `--emu-storage`, `--emu-radio`, `--emu-lf`,
+  `--emu-usb`, `--emu-fwupdate`): complete with **0 warnings** (`-Werror`).
+* `scripts/fmt.sh --check`: **not verifiable** on this host (no `clang-format` on PATH; the
+  container formatter version differs from repo baseline and reports pre-existing files);
+  changed files follow 4-space/100-column style and `git diff --check` is clean.
+* `python3 scripts/check_emu_image.py --image <name>` still reports only the documented
+  pre-existing `SPIFFS_OBJ_NAME_LEN` sdkconfig difference (root `sdkconfig` 64 vs fresh
+  image defaults 32; §3.16, §3.28), with no new component or partition drift.
+* `docs/TESTING.md` does not exist in this repository; the emulator commands and baselines
+  were updated in `docs/DEVELOPMENT.md` (§7, §10) and `docs/measurements.md`; ADR-0083
+  records the decisions. No HIL was in scope and no hardware was used.
+

@@ -390,8 +390,9 @@ scripts/test_host.sh
 # test_emu.sh passes each image's ELF via --elf: esp-emu 1.5 needs it to intercept the
 # BLE controller (otherwise btController spins to the task watchdog). esp-emu's own
 # [INFO]/[WARN] host diagnostics are filtered from scenario logs; `Firmware abort` is
-# forbidden. Boot internal heap floor 200 000 B; current production baseline 211 452 B
-# (large zero-init statics in PSRAM via EXT_RAM_BSS_ATTR, ADR-0080).
+# forbidden. Boot internal heap floor 200 000 B; current production baseline 212 952 B
+# (diag: mem boot int=212916 int_min=212800; large zero-init statics in PSRAM via
+# EXT_RAM_BSS_ATTR, ADR-0080, ADR-0083).
 scripts/test_emu.sh
 
 # The storage test image and its scenarios (ADR-0018)
@@ -414,6 +415,17 @@ scripts/build.sh --docker --emu-usb
 scripts/test_emu.sh --image usb
 scripts/build.sh --docker --emu-fwupdate
 scripts/test_emu.sh --image fwupdate
+# fwupdate image: stage.py seeds one good.bin on the 4 MB fwstage volume and the fake
+# host derives badhash/other in place (ADR-0083); production's partition table is unchanged.
+
+# Soaks and power scenes on their named images (run in chunks under a long wall limit)
+scripts/test_emu.sh --image storage test/emu/soak/v01-soak.toml test/emu/soak/v02-soak.toml
+scripts/test_emu.sh test/emu/soak/v13-soak.toml
+scripts/test_emu.sh test/emu/power/v13-power-dim.toml test/emu/power/v13-power-idle.toml test/emu/power/v13-power-setting.toml
+
+# check_emu_image.py on a pre-existing build reports only the documented
+# SPIFFS_OBJ_NAME_LEN sdkconfig difference (root 64 vs fresh image defaults 32;
+# docs/VALIDATION.md §3.16, §3.28); no component/partition contract drift.
 
 # Optional: Wokwi, only while free quota lasts
 scripts/test_wokwi.sh

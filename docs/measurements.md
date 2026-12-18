@@ -592,15 +592,17 @@ claimed**: every in-app figure below comes from the LF test image's fakes.
 * These are the fake host's figures. The armed state's real memory (the TinyUSB task's 4 KB stack
   while armed) is a silicon measurement (ADR-0036 §7).
 
-**The run.** `hello.txt`, 25 keys, runs in 490 ms: 50 reports at the 10 ms period, the last one a
-release. The fake host's stream hash equals the service's (0xeb8e85c5).
+**The run.** `hello.txt`, 23 keys (22 characters + Enter), runs in 450 ms: 46 reports at the
+10 ms period, the last one a release. The fake host's stream hash equals the service's
+(0xb8a088d0). (The seed file has been 4 lines/23 keys since the repository baseline; an earlier
+25-key/0xeb8e85c5 baseline was stale — corrected at AKN-0035, ADR-0083.)
 
 ### V2 USB-HID exit criteria — evidence (ROADMAP.md "V2 — USB-HID on our own, consenting machines", ADR-0036, ADR-0037)
 
 | Exit | Evidence | State |
 | --- | --- | --- |
 | 1. The key map, parser, runner and policy are host-tested against an independent reference; every limit is refused at its boundary; an abort always ends with a keys-up report | `test_hid_keymap` (7 tests), `test_hid_script` (9), `test_hid_run` (9: an abort at every millisecond, a sink failure at every report), `test_hid_session` (12), `test_hid_record` (5); `scripts/gen_hid_vectors.py` | ✅ software |
-| 2. A run, an abort, an unplug, a refused script and a missing card run in the emulator against a fake host, which decodes the reports to the script's hash | `usb/v12-hid-run` (0xeb8e85c5 on both sides), `-abort`, `-unplug` (0xd0cb8885, the first 20 characters), `-suspend`, `-refused`, `-nocard`; the soak `soak/v12-soak` (three passes, root heap Δ 96 B, `hid-stop` spread 0 B, `hid_0001`…`hid_0003` read back) | ✅ emulator (USB test image) |
+| 2. A run, an abort, an unplug, a refused script and a missing card run in the emulator against a fake host, which decodes the reports to the script's hash | `usb/v12-hid-run` (0xb8a088d0 on both sides), `-abort`, `-unplug` (0xd0cb8885, the first 20 characters), `-suspend`, `-refused`, `-nocard`; the soak `soak/v12-soak` (three passes, root heap Δ 96 B, `hid-stop` spread 0 B, `hid_0001`…`hid_0003` read back) | ✅ emulator (USB test image) |
 | 3. Armed only on the user's action; types only after a confirmation that names the script; visible while typing; recorded on the card; no typed text on the console | the scenes above, with the seed's marker forbidden in every one; `v12-hid-refused` (arm and disarm with no run: `reports=0`); `v12-usb-boot` (nothing installs at boot) | ✅ emulator |
 | 4. `check_hid_policy.py` holds in CI | `check.sh` `hid-policy`, 17 unit tests | ✅ software |
 | 5. Production links the stack and keeps ≥ 200 000 B; real hosts, accuracy, latency and armed memory are HIL | `v0-boot` `int_min` 207 540, `v12-hid-prod` 205 832; ROADMAP V1 exit 16, `docs/archive/legacy-bringup/v1-hid.md` (22 blank checks) | ✅ boot floor; **UNVERIFIED** on hardware |
@@ -628,16 +630,17 @@ Light sleep stays off. It is revisited at V1, against the PCB's RAM budget and c
 ### V2 USB firmware update (AKN-1503 … 1507, ADR-0040 … ADR-0044)
 
 Emulated figures on the fwupdate test image, which differs from production only in the staging
-volume's MSC component (ADR-0044). The staged image is that image's own binary, 1 418 912 B.
+volume's MSC component (ADR-0044). The staged image is that image's own binary, 2 067 504 B
+(AKN-0035; the 1 418 912 B figure predated V1/V2 growth).
 esp-emu's flash is not real flash, so no duration below says anything about the device.
 
 | Figure | Value | Source | State |
 | --- | --- | --- | --- |
-| Internal RAM at the app's open (`fw-open` int) | 210 576 B, the same in all four boots of the soak | `soak/v15-soak` | ✅ emulator |
-| Lowest internal `int_min`, check and apply | 200 452 B at AKN-1507. It is 202 564 B since AKN-1605, which moved the NFC, I2C and Sub-GHz view tables to PSRAM after the narrow layout crossed the floor | `v15-fw-apply`, `soak/v15-soak` | ✅ emulator; ADR-0044 revisit trigger met and answered |
+| Internal RAM at the app's open (`fw-open` int) | 210 268 B, the same in all four boots of the soak (AKN-0035) | `soak/v15-soak` | ✅ emulator |
+| Lowest internal `int_min`, check and apply | 200 452 B at AKN-1507; 202 564 B since AKN-1605 moved the NFC, I2C and Sub-GHz view tables to PSRAM; 200 524 B since AKN-0035 moved the WPS port's engine state and RX staging frame to PSRAM (AKN-0034's internal statics had dropped the check point to 197 160 B) | `v15-fw-apply`, `v15-fw-refused`, `soak/v15-soak` | ✅ emulator; ADR-0044 revisit trigger met and answered |
 | `fw-check` and `fw-apply` int, pass to pass | spread 0 B over three passes | `soak/v15-soak` | ✅ emulator |
-| Production boot `int_min` with the dual-OTA layout and the MSC path linked | 207 940 B | `v0-boot` | ✅ emulator |
-| Production binary | 1 420 064 B in a 4 MB slot | `build/akn-one.bin` | ✅ build |
+| Production boot `int_min` with the dual-OTA layout and the MSC path linked | 212 800 B (AKN-0035, after moving the WPS port state to PSRAM) | `v0-boot` | ✅ emulator |
+| Production binary | 2 071 232 B in a 4 MB slot (AKN-0035) | `build/akn-one.bin` | ✅ build |
 | Check / apply duration | about 2 s / 3.5 s emulated | `v15-fw-apply` | **UNVERIFIED** on hardware (real flash timing) |
 | Real USB enumeration and the copy from a host | — | `docs/archive/legacy-bringup/v1-fwupdate.md` checks 3–6 | **UNVERIFIED** |
 | A power loss during the apply; a rollback on real flash | — | `docs/archive/legacy-bringup/v1-fwupdate.md` checks 12–13 | **UNVERIFIED** |

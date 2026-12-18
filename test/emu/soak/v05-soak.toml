@@ -44,7 +44,7 @@ presses = [
     { key = "DOWN", at_ms = 1050, hold_ms = 60 },
     { key = "DOWN", at_ms = 1150, hold_ms = 60 },
     { key = "OK", at_ms = 1250, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1400, hold_ms = 60 },  # after OK releases (was 1300, overlapping)
     { key = "DOWN", at_ms = 1500, hold_ms = 60 },  # Slot 0
     { key = "OK", at_ms = 1800, hold_ms = 60 },  # its details
     { key = "BACK", at_ms = 54300, hold_ms = 60 },

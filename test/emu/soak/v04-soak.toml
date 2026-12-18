@@ -30,11 +30,11 @@ pokes = [
     { at_ms = 17800, var = "emu_nfc_tag", value = 6 },  # ISO_DEP
     { at_ms = 18600, var = "emu_nfc_tag", value = 0 },
     { at_ms = 19300, var = "emu_nfc_tag", value = 1 },  # NTAG213
-    { at_ms = 20100, var = "emu_nfc_tag", value = 0 },
-    { at_ms = 20800, var = "emu_nfc_tag", value = 2 },  # NTAG215
-    { at_ms = 21600, var = "emu_nfc_tag", value = 0 },
-    { at_ms = 22300, var = "emu_nfc_tag", value = 7 },  # NTAG213
-    { at_ms = 23100, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 21000, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 21300, var = "emu_nfc_tag", value = 2 },  # NTAG215
+    { at_ms = 22200, var = "emu_nfc_tag", value = 0 },
+    { at_ms = 22500, var = "emu_nfc_tag", value = 7 },  # NTAG213
+    { at_ms = 23500, var = "emu_nfc_tag", value = 0 },
     { at_ms = 23800, var = "emu_nfc_fault", value = 2 },  # bus errors
     { at_ms = 25300, var = "emu_nfc_fault", value = 0 },
 ]
@@ -49,29 +49,37 @@ presses = [
     { key = "OK", at_ms = 9600, hold_ms = 60 },  # Write URI
     { key = "OK", at_ms = 9900, hold_ms = 60 },  # https://example.com/akn
     { key = "OK", at_ms = 10300, hold_ms = 60 },  # confirm
-    { key = "OK", at_ms = 13300, hold_ms = 60 },  # Save dump
-    { key = "DOWN", at_ms = 15800, hold_ms = 60 },  # Save dump
-    { key = "OK", at_ms = 16100, hold_ms = 60 },
+    { key = "OK", at_ms = 13300, hold_ms = 60 },  # Classic: no action row enabled
+    { key = "DOWN", at_ms = 15800, hold_ms = 60 },  # Save dump (NTAG213, 15.0-17.1 s)
+    { key = "OK", at_ms = 16100, hold_ms = 60 },    # nfc_0001.nfc
+    { key = "DOWN", at_ms = 19600, hold_ms = 60 },  # Save dump (NTAG213, 19.3-21.0 s)
+    { key = "OK", at_ms = 19950, hold_ms = 60 },    # nfc_0002.nfc
     { key = "BACK", at_ms = 27500, hold_ms = 60 },  # leave NFC: field off
-    { key = "BACK", at_ms = 27900, hold_ms = 60 },
-    { key = "DOWN", at_ms = 28000, hold_ms = 60 },
-    { key = "OK", at_ms = 28100, hold_ms = 60 },
-    { key = "OK", at_ms = 28200, hold_ms = 60 },
-    { key = "DOWN", at_ms = 28500, hold_ms = 60 },  # Browse saved
-    { key = "OK", at_ms = 28700, hold_ms = 60 },  # 9 files, on lab_nec.ir
-    { key = "OK", at_ms = 29200, hold_ms = 60 },
-    { key = "OK", at_ms = 29600, hold_ms = 60 },  # confirm
-    { key = "BACK", at_ms = 30500, hold_ms = 60 },  # receive view
-    { key = "BACK", at_ms = 30900, hold_ms = 60 },  # leave IR
-    { key = "BACK", at_ms = 32400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 32500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 32600, hold_ms = 60 },
-    { key = "OK", at_ms = 32700, hold_ms = 60 },
-    { key = "OK", at_ms = 32800, hold_ms = 60 },
-    { key = "DOWN", at_ms = 33100, hold_ms = 60 },
-    { key = "DOWN", at_ms = 33300, hold_ms = 60 },
-    { key = "OK", at_ms = 33600, hold_ms = 60 },  # write test
-    { key = "BACK", at_ms = 37400, hold_ms = 60 },
+    { key = "BACK", at_ms = 27900, hold_ms = 60 },  # category list -> root (row 0 selected)
+    { key = "DOWN", at_ms = 28200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 28300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 28400, hold_ms = 60 },  # Infrared
+    { key = "OK", at_ms = 28500, hold_ms = 60 },    # Infrared category
+    { key = "OK", at_ms = 28600, hold_ms = 60 },    # IR app
+    { key = "DOWN", at_ms = 28900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 29000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 29100, hold_ms = 60 },  # Browse saved
+    { key = "OK", at_ms = 29400, hold_ms = 60 },    # 9 files, lab_nec selected
+    { key = "OK", at_ms = 29800, hold_ms = 60 },    # actions: lab_nec.ir
+    { key = "OK", at_ms = 30200, hold_ms = 60 },    # Send -> confirm
+    { key = "OK", at_ms = 30600, hold_ms = 60 },    # confirm: sent
+    { key = "BACK", at_ms = 31800, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 32100, hold_ms = 60 },  # list -> receive view
+    { key = "BACK", at_ms = 32400, hold_ms = 60 },  # leave IR: RX off
+    { key = "BACK", at_ms = 32700, hold_ms = 60 },  # category list -> root (Infrared)
+    { key = "DOWN", at_ms = 33000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 33200, hold_ms = 60 },  # System
+    { key = "OK", at_ms = 33400, hold_ms = 60 },    # System category
+    { key = "OK", at_ms = 33500, hold_ms = 60 },    # Storage
+    { key = "DOWN", at_ms = 33800, hold_ms = 60 },  # Mount
+    { key = "DOWN", at_ms = 34000, hold_ms = 60 },  # Write test
+    { key = "OK", at_ms = 34300, hold_ms = 60 },    # write test
+    { key = "BACK", at_ms = 37600, hold_ms = 60 },
 ]
 expect = [
     "nfc: pn532 fw 1.6",
@@ -79,16 +87,16 @@ expect = [
     "nfc: field on",
     "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
     "nfc: tag NTAG215 uid=0455606B76818C atqa=0044 sak=00",
-    "nfc: write ok 7 pages",
+    "nfc: write ok 6 pages",
     "nfc: tag NTAG213 uid=049FAAB5C0CBD6 atqa=0044 sak=00",
     "nfc: tag ULTRALIGHT uid=04C4CFDAE5F0FB atqa=0044 sak=00",
-    "nfc: write ok 7 pages",
+    "nfc: write ok 6 pages",
     "nfc: tag CLASSIC_1K uid=DEADBEEF atqa=0004 sak=08",
-    "nfcapp: saved nfc_0001.nfc",
     "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
-    "nfcapp: saved nfc_0002.nfc",
+    "nfcapp: saved nfc_0001.nfc",
     "nfc: tag ISO_DEP uid=08123456 atqa=0344 sak=20",
     "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
+    "nfcapp: saved nfc_0002.nfc",
     "nfc: tag NTAG215 uid=0455606B76818C atqa=0044 sak=00",
     "nfc: tag NTAG213 uid=040E19242F3A45 atqa=0044 sak=00",
     "nfc: read stopped: Not found",

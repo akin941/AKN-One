@@ -1,7 +1,7 @@
 # AKN-1206 on the USB test image (ADR-0037): one whole run of our own seed script hello.txt.
-# Pick it from /akn/scripts (the policy accepts it: 4 lines, 25 keys, 500 ms), arm (the fake
-# host mounts 300 ms later), confirm, type, and save the record. The fake host decodes the 50
-# reports to the stream hash the service computed from the script (0xeb8e85c5), and the last
+# Pick it from /akn/scripts (the policy accepts it: 4 lines, 23 keys, 460 ms), arm (the fake
+# host mounts 300 ms later), confirm, type, and save the record. The fake host decodes the 46
+# reports to the stream hash the service computed from the script (0xb8a088d0), and the last
 # report released every key. Neither the console nor the record carries the typed text (the
 # seed's marker ZQX is forbidden). Internal RAM: `int` >= 200000 at every point; `int_min` at
 # boot, then the medium's mount transient (ADR-0035 addendum); that image's figures only.
@@ -52,7 +52,7 @@ expect = [
     "app: start hid",
     "hidapp: list n=9 (OK)",
     "hidapp: pick script 4",
-    "hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5",
+    "hid: script lines=4 keys=23 est=460ms hash=0xb8a088d0",
     "hidapp: loaded (ok)",
     "emu-usb: install (scene 0)",
     "hid: armed",
@@ -60,10 +60,10 @@ expect = [
     "hid: host mounted",
     'dialog: open "Run script"',
     "dialog: ok",
-    "hid: run start keys=25",
-    "emu-usb: uninstall reports=50 keys=25 hash=0xeb8e85c5 last=up",
-    "hid: run done keys=25 ms=490",
-    "hidapp: run end=done keys=25",
+    "hid: run start keys=23",
+    "emu-usb: uninstall reports=46 keys=23 hash=0xb8a088d0 last=up",
+    "hid: run done keys=23 ms=450",
+    "hidapp: run end=done keys=23",
     "hidapp: saved hid_0001.txt ",
     "hidapp: closed",
 ]

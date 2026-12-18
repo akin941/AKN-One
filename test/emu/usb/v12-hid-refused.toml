@@ -104,7 +104,7 @@ expect = [
     "hidapp: arm refused (no script)",
     "hidapp: run refused (off)",
     "hidapp: pick script 4",
-    "hid: script lines=4 keys=25 est=500ms hash=0xeb8e85c5",
+    "hid: script lines=4 keys=23 est=460ms hash=0xb8a088d0",
     "emu-usb: install (scene 0)",
     "hid: armed",
     "emu-usb: host mounted",

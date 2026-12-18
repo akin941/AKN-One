@@ -1,14 +1,21 @@
 # AKN-0307 (ROADMAP V0.3) on the storage test image with esp-emu's RMT
 # loopback (`--rmt-loopback 0:4`, ADR-0019 §2): 60 s of emulated use of
-# everything V0.3 added — the IR app open with RX on, ten confirmed replays
-# across every seeded protocol (each >= 1 s apart, the transmit interval),
-# two captures saved and one replayed, browse three times, App Test's IR
-# self-test once (7 frames) — plus V0.2 activity (a 100 kB write test,
-# Settings changed and restored), then idle at the launcher so akn_diag's
-# last line (~61 s) is taken at the root menu, as the first one was. Gates:
-# drops=0 on every diag line (always) and the first and last akn_diag heap
-# within 1 kB. Outside the default set (test/emu/soak/); the
-# esp-emulator-soak job runs it. Baseband only — no optical claim.
+# everything V0.3 added — the IR app open with RX on, eight confirmed replays
+# across every seeded protocol (each >= 1 s apart, the transmit interval), a
+# capture saved as ir_0001.ir and replayed, a second capture saved as
+# ir_0002.ir, browse twice (9 and 10 files), App Test's IR self-test once
+# (7 frames) — plus V0.2 activity (a 100 kB write test, Settings brightness
+# changed and restored), then idle at the launcher so akn_diag's last line
+# (~61 s) is taken at the launcher, as the first one was. Gates: drops=0 on
+# every diag line (always) and the first and last akn_diag heap within 1 kB.
+# Outside the default set (test/emu/soak/); the esp-emulator-soak job runs
+# it. Baseband only — no optical claim.
+#
+# NOTE (AKN-0035, ADR-0083): the navigation follows the current IR profile
+# manager (AKN-0015/ADR-0064): Learn / Save last / Save as... / Browse saved
+# on the view menu, the Status row and disabled invalid files in the browse
+# list, and the Send / Rename / Delete / TX status / Signal action screen
+# after selecting a file. The old flow predated those rows and dialog order.
 name = "emu-v03-soak"
 image = "storage"
 end_ms = 63240
@@ -20,93 +27,170 @@ presses = [
     { key = "DOWN", at_ms = 900, hold_ms = 60 },
     { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "DOWN", at_ms = 1100, hold_ms = 60 },
-    { key = "OK", at_ms = 1200, hold_ms = 60 },
-    { key = "OK", at_ms = 1300, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1600, hold_ms = 60 },  # Browse saved
-    { key = "OK", at_ms = 1800, hold_ms = 60 },  # 9 files, on lab_nec.ir
-    { key = "OK", at_ms = 2300, hold_ms = 60 },  # replay 1: lab_nec.ir
-    { key = "OK", at_ms = 2700, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 3500, hold_ms = 60 },
-    { key = "OK", at_ms = 4000, hold_ms = 60 },  # replay 2: lab_necx.ir
-    { key = "OK", at_ms = 4400, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 5200, hold_ms = 60 },
-    { key = "OK", at_ms = 5700, hold_ms = 60 },  # replay 3: lab_raw.ir
-    { key = "OK", at_ms = 6100, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 6900, hold_ms = 60 },
-    { key = "OK", at_ms = 7400, hold_ms = 60 },  # replay 4: lab_rc5.ir
-    { key = "OK", at_ms = 7800, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 8600, hold_ms = 60 },
-    { key = "OK", at_ms = 9100, hold_ms = 60 },  # replay 5: lab_rc6.ir
-    { key = "OK", at_ms = 9500, hold_ms = 60 },  # confirm
+    { key = "OK", at_ms = 1200, hold_ms = 60 },  # Infrared category
+    { key = "OK", at_ms = 1300, hold_ms = 60 },  # open IR app
+    { key = "DOWN", at_ms = 1600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1800, hold_ms = 60 },  # Browse saved
+    { key = "OK", at_ms = 2000, hold_ms = 60 },    # 9 files, lab_nec selected
+    # replay 1: lab_nec.ir
+    { key = "OK", at_ms = 2400, hold_ms = 60 },    # actions
+    { key = "OK", at_ms = 2800, hold_ms = 60 },    # Send -> confirm
+    { key = "OK", at_ms = 3200, hold_ms = 60 },    # confirm
+    { key = "BACK", at_ms = 4400, hold_ms = 60 },  # file -> list
+    # replay 2: lab_necx.ir
+    { key = "DOWN", at_ms = 4700, hold_ms = 60 },
+    { key = "OK", at_ms = 5000, hold_ms = 60 },
+    { key = "OK", at_ms = 5400, hold_ms = 60 },
+    { key = "OK", at_ms = 5800, hold_ms = 60 },
+    { key = "BACK", at_ms = 7000, hold_ms = 60 },
+    # replay 3: lab_raw.ir
+    { key = "DOWN", at_ms = 7300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7500, hold_ms = 60 },
+    { key = "OK", at_ms = 7800, hold_ms = 60 },
+    { key = "OK", at_ms = 8200, hold_ms = 60 },
+    { key = "OK", at_ms = 8600, hold_ms = 60 },
+    { key = "BACK", at_ms = 9800, hold_ms = 60 },
+    # replay 4: lab_rc5.ir
+    { key = "DOWN", at_ms = 10100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10200, hold_ms = 60 },
     { key = "DOWN", at_ms = 10300, hold_ms = 60 },
-    { key = "OK", at_ms = 10800, hold_ms = 60 },  # replay 6: lab_sirc12.ir
-    { key = "OK", at_ms = 11200, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 12000, hold_ms = 60 },
-    { key = "OK", at_ms = 12500, hold_ms = 60 },  # replay 7: lab_sirc15.ir
-    { key = "OK", at_ms = 12900, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 13700, hold_ms = 60 },
-    { key = "OK", at_ms = 14200, hold_ms = 60 },  # replay 8: lab_sirc20.ir
-    { key = "OK", at_ms = 14600, hold_ms = 60 },  # confirm
-    { key = "BACK", at_ms = 15500, hold_ms = 60 },  # receive view
-    { key = "OK", at_ms = 15800, hold_ms = 60 },  # Save last -> ir_0001.ir (SIRC20)
-    { key = "DOWN", at_ms = 16300, hold_ms = 60 },
-    { key = "OK", at_ms = 16500, hold_ms = 60 },  # 10 files, on ir_0001.ir
-    { key = "OK", at_ms = 17000, hold_ms = 60 },  # replay 9: ir_0001.ir
-    { key = "OK", at_ms = 17400, hold_ms = 60 },  # confirm
-    { key = "DOWN", at_ms = 18200, hold_ms = 60 },  # lab_nec (lab_bad skipped)
-    { key = "OK", at_ms = 18500, hold_ms = 60 },  # replay 10: lab_nec.ir
-    { key = "OK", at_ms = 18900, hold_ms = 60 },  # confirm
-    { key = "BACK", at_ms = 19700, hold_ms = 60 },  # receive view
-    { key = "OK", at_ms = 20000, hold_ms = 60 },  # Save last -> ir_0002.ir (NEC)
-    { key = "BACK", at_ms = 20500, hold_ms = 60 },  # leave IR: RX off
-    { key = "BACK", at_ms = 21440, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21540, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21640, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 21840, hold_ms = 60 },
-    { key = "OK", at_ms = 21940, hold_ms = 60 },
-    { key = "OK", at_ms = 22040, hold_ms = 60 },
-    { key = "UP", at_ms = 22340, hold_ms = 60 },  # wraps to IR self-test
-    { key = "OK", at_ms = 22540, hold_ms = 60 },
-    { key = "OK", at_ms = 22840, hold_ms = 60 },  # confirm: 7 frames
-    { key = "BACK", at_ms = 36740, hold_ms = 60 },  # leave App Test
-    { key = "BACK", at_ms = 37340, hold_ms = 60 },
-    { key = "UP", at_ms = 37440, hold_ms = 60 },
-    { key = "UP", at_ms = 37540, hold_ms = 60 },
-    { key = "OK", at_ms = 37640, hold_ms = 60 },
-    { key = "OK", at_ms = 37740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 38040, hold_ms = 60 },
-    { key = "DOWN", at_ms = 38240, hold_ms = 60 },
-    { key = "OK", at_ms = 38540, hold_ms = 60 },  # write test
-    { key = "BACK", at_ms = 41740, hold_ms = 60 },
-    { key = "DOWN", at_ms = 42240, hold_ms = 60 },
-    { key = "OK", at_ms = 42340, hold_ms = 60 },
-    { key = "LEFT", at_ms = 42640, hold_ms = 60 },  # brightness down
-    { key = "RIGHT", at_ms = 43040, hold_ms = 60 },  # and back
-    { key = "BACK", at_ms = 43540, hold_ms = 60 },
+    { key = "OK", at_ms = 10600, hold_ms = 60 },
+    { key = "OK", at_ms = 11000, hold_ms = 60 },
+    { key = "OK", at_ms = 11400, hold_ms = 60 },
+    { key = "BACK", at_ms = 12600, hold_ms = 60 },
+    # replay 5: lab_rc6.ir
+    { key = "DOWN", at_ms = 12900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13200, hold_ms = 60 },
+    { key = "OK", at_ms = 13500, hold_ms = 60 },
+    { key = "OK", at_ms = 13900, hold_ms = 60 },
+    { key = "OK", at_ms = 14300, hold_ms = 60 },
+    { key = "BACK", at_ms = 15500, hold_ms = 60 },
+    # replay 6: lab_sirc12.ir
+    { key = "DOWN", at_ms = 15800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 15900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 16200, hold_ms = 60 },
+    { key = "OK", at_ms = 16500, hold_ms = 60 },
+    { key = "OK", at_ms = 16900, hold_ms = 60 },
+    { key = "OK", at_ms = 17300, hold_ms = 60 },
+    { key = "BACK", at_ms = 18500, hold_ms = 60 },
+    # replay 7: lab_sirc15.ir
+    { key = "DOWN", at_ms = 18800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 18900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 19300, hold_ms = 60 },
+    { key = "OK", at_ms = 19600, hold_ms = 60 },
+    { key = "OK", at_ms = 20000, hold_ms = 60 },
+    { key = "OK", at_ms = 20400, hold_ms = 60 },
+    { key = "BACK", at_ms = 21600, hold_ms = 60 },
+    # replay 8: lab_sirc20.ir
+    { key = "DOWN", at_ms = 21900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 22500, hold_ms = 60 },
+    { key = "OK", at_ms = 22800, hold_ms = 60 },
+    { key = "OK", at_ms = 23200, hold_ms = 60 },
+    { key = "OK", at_ms = 23600, hold_ms = 60 },
+    { key = "BACK", at_ms = 24800, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 25200, hold_ms = 60 },  # list -> receive view
+    { key = "DOWN", at_ms = 25600, hold_ms = 60 },  # Save last
+    { key = "OK", at_ms = 25900, hold_ms = 60 },    # ir_0001.ir (SIRC20)
+    { key = "DOWN", at_ms = 26500, hold_ms = 60 },  # Save as...
+    { key = "DOWN", at_ms = 26800, hold_ms = 60 },  # Browse saved
+    { key = "OK", at_ms = 27100, hold_ms = 60 },    # 10 files, ir_0001 first
+    # replay 9: ir_0001.ir
+    { key = "OK", at_ms = 27500, hold_ms = 60 },    # actions
+    { key = "OK", at_ms = 27900, hold_ms = 60 },    # Send -> confirm
+    { key = "OK", at_ms = 28300, hold_ms = 60 },    # confirm
+    { key = "BACK", at_ms = 29500, hold_ms = 60 },  # file -> list
+    # replay 10: lab_nec.ir (lab_bad skipped, disabled)
+    { key = "DOWN", at_ms = 29800, hold_ms = 60 },
+    { key = "OK", at_ms = 30100, hold_ms = 60 },    # actions
+    { key = "OK", at_ms = 30500, hold_ms = 60 },    # Send -> confirm
+    { key = "OK", at_ms = 30900, hold_ms = 60 },    # confirm
+    { key = "BACK", at_ms = 32100, hold_ms = 60 },  # file -> list
+    { key = "BACK", at_ms = 32400, hold_ms = 60 },  # list -> receive view
+    { key = "DOWN", at_ms = 32700, hold_ms = 60 },  # Save last
+    { key = "OK", at_ms = 33000, hold_ms = 60 },    # ir_0002.ir (NEC)
+    { key = "BACK", at_ms = 33400, hold_ms = 60 },  # leave IR: RX off
+    { key = "BACK", at_ms = 34340, hold_ms = 60 },
+    { key = "DOWN", at_ms = 34440, hold_ms = 60 },
+    { key = "DOWN", at_ms = 34540, hold_ms = 60 },
+    { key = "DOWN", at_ms = 34640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 34740, hold_ms = 60 },
+    { key = "OK", at_ms = 34840, hold_ms = 60 },  # Developer category
+    { key = "OK", at_ms = 34940, hold_ms = 60 },  # App Test
+    { key = "UP", at_ms = 35240, hold_ms = 60 },  # wraps to IR self-test
+    { key = "OK", at_ms = 35440, hold_ms = 60 },
+    { key = "OK", at_ms = 35740, hold_ms = 60 },  # confirm: 7 frames
+    { key = "BACK", at_ms = 49640, hold_ms = 60 },  # leave App Test
+    { key = "BACK", at_ms = 50240, hold_ms = 60 },
+    { key = "UP", at_ms = 50340, hold_ms = 60 },
+    { key = "UP", at_ms = 50440, hold_ms = 60 },
+    { key = "OK", at_ms = 50540, hold_ms = 60 },  # System category
+    { key = "OK", at_ms = 50640, hold_ms = 60 },  # Storage
+    { key = "DOWN", at_ms = 50940, hold_ms = 60 },  # Mount
+    { key = "DOWN", at_ms = 51140, hold_ms = 60 },  # Write test
+    { key = "OK", at_ms = 51440, hold_ms = 60 },    # write test
+    { key = "BACK", at_ms = 54640, hold_ms = 60 },
+    { key = "DOWN", at_ms = 55140, hold_ms = 60 },  # Settings
+    { key = "OK", at_ms = 55240, hold_ms = 60 },
+    { key = "LEFT", at_ms = 55540, hold_ms = 60 },  # brightness down
+    { key = "RIGHT", at_ms = 55940, hold_ms = 60 },  # and back
+    { key = "BACK", at_ms = 56440, hold_ms = 60 },
 ]
 expect = [
     "storage: mounted emu-flashfat",
     "ir: rx on",
     "app: start ir",
     "irapp: browse 9 files",
-    "irapp: sent lab_nec.ir",
-    "irapp: sent lab_necx.ir",
-    "irapp: sent lab_raw.ir",
-    "irapp: sent lab_rc5.ir",
-    "irapp: sent lab_rc6.ir",
-    "irapp: sent lab_sirc12.ir",
-    "irapp: sent lab_sirc15.ir",
+    "irapp: confirm lab_nec.ir: ",
+    "ir: tx NEC addr=0x00 cmd=0x12 carrier=38000",
+    "ir: rx NEC addr=0x00 cmd=0x12",
+    "irapp: confirm lab_necx.ir: ",
+    "ir: tx NECX addr=0x1234 cmd=0x56 carrier=38000",
+    "ir: rx NECX addr=0x1234 cmd=0x56",
+    "irapp: confirm lab_raw.ir: ",
+    "ir: tx RAW n=13 carrier=38000",
+    "ir: rx RAW n=13",
+    "irapp: confirm lab_rc5.ir: ",
+    "ir: tx RC5 addr=0x05 cmd=0x35 carrier=36000",
+    "ir: rx RC5 addr=0x05 cmd=0x35",
+    "irapp: confirm lab_rc6.ir: ",
+    "ir: tx RC6 addr=0x10 cmd=0x20 carrier=36000",
+    "ir: rx RC6 addr=0x10 cmd=0x20",
+    "irapp: confirm lab_sirc12.ir: ",
+    "ir: tx SIRC12 addr=0x01 cmd=0x15 carrier=40000",
+    "ir: rx SIRC12 addr=0x01 cmd=0x15",
+    "irapp: confirm lab_sirc15.ir: ",
+    "ir: tx SIRC15 addr=0x42 cmd=0x2A carrier=40000",
+    "ir: rx SIRC15 addr=0x42 cmd=0x2A",
+    "irapp: confirm lab_sirc20.ir: ",
+    "ir: tx SIRC20 addr=0x1A5 cmd=0x33 carrier=40000",
     "ir: rx SIRC20 addr=0x1A5 cmd=0x33",
     "irapp: saved ir_0001.ir",
     "irapp: browse 10 files",
-    "irapp: sent ir_0001.ir",
+    "irapp: confirm ir_0001.ir: ",
+    "ir: tx SIRC20 addr=0x1A5 cmd=0x33 carrier=40000",
+    "ir: rx SIRC20 addr=0x1A5 cmd=0x33",
+    "irapp: confirm lab_nec.ir: ",
+    "ir: tx NEC addr=0x00 cmd=0x12 carrier=38000",
     "ir: rx NEC addr=0x00 cmd=0x12",
     "irapp: saved ir_0002.ir",
     "ir: rx off",
     "app: stop ir",
     "app: start apptest",
     'dialog: open "Transmit IR test frames?"',
+    "dialog: ok",
     "apptest: ir self-test done 7/7",
     "app: stop apptest",
     "app: start storage",
@@ -119,8 +203,16 @@ expect = [
 # their order is scheduling (a 13 ms RAW frame is often received first), so the rx lines stay
 # in order above and each "sent" line only has to appear.
 expect_anywhere = [
-    "irapp: sent lab_sirc20.ir",
     "irapp: sent lab_nec.ir",
+    "irapp: sent lab_necx.ir",
+    "irapp: sent lab_raw.ir",
+    "irapp: sent lab_rc5.ir",
+    "irapp: sent lab_rc6.ir",
+    "irapp: sent lab_sirc12.ir",
+    "irapp: sent lab_sirc15.ir",
+    "irapp: sent lab_sirc20.ir",
+    "irapp: sent ir_0001.ir",
 ]
 forbid = ["irapp: send refused", "irapp: send failed", "irapp: save failed", "ir: tx failed",
-          "mismatch", "timeout", "wtest failed", "storage: unusable"]
+          "mismatch", "irapp: learn timeout", "apptest: ir self-test timeout", "wtest failed",
+          "storage: unusable"]

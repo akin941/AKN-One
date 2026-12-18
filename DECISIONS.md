@@ -6558,3 +6558,97 @@ WiFi category 6 rows), the radio-image emulator suite includes `v2-wps-pin`, and
 result record format is documented in `docs/wps-format.md`. HIL-38 remains open; no
 on-air interoperability claim is made from host/emulator evidence. Verified results are
 in `docs/VALIDATION.md` §3.28 and `TASKS.md` AKN-0034.
+
+---
+
+## ADR-0083 — Emulator image packages repair: WPS port state in PSRAM, single-seed fwupdate staging, and stale scenario/timing baselines
+
+**Status:** Accepted (AKN-0035).
+
+**Context.** AKN-0033 (ADR-0080) verified only the production emulator package (30/30);
+AKN-0034 added the WPS UI/port and a sixth WiFi row. Re-running the remaining image
+packages (radio 16, storage 41, lf 8, usb 8, fwupdate 2) plus the 13 soak and 3 power
+scenarios exposed one real firmware regression and several stale scenario/seed baselines:
+
+1. **Internal RAM floor (real regression).** The AKN-0034 WPS port's zero-initialised
+   statics (`s_rx_stage` 1 026 B and `s_air` 2 712 B in `port/wps_air_port.c`) pushed the
+   fwupdate image's check point to `int_min=197 160 B`, below the 200 000 B ADR-0031 floor
+   (`v15-fw-*` `diag: mem fw-check`). The production boot baseline also moved down.
+2. **fwupdate seed capacity.** The production application image grew to 2 067 504 B
+   (fwupdate image binary) / 2 071 232 B (production). Seeding three full copies into the
+   4 MB `fwstage` FAT volume no longer fit (`NoFreeClusterException`).
+3. **Stale USB-HID baseline.** The seed `hello.txt` is 4 lines / 23 keys (22 characters +
+   Enter), 460 ms estimated, 46 reports, done at 450 ms, stream hash `0xb8a088d0`. Three
+   USB/soak TOMLs still expected the old 25-key / 500 ms / 50 reports / 490 ms /
+   `0xeb8e85c5` baseline.
+4. **Stale soak navigation/timing after UI growth.** `v03-soak` still used the pre-AKN-0015
+   IR menu; `v10-soak` did not account for the sixth WiFi row (`WPS: PIN`); `v04-soak`
+   expected 7-page NFC writes, one dump, and old post-NFC navigation; `v05-soak` had an
+   overlapping OK/DOWN press window that opened HID instead of Modules; `v07-soak` started
+   its self-test walk at 6.8 s while the current 2 MB image's automated checks finish at
+   ~7.5 s (the passing `storage/v07-selftest` already starts at 9.7 s).
+
+**Decision.**
+
+1. **Move the WPS port state to PSRAM (firmware fix).** Include `esp_attr.h` and mark
+   `s_rx_stage` and `s_air` with `EXT_RAM_BSS_ATTR`, consistent with ADR-0080. They are
+   zero-initialised, task-context only, never DMA/IRAM. No host test can observe ESP-IDF
+   section placement; the regression guard is the existing `int_min >= 200 000` gates in
+   `v15-fw-apply`/`v15-fw-refused`/`soak/v15-soak` and the production `v0-boot` floor.
+   Result: fwupdate lowest `int_min` 200 524 B (apply) / 200 580 B (refused); production
+   boot heap 212 952 B, `int_min` 212 800 B.
+2. **One good.bin seed on `fwstage`; derive refused variants in place.** `stage.py` seeds
+   only `good.bin` and removes stale `badhash.bin`/`other.bin` from the seed directory;
+   `usb_msc_fake.c` selects `PICK_GOOD`/`PICK_BADHASH`/`PICK_OTHER` and, when the named
+   file is absent, starts from `good.bin` and patches it in place (one-sector last-byte
+   flip for SHA mismatch; 32-byte NUL-padded project field at offset 80 for wrong project).
+   The production partition table and `check_emu_image.py --image fwupdate` contract are
+   unchanged.
+3. **Correct the USB-HID baselines.** Update `test/emu/usb/v12-hid-run.toml`,
+   `v12-hid-refused.toml`, `test/emu/soak/v12-soak.toml` and `docs/measurements.md` to
+   23 keys / 460 ms / 46 reports / 450 ms / `0xb8a088d0`; the seed file was never changed,
+   the old values were stale.
+4. **Repair stale soak scenarios only (no harness change).** `v03-soak` rewritten to the
+   current IR profile-manager flow (Learn/Save last/Browse/actions/Send confirmation, the
+   eight protocol replays, save ir_0001/ir_0002, then App Test IR self-test, Storage write
+   test and Settings); its forbid list no longer forbids bare `timeout` (ESP-IDF RMT logs
+   `flush timeout`). `v10-soak` navigates UP twice past the sixth WiFi row. `v04-soak`
+   expects `nfc: write ok 6 pages`, two dumps with widened tag windows, the real emission
+   order, and walks back through the root to IR/Storage. `v05-soak` moves its DOWN press
+   from 1300 to 1400 ms (after OK's 60 ms hold). `v07-soak` shifts every press after
+   `Run all`, every non-boot poke and `end_ms` by +2900 ms so the walk starts at 9.7 s,
+   matching the proven `v07-selftest` timing, preserving all contention/wire/PWM alignment.
+   Because the module table polls every 1 s and needs two identical reads, the shifted
+   phase moved the slot-0 withdrawal detection past the old alert-close key; the slot-0
+   poke is moved 100 ms earlier (34 100 ms, shortly after pin 40 is armed at ~34 000 ms)
+   and the close-alert/leave-GPIO/I2C keys +500 ms, leaving SPI and the next poke timings
+   unchanged. Pass 2 keeps its +61 690 ms key / +61 450 ms poke offsets plus an extra
+   +2 900 ms on its walk/body keys (indices 161-306), pokes 19-34 and `end_ms`
+   (138 660 ms) so its run-all at 67 190 ms to walk at 74 290 ms keeps the same ~7.1 s
+   check gap (the global +2 900 ms shift had moved its run-all too but not pass 1's).
+   The UART text-scene pokes move after monitor open (62 020 / 126 610 ms): the monitor
+   opens the driver and then clears its ring, and with the scene already active at open
+   the first byte could be drained (1 299 B, CRC `0x8dbfe7b7` instead of 1 300 B,
+   `0x26ff6cd1`); setting the scene while the monitor is open logs all bytes.
+   `scripts/test_emu.py`, `scripts/test_emu.sh` and the shard helper needed no change.
+5. **Preserve the gates.** Host 189/189, `scripts/check.sh` 31/31, production 30/30, all
+   image packages and all soaks/power scenarios pass; builds stay at zero warnings.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Grow the `fwstage` partition or change the partition table for the test image | Breaks the production partition contract `check_emu_image.py --image fwupdate` exists to protect; deriving refused variants in place is smaller and test-only. |
+| Put the WPS port state on the heap or shrink it | Heap costs fragmentation and adds allocation failure paths; PSRAM `.bss` placement is the established ADR-0080 pattern for large zero-init task-context statics. |
+| Add a host test for the WPS port memory placement | The port uses ESP-IDF attributes and is not host-built; placement is only observable in the target link/log gates (`v15-fw-*` and `v0-boot`). |
+| Speed up or skip the self-test flash hash so 6.8 s works again | Weakens a real self-test check to keep a stale scenario; scenario timing should follow the proven `v07-selftest` timing. |
+| Shift only the early `v07-soak` walk keys and keep pokes unchanged | Would break the timed contention/short/wire/PWM alignment; shifting the whole post-run schedule preserves every relative offset. |
+
+**Consequences.** All image packages are verified on rebuilt images: radio 16/16, storage
+41/41, lf 8/8, usb 8/8, fwupdate 2/2, production 30/30, soak 13/13, power 3/3. The real
+firmware fix restores the internal RAM floor with zero source-level behavior change in the
+WPS UI/engine. The known pre-existing `check_emu_image.py` `SPIFFS_OBJ_NAME_LEN` sdkconfig
+difference (root 64 vs fresh image defaults 32, VALIDATION §3.16/§3.28) remains and is not
+a component/partition change; `scripts/fmt.sh --check` remains unverifiable on this host
+(no clang-format). Exact per-image figures and logs are in `docs/VALIDATION.md` §3.29 and
+`TASKS.md` AKN-0035.

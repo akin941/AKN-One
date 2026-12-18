@@ -1,5 +1,5 @@
 # AKN-0708 (ROADMAP V0.7 exit) on the test image, whose akn_lab_transport is the test-only pad, bus, SPI and UART
-# model (ADR-0023 §2): about 120 s of emulated use of every V0.7 tool through the real apps and services, two passes of
+# model (ADR-0023 §2): about 126 s of emulated use of every V0.7 tool through the real apps and services, two passes of
 #   Self-Test (Run all, the walk answered with the injected keys, one report exported) -> GPIO (pin 38 an output behind its
 #   confirmation, a toggle against a short injected on the pad = a contention, an alert and hi-Z; PWM behind a new confirmation
 #   with pad 38 wired to pad 39, the model's own check of the wire, a stop, a pulse; pin 39 measuring an external 1 kHz 25 %
@@ -12,12 +12,12 @@
 # 0708 addendum point 6). The PN532 is switched off (emu_nfc_fault = 1) so the scan lists known devices and NFC is dimmed,
 # which is why the launcher walks skip the dimmed NFC row (every walk was read from real menu: sel= lines). The launcher and a view's list go back to
 # their first row when the module table or the view changes, so the keys count from the top (as in the earlier scenarios).
-# The scenario ends idle at the launcher so akn_diag's last line (~131 s) is taken at the root menu, as the first one was.
+# The scenario ends idle at the launcher so akn_diag's last line (~137 s) is taken at the root menu, as the first one was.
 # Gates: drops=0 on every diag line and root heap within 1 kB. The esp-emulator-soak-run job runs it. Integration evidence,
 # not a pad, a wire or a device: nothing here shows a level on a pin (ROADMAP V1 exit 13, docs/bringup/v1-labtools.md).
 name = "emu-v07-soak"
 image = "storage"
-end_ms = 132860
+end_ms = 138660
 wall_limit_s = 3600
 heap_min = 200000
 heap_delta_max = 1024
@@ -25,38 +25,38 @@ pokes = [
     { at_ms = 300, var = "emu_nfc_fault", value = 1 },   # the PN532 is gone: 0x24 NACKs, so the scan lists the known devices
     { at_ms = 310, var = "emu_lab_spi", value = 1 },   # a JEDEC flash behind the SPI breakout's chip select
     { at_ms = 320, var = "emu_sg_chip", value = 1 },   # a CC1101 answers once its module is fitted
-    { at_ms = 15600, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
-    { at_ms = 15700, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
-    { at_ms = 17300, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
-    { at_ms = 18000, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
-    { at_ms = 21900, var = "emu_lab_wire", value = 0 },   # the wire is removed
-    { at_ms = 24500, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
-    { at_ms = 24510, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
-    { at_ms = 24520, var = "emu_lab_ext_duty", value = 25 },   # 25 %
-    { at_ms = 24530, var = "emu_lab_ext_mode", value = 3 },   # a square wave
-    { at_ms = 28300, var = "emu_lab_ext_mode", value = 0 },   # the source is off
-    { at_ms = 31300, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
-    { at_ms = 47400, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
-    { at_ms = 53000, var = "emu_mod_slot0", value = 0 },   # the module is pulled
-    { at_ms = 53050, var = "emu_lab_uart", value = 1 },   # TX looped to RX
-    { at_ms = 56300, var = "emu_lab_uart", value = 3 },   # the text scene
-    { at_ms = 61400, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
-    { at_ms = 77050, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
-    { at_ms = 77150, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
-    { at_ms = 78750, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
-    { at_ms = 79450, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
-    { at_ms = 83350, var = "emu_lab_wire", value = 0 },   # the wire is removed
-    { at_ms = 85950, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
-    { at_ms = 85960, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
-    { at_ms = 85970, var = "emu_lab_ext_duty", value = 25 },   # 25 %
-    { at_ms = 85980, var = "emu_lab_ext_mode", value = 3 },   # a square wave
-    { at_ms = 89750, var = "emu_lab_ext_mode", value = 0 },   # the source is off
-    { at_ms = 92750, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
-    { at_ms = 108850, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
-    { at_ms = 114450, var = "emu_mod_slot0", value = 0 },   # the module is pulled
-    { at_ms = 114500, var = "emu_lab_uart", value = 1 },   # TX looped to RX
-    { at_ms = 117750, var = "emu_lab_uart", value = 3 },   # the text scene
-    { at_ms = 122850, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
+    { at_ms = 18500, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
+    { at_ms = 18600, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
+    { at_ms = 20200, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
+    { at_ms = 20900, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
+    { at_ms = 24800, var = "emu_lab_wire", value = 0 },   # the wire is removed
+    { at_ms = 27400, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
+    { at_ms = 27410, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
+    { at_ms = 27420, var = "emu_lab_ext_duty", value = 25 },   # 25 %
+    { at_ms = 27430, var = "emu_lab_ext_mode", value = 3 },   # a square wave
+    { at_ms = 31200, var = "emu_lab_ext_mode", value = 0 },   # the source is off
+    { at_ms = 34100, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
+    { at_ms = 50300, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
+    { at_ms = 55900, var = "emu_mod_slot0", value = 0 },   # the module is pulled
+    { at_ms = 55950, var = "emu_lab_uart", value = 1 },   # TX looped to RX
+    { at_ms = 62020, var = "emu_lab_uart", value = 3 },   # the text scene
+    { at_ms = 64300, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
+    { at_ms = 82850, var = "emu_lab_ext_pin", value = 38 },   # the external source is on pad 38
+    { at_ms = 82950, var = "emu_lab_ext_mode", value = 2 },   # pad 38 is shorted to ground from outside
+    { at_ms = 84550, var = "emu_lab_ext_mode", value = 0 },   # the short is removed
+    { at_ms = 85250, var = "emu_lab_wire", value = 2471 },   # pad 38 into pad 39 (38 * 64 + 39)
+    { at_ms = 89150, var = "emu_lab_wire", value = 0 },   # the wire is removed
+    { at_ms = 91750, var = "emu_lab_ext_pin", value = 39 },   # the external source moves to pad 39
+    { at_ms = 91760, var = "emu_lab_ext_hz", value = 1000 },   # 1 kHz
+    { at_ms = 91770, var = "emu_lab_ext_duty", value = 25 },   # 25 %
+    { at_ms = 91780, var = "emu_lab_ext_mode", value = 3 },   # a square wave
+    { at_ms = 95550, var = "emu_lab_ext_mode", value = 0 },   # the source is off
+    { at_ms = 98450, var = "emu_mod_slot0", value = 34 },   # a SPI breakout appears in slot 0 while pin 40 is an output
+    { at_ms = 114650, var = "emu_mod_slot0", value = 32 },   # the breakout is swapped for the CC1101 module
+    { at_ms = 120250, var = "emu_mod_slot0", value = 0 },   # the module is pulled
+    { at_ms = 120300, var = "emu_lab_uart", value = 1 },   # TX looped to RX
+    { at_ms = 126610, var = "emu_lab_uart", value = 3 },   # the text scene
+    { at_ms = 128650, var = "emu_lab_uart", value = 0 },   # the peer falls silent (a talking peer would also drive pad 39 in the next GPIO measurement)
 ]
 presses = [
     { key = "UP", at_ms = 1400, hold_ms = 60 },
@@ -67,305 +67,305 @@ presses = [
     { key = "UP", at_ms = 1900, hold_ms = 60 },
     { key = "OK", at_ms = 2000, hold_ms = 60 },
     { key = "OK", at_ms = 2600, hold_ms = 60 },  # Run all: the six automated checks (storage too: there is a card), then the walk
-    { key = "UP", at_ms = 6800, hold_ms = 60 },  # Buttons: UP (after the flash check hashes the 1.3 MB radio-linked image, AKN-1007)
-    { key = "DOWN", at_ms = 7050, hold_ms = 60 },  # Buttons: DOWN
-    { key = "LEFT", at_ms = 7300, hold_ms = 60 },  # Buttons: LEFT
-    { key = "RIGHT", at_ms = 7550, hold_ms = 60 },  # Buttons: RIGHT
-    { key = "OK", at_ms = 7800, hold_ms = 60 },  # Buttons: OK
-    { key = "BACK", at_ms = 8050, hold_ms = 60 },  # Buttons: BACK
-    { key = "OK", at_ms = 8500, hold_ms = 60 },  # Display: looks right
-    { key = "OK", at_ms = 9000, hold_ms = 60 },  # Buzzer: heard
-    { key = "OK", at_ms = 9500, hold_ms = 60 },  # Status LED: blinks
-    { key = "UP", at_ms = 10000, hold_ms = 60 },  # wraps to the last row: Export report
-    { key = "OK", at_ms = 10400, hold_ms = 60 },  # export: report_000N.txt
-    { key = "OK", at_ms = 10900, hold_ms = 60 },  # close the Report saved alert
-    { key = "BACK", at_ms = 11300, hold_ms = 60 },  # leave Self-Test
-    { key = "BACK", at_ms = 12720, hold_ms = 60 },
-    { key = "DOWN", at_ms = 12820, hold_ms = 60 },
-    { key = "OK", at_ms = 12920, hold_ms = 60 },
-    { key = "UP", at_ms = 13020, hold_ms = 60 },
-    { key = "OK", at_ms = 13120, hold_ms = 60 },
-    { key = "OK", at_ms = 13520, hold_ms = 60 },  # open pin 38
-    { key = "RIGHT", at_ms = 13920, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 14120, hold_ms = 60 },  # Mode: Output
-    { key = "DOWN", at_ms = 14320, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 14520, hold_ms = 60 },  # Drive
-    { key = "OK", at_ms = 14820, hold_ms = 60 },  # Drive: the confirmation opens
-    { key = "OK", at_ms = 15320, hold_ms = 60 },  # confirm: armed, driven low
-    { key = "DOWN", at_ms = 16020, hold_ms = 60 },  # Toggle
-    { key = "OK", at_ms = 16420, hold_ms = 60 },  # toggle high against the short: contention, an alert, hi-Z
-    { key = "OK", at_ms = 17120, hold_ms = 60 },  # close the Contention alert
-    { key = "BACK", at_ms = 17720, hold_ms = 60 },  # release pin 38
-    { key = "OK", at_ms = 18320, hold_ms = 60 },  # open pin 38 again
-    { key = "RIGHT", at_ms = 18720, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 18920, hold_ms = 60 },  # Mode: Output
-    { key = "RIGHT", at_ms = 19120, hold_ms = 60 },  # Mode: PWM
-    { key = "DOWN", at_ms = 19420, hold_ms = 60 },  # Freq
-    { key = "DOWN", at_ms = 19620, hold_ms = 60 },  # Duty
-    { key = "DOWN", at_ms = 19820, hold_ms = 60 },  # Start
-    { key = "OK", at_ms = 20120, hold_ms = 60 },  # Start: the confirmation opens
-    { key = "OK", at_ms = 20620, hold_ms = 60 },  # confirm: armed, PWM on pad 38, wired to pad 39
-    { key = "OK", at_ms = 21720, hold_ms = 60 },  # Stop (no confirmation)
-    { key = "UP", at_ms = 22220, hold_ms = 60 },  # Duty
-    { key = "UP", at_ms = 22420, hold_ms = 60 },  # Freq
-    { key = "UP", at_ms = 22620, hold_ms = 60 },  # Mode
-    { key = "RIGHT", at_ms = 22820, hold_ms = 60 },  # Mode: Pulse
-    { key = "DOWN", at_ms = 23020, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 23220, hold_ms = 60 },  # Width
-    { key = "DOWN", at_ms = 23420, hold_ms = 60 },  # Pulse
-    { key = "OK", at_ms = 23720, hold_ms = 60 },  # one pulse (armed, no dialog)
-    { key = "BACK", at_ms = 24520, hold_ms = 60 },  # release pin 38
-    { key = "DOWN", at_ms = 25020, hold_ms = 60 },  # pin 39
-    { key = "OK", at_ms = 25420, hold_ms = 60 },  # open pin 39
-    { key = "RIGHT", at_ms = 25820, hold_ms = 60 },  # Mode: Input
-    { key = "DOWN", at_ms = 26120, hold_ms = 60 },  # Pull
-    { key = "DOWN", at_ms = 26320, hold_ms = 60 },  # Read
-    { key = "DOWN", at_ms = 26520, hold_ms = 60 },  # Measure
-    { key = "OK", at_ms = 26920, hold_ms = 60 },  # measure: 1 kHz at 25 %
-    { key = "BACK", at_ms = 28120, hold_ms = 60 },  # release pin 39
-    { key = "DOWN", at_ms = 28720, hold_ms = 60 },  # pin 40, the first slot line (1 of 2)
-    { key = "DOWN", at_ms = 28920, hold_ms = 60 },  # pin 40, the first slot line (2 of 2)
-    { key = "OK", at_ms = 29120, hold_ms = 60 },  # open pin 40
-    { key = "RIGHT", at_ms = 29520, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 29720, hold_ms = 60 },  # Mode: Output
-    { key = "DOWN", at_ms = 29920, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 30120, hold_ms = 60 },  # Drive
-    { key = "OK", at_ms = 30520, hold_ms = 60 },  # Drive: the confirmation opens
-    { key = "OK", at_ms = 31020, hold_ms = 60 },  # confirm: pin 40 driven low
-    { key = "OK", at_ms = 32920, hold_ms = 60 },  # close the Pin withdrawn alert
-    { key = "BACK", at_ms = 33520, hold_ms = 60 },  # leave GPIO
-    { key = "UP", at_ms = 34020, hold_ms = 60 },
-    { key = "UP", at_ms = 34120, hold_ms = 60 },
-    { key = "OK", at_ms = 34220, hold_ms = 60 },
-    { key = "OK", at_ms = 34520, hold_ms = 60 },  # Scan
-    { key = "DOWN", at_ms = 34920, hold_ms = 60 },  # toward 0x68 (1 of 4)
-    { key = "DOWN", at_ms = 35070, hold_ms = 60 },  # toward 0x68 (2 of 4)
-    { key = "DOWN", at_ms = 35220, hold_ms = 60 },  # toward 0x68 (3 of 4)
-    { key = "DOWN", at_ms = 35370, hold_ms = 60 },  # toward 0x68 (4 of 4)
-    { key = "OK", at_ms = 35620, hold_ms = 60 },  # open 0x68
-    { key = "DOWN", at_ms = 35820, hold_ms = 60 },  # Dump
-    { key = "DOWN", at_ms = 35970, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 36170, hold_ms = 60 },  # the write editor
-    { key = "DOWN", at_ms = 36370, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (1 of 4)
-    { key = "DOWN", at_ms = 36520, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (2 of 4)
-    { key = "DOWN", at_ms = 36670, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (3 of 4)
-    { key = "DOWN", at_ms = 36820, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (4 of 4)
-    { key = "RIGHT", at_ms = 36970, hold_ms = 60 },  # Byte 0: 0x01
-    { key = "DOWN", at_ms = 37120, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 37420, hold_ms = 60 },  # the confirmation opens
-    { key = "OK", at_ms = 37920, hold_ms = 60 },  # confirm: one write
-    { key = "BACK", at_ms = 38520, hold_ms = 60 },  # to the device
-    { key = "BACK", at_ms = 38770, hold_ms = 60 },  # to the list
-    { key = "UP", at_ms = 38970, hold_ms = 60 },  # 0x50, the module's ID EEPROM
-    { key = "OK", at_ms = 39220, hold_ms = 60 },  # open 0x50
-    { key = "DOWN", at_ms = 39420, hold_ms = 60 },  # Dump
-    { key = "DOWN", at_ms = 39570, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 39770, hold_ms = 60 },  # the write editor
-    { key = "DOWN", at_ms = 39970, hold_ms = 60 },  # Register .. Write (1 of 5)
-    { key = "DOWN", at_ms = 40120, hold_ms = 60 },  # Register .. Write (2 of 5)
-    { key = "DOWN", at_ms = 40270, hold_ms = 60 },  # Register .. Write (3 of 5)
-    { key = "DOWN", at_ms = 40420, hold_ms = 60 },  # Register .. Write (4 of 5)
-    { key = "DOWN", at_ms = 40570, hold_ms = 60 },  # Register .. Write (5 of 5)
-    { key = "OK", at_ms = 40820, hold_ms = 60 },  # refused: module eeprom, an alert
-    { key = "OK", at_ms = 41520, hold_ms = 60 },  # close the alert
-    { key = "BACK", at_ms = 41820, hold_ms = 60 },  # to the device
-    { key = "BACK", at_ms = 42070, hold_ms = 60 },  # to the list
-    { key = "BACK", at_ms = 42320, hold_ms = 60 },  # home
-    { key = "BACK", at_ms = 42570, hold_ms = 60 },  # leave I2C
-    { key = "DOWN", at_ms = 43270, hold_ms = 60 },
-    { key = "OK", at_ms = 43370, hold_ms = 60 },
-    { key = "OK", at_ms = 43870, hold_ms = 60 },  # Slot 0: the setup
-    { key = "DOWN", at_ms = 44170, hold_ms = 60 },  # toward Send (1 of 11)
-    { key = "DOWN", at_ms = 44310, hold_ms = 60 },  # toward Send (2 of 11)
-    { key = "DOWN", at_ms = 44450, hold_ms = 60 },  # toward Send (3 of 11)
-    { key = "DOWN", at_ms = 44590, hold_ms = 60 },  # toward Send (4 of 11)
-    { key = "DOWN", at_ms = 44730, hold_ms = 60 },  # toward Send (5 of 11)
-    { key = "DOWN", at_ms = 44870, hold_ms = 60 },  # toward Send (6 of 11)
-    { key = "DOWN", at_ms = 45010, hold_ms = 60 },  # toward Send (7 of 11)
-    { key = "DOWN", at_ms = 45150, hold_ms = 60 },  # toward Send (8 of 11)
-    { key = "DOWN", at_ms = 45290, hold_ms = 60 },  # toward Send (9 of 11)
-    { key = "DOWN", at_ms = 45430, hold_ms = 60 },  # toward Send (10 of 11)
-    { key = "DOWN", at_ms = 45570, hold_ms = 60 },  # toward Send (11 of 11)
-    { key = "OK", at_ms = 45870, hold_ms = 60 },  # Send: the confirmation opens
-    { key = "OK", at_ms = 46370, hold_ms = 60 },  # confirm: one transaction
-    { key = "BACK", at_ms = 47170, hold_ms = 60 },  # setup -> home
-    { key = "OK", at_ms = 50820, hold_ms = 60 },  # Slot 0 now belongs to Sub-GHz: refused, an alert
-    { key = "OK", at_ms = 51420, hold_ms = 60 },  # close the alert
-    { key = "BACK", at_ms = 51920, hold_ms = 60 },  # leave SPI
-    { key = "UP", at_ms = 52720, hold_ms = 60 },
-    { key = "UP", at_ms = 52820, hold_ms = 60 },
-    { key = "OK", at_ms = 52920, hold_ms = 60 },
-    { key = "DOWN", at_ms = 53420, hold_ms = 60 },  # Send
-    { key = "DOWN", at_ms = 53570, hold_ms = 60 },  # Loopback test
-    { key = "OK", at_ms = 53720, hold_ms = 60 },  # the view
-    { key = "OK", at_ms = 54220, hold_ms = 60 },  # Run test: the confirmation first
-    { key = "OK", at_ms = 54720, hold_ms = 60 },  # confirm: TX on, the pattern goes out and comes back
-    { key = "BACK", at_ms = 56120, hold_ms = 60 },  # leave the view: the pins are released
-    { key = "DOWN", at_ms = 56620, hold_ms = 60 },  # toward Log (1 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 56770, hold_ms = 60 },  # toward Log (2 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 56920, hold_ms = 60 },  # toward Log (3 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 57070, hold_ms = 60 },  # toward Log (4 of 4; the list starts at the top again)
-    { key = "OK", at_ms = 57270, hold_ms = 60 },  # Log: on
-    { key = "UP", at_ms = 57720, hold_ms = 60 },  # toward Monitor (1 of 4)
-    { key = "UP", at_ms = 57870, hold_ms = 60 },  # toward Monitor (2 of 4)
-    { key = "UP", at_ms = 58020, hold_ms = 60 },  # toward Monitor (3 of 4)
-    { key = "UP", at_ms = 58170, hold_ms = 60 },  # toward Monitor (4 of 4)
-    { key = "OK", at_ms = 58520, hold_ms = 60 },  # Monitor: the scene arrives and is logged
-    { key = "BACK", at_ms = 60720, hold_ms = 60 },  # close it: the log is closed and synced
-    { key = "BACK", at_ms = 61420, hold_ms = 60 },  # leave UART
-    { key = "BACK", at_ms = 63190, hold_ms = 60 },
-    { key = "UP", at_ms = 63290, hold_ms = 60 },
-    { key = "OK", at_ms = 63390, hold_ms = 60 },
-    { key = "UP", at_ms = 63490, hold_ms = 60 },
-    { key = "UP", at_ms = 63590, hold_ms = 60 },
-    { key = "OK", at_ms = 63690, hold_ms = 60 },
-    { key = "OK", at_ms = 64290, hold_ms = 60 },  # Run all: the six automated checks (storage too: there is a card), then the walk
-    { key = "UP", at_ms = 68490, hold_ms = 60 },  # Buttons: UP
-    { key = "DOWN", at_ms = 68740, hold_ms = 60 },  # Buttons: DOWN
-    { key = "LEFT", at_ms = 68990, hold_ms = 60 },  # Buttons: LEFT
-    { key = "RIGHT", at_ms = 69240, hold_ms = 60 },  # Buttons: RIGHT
-    { key = "OK", at_ms = 69490, hold_ms = 60 },  # Buttons: OK
-    { key = "BACK", at_ms = 69740, hold_ms = 60 },  # Buttons: BACK
-    { key = "OK", at_ms = 70190, hold_ms = 60 },  # Display: looks right
-    { key = "OK", at_ms = 70690, hold_ms = 60 },  # Buzzer: heard
-    { key = "OK", at_ms = 71190, hold_ms = 60 },  # Status LED: blinks
-    { key = "UP", at_ms = 71690, hold_ms = 60 },  # wraps to the last row: Export report
-    { key = "OK", at_ms = 72090, hold_ms = 60 },  # export: report_000N.txt
-    { key = "OK", at_ms = 72590, hold_ms = 60 },  # close the Report saved alert
-    { key = "BACK", at_ms = 72990, hold_ms = 60 },  # leave Self-Test
-    { key = "BACK", at_ms = 74410, hold_ms = 60 },
-    { key = "DOWN", at_ms = 74510, hold_ms = 60 },
-    { key = "OK", at_ms = 74610, hold_ms = 60 },
-    { key = "UP", at_ms = 74710, hold_ms = 60 },
-    { key = "OK", at_ms = 74810, hold_ms = 60 },
-    { key = "OK", at_ms = 75210, hold_ms = 60 },  # open pin 38
-    { key = "RIGHT", at_ms = 75610, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 75810, hold_ms = 60 },  # Mode: Output
-    { key = "DOWN", at_ms = 76010, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 76210, hold_ms = 60 },  # Drive
-    { key = "OK", at_ms = 76510, hold_ms = 60 },  # Drive: the confirmation opens
-    { key = "OK", at_ms = 77010, hold_ms = 60 },  # confirm: armed, driven low
-    { key = "DOWN", at_ms = 77710, hold_ms = 60 },  # Toggle
-    { key = "OK", at_ms = 78110, hold_ms = 60 },  # toggle high against the short: contention, an alert, hi-Z
-    { key = "OK", at_ms = 78810, hold_ms = 60 },  # close the Contention alert
-    { key = "BACK", at_ms = 79410, hold_ms = 60 },  # release pin 38
-    { key = "OK", at_ms = 80010, hold_ms = 60 },  # open pin 38 again
-    { key = "RIGHT", at_ms = 80410, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 80610, hold_ms = 60 },  # Mode: Output
-    { key = "RIGHT", at_ms = 80810, hold_ms = 60 },  # Mode: PWM
-    { key = "DOWN", at_ms = 81110, hold_ms = 60 },  # Freq
-    { key = "DOWN", at_ms = 81310, hold_ms = 60 },  # Duty
-    { key = "DOWN", at_ms = 81510, hold_ms = 60 },  # Start
-    { key = "OK", at_ms = 81810, hold_ms = 60 },  # Start: the confirmation opens
-    { key = "OK", at_ms = 82310, hold_ms = 60 },  # confirm: armed, PWM on pad 38, wired to pad 39
-    { key = "OK", at_ms = 83410, hold_ms = 60 },  # Stop (no confirmation)
-    { key = "UP", at_ms = 83910, hold_ms = 60 },  # Duty
-    { key = "UP", at_ms = 84110, hold_ms = 60 },  # Freq
-    { key = "UP", at_ms = 84310, hold_ms = 60 },  # Mode
-    { key = "RIGHT", at_ms = 84510, hold_ms = 60 },  # Mode: Pulse
-    { key = "DOWN", at_ms = 84710, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 84910, hold_ms = 60 },  # Width
-    { key = "DOWN", at_ms = 85110, hold_ms = 60 },  # Pulse
-    { key = "OK", at_ms = 85410, hold_ms = 60 },  # one pulse (armed, no dialog)
-    { key = "BACK", at_ms = 86210, hold_ms = 60 },  # release pin 38
-    { key = "DOWN", at_ms = 86710, hold_ms = 60 },  # pin 39
-    { key = "OK", at_ms = 87110, hold_ms = 60 },  # open pin 39
-    { key = "RIGHT", at_ms = 87510, hold_ms = 60 },  # Mode: Input
-    { key = "DOWN", at_ms = 87810, hold_ms = 60 },  # Pull
-    { key = "DOWN", at_ms = 88010, hold_ms = 60 },  # Read
-    { key = "DOWN", at_ms = 88210, hold_ms = 60 },  # Measure
-    { key = "OK", at_ms = 88610, hold_ms = 60 },  # measure: 1 kHz at 25 %
-    { key = "BACK", at_ms = 89810, hold_ms = 60 },  # release pin 39
-    { key = "DOWN", at_ms = 90410, hold_ms = 60 },  # pin 40, the first slot line (1 of 2)
-    { key = "DOWN", at_ms = 90610, hold_ms = 60 },  # pin 40, the first slot line (2 of 2)
-    { key = "OK", at_ms = 90810, hold_ms = 60 },  # open pin 40
-    { key = "RIGHT", at_ms = 91210, hold_ms = 60 },  # Mode: Input
-    { key = "RIGHT", at_ms = 91410, hold_ms = 60 },  # Mode: Output
-    { key = "DOWN", at_ms = 91610, hold_ms = 60 },  # Level
-    { key = "DOWN", at_ms = 91810, hold_ms = 60 },  # Drive
-    { key = "OK", at_ms = 92210, hold_ms = 60 },  # Drive: the confirmation opens
-    { key = "OK", at_ms = 92710, hold_ms = 60 },  # confirm: pin 40 driven low
-    { key = "OK", at_ms = 94610, hold_ms = 60 },  # close the Pin withdrawn alert
-    { key = "BACK", at_ms = 95210, hold_ms = 60 },  # leave GPIO
-    { key = "UP", at_ms = 95710, hold_ms = 60 },
-    { key = "UP", at_ms = 95810, hold_ms = 60 },
-    { key = "OK", at_ms = 95910, hold_ms = 60 },
-    { key = "OK", at_ms = 96210, hold_ms = 60 },  # Scan
-    { key = "DOWN", at_ms = 96610, hold_ms = 60 },  # toward 0x68 (1 of 4)
-    { key = "DOWN", at_ms = 96760, hold_ms = 60 },  # toward 0x68 (2 of 4)
-    { key = "DOWN", at_ms = 96910, hold_ms = 60 },  # toward 0x68 (3 of 4)
-    { key = "DOWN", at_ms = 97060, hold_ms = 60 },  # toward 0x68 (4 of 4)
-    { key = "OK", at_ms = 97310, hold_ms = 60 },  # open 0x68
-    { key = "DOWN", at_ms = 97510, hold_ms = 60 },  # Dump
-    { key = "DOWN", at_ms = 97660, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 97860, hold_ms = 60 },  # the write editor
-    { key = "DOWN", at_ms = 98060, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (1 of 4)
-    { key = "DOWN", at_ms = 98210, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (2 of 4)
-    { key = "DOWN", at_ms = 98360, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (3 of 4)
-    { key = "DOWN", at_ms = 98510, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (4 of 4)
-    { key = "RIGHT", at_ms = 98660, hold_ms = 60 },  # Byte 0: 0x01
-    { key = "DOWN", at_ms = 98810, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 99110, hold_ms = 60 },  # the confirmation opens
-    { key = "OK", at_ms = 99610, hold_ms = 60 },  # confirm: one write
-    { key = "BACK", at_ms = 100210, hold_ms = 60 },  # to the device
-    { key = "BACK", at_ms = 100460, hold_ms = 60 },  # to the list
-    { key = "UP", at_ms = 100660, hold_ms = 60 },  # 0x50, the module's ID EEPROM
-    { key = "OK", at_ms = 100910, hold_ms = 60 },  # open 0x50
-    { key = "DOWN", at_ms = 101110, hold_ms = 60 },  # Dump
-    { key = "DOWN", at_ms = 101260, hold_ms = 60 },  # Write
-    { key = "OK", at_ms = 101460, hold_ms = 60 },  # the write editor
-    { key = "DOWN", at_ms = 101660, hold_ms = 60 },  # Register .. Write (1 of 5)
-    { key = "DOWN", at_ms = 101810, hold_ms = 60 },  # Register .. Write (2 of 5)
-    { key = "DOWN", at_ms = 101960, hold_ms = 60 },  # Register .. Write (3 of 5)
-    { key = "DOWN", at_ms = 102110, hold_ms = 60 },  # Register .. Write (4 of 5)
-    { key = "DOWN", at_ms = 102260, hold_ms = 60 },  # Register .. Write (5 of 5)
-    { key = "OK", at_ms = 102510, hold_ms = 60 },  # refused: module eeprom, an alert
-    { key = "OK", at_ms = 103210, hold_ms = 60 },  # close the alert
-    { key = "BACK", at_ms = 103510, hold_ms = 60 },  # to the device
-    { key = "BACK", at_ms = 103760, hold_ms = 60 },  # to the list
-    { key = "BACK", at_ms = 104010, hold_ms = 60 },  # home
-    { key = "BACK", at_ms = 104260, hold_ms = 60 },  # leave I2C
-    { key = "DOWN", at_ms = 104960, hold_ms = 60 },
-    { key = "OK", at_ms = 105060, hold_ms = 60 },
-    { key = "OK", at_ms = 105560, hold_ms = 60 },  # Slot 0: the setup
-    { key = "DOWN", at_ms = 105860, hold_ms = 60 },  # toward Send (1 of 11)
-    { key = "DOWN", at_ms = 106000, hold_ms = 60 },  # toward Send (2 of 11)
-    { key = "DOWN", at_ms = 106140, hold_ms = 60 },  # toward Send (3 of 11)
-    { key = "DOWN", at_ms = 106280, hold_ms = 60 },  # toward Send (4 of 11)
-    { key = "DOWN", at_ms = 106420, hold_ms = 60 },  # toward Send (5 of 11)
-    { key = "DOWN", at_ms = 106560, hold_ms = 60 },  # toward Send (6 of 11)
-    { key = "DOWN", at_ms = 106700, hold_ms = 60 },  # toward Send (7 of 11)
-    { key = "DOWN", at_ms = 106840, hold_ms = 60 },  # toward Send (8 of 11)
-    { key = "DOWN", at_ms = 106980, hold_ms = 60 },  # toward Send (9 of 11)
-    { key = "DOWN", at_ms = 107120, hold_ms = 60 },  # toward Send (10 of 11)
-    { key = "DOWN", at_ms = 107260, hold_ms = 60 },  # toward Send (11 of 11)
-    { key = "OK", at_ms = 107560, hold_ms = 60 },  # Send: the confirmation opens
-    { key = "OK", at_ms = 108060, hold_ms = 60 },  # confirm: one transaction
-    { key = "BACK", at_ms = 108860, hold_ms = 60 },  # setup -> home
-    { key = "OK", at_ms = 112510, hold_ms = 60 },  # Slot 0 now belongs to Sub-GHz: refused, an alert
-    { key = "OK", at_ms = 113110, hold_ms = 60 },  # close the alert
-    { key = "BACK", at_ms = 113610, hold_ms = 60 },  # leave SPI
-    { key = "UP", at_ms = 114410, hold_ms = 60 },
-    { key = "UP", at_ms = 114510, hold_ms = 60 },
-    { key = "OK", at_ms = 114610, hold_ms = 60 },
-    { key = "DOWN", at_ms = 115110, hold_ms = 60 },  # Send
-    { key = "DOWN", at_ms = 115260, hold_ms = 60 },  # Loopback test
-    { key = "OK", at_ms = 115410, hold_ms = 60 },  # the view
-    { key = "OK", at_ms = 115910, hold_ms = 60 },  # Run test: the confirmation first
-    { key = "OK", at_ms = 116410, hold_ms = 60 },  # confirm: TX on, the pattern goes out and comes back
-    { key = "BACK", at_ms = 117810, hold_ms = 60 },  # leave the view: the pins are released
-    { key = "DOWN", at_ms = 118310, hold_ms = 60 },  # toward Log (1 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 118460, hold_ms = 60 },  # toward Log (2 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 118610, hold_ms = 60 },  # toward Log (3 of 4; the list starts at the top again)
-    { key = "DOWN", at_ms = 118760, hold_ms = 60 },  # toward Log (4 of 4; the list starts at the top again)
-    { key = "OK", at_ms = 118960, hold_ms = 60 },  # Log: on
-    { key = "UP", at_ms = 119410, hold_ms = 60 },  # toward Monitor (1 of 4)
-    { key = "UP", at_ms = 119560, hold_ms = 60 },  # toward Monitor (2 of 4)
-    { key = "UP", at_ms = 119710, hold_ms = 60 },  # toward Monitor (3 of 4)
-    { key = "UP", at_ms = 119860, hold_ms = 60 },  # toward Monitor (4 of 4)
-    { key = "OK", at_ms = 120210, hold_ms = 60 },  # Monitor: the scene arrives and is logged
-    { key = "BACK", at_ms = 122410, hold_ms = 60 },  # close it: the log is closed and synced
-    { key = "BACK", at_ms = 123110, hold_ms = 60 },  # leave UART
+    { key = "UP", at_ms = 9700, hold_ms = 60 },  # Buttons: UP (after the flash check hashes the 1.3 MB radio-linked image, AKN-1007)
+    { key = "DOWN", at_ms = 9950, hold_ms = 60 },  # Buttons: DOWN
+    { key = "LEFT", at_ms = 10200, hold_ms = 60 },  # Buttons: LEFT
+    { key = "RIGHT", at_ms = 10450, hold_ms = 60 },  # Buttons: RIGHT
+    { key = "OK", at_ms = 10700, hold_ms = 60 },  # Buttons: OK
+    { key = "BACK", at_ms = 10950, hold_ms = 60 },  # Buttons: BACK
+    { key = "OK", at_ms = 11400, hold_ms = 60 },  # Display: looks right
+    { key = "OK", at_ms = 11900, hold_ms = 60 },  # Buzzer: heard
+    { key = "OK", at_ms = 12400, hold_ms = 60 },  # Status LED: blinks
+    { key = "UP", at_ms = 12900, hold_ms = 60 },  # wraps to the last row: Export report
+    { key = "OK", at_ms = 13300, hold_ms = 60 },  # export: report_000N.txt
+    { key = "OK", at_ms = 13800, hold_ms = 60 },  # close the Report saved alert
+    { key = "BACK", at_ms = 14200, hold_ms = 60 },  # leave Self-Test
+    { key = "BACK", at_ms = 15620, hold_ms = 60 },
+    { key = "DOWN", at_ms = 15720, hold_ms = 60 },
+    { key = "OK", at_ms = 15820, hold_ms = 60 },
+    { key = "UP", at_ms = 15920, hold_ms = 60 },
+    { key = "OK", at_ms = 16020, hold_ms = 60 },
+    { key = "OK", at_ms = 16420, hold_ms = 60 },  # open pin 38
+    { key = "RIGHT", at_ms = 16820, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 17020, hold_ms = 60 },  # Mode: Output
+    { key = "DOWN", at_ms = 17220, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 17420, hold_ms = 60 },  # Drive
+    { key = "OK", at_ms = 17720, hold_ms = 60 },  # Drive: the confirmation opens
+    { key = "OK", at_ms = 18220, hold_ms = 60 },  # confirm: armed, driven low
+    { key = "DOWN", at_ms = 18920, hold_ms = 60 },  # Toggle
+    { key = "OK", at_ms = 19320, hold_ms = 60 },  # toggle high against the short: contention, an alert, hi-Z
+    { key = "OK", at_ms = 20020, hold_ms = 60 },  # close the Contention alert
+    { key = "BACK", at_ms = 20620, hold_ms = 60 },  # release pin 38
+    { key = "OK", at_ms = 21220, hold_ms = 60 },  # open pin 38 again
+    { key = "RIGHT", at_ms = 21620, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 21820, hold_ms = 60 },  # Mode: Output
+    { key = "RIGHT", at_ms = 22020, hold_ms = 60 },  # Mode: PWM
+    { key = "DOWN", at_ms = 22320, hold_ms = 60 },  # Freq
+    { key = "DOWN", at_ms = 22520, hold_ms = 60 },  # Duty
+    { key = "DOWN", at_ms = 22720, hold_ms = 60 },  # Start
+    { key = "OK", at_ms = 23020, hold_ms = 60 },  # Start: the confirmation opens
+    { key = "OK", at_ms = 23520, hold_ms = 60 },  # confirm: armed, PWM on pad 38, wired to pad 39
+    { key = "OK", at_ms = 24620, hold_ms = 60 },  # Stop (no confirmation)
+    { key = "UP", at_ms = 25120, hold_ms = 60 },  # Duty
+    { key = "UP", at_ms = 25320, hold_ms = 60 },  # Freq
+    { key = "UP", at_ms = 25520, hold_ms = 60 },  # Mode
+    { key = "RIGHT", at_ms = 25720, hold_ms = 60 },  # Mode: Pulse
+    { key = "DOWN", at_ms = 25920, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 26120, hold_ms = 60 },  # Width
+    { key = "DOWN", at_ms = 26320, hold_ms = 60 },  # Pulse
+    { key = "OK", at_ms = 26620, hold_ms = 60 },  # one pulse (armed, no dialog)
+    { key = "BACK", at_ms = 27420, hold_ms = 60 },  # release pin 38
+    { key = "DOWN", at_ms = 27920, hold_ms = 60 },  # pin 39
+    { key = "OK", at_ms = 28320, hold_ms = 60 },  # open pin 39
+    { key = "RIGHT", at_ms = 28720, hold_ms = 60 },  # Mode: Input
+    { key = "DOWN", at_ms = 29020, hold_ms = 60 },  # Pull
+    { key = "DOWN", at_ms = 29220, hold_ms = 60 },  # Read
+    { key = "DOWN", at_ms = 29420, hold_ms = 60 },  # Measure
+    { key = "OK", at_ms = 29820, hold_ms = 60 },  # measure: 1 kHz at 25 %
+    { key = "BACK", at_ms = 31020, hold_ms = 60 },  # release pin 39
+    { key = "DOWN", at_ms = 31620, hold_ms = 60 },  # pin 40, the first slot line (1 of 2)
+    { key = "DOWN", at_ms = 31820, hold_ms = 60 },  # pin 40, the first slot line (2 of 2)
+    { key = "OK", at_ms = 32020, hold_ms = 60 },  # open pin 40
+    { key = "RIGHT", at_ms = 32420, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 32620, hold_ms = 60 },  # Mode: Output
+    { key = "DOWN", at_ms = 32820, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 33020, hold_ms = 60 },  # Drive
+    { key = "OK", at_ms = 33420, hold_ms = 60 },  # Drive: the confirmation opens
+    { key = "OK", at_ms = 33920, hold_ms = 60 },  # confirm: pin 40 driven low
+    { key = "OK", at_ms = 36320, hold_ms = 60 },  # close the Pin withdrawn alert
+    { key = "BACK", at_ms = 36920, hold_ms = 60 },  # leave GPIO
+    { key = "UP", at_ms = 37420, hold_ms = 60 },
+    { key = "UP", at_ms = 37520, hold_ms = 60 },
+    { key = "OK", at_ms = 37620, hold_ms = 60 },
+    { key = "OK", at_ms = 37920, hold_ms = 60 },  # Scan
+    { key = "DOWN", at_ms = 38320, hold_ms = 60 },  # toward 0x68 (1 of 4)
+    { key = "DOWN", at_ms = 38470, hold_ms = 60 },  # toward 0x68 (2 of 4)
+    { key = "DOWN", at_ms = 38620, hold_ms = 60 },  # toward 0x68 (3 of 4)
+    { key = "DOWN", at_ms = 38770, hold_ms = 60 },  # toward 0x68 (4 of 4)
+    { key = "OK", at_ms = 39020, hold_ms = 60 },  # open 0x68
+    { key = "DOWN", at_ms = 39220, hold_ms = 60 },  # Dump
+    { key = "DOWN", at_ms = 39370, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 39570, hold_ms = 60 },  # the write editor
+    { key = "DOWN", at_ms = 39770, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (1 of 4)
+    { key = "DOWN", at_ms = 39920, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (2 of 4)
+    { key = "DOWN", at_ms = 40070, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (3 of 4)
+    { key = "DOWN", at_ms = 40220, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (4 of 4)
+    { key = "RIGHT", at_ms = 40370, hold_ms = 60 },  # Byte 0: 0x01
+    { key = "DOWN", at_ms = 40520, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 40820, hold_ms = 60 },  # the confirmation opens
+    { key = "OK", at_ms = 41320, hold_ms = 60 },  # confirm: one write
+    { key = "BACK", at_ms = 41920, hold_ms = 60 },  # to the device
+    { key = "BACK", at_ms = 42170, hold_ms = 60 },  # to the list
+    { key = "UP", at_ms = 42370, hold_ms = 60 },  # 0x50, the module's ID EEPROM
+    { key = "OK", at_ms = 42620, hold_ms = 60 },  # open 0x50
+    { key = "DOWN", at_ms = 42820, hold_ms = 60 },  # Dump
+    { key = "DOWN", at_ms = 42970, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 43170, hold_ms = 60 },  # the write editor
+    { key = "DOWN", at_ms = 43370, hold_ms = 60 },  # Register .. Write (1 of 5)
+    { key = "DOWN", at_ms = 43520, hold_ms = 60 },  # Register .. Write (2 of 5)
+    { key = "DOWN", at_ms = 43670, hold_ms = 60 },  # Register .. Write (3 of 5)
+    { key = "DOWN", at_ms = 43820, hold_ms = 60 },  # Register .. Write (4 of 5)
+    { key = "DOWN", at_ms = 43970, hold_ms = 60 },  # Register .. Write (5 of 5)
+    { key = "OK", at_ms = 44220, hold_ms = 60 },  # refused: module eeprom, an alert
+    { key = "OK", at_ms = 44920, hold_ms = 60 },  # close the alert
+    { key = "BACK", at_ms = 45220, hold_ms = 60 },  # to the device
+    { key = "BACK", at_ms = 45470, hold_ms = 60 },  # to the list
+    { key = "BACK", at_ms = 45720, hold_ms = 60 },  # home
+    { key = "BACK", at_ms = 45970, hold_ms = 60 },  # leave I2C
+    { key = "DOWN", at_ms = 46170, hold_ms = 60 },
+    { key = "OK", at_ms = 46270, hold_ms = 60 },
+    { key = "OK", at_ms = 46770, hold_ms = 60 },  # Slot 0: the setup
+    { key = "DOWN", at_ms = 47070, hold_ms = 60 },  # toward Send (1 of 11)
+    { key = "DOWN", at_ms = 47210, hold_ms = 60 },  # toward Send (2 of 11)
+    { key = "DOWN", at_ms = 47350, hold_ms = 60 },  # toward Send (3 of 11)
+    { key = "DOWN", at_ms = 47490, hold_ms = 60 },  # toward Send (4 of 11)
+    { key = "DOWN", at_ms = 47630, hold_ms = 60 },  # toward Send (5 of 11)
+    { key = "DOWN", at_ms = 47770, hold_ms = 60 },  # toward Send (6 of 11)
+    { key = "DOWN", at_ms = 47910, hold_ms = 60 },  # toward Send (7 of 11)
+    { key = "DOWN", at_ms = 48050, hold_ms = 60 },  # toward Send (8 of 11)
+    { key = "DOWN", at_ms = 48190, hold_ms = 60 },  # toward Send (9 of 11)
+    { key = "DOWN", at_ms = 48330, hold_ms = 60 },  # toward Send (10 of 11)
+    { key = "DOWN", at_ms = 48470, hold_ms = 60 },  # toward Send (11 of 11)
+    { key = "OK", at_ms = 48770, hold_ms = 60 },  # Send: the confirmation opens
+    { key = "OK", at_ms = 49270, hold_ms = 60 },  # confirm: one transaction
+    { key = "BACK", at_ms = 50070, hold_ms = 60 },  # setup -> home
+    { key = "OK", at_ms = 53720, hold_ms = 60 },  # Slot 0 now belongs to Sub-GHz: refused, an alert
+    { key = "OK", at_ms = 54320, hold_ms = 60 },  # close the alert
+    { key = "BACK", at_ms = 54820, hold_ms = 60 },  # leave SPI
+    { key = "UP", at_ms = 55620, hold_ms = 60 },
+    { key = "UP", at_ms = 55720, hold_ms = 60 },
+    { key = "OK", at_ms = 55820, hold_ms = 60 },
+    { key = "DOWN", at_ms = 56320, hold_ms = 60 },  # Send
+    { key = "DOWN", at_ms = 56470, hold_ms = 60 },  # Loopback test
+    { key = "OK", at_ms = 56620, hold_ms = 60 },  # the view
+    { key = "OK", at_ms = 57120, hold_ms = 60 },  # Run test: the confirmation first
+    { key = "OK", at_ms = 57620, hold_ms = 60 },  # confirm: TX on, the pattern goes out and comes back
+    { key = "BACK", at_ms = 59020, hold_ms = 60 },  # leave the view: the pins are released
+    { key = "DOWN", at_ms = 59520, hold_ms = 60 },  # toward Log (1 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 59670, hold_ms = 60 },  # toward Log (2 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 59820, hold_ms = 60 },  # toward Log (3 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 59970, hold_ms = 60 },  # toward Log (4 of 4; the list starts at the top again)
+    { key = "OK", at_ms = 60170, hold_ms = 60 },  # Log: on
+    { key = "UP", at_ms = 60620, hold_ms = 60 },  # toward Monitor (1 of 4)
+    { key = "UP", at_ms = 60770, hold_ms = 60 },  # toward Monitor (2 of 4)
+    { key = "UP", at_ms = 60920, hold_ms = 60 },  # toward Monitor (3 of 4)
+    { key = "UP", at_ms = 61070, hold_ms = 60 },  # toward Monitor (4 of 4)
+    { key = "OK", at_ms = 61420, hold_ms = 60 },  # Monitor: the scene arrives and is logged
+    { key = "BACK", at_ms = 63620, hold_ms = 60 },  # close it: the log is closed and synced
+    { key = "BACK", at_ms = 64320, hold_ms = 60 },  # leave UART
+    { key = "BACK", at_ms = 66090, hold_ms = 60 },
+    { key = "UP", at_ms = 66190, hold_ms = 60 },
+    { key = "OK", at_ms = 66290, hold_ms = 60 },
+    { key = "UP", at_ms = 66390, hold_ms = 60 },
+    { key = "UP", at_ms = 66490, hold_ms = 60 },
+    { key = "OK", at_ms = 66590, hold_ms = 60 },
+    { key = "OK", at_ms = 67190, hold_ms = 60 },  # Run all: the six automated checks (storage too: there is a card), then the walk
+    { key = "UP", at_ms = 74290, hold_ms = 60 },  # Buttons: UP
+    { key = "DOWN", at_ms = 74540, hold_ms = 60 },  # Buttons: DOWN
+    { key = "LEFT", at_ms = 74790, hold_ms = 60 },  # Buttons: LEFT
+    { key = "RIGHT", at_ms = 75040, hold_ms = 60 },  # Buttons: RIGHT
+    { key = "OK", at_ms = 75290, hold_ms = 60 },  # Buttons: OK
+    { key = "BACK", at_ms = 75540, hold_ms = 60 },  # Buttons: BACK
+    { key = "OK", at_ms = 75990, hold_ms = 60 },  # Display: looks right
+    { key = "OK", at_ms = 76490, hold_ms = 60 },  # Buzzer: heard
+    { key = "OK", at_ms = 76990, hold_ms = 60 },  # Status LED: blinks
+    { key = "UP", at_ms = 77490, hold_ms = 60 },  # wraps to the last row: Export report
+    { key = "OK", at_ms = 77890, hold_ms = 60 },  # export: report_000N.txt
+    { key = "OK", at_ms = 78390, hold_ms = 60 },  # close the Report saved alert
+    { key = "BACK", at_ms = 78790, hold_ms = 60 },  # leave Self-Test
+    { key = "BACK", at_ms = 80210, hold_ms = 60 },
+    { key = "DOWN", at_ms = 80310, hold_ms = 60 },
+    { key = "OK", at_ms = 80410, hold_ms = 60 },
+    { key = "UP", at_ms = 80510, hold_ms = 60 },
+    { key = "OK", at_ms = 80610, hold_ms = 60 },
+    { key = "OK", at_ms = 81010, hold_ms = 60 },  # open pin 38
+    { key = "RIGHT", at_ms = 81410, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 81610, hold_ms = 60 },  # Mode: Output
+    { key = "DOWN", at_ms = 81810, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 82010, hold_ms = 60 },  # Drive
+    { key = "OK", at_ms = 82310, hold_ms = 60 },  # Drive: the confirmation opens
+    { key = "OK", at_ms = 82810, hold_ms = 60 },  # confirm: armed, driven low
+    { key = "DOWN", at_ms = 83510, hold_ms = 60 },  # Toggle
+    { key = "OK", at_ms = 83910, hold_ms = 60 },  # toggle high against the short: contention, an alert, hi-Z
+    { key = "OK", at_ms = 84610, hold_ms = 60 },  # close the Contention alert
+    { key = "BACK", at_ms = 85210, hold_ms = 60 },  # release pin 38
+    { key = "OK", at_ms = 85810, hold_ms = 60 },  # open pin 38 again
+    { key = "RIGHT", at_ms = 86210, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 86410, hold_ms = 60 },  # Mode: Output
+    { key = "RIGHT", at_ms = 86610, hold_ms = 60 },  # Mode: PWM
+    { key = "DOWN", at_ms = 86910, hold_ms = 60 },  # Freq
+    { key = "DOWN", at_ms = 87110, hold_ms = 60 },  # Duty
+    { key = "DOWN", at_ms = 87310, hold_ms = 60 },  # Start
+    { key = "OK", at_ms = 87610, hold_ms = 60 },  # Start: the confirmation opens
+    { key = "OK", at_ms = 88110, hold_ms = 60 },  # confirm: armed, PWM on pad 38, wired to pad 39
+    { key = "OK", at_ms = 89210, hold_ms = 60 },  # Stop (no confirmation)
+    { key = "UP", at_ms = 89710, hold_ms = 60 },  # Duty
+    { key = "UP", at_ms = 89910, hold_ms = 60 },  # Freq
+    { key = "UP", at_ms = 90110, hold_ms = 60 },  # Mode
+    { key = "RIGHT", at_ms = 90310, hold_ms = 60 },  # Mode: Pulse
+    { key = "DOWN", at_ms = 90510, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 90710, hold_ms = 60 },  # Width
+    { key = "DOWN", at_ms = 90910, hold_ms = 60 },  # Pulse
+    { key = "OK", at_ms = 91210, hold_ms = 60 },  # one pulse (armed, no dialog)
+    { key = "BACK", at_ms = 92010, hold_ms = 60 },  # release pin 38
+    { key = "DOWN", at_ms = 92510, hold_ms = 60 },  # pin 39
+    { key = "OK", at_ms = 92910, hold_ms = 60 },  # open pin 39
+    { key = "RIGHT", at_ms = 93310, hold_ms = 60 },  # Mode: Input
+    { key = "DOWN", at_ms = 93610, hold_ms = 60 },  # Pull
+    { key = "DOWN", at_ms = 93810, hold_ms = 60 },  # Read
+    { key = "DOWN", at_ms = 94010, hold_ms = 60 },  # Measure
+    { key = "OK", at_ms = 94410, hold_ms = 60 },  # measure: 1 kHz at 25 %
+    { key = "BACK", at_ms = 95610, hold_ms = 60 },  # release pin 39
+    { key = "DOWN", at_ms = 96210, hold_ms = 60 },  # pin 40, the first slot line (1 of 2)
+    { key = "DOWN", at_ms = 96410, hold_ms = 60 },  # pin 40, the first slot line (2 of 2)
+    { key = "OK", at_ms = 96610, hold_ms = 60 },  # open pin 40
+    { key = "RIGHT", at_ms = 97010, hold_ms = 60 },  # Mode: Input
+    { key = "RIGHT", at_ms = 97210, hold_ms = 60 },  # Mode: Output
+    { key = "DOWN", at_ms = 97410, hold_ms = 60 },  # Level
+    { key = "DOWN", at_ms = 97610, hold_ms = 60 },  # Drive
+    { key = "OK", at_ms = 98010, hold_ms = 60 },  # Drive: the confirmation opens
+    { key = "OK", at_ms = 98510, hold_ms = 60 },  # confirm: pin 40 driven low
+    { key = "OK", at_ms = 100910, hold_ms = 60 },  # close the Pin withdrawn alert
+    { key = "BACK", at_ms = 101510, hold_ms = 60 },  # leave GPIO
+    { key = "UP", at_ms = 102010, hold_ms = 60 },
+    { key = "UP", at_ms = 102110, hold_ms = 60 },
+    { key = "OK", at_ms = 102210, hold_ms = 60 },
+    { key = "OK", at_ms = 102510, hold_ms = 60 },  # Scan
+    { key = "DOWN", at_ms = 102910, hold_ms = 60 },  # toward 0x68 (1 of 4)
+    { key = "DOWN", at_ms = 103060, hold_ms = 60 },  # toward 0x68 (2 of 4)
+    { key = "DOWN", at_ms = 103210, hold_ms = 60 },  # toward 0x68 (3 of 4)
+    { key = "DOWN", at_ms = 103360, hold_ms = 60 },  # toward 0x68 (4 of 4)
+    { key = "OK", at_ms = 103610, hold_ms = 60 },  # open 0x68
+    { key = "DOWN", at_ms = 103810, hold_ms = 60 },  # Dump
+    { key = "DOWN", at_ms = 103960, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 104160, hold_ms = 60 },  # the write editor
+    { key = "DOWN", at_ms = 104360, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (1 of 4)
+    { key = "DOWN", at_ms = 104510, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (2 of 4)
+    { key = "DOWN", at_ms = 104660, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (3 of 4)
+    { key = "DOWN", at_ms = 104810, hold_ms = 60 },  # Register, Nibble, Bytes, Byte 0 (4 of 4)
+    { key = "RIGHT", at_ms = 104960, hold_ms = 60 },  # Byte 0: 0x01
+    { key = "DOWN", at_ms = 105110, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 105410, hold_ms = 60 },  # the confirmation opens
+    { key = "OK", at_ms = 105910, hold_ms = 60 },  # confirm: one write
+    { key = "BACK", at_ms = 106510, hold_ms = 60 },  # to the device
+    { key = "BACK", at_ms = 106760, hold_ms = 60 },  # to the list
+    { key = "UP", at_ms = 106960, hold_ms = 60 },  # 0x50, the module's ID EEPROM
+    { key = "OK", at_ms = 107210, hold_ms = 60 },  # open 0x50
+    { key = "DOWN", at_ms = 107410, hold_ms = 60 },  # Dump
+    { key = "DOWN", at_ms = 107560, hold_ms = 60 },  # Write
+    { key = "OK", at_ms = 107760, hold_ms = 60 },  # the write editor
+    { key = "DOWN", at_ms = 107960, hold_ms = 60 },  # Register .. Write (1 of 5)
+    { key = "DOWN", at_ms = 108110, hold_ms = 60 },  # Register .. Write (2 of 5)
+    { key = "DOWN", at_ms = 108260, hold_ms = 60 },  # Register .. Write (3 of 5)
+    { key = "DOWN", at_ms = 108410, hold_ms = 60 },  # Register .. Write (4 of 5)
+    { key = "DOWN", at_ms = 108560, hold_ms = 60 },  # Register .. Write (5 of 5)
+    { key = "OK", at_ms = 108810, hold_ms = 60 },  # refused: module eeprom, an alert
+    { key = "OK", at_ms = 109510, hold_ms = 60 },  # close the alert
+    { key = "BACK", at_ms = 109810, hold_ms = 60 },  # to the device
+    { key = "BACK", at_ms = 110060, hold_ms = 60 },  # to the list
+    { key = "BACK", at_ms = 110310, hold_ms = 60 },  # home
+    { key = "BACK", at_ms = 110560, hold_ms = 60 },  # leave I2C
+    { key = "DOWN", at_ms = 110760, hold_ms = 60 },
+    { key = "OK", at_ms = 110860, hold_ms = 60 },
+    { key = "OK", at_ms = 111360, hold_ms = 60 },  # Slot 0: the setup
+    { key = "DOWN", at_ms = 111660, hold_ms = 60 },  # toward Send (1 of 11)
+    { key = "DOWN", at_ms = 111800, hold_ms = 60 },  # toward Send (2 of 11)
+    { key = "DOWN", at_ms = 111940, hold_ms = 60 },  # toward Send (3 of 11)
+    { key = "DOWN", at_ms = 112080, hold_ms = 60 },  # toward Send (4 of 11)
+    { key = "DOWN", at_ms = 112220, hold_ms = 60 },  # toward Send (5 of 11)
+    { key = "DOWN", at_ms = 112360, hold_ms = 60 },  # toward Send (6 of 11)
+    { key = "DOWN", at_ms = 112500, hold_ms = 60 },  # toward Send (7 of 11)
+    { key = "DOWN", at_ms = 112640, hold_ms = 60 },  # toward Send (8 of 11)
+    { key = "DOWN", at_ms = 112780, hold_ms = 60 },  # toward Send (9 of 11)
+    { key = "DOWN", at_ms = 112920, hold_ms = 60 },  # toward Send (10 of 11)
+    { key = "DOWN", at_ms = 113060, hold_ms = 60 },  # toward Send (11 of 11)
+    { key = "OK", at_ms = 113360, hold_ms = 60 },  # Send: the confirmation opens
+    { key = "OK", at_ms = 113860, hold_ms = 60 },  # confirm: one transaction
+    { key = "BACK", at_ms = 114660, hold_ms = 60 },  # setup -> home
+    { key = "OK", at_ms = 118310, hold_ms = 60 },  # Slot 0 now belongs to Sub-GHz: refused, an alert
+    { key = "OK", at_ms = 118910, hold_ms = 60 },  # close the alert
+    { key = "BACK", at_ms = 119410, hold_ms = 60 },  # leave SPI
+    { key = "UP", at_ms = 120210, hold_ms = 60 },
+    { key = "UP", at_ms = 120310, hold_ms = 60 },
+    { key = "OK", at_ms = 120410, hold_ms = 60 },
+    { key = "DOWN", at_ms = 120910, hold_ms = 60 },  # Send
+    { key = "DOWN", at_ms = 121060, hold_ms = 60 },  # Loopback test
+    { key = "OK", at_ms = 121210, hold_ms = 60 },  # the view
+    { key = "OK", at_ms = 121710, hold_ms = 60 },  # Run test: the confirmation first
+    { key = "OK", at_ms = 122210, hold_ms = 60 },  # confirm: TX on, the pattern goes out and comes back
+    { key = "BACK", at_ms = 123610, hold_ms = 60 },  # leave the view: the pins are released
+    { key = "DOWN", at_ms = 124110, hold_ms = 60 },  # toward Log (1 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 124260, hold_ms = 60 },  # toward Log (2 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 124410, hold_ms = 60 },  # toward Log (3 of 4; the list starts at the top again)
+    { key = "DOWN", at_ms = 124560, hold_ms = 60 },  # toward Log (4 of 4; the list starts at the top again)
+    { key = "OK", at_ms = 124760, hold_ms = 60 },  # Log: on
+    { key = "UP", at_ms = 125210, hold_ms = 60 },  # toward Monitor (1 of 4)
+    { key = "UP", at_ms = 125360, hold_ms = 60 },  # toward Monitor (2 of 4)
+    { key = "UP", at_ms = 125510, hold_ms = 60 },  # toward Monitor (3 of 4)
+    { key = "UP", at_ms = 125660, hold_ms = 60 },  # toward Monitor (4 of 4)
+    { key = "OK", at_ms = 126010, hold_ms = 60 },  # Monitor: the scene arrives and is logged
+    { key = "BACK", at_ms = 128210, hold_ms = 60 },  # close it: the log is closed and synced
+    { key = "BACK", at_ms = 128910, hold_ms = 60 },  # leave UART
 ]
 expect = [
     "module: slot 0 no id",
