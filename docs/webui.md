@@ -36,8 +36,12 @@ apps/app_webui/webui_tick.c 500 ms UI refresh tick while the server runs
   (`web_http_services_t`), so host tests inject fakes. `scripts/check_radio_policy.py`
   pins the Wi-Fi/AP-netif calls and the socket primitives to `webui_port.c`; the
   component's pure cores are checked to stay free of ESP/lwIP/NVS headers, radio calls
-  and socket calls. `check_layers.py` allows the three sideways L3 edges
-  (`akn_webui` → `akn_storage`, `akn_wifi`, `akn_diag`) for the read-only hooks.
+  and socket calls. `check_layers.py` allows the sideways L3 edges
+  (`akn_webui` → `akn_storage`, `akn_wifi`, `akn_diag`, and `akn_records`) for the
+  read-only hooks. Since AKN-0039/ADR-0087 the record whitelist (`web_file_name_valid()`
+  delegates to `akn_record_name_valid()`) and the saved-survey parser
+  (`akn_record_survey_read()`) live in the shared pure `components/akn_records`, reused by
+  the Serial CLI (`docs/cli.md`).
 - **Bounded server loop.** One task (8 KB stack, core 0, 50 ms poll), at most **4
   concurrent clients**, **8 s** per connection from accept to close, **8 KB** request
   buffer per slot (4 × 8 KB in PSRAM with internal-RAM fallback) and one response buffer

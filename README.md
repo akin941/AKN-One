@@ -60,6 +60,13 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > the **`Web: UI`** app (Network 5th, 34 apps total; lab warning, unmasked password on
 > screen, clients/last request, BACK stop). No browser-initiated radio/TX actions; HIL-40
 > written, not run.
+> AKN-0039 (ADR-0087) adds the **Serial CLI** on the USB-Serial/JTAG port: a read-only,
+> line-based text interface for operators and automation (`help`, `info`, `status`, `ls`,
+> `cat`, `survey`, `selftest`, `version`, `uptime`, `echo`, `reboot confirm`). It starts at
+> boot as a passive low-priority task, keeps console logs on UART0, shares the Web UI's
+> record whitelist and survey parser through pure `components/akn_records`, prints at most
+> 4 KB per `cat`, never writes/deletes, never starts Wi-Fi/BLE or transmits, and is
+> documented in [docs/cli.md](docs/cli.md); HIL-41 written, not run.
 > **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
 > ADR-0078; AKN-0032, ADR-0079; AKN-0036, ADR-0084):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
 > radio); the pure node protocol (v3 adds optional NFC/IR messages, old Wi-Fi/BLE/PMKID frames stay backward-compatible),
@@ -345,6 +352,7 @@ scope.
 | [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
 | [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
 | [docs/webui.md](docs/webui.md) | Web UI (AKN-0037/0038, ADR-0085/0086): pure HTTP/1.1 core + bounded server loop + WPA2-PSK softAP/lwIP port, route table (dashboard, saved-survey card, `/files`, whitelisted `/file`, `/api/status`, `/app.js`, logout), auth/CSRF/lockout, file security/256 KB cap, live refresh/CSP, single-radio rule, emulator note and ecosystem note |
+| [docs/cli.md](docs/cli.md) | Serial CLI (AKN-0039, ADR-0087): USB-Serial/JTAG read-only line CLI, command table and output examples, whitelist/4096-byte `cat` cap, connection notes (USB-C port, UART0 logs), security/policy/architecture, emulator and ecosystem notes |
 | [docs/wps-format.md](docs/wps-format.md) | WPS/WSC format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy (AKN-0027, ADR-0075); on-air engine (SHA-256/HMAC/AES, group-5 DH, 802.11/EAPOL-WSC frames, bounded state machine) + ESP-IDF port (AKN-0028, ADR-0081); `WiFi: WPS PIN` UI flow, result record `akn-wps-result 1` and fake-port emulator seam (AKN-0034, ADR-0082; HIL-38 not run) |
 
 ## Safety and scope

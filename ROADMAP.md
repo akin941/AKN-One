@@ -132,6 +132,11 @@ feature is ever ported). Items are split by whether they need hardware.
   TX work and run `WiFi: Survey` before opening the UI to populate the survey card).
 - **Serial CLI** over USB-Serial/JTAG (Marauder-style command list: scan, sniff, list, select,
   save/load, info, help) + text protocol for scripting/automation; complements the screen UI.
+  **applied in AKN-0039 (ADR-0087) as a read-only v1:** line-based text CLI
+  (`help/info/status/ls/cat/survey/selftest/version/uptime/echo/reboot confirm`) on the
+  USB-Serial/JTAG port, boot-automatic passive task, shared Web UI record whitelist and
+  survey parser, 4 KB `cat` cap, no radio/TX/write commands (radio actions stay UI-only);
+  host-verified, HIL-41 written, not run.
 - **PCAP capture** (small, bounded) stored in SPIFFS/USB-MSC export; beacon/deauth sniffer
   views; SAE/WPA3 frame sniff (passive only).
 - **Fox Hunt / RSSI tracker** (no GPS needed): follow a selected BSSID/station by RSSI.

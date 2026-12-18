@@ -12,12 +12,14 @@
 
 #include "akn_diag.h"
 #include "akn_storage.h"
+#include "esp_attr.h"
 #include "survey.h"
 #include "wifi_log.h"
 
-/* Last saved survey (logs/wifi_NNNN.txt) parsed for the dashboard card and the
- * read-only file hooks (/files, /file). Only the server task touches these. */
-static wifi_survey_t s_port_survey;
+/* Scratch for the shared saved-survey parser (akn_records, ADR-0087) behind
+ * the dashboard card. PSRAM keeps the internal-RAM boot heap floor; only the
+ * server task touches it. */
+static EXT_RAM_BSS_ATTR wifi_survey_t s_port_survey;
 
 static web_store_status_t map_store_err(akn_err_t e)
 {
@@ -81,6 +83,15 @@ static bool survey_scan(const char *name, uint32_t size, void *ctx)
     return true;
 }
 
+static akn_err_t survey_chunk(void *ctx, char *buf, size_t cap, size_t *out_len)
+{
+    akn_file_t *f = ctx;
+    size_t got = 0u;
+    akn_err_t e = akn_storage_read(f, buf, cap, &got);
+    *out_len = got;
+    return e;
+}
+
 static void svc_survey(void *ctx, web_survey_t *out)
 {
     (void)ctx;
@@ -93,93 +104,11 @@ static void svc_survey(void *ctx, web_survey_t *out)
     if (akn_storage_open(AKN_DIR_LOGS, sc.name, AKN_FILE_READ, &f) != AKN_OK) {
         return;
     }
-    survey_init(&s_port_survey);
-    char chunk[128];
-    char line[WIFI_LOG_LINE];
-    size_t line_len = 0u;
-    size_t total = 0u;
-    bool ok = true;
-    for (;;) {
-        size_t got = 0u;
-        if (akn_storage_read(f, chunk, sizeof chunk, &got) != AKN_OK) {
-            ok = false;
-            break;
-        }
-        if (got == 0u) {
-            break;
-        }
-        total += got;
-        if (total > 65536u) {
-            ok = false;
-            break;
-        }
-        for (size_t i = 0u; i < got; i++) {
-            if (chunk[i] == '\n') {
-                if (line_len >= sizeof line) {
-                    ok = false;
-                    break;
-                }
-                line[line_len] = '\0';
-                if (wifi_log_parse_line(&s_port_survey, line) != AKN_OK) {
-                    ok = false;
-                    break;
-                }
-                line_len = 0u;
-            } else if (line_len + 1u < sizeof line) {
-                line[line_len++] = chunk[i];
-            } else {
-                ok = false;
-                break;
-            }
-        }
-        if (!ok) {
-            break;
-        }
-    }
+    char source[40];
+    (void)snprintf(source, sizeof source, "logs/%s", sc.name);
+    (void)akn_record_survey_read(survey_chunk, f, source, out, &s_port_survey,
+                                 sizeof s_port_survey);
     (void)akn_storage_close(f);
-    if (!ok || line_len != 0u) {
-        return;
-    }
-    size_t n = survey_ap_count(&s_port_survey);
-    if (n == 0u) {
-        return;
-    }
-    out->available = true;
-    (void)snprintf(out->source, sizeof out->source, "logs/%s", sc.name);
-    if (n > WEB_SURVEY_MAX_APS) {
-        n = WEB_SURVEY_MAX_APS;
-    }
-    out->count = (uint16_t)n;
-    for (size_t i = 0u; i < n; i++) {
-        const wifi_ap_t *ap = survey_ap_at(&s_port_survey, i);
-        web_survey_ap_t *d = &out->aps[i];
-        const uint8_t *b = ap->bssid;
-        d->hidden = ap->hidden || ap->ssid_len == 0u;
-        if (d->hidden) {
-            (void)snprintf(d->ssid, sizeof d->ssid, "(hidden)");
-        } else {
-            size_t len = ap->ssid_len > WEB_SURVEY_SSID_MAX ? WEB_SURVEY_SSID_MAX : ap->ssid_len;
-            for (size_t j = 0u; j < len; j++) {
-                uint8_t c = ap->ssid[j];
-                d->ssid[j] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '?';
-            }
-            d->ssid[len] = '\0';
-        }
-        (void)snprintf(d->bssid, sizeof d->bssid, "%02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1],
-                       b[2], b[3], b[4], b[5]);
-        d->channel = ap->channel;
-        d->rssi = ap->rssi_last;
-        if (ap->sec_valid) {
-            (void)snprintf(d->security, sizeof d->security, "%s",
-                           sec_audit_security_str(&ap->sec));
-            (void)snprintf(d->wps, sizeof d->wps, "%s", sec_audit_wps_str(&ap->sec));
-            (void)snprintf(d->pmf, sizeof d->pmf, "%s", sec_audit_pmf_str(&ap->sec));
-        } else {
-            (void)snprintf(d->security, sizeof d->security, "unknown");
-            (void)snprintf(d->wps, sizeof d->wps, "n/a");
-            (void)snprintf(d->pmf, sizeof d->pmf, "n/a");
-        }
-    }
 }
 
 typedef struct {

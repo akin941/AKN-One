@@ -48,6 +48,7 @@ idf_component_register(
         akn_app
         akn_board
         akn_buzzer
+        akn_cli
         akn_diag
         akn_display
         akn_event

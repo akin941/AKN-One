@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "akn_err.h"
+#include "akn_records.h"
 
 #define WEB_HTTP_MAX_REQUEST      8192u
 #define WEB_HTTP_MAX_HEADERS      16u
@@ -100,28 +101,14 @@ typedef enum {
     WEB_STORE_IO,
 } web_store_status_t;
 
-#define WEB_SURVEY_MAX_APS   32u
-#define WEB_SURVEY_SSID_MAX  32u
-#define WEB_SURVEY_TEXT_MAX  32u
+#define WEB_SURVEY_MAX_APS   AKN_RECORD_SURVEY_MAX_APS
+#define WEB_SURVEY_SSID_MAX  AKN_RECORD_SSID_MAX
+#define WEB_SURVEY_TEXT_MAX  AKN_RECORD_TEXT_MAX
 
-/* One observed AP from the last saved survey (logs/wifi_NNNN.txt). */
-typedef struct {
-    char ssid[WEB_SURVEY_SSID_MAX + 1u];
-    bool hidden;
-    char bssid[18];
-    uint8_t channel;
-    int8_t rssi;
-    char security[WEB_SURVEY_TEXT_MAX]; /* "WPA2-PSK", "WPA2/3-Personal", ... */
-    char wps[12];                        /* "absent", "enabled", "locked", "n/a" */
-    char pmf[12];                        /* "n/a", "absent", "capable", "required" */
-} web_survey_ap_t;
-
-typedef struct {
-    bool available;
-    char source[40]; /* e.g. "logs/wifi_0041.txt" */
-    uint16_t count;
-    web_survey_ap_t aps[WEB_SURVEY_MAX_APS];
-} web_survey_t;
+/* One observed AP from the last saved survey (logs/wifi_NNNN.txt); the shared
+ * pure types live in akn_records (ADR-0087). */
+typedef akn_record_ap_t web_survey_ap_t;
+typedef akn_record_survey_t web_survey_t;
 
 typedef struct {
     web_file_dir_t dir;

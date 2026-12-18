@@ -60,6 +60,10 @@ every transmit primitive in the tree. The policy is:
     receive transports, `WIFI_MODE_NULL` rule and attack ports are unchanged.
   * Pure attack cores (an attack component outside its `port/` directory) must stay free of
     ESP-IDF headers and radio calls: they build bytes and nothing else.
+  * The Serial CLI port (`components/akn_cli/port/cli_port.c`, AKN-0039, ADR-0087) is the
+    only place allowed to call the USB-Serial/JTAG driver (`usb_serial_jtag_*`); the CLI's
+    pure core (`cli_core.c`) carries no ESP-IDF header and no radio call, and no CLI source
+    makes a radio call at all.
   * Frame builders with EAPOL/PMK/passphrase-class names are refused: a frame builder
     carries 802.11 fields, never key material.
   * Every radio call outside the lists is a finding; every unlisted call must be added here
@@ -90,6 +94,8 @@ ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
 WPS_AIR_PORT_FILE = ATTACK_DIRS[0] + "/port/wps_air_port.c"
 WEBUI_DIR = "components/akn_webui"
 WEBUI_PORT_FILE = WEBUI_DIR + "/port/webui_port.c"
+CLI_DIR = "components/akn_cli"
+CLI_PORT_FILE = CLI_DIR + "/port/cli_port.c"
 NET_ATTACK_PORT = "components/akn_net_attack/port"
 NET_ATTACK_PORT_FILE = NET_ATTACK_PORT + "/net_attack_port.c"
 
@@ -315,6 +321,9 @@ KEY_MATERIAL = re.compile(
 SEND_NAME = re.compile(r"\b(akn_(?:wifi|ble)_transport_[A-Za-z0-9_]*(?:tx|send|inject|transmit|"
                        r"adv|beacon|write)[A-Za-z0-9_]*)\s*\(")
 
+# USB-Serial/JTAG driver calls: the Serial CLI port is the only caller (AKN-0039).
+USB_SERIAL_CALL = re.compile(r"\b(usb_serial_jtag_[A-Za-z0-9_]+)\s*\(")
+
 COMMENT_OR_STRING = re.compile(
     r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.DOTALL
 )
@@ -356,6 +365,10 @@ def is_node_link_core(rel):
 
 def is_webui_core(rel):
     return in_dir(rel, WEBUI_DIR) and "/port/" not in rel
+
+
+def is_cli_core(rel):
+    return in_dir(rel, CLI_DIR) and "/port/" not in rel
 
 
 def check(root):
@@ -414,6 +427,17 @@ def check(root):
             for m in SOCKET_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure webui core calls socket "
                                 f"API '{m.group(1)}' (calls belong in port/)")
+        if is_cli_core(rel):
+            for m in ESP_HEADER.finditer(raw):
+                findings.append(f"{rel}:{line_of(raw, m.start())}: pure cli core includes an "
+                                f"ESP-IDF header")
+            for m in RADIO_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure cli core calls radio "
+                                f"API '{m.group(1)}' (calls belong in port/)")
+        for m in USB_SERIAL_CALL.finditer(code):
+            if rel != CLI_PORT_FILE:
+                findings.append(f"{rel}:{line_of(code, m.start())}: usb-serial/jtag call "
+                                f"'{m.group(1)}' outside {CLI_PORT_FILE}")
         if not in_dir(rel, NET_TOOLKIT_PORT):
             for m in TLS_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: TLS call '{m.group(1)}' "
@@ -495,6 +519,9 @@ def check(root):
                             f"(found {modes or 'none'})")
     else:
         findings.append(f"{NODE_LINK_PORT_FILE}: missing")
+    cli_port = root / CLI_PORT_FILE
+    if not cli_port.is_file():
+        findings.append(f"{CLI_PORT_FILE}: missing")
     net_port = root / NET_TOOLKIT_PORT / "net_toolkit_port.c"
     if net_port.is_file():
         code = strip(net_port.read_text(encoding="utf-8"))

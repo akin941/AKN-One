@@ -5,6 +5,7 @@
 #include "akn_err.h"
 #include "akn_board.h"
 #include "akn_buzzer.h"
+#include "akn_cli.h"
 #include "akn_diag.h"
 #include "akn_display.h"
 #include "akn_event.h"
@@ -245,5 +246,15 @@ void app_main(void)
     err = akn_ble_init();
     if (err != AKN_OK) {
         AKN_LOGE("boot", "ble init failed: %s", akn_err_str(err));
+    }
+
+    /* Not boot-critical: the Serial CLI is a passive, read-only text interface
+     * on USB-Serial/JTAG (TASKS.md AKN-0039, ADR-0087). Last, so the services
+     * it reports (diag, storage, selftest) are already started; it owns no
+     * radio, starts no Wi-Fi/BLE and writes nothing. Console logs stay on
+     * UART0. */
+    err = akn_cli_start();
+    if (err != AKN_OK) {
+        AKN_LOGE("boot", "cli init failed: %s", akn_err_str(err));
     }
 }

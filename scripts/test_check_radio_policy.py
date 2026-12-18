@@ -80,6 +80,17 @@ static void webui(void)
     (void)esp_netif_destroy(nif);
 }
 """
+CLI_OK = """
+static void cli(void)
+{
+    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    (void)usb_serial_jtag_driver_install(&cfg);
+    int n = usb_serial_jtag_read_bytes(b, 64, 1);
+    int w = usb_serial_jtag_write_bytes(b, (size_t)n, 1);
+    (void)usb_serial_jtag_driver_uninstall();
+    (void)w;
+}
+"""
 NET_ATTACK_OK = """
 void f(void)
 {
@@ -148,6 +159,8 @@ class Tree:
         self.put("components/akn_node_link/port/node_link_port.c", NODE_LINK_OK)
         self.put("components/akn_webui/port/webui_port.c", WEBUI_OK)
         self.put("components/akn_webui/web_http_core.c", "void core(void) {}\n")
+        self.put("components/akn_cli/port/cli_port.c", CLI_OK)
+        self.put("components/akn_cli/cli_core.c", "void core(void) {}\n")
 
     def put(self, rel, text):
         p = self.root / rel
@@ -531,6 +544,36 @@ class CheckRadioPolicy(unittest.TestCase):
         self.t.put("components/akn_webui/web_http_core.c",
                    "void f(void) { ops->accept(ops->ctx); ops->recv(ctx, fd, b, n); "
                    "ops->send(ctx, fd, b, n); }\n")
+        self.assertEqual(self.t.findings(), [])
+
+    def test_cli_usb_serial_calls_allowed_only_in_cli_port(self):
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("apps/app_x/usb.c",
+                   "void f(void) { (void)usb_serial_jtag_driver_install(&cfg); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("usb-serial/jtag call 'usb_serial_jtag_driver_install'" in f and
+                            "outside components/akn_cli/port/cli_port.c" in f
+                            for f in found), found)
+        self.t.put("apps/app_x/usb.c", "void ok(void) {}\n")
+        self.t.put("components/akn_cli/cli_core.c",
+                   "void f(void) { (void)usb_serial_jtag_read_bytes(b, 1, 1); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("usb-serial/jtag call 'usb_serial_jtag_read_bytes'" in f and
+                            "outside components/akn_cli/port/cli_port.c" in f
+                            for f in found), found)
+        (self.t.root / "components/akn_cli/port/cli_port.c").unlink()
+        self.assertTrue(any("components/akn_cli/port/cli_port.c: missing" in f
+                            for f in self.t.findings()))
+
+    def test_cli_pure_core_refuses_esp_headers_and_radio_calls(self):
+        self.t.put("components/akn_cli/cli_core.c",
+                   '#include "esp_wifi.h"\nvoid f(void) { (void)esp_wifi_start(); }\n')
+        found = self.t.findings()
+        self.assertTrue(any("pure cli core includes an ESP-IDF header" in f for f in found),
+                        found)
+        self.assertTrue(any("pure cli core calls radio API 'esp_wifi_start'" in f for f in found),
+                        found)
+        self.t.put("components/akn_cli/cli_core.c", "void core(void) {}\n")
         self.assertEqual(self.t.findings(), [])
 
     def test_socket_calls_refused_outside_allowed_ports(self):

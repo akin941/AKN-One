@@ -542,60 +542,20 @@ static const char *path_allow(const char *path)
 
 const char *web_file_dir_name(web_file_dir_t dir)
 {
-    return (dir == WEB_FILE_DIR_LOGS) ? "logs" : "captures";
-}
-
-static bool starts_with(const char *s, const char *prefix)
-{
-    size_t n = strlen(prefix);
-    return strncmp(s, prefix, n) == 0;
-}
-
-static bool ends_with(const char *s, const char *suffix)
-{
-    size_t n = strlen(s);
-    size_t m = strlen(suffix);
-    return n >= m && strcmp(s + n - m, suffix) == 0;
+    return akn_record_dir_name(dir == WEB_FILE_DIR_LOGS ? AKN_RECORD_DIR_LOGS
+                                                        : AKN_RECORD_DIR_CAPTURES);
 }
 
 bool web_file_name_valid(const char *name, web_file_dir_t *dir_out)
 {
-    if (name == NULL) {
+    akn_record_dir_t dir = AKN_RECORD_DIR_CAPTURES;
+    if (!akn_record_name_valid(name, &dir)) {
         return false;
     }
-    size_t n = strlen(name);
-    if (n == 0u || n > WEB_FILE_NAME_MAX || name[0] == '.') {
-        return false;
+    if (dir_out != NULL) {
+        *dir_out = (dir == AKN_RECORD_DIR_LOGS) ? WEB_FILE_DIR_LOGS : WEB_FILE_DIR_CAPTURES;
     }
-    for (size_t i = 0u; i < n; i++) {
-        char c = name[i];
-        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                  (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
-        if (!ok) {
-            return false; /* rejects '/', backslash, spaces, unicode and control bytes */
-        }
-    }
-    if (ends_with(name, ".tmp") || strstr(name, "..") != NULL) {
-        return false;
-    }
-    /* captures/: portal_*.txt, wps_result_*.txt, *.22000 */
-    if ((starts_with(name, "portal_") && ends_with(name, ".txt") && n > 11u) ||
-        (starts_with(name, "wps_result_") && ends_with(name, ".txt") && n > 15u) ||
-        (ends_with(name, ".22000") && n > 6u)) {
-        if (dir_out != NULL) {
-            *dir_out = WEB_FILE_DIR_CAPTURES;
-        }
-        return true;
-    }
-    /* logs/: wifi_*.txt (saved survey), uart_*.log */
-    if ((starts_with(name, "wifi_") && ends_with(name, ".txt") && n > 9u) ||
-        (starts_with(name, "uart_") && ends_with(name, ".log") && n > 9u)) {
-        if (dir_out != NULL) {
-            *dir_out = WEB_FILE_DIR_LOGS;
-        }
-        return true;
-    }
-    return false;
+    return true;
 }
 
 /* ---- request parser ---------------------------------------------------------------------- */

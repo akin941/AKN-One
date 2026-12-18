@@ -1987,3 +1987,83 @@ production emulator TOMLs untouched (smoke `v0-boot-and-menu` PASS; full 30/30 n
 * **HIL:** HIL-40 extended with the AKN-0038 phone steps (login → dashboard survey card →
   Files → download → wrong-path 404 → sign-out/401, live refresh, read-only check) and
   **not run** — no physical phone/device radio in this environment.
+
+---
+
+### 3.33 Serial CLI — read-only USB-Serial/JTAG line CLI + shared record helpers (AKN-0039, ADR-0087)
+
+**Status: HOST_VERIFIED + BUILD (prod/kit) 0 warnings; production emulator smoke 5 scenarios
+PASS (TOMLs/menu untouched; full 30/30 not re-run); HIL-41 written, not run (HIL_OPEN).**
+
+**What changed.**
+
+* **New pure CLI core (`components/akn_cli/cli_core.c/h`).** ESP-IDF-free, host-tested:
+  line buffer ≤256 B (255-char input, CR/LF submit, backspace `0x08`/`0x7F`, Ctrl-U `0x15`
+  clear, >255-char line refused with `line too long` without running); tokenizer (spaces/
+  tabs, single/double quotes, empty quoted token, ≤16 tokens, unterminated quote error);
+  fixed 11-command table (`help`, `info`, `status`, `ls [dir]`, `cat <file>`, `survey`,
+  `selftest`, `version`, `uptime`, `echo <text>`, `reboot confirm`) with argument rules and
+  exact `unknown command '<x>' — type help`; bounded line-framed writer (frames ≤256 bytes,
+  binary-safe, never splits a valid UTF-8 sequence); `cli_io_step()` poll step over a
+  read/write ops table; `cli_services_t` hooks. All commands are read-only; `reboot` acts
+  only on the exact two-token `reboot confirm` (otherwise prints the confirmation hint).
+  `ls`/`cat` use the shared whitelist; `cat` streams at most 4096 bytes (`file too large
+  (N bytes > 4096)` with no content emitted over the limit; raw content never logged).
+  `survey` prints SSID/BSSID/CH/RSSI/SEC/WPS/PMF rows or `no survey data`; `selftest`
+  reports registered rows read-only (never runs a check).
+* **Shared pure record helpers (`components/akn_records`).** Extracted from the Web UI
+  (ADR-0087): `record_names.c` is the single whitelist (`captures/`: `portal_*.txt`,
+  `wps_result_*.txt`, `*.22000`; `logs/`: `wifi_*.txt`, `uart_*.log`; 1–32 chars
+  `[A-Za-z0-9._-]`, no leading dot, no `..`, no `.tmp`); `record_survey.c` is the bounded
+  saved-survey parser (64 KB, ≤32 APs, caller-owned scratch) over `akn_wifi`'s pure
+  `wifi_log_parse_line`/survey/security parsers. `web_http_core.c`'s
+  `web_file_name_valid()` now delegates to `akn_record_name_valid()` and
+  `webui_services.c` calls `akn_record_survey_read()`; Web UI behavior/tests unchanged
+  (whitelist/survey tests still green). `webui_services.c`'s survey scratch moved to PSRAM
+  BSS.
+* **Target port (`components/akn_cli/port/cli_port.c`, `cli_services.c`).** The only
+  `usb_serial_jtag_*` caller: IDF 6.1 `esp_driver_usb_serial_jtag` (128 B RX / 512 B TX),
+  boot-automatic task `akn_cli` (4096 B stack, prio 2, core 0, 128-byte reads with 50 ms
+  timeout, delay guard on idle `0` reads), response written back to the same port. Console
+  logs stay on UART0 (`CONFIG_ESP_CONSOLE_UART_DEFAULT`, secondary none). Services hooks:
+  `esp_app_get_description()` version/commit/build, `akn_board_name()`, diag snapshot
+  uptime/heap/heap_min (fallbacks), `esp_reset_reason()` name, `akn_storage_state/space`,
+  newest `logs/wifi_NNNN.txt` via shared parser, `akn_selftest_results`, `akn_storage_list`,
+  two-pass streamed `read` (size counted before any emit), `esp_restart()`. Large CLI state
+  and survey scratch use `EXT_RAM_BSS_ATTR` (PSRAM) to keep the 200 kB internal-RAM floor.
+  `main` calls `akn_cli_start()` last in `app_main` (non-boot-critical).
+* **Policy/layers.** `scripts/check_layers.py`: `akn_cli` and `akn_records` classified L3,
+  sideways edges `akn_records → akn_wifi`, `akn_webui → akn_records`, `akn_cli →
+  akn_records/storage/wifi/diag`. `scripts/check_radio_policy.py`: all
+  `usb_serial_jtag_*` calls pinned to `cli_port.c`, pure CLI core checked for ESP-IDF
+  headers/radio calls, CLI port file required; unit tests extended (52 policy/layer tests).
+
+**Verification (this environment).**
+
+* Host (Docker `akn-host-tools:latest`, `scripts/test_host.sh`): `100% tests passed, 0
+  tests failed out of 195`; new `akn_cli_core_tests` 16 tests (line editing/chunked feed,
+  tokenizer/echo quotes/errors, argument rules, `ls` root/dirs + unavailable, `cat`
+  whitelist/traversal/missing, 4096-byte boundary, binary/NUL + UTF-8-safe framing, survey
+  table/no data, selftest, reboot confirm, too-long line, fake-I/O `cli_io_step` with
+  split input and partial writes) and `akn_record_core_tests` 7 tests (whitelist +
+  chunked survey parse/malformed/limit/read error); Web UI core/server/UI tests unchanged
+  green.
+* `scripts/check.sh`: `31 passed, 0 failed`; script unit tests `Ran 437 tests ... OK`.
+* Builds: `scripts/build.sh --docker` (production) and `--docker --kit` complete with
+  **0 warnings** (`-Werror`), including `cli_port.c`, `cli_services.c` and `akn_records`.
+* Production emulator (rebuilt image, TOMLs/menu/registry untouched): `test/emu/v0-boot.toml`
+  **PASS** (9 s; boot heap `212584`, `mem boot` `212432` ≥ 200000), `v0-boot-and-menu`
+  **PASS** (16 s), `v01-diag` **PASS** (25 s), `v12-hid-prod` **PASS** (35 s; lowest
+  `int_min` `203756` ≥ 200000), `v02-storage-boot` **PASS** (94 s). The boot log shows
+  `cli: serial cli ready (usb-serial/jtag, read-only, line<=255)`, so the USB-Serial/JTAG
+  driver installs and the CLI task starts under esp-emu; **the emulator harness has no
+  host pipe to the emulated USB-Serial/JTAG serial endpoint**, so an emulator scenario
+  cannot type commands or read CLI output (documented in `docs/cli.md`). The full 30/30
+  suite was **not re-run** in this session; no TOML or app/menu baseline changed.
+* `scripts/fmt.sh --check`: **not verifiable** on this host (no clang-format; container
+  version differs from repo baseline — pre-existing). New files follow 4-space /
+  100-column style.
+* **HIL:** **HIL-41 not run** — no physical USB-Serial/JTAG port/PC terminal in this
+  environment. USB-port `help/info/status/survey/ls/cat` verification, wrong-file/traversal
+  errors, >4096-byte `cat`, line editing, `reboot confirm` and UART log cleanliness remain
+  to be checked on the bench.

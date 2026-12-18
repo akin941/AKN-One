@@ -2076,9 +2076,11 @@ akn_narrow_ui_test(ui_narrow_wps run_ui_wps_tests)
 add_executable(run_web_http_core_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_web_http_core.c
     ${AKN_COMPONENTS}/akn_webui/web_http_core.c
+    ${AKN_COMPONENTS}/akn_records/record_names.c
 )
 target_include_directories(run_web_http_core_tests PRIVATE
-    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_err/include)
+    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_records/include
+    ${AKN_COMPONENTS}/akn_err/include)
 target_compile_options(run_web_http_core_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_web_http_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_web_http_core_tests PRIVATE unity)
@@ -2088,13 +2090,50 @@ add_executable(run_web_server_core_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_web_server_core.c
     ${AKN_COMPONENTS}/akn_webui/web_http_core.c
     ${AKN_COMPONENTS}/akn_webui/web_server_core.c
+    ${AKN_COMPONENTS}/akn_records/record_names.c
 )
 target_include_directories(run_web_server_core_tests PRIVATE
-    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_err/include)
+    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_records/include
+    ${AKN_COMPONENTS}/akn_err/include)
 target_compile_options(run_web_server_core_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_web_server_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_web_server_core_tests PRIVATE unity)
 add_test(NAME akn_web_server_core_tests COMMAND run_web_server_core_tests)
+
+# AKN-0039 (ADR-0087): shared pure record helpers (whitelist + saved-survey
+# parser reused by the Web UI and the Serial CLI).
+add_executable(run_record_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_record_core.c
+    ${AKN_COMPONENTS}/akn_records/record_names.c
+    ${AKN_COMPONENTS}/akn_records/record_survey.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${AKN_COMPONENTS}/akn_wifi/wifi_log.c
+)
+target_include_directories(run_record_core_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_records/include ${AKN_COMPONENTS}/akn_wifi/include
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_record_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_record_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_record_core_tests PRIVATE unity)
+add_test(NAME akn_record_core_tests COMMAND run_record_core_tests)
+
+# AKN-0039 (ADR-0087): pure Serial CLI core over a fake I/O and fake service
+# layer (line editing, tokenizer, command table, whitelist/traversal, cat cap,
+# survey table, reboot confirmation, bounded/UTF-8-safe output frames).
+add_executable(run_cli_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_cli_core.c
+    ${AKN_COMPONENTS}/akn_cli/cli_core.c
+    ${AKN_COMPONENTS}/akn_records/record_names.c
+)
+target_include_directories(run_cli_core_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_cli/include ${AKN_COMPONENTS}/akn_records/include
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_cli_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_cli_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_cli_core_tests PRIVATE unity)
+add_test(NAME akn_cli_core_tests COMMAND run_cli_core_tests)
 
 # The real Web: UI app on the host UI test port (AKN-0037, ADR-0085):
 # warning, running screen (SSID/password/address/clients/last request), tick

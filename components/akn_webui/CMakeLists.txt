@@ -15,6 +15,7 @@ idf_component_register(
         akn_err
         akn_board
         akn_log
+        akn_records
     PRIV_REQUIRES
         akn_storage
         akn_wifi

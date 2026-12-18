@@ -98,6 +98,13 @@ LAYERS = {
     # L2 pure HTTP/1.1 core + bounded connection loop and the L3 WPA2-PSK softAP
     # + lwIP TCP port for the Web UI (AKN-0037, ADR-0085).
     "akn_webui": 3,
+    # Shared pure read-only record helpers (whitelist + saved-survey parser) used
+    # by the Web UI and the Serial CLI (AKN-0039, ADR-0087). Reuses akn_wifi's
+    # pure survey log parser over an allowlisted sideways edge, so it is L3.
+    "akn_records": 3,
+    # Pure line-based Serial CLI core + thin USB-Serial/JTAG port (AKN-0039,
+    # ADR-0087): read-only commands over akn_diag/akn_storage/akn_records.
+    "akn_cli": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,
@@ -150,6 +157,12 @@ SIDEWAYS = {
     ("akn_webui", "akn_storage"),  # read-only /files and /file hooks in the Web UI port (AKN-0038)
     ("akn_webui", "akn_wifi"),     # parses the last saved survey file for the dashboard (AKN-0038)
     ("akn_webui", "akn_diag"),     # dashboard diagnostics summary in the Web UI port (AKN-0038)
+    ("akn_webui", "akn_records"),  # shared whitelist + saved-survey helper (AKN-0039)
+    ("akn_records", "akn_wifi"),   # reuses the pure survey log/security parsers (AKN-0039)
+    ("akn_cli", "akn_records"),    # shared whitelist + saved-survey helper (AKN-0039)
+    ("akn_cli", "akn_storage"),    # read-only ls/cat hooks in the CLI services (AKN-0039)
+    ("akn_cli", "akn_wifi"),       # newest survey file name + parser headers (AKN-0039)
+    ("akn_cli", "akn_diag"),       # info/status/selftest summary hooks (AKN-0039)
 }
 
 PURE = {"akn_err", "akn_gfx", "akn_onewire", "akn_node_proto"}

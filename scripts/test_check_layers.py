@@ -38,6 +38,23 @@ class CheckLayers(unittest.TestCase):
         self.assertIsNotNone(deps)
         self.assertEqual(cl.check_component("akn_webui", deps), [])
 
+    def test_cli_and_records_are_classified_l3(self):
+        self.assertEqual(cl.layer_of("akn_cli"), 3)
+        self.assertEqual(cl.layer_of("akn_records"), 3)
+        deps = ["akn_err", "akn_records", "akn_storage", "akn_diag", "akn_wifi",
+                "esp_driver_usb_serial_jtag", "freertos"]
+        self.assertEqual(cl.check_component("akn_cli", deps), [])
+        for comp in ("akn_cli", "akn_records"):
+            cmake = ROOT / "components" / comp / "CMakeLists.txt"
+            parsed = cl.parse_requires(cmake.read_text())
+            self.assertIsNotNone(parsed)
+            self.assertEqual(cl.check_component(comp, parsed), [])
+        self.assertEqual(cl.check_component("akn_records", ["akn_wifi"]), [])
+        errors = cl.check_component("akn_cli", ["akn_ui"])
+        self.assertTrue(any("upward dependency (L3 -> L4)" in e for e in errors), errors)
+        errors = cl.check_component("akn_records", ["akn_cli"])
+        self.assertTrue(any("sideways L3" in e for e in errors), errors)
+
     def test_new_component_must_be_classified(self):
         self.assertIsNone(cl.layer_of("akn_unknown_future"))
         errors = cl.check_component("akn_unknown_future", [])

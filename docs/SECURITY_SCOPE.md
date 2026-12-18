@@ -351,6 +351,18 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
 - **System/files/crypto:** file operations, log export, system monitor, hashes/Base64/HEX, RNG
   and double-confirmed factory reset stay local to the active V1 storage; there is no file
   encryption/compression/key storage/cloud upload or network exfiltration. MD5 is legacy-only.
+- **Serial CLI (AKN-0039, ADR-0087):** a read-only, line-based text interface on the
+  USB-Serial/JTAG port (`help/info/status/ls/cat/survey/selftest/version/uptime/echo` and
+  `reboot confirm`). It starts at boot as a passive task, owns no radio and has **no
+  scan/sniff/deauth/transmit/write/delete command**: no command starts Wi-Fi/BLE or changes
+  storage, and the only state-changing action is an explicit `reboot confirm`
+  (`esp_restart`). File access is limited to the same whitelisted `captures/`/`logs/`
+  records as the Web UI (path-free validated names, shared `akn_records` whitelist),
+  `cat` prints at most 4096 bytes and its output is never logged; console logs stay on
+  UART0, not the CLI port. It never displays or reads passwords, NVS secrets, PINs or
+  PSKs. Physical USB access by the operator is the access model; there is no CLI login.
+  Radio/attack actions remain UI-only (explicit confirmation, target, duration limit,
+  stop path) or in the V2 helper-node link.
 - **Hardware lab:** 3.3 V logic only; only board-offered pins (38/39 lab on the kit; RC522 40/41
   never offered); CP2102 is 3.3 V TTL only and 5 V is refused; no module bus/ID EEPROMs on kit;
   self-test reads flash and never writes/erases it.

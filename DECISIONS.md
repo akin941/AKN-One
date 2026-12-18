@@ -6905,3 +6905,98 @@ CSP widened to `script-src 'self'; connect-src 'self'`; response buffer raised t
 256 KB + headers; `check_layers.py` sideways allowlist extended by three documented L3
 edges. Docs updated: `docs/webui.md`, SECURITY_SCOPE, HIL-40, VALIDATION §3.32, README,
 ROADMAP, TASKS AKN-0038. HIL-40 extended and still **not run**.
+
+---
+
+## ADR-0087 — Serial CLI over USB-Serial/JTAG: read-only line CLI, shared record helpers (AKN-0039)
+
+**Status:** Accepted (AKN-0039).
+
+**Context.** ROADMAP's second software-only backlog item is a Marauder-style Serial CLI on
+the native USB-Serial/JTAG port: text commands for operators and scripting that complement
+the screen UI. Two constraints shape this first version. The security scope keeps radio
+actions behind the UI's explicit confirmation/target/duration/stop flow and the single-radio
+rule, so a v1 CLI must be read-only: no scan/sniff/deauth/TX, no writes/deletes. And the
+Web UI (AKN-0038) already carries a record-name whitelist (`web_file_name_valid()`) and a
+saved-survey parser (`webui_services.c`); copying either into a second component would let
+the two interfaces drift. The S3 console is configured on UART0
+(`CONFIG_ESP_CONSOLE_UART_DEFAULT`, secondary none), leaving USB-Serial/JTAG free for the
+CLI without mixing logs into command output.
+
+**Decision.**
+
+1. **New L3 component `components/akn_cli` with pure core + thin port.** `cli_core.c/h`
+   contains no ESP-IDF header and is host-tested: a ≤256-byte line buffer (CR/LF submit,
+   backspace, Ctrl-U clear, >255-char line refused), a whitespace/single-or-double-quote
+   tokenizer (≤16 tokens), a fixed 11-command table with argument rules, a line-framed
+   writer (frames ≤256 bytes, binary-safe, never splits a valid UTF-8 sequence), and a
+   `cli_io_step()` poll step over a read/write ops table. `port/cli_port.c` is the only
+   `usb_serial_jtag_*` caller: installs the IDF 6.1 `esp_driver_usb_serial_jtag` driver
+   (128 B RX / 512 B TX), starts one low-priority boot task (`akn_cli`, 4096 B stack, prio
+   2, core 0, 50 ms read block), feeds bytes into the core and writes responses back to the
+   same port. Console logs stay on UART0; no command output or file content is logged.
+   `port/cli_services.c` implements read-only hooks over `akn_diag`/`akn_storage`/
+   `akn_board` (`info`, `storage`, `survey`, `selftest`, `list`, two-pass streamed `read`
+   with the 4096-byte cap, `reboot`). Large CLI state (line buffer, survey table, selftest
+   rows) and the survey parser scratch live in PSRAM (`EXT_RAM_BSS_ATTR`, ADR-0031 pattern)
+   so the internal-RAM heap floor stays above 200 kB. `main` starts the CLI last in
+   `app_main` (non-boot-critical, log `cli: serial cli ready`); there is no close path —
+   the CLI is passive and always on. USB-HID/USB export take the same native USB connector
+   through TinyUSB on demand, dropping the CLI connection until the next boot (documented).
+2. **Read-only v1 command set.** `help`, `info` (fw version/commit/build/board/uptime/
+   heap/min/reset reason), `status` (uptime/heap/storage/last survey summary), `ls [dir]`
+   (root counts or whitelisted `captures/`/`logs/` entries), `cat <file>` (whitelist-only,
+   ≤4096 bytes, otherwise `file too large (N bytes > 4096)` with no content emitted),
+   `survey` (newest saved `logs/wifi_NNNN.txt` AP table: SSID/BSSID/channel/RSSI/security/
+   WPS/PMF, or `no survey data`), `selftest` (read-only registered rows via
+   `akn_selftest_results()`, never runs a check), `version`, `uptime`, `echo <text>`, and
+   `reboot` which only acts with the explicit two-token `reboot confirm` (`esp_restart()`);
+   bare `reboot` only prints the hint. No command starts Wi-Fi/BLE, scans, transmits,
+   writes, deletes or renames storage. `cat` prints user-requested bytes raw to the USB
+   port and never logs them; no secret/PIN/PSK/NVS value is read or shown.
+3. **Shared pure record helpers (`components/akn_records`).** Extracted from the Web UI,
+   not copied: `record_names.c` holds the single whitelist
+   (`captures/`: `portal_*.txt`, `wps_result_*.txt`, `*.22000`; `logs/`: `wifi_*.txt`,
+   `uart_*.log`; 1–32 chars `[A-Za-z0-9._-]`, no leading dot, no `..`, no `.tmp`) and
+   `record_survey.c` holds the bounded saved-survey parser (64 KB, ≤32 APs, caller-owned
+   scratch) over `akn_wifi`'s pure `wifi_log_parse_line`/survey/security parsers.
+   `web_file_name_valid()` now delegates to `akn_record_name_valid()` and
+   `webui_services.c` uses `akn_record_survey_read()`, so both interfaces show the same
+   records and survey rows. `akn_records` is L3 because it reuses `akn_wifi`'s pure cores
+   over an allowlisted sideways edge.
+4. **Policy and layers.** `scripts/check_layers.py` classifies `akn_cli` and `akn_records`
+   as L3 and allowlists the sideways edges (`akn_records → akn_wifi`, `akn_webui →
+   akn_records`, `akn_cli → akn_records/storage/wifi/diag`).
+   `scripts/check_radio_policy.py` pins all `usb_serial_jtag_*` calls to
+   `cli_port.c`, checks the pure CLI core for ESP-IDF headers/radio calls, and requires the
+   CLI port file. No radio call exists in `akn_cli`. `check_layers.py`/radio-policy unit
+   tests extended.
+5. **Emulator.** esp-emu 1.5 boots the firmware with the USB-Serial/JTAG driver installed
+   and the CLI task running (`cli: serial cli ready` in the log), but the repository
+   harness has no host bridge to the emulated USB-Serial/JTAG serial endpoint, so emulator
+   scenarios cannot type commands or read output. Verification is host tests over fake
+   I/O/services, tests of `akn_records`, production/kit builds with the real port, and
+   production emulator smoke scenarios (menu/registry/TOMLs unchanged). HIL-41 covers the
+   real USB port.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Moving the record whitelist/survey parser into `akn_cli` and importing it from the Web UI | Sideways L3 edge into a CLI component for Web UI logic; a neutral pure `akn_records` helper is the honest home and keeps both callers symmetric. |
+| Copying the Web UI whitelist/parser into the CLI | Two rules to drift; a file accepted by one interface and rejected by the other is a security bug. |
+| Marauder-style radio commands in v1 | Violates the security scope's explicit UI confirmation/target/duration/stop flow and the single-radio ownership rules; deferred honestly, not stubbed. |
+| Echoing typed characters from the device | Pollutes scripted output; terminals with local echo (miniterm) or scripts stay clean. |
+| A second task/queue or dynamic buffers for cat | A streaming two-pass read with a 512-byte port scratch keeps the task stack at 4 KB and emits nothing for oversized files. |
+| Keeping state in internal BSS | Survey/selftest tables in internal RAM would erode the 200 kB heap gate; PSRAM BSS follows the Web UI/ADR-0031 pattern. |
+| A CLI login/password | Read-only physical USB interface with no state change except explicit reboot; no new secret to manage or leak. |
+
+**Consequences.** New components `akn_cli` and `akn_records` (44 → 46 components), pure
+`akn_records` extraction from `akn_webui` (Web UI tests/behavior unchanged), boot-time
+passive CLI task; main requires `akn_cli`. Host suite 195/195 (new 16-test `cli_core` and
+7-test `record_core` executables); `scripts/check.sh` 31/31 (437 script tests); production
+and kit builds 0 warnings; production emulator smoke (`v0-boot`, `v0-boot-and-menu`,
+`v01-diag`, `v12-hid-prod`, `v02-storage-boot`) PASS with lowest `int_min` 203756 ≥ 200000
+and TOMLs untouched; full 30/30 not re-run. HIL-41 written and **not run**. Docs updated:
+`docs/cli.md`, README, SECURITY_SCOPE, HIL_CHECKLIST, VALIDATION §3.33, ARCHITECTURE,
+ROADMAP, TASKS, `docs/webui.md`.
