@@ -1,7 +1,8 @@
-# WPS/WSC PIN core and on-air engine format — `akn_wifi_attack` (AKN-0027/0028, ADR-0075/0081)
+# WPS/WSC PIN core and on-air engine format — `akn_wifi_attack` (AKN-0027/0028/0034, ADR-0075/0081/0082)
 
-> **Status (AKN-0027 + AKN-0028):** host-verified pure cores + ESP-IDF port, **no UI yet**
-> (UI/emulator/HIL-38 moved to AKN-0034). AKN-0027 delivered `wps_core.c/h` (WSC vendor IE,
+> **Status (AKN-0027 + AKN-0028 + AKN-0034):** host-verified pure cores + ESP-IDF port and the
+> operator UI app `WiFi: WPS PIN` (AKN-0034, ADR-0082). The emulator radio-image scenario
+> passes with a fake WPS port; **HIL-38 has not been run**. AKN-0027 delivered `wps_core.c/h` (WSC vendor IE,
 > attribute TLV codec, M1–M8 classification/validation, M1/M2 skeleton builders) and
 > `wps_pin.c/h` (PIN checksum, split-PIN candidate space, lockout/backoff scanner). AKN-0028
 > adds the pure on-air engine (`wps_crypto.c/h`, `wps_dh.c/h`, `wps_air_core.c/h`,
@@ -15,10 +16,11 @@
 ## Security and authorisation policy
 
 - **WPS PIN brute force: only against an AP the operator owns or is explicitly authorised to
-  test.** The on-air engine/port (AKN-0028) is bench-only; the operator confirmation naming
-  the target/bounds and the immediate stop UI belong to AKN-0034, and the port enforces the
-  engine's ≤5 s attempt bound, immediate stop and the scanner's backoff/lockout state
-  machine.
+  test.** The on-air engine/port (AKN-0028) enforces the ≤5 s attempt bound, immediate stop
+  and the scanner's backoff/lockout state machine. The `WiFi: WPS PIN` app (AKN-0034) opens
+  with a warning (`authorised lab only`, `3 wrong PINs can lock WPS`, `PIN/PSK are not
+  logged`), names the target SSID/BSSID/channel and bounds in an explicit confirmation, and
+  keeps BACK as an immediate stop on the running screen.
 - **Backoff/lockout policy is mandatory on air:** after N consecutive failures (default 3)
   the scanner enters BACKOFF for `base × lockout_count` (default 30 s, 60 s, 90 s); exceeding
   the maximum lockout count (default 3) enters LOCKED. An AP Setup Locked signal latches
@@ -27,7 +29,9 @@
 - **No key material in logs:** this core holds states, counters and candidate strings only;
   none of it is logged. PINs, nonces, public keys and Encrypted Settings stay off console
   logs in the AKN-0028 port too (no key/SSID logging).
-- **No persistence of cracked PINs** in AKN-0027/AKN-0028.
+- **No persistence of cracked PINs** in AKN-0027/AKN-0028. The AKN-0034 result file
+  `captures/wps_result_NNNN.txt` is written only after a second explicit confirmation and
+  contains the PIN/SSID/PSK in plain text (see "UI app and result file" below).
 - In the AKN-0027 core, Encrypted Settings (`0x100F`), Credential (`0x100E`), Public Key
   (`0x1032`) and the nonces are carried as **raw opaque blobs**; the core never derives,
   encrypts, decrypts or authenticates them. In AKN-0028 the on-air engine handles them with
@@ -321,9 +325,17 @@ any active state --stop()--> STOPPED (secrets wiped)
   the attempt loop aborts on the stop flag, calls `wps_air_stop`, marks STOPPED and closes the
   radio before returning. Terminal states also close the radio. Nothing starts at boot.
   Logs (if added later) carry state/counters only — no PIN/SSID/PSK/key material.
+- **AKN-0034 additions (backward-compatible):** `akn_wps_air_port_start_single(cfg, pin)`
+  runs one explicit 8-digit PIN (validated with `wps_pin_validate`, wiped on
+  stop/close/terminal) as a full M1–M8 attempt under the same scanner backoff/lockout
+  policy for the "Single PIN" mode. `akn_wps_air_port_status_t` adds live `stage`
+  (auth/assoc/EAP/M1–M8 via `wps_air_state_t`), `last_outcome`/`last_reason`,
+  `candidate_index`, `first_half` (after HALF_FOUND), `consecutive_failures`,
+  `lockout_count` and `retry_after_ms` (backoff/lockout remaining) so the UI can show
+  progress, status and countdowns honestly.
 - **Doğrulanması açık:** real on-air auth/assoc/EAPOL-WSC exchange, 100 ms pacing behaviour,
-  channel choice and AP lockout timing are HIL-only (HIL-38, AKN-0034). The engine is
-  bench-only until the AKN-0034 UI exists.
+  channel choice and AP lockout timing are HIL-only (HIL-38, not run). The UI and the
+  emulator fake seam are host/emulator verified only.
 
 ### Host tests and verification (AKN-0028)
 
@@ -342,6 +354,76 @@ any active state --stop()--> STOPPED (secrets wiped)
 - Radio policy (`scripts/check_radio_policy.py` + 37 unit tests): `wps_air_port.c` pinned to
   `WIFI_MODE_STA`; pure attack cores (including the WPS air engine) reject any `esp_*` call.
 
-Status (AKN-0028): **HOST_VERIFIED** (4 new host suites; 187/187 host; prod + kit builds
-clean; emulator production 30/30 untouched). **HIL_OPEN:** HIL-38 on a real owned AP is
-AKN-0034 (UI + emulator + HIL).
+### UI app and result file (AKN-0034, ADR-0082)
+
+`apps/app_wps` (`id = "wps"`, title `WPS: PIN`, WiFi category, last row after WiFi: Survey)
+is a single-screen-in, single-screen-out state machine:
+
+1. **Warning** — `WPS PIN test`, `authorised lab only`, `3 wrong PINs can lock WPS`,
+   `owned AP only; 5 s/attempt`, `PIN/PSK are not logged`, `split or single PIN mode`;
+   OK continues, BACK exits.
+2. **Target** — survey APs that advertise a WPS vendor IE (channel 1–14), plus a
+   `Manual BSSID/channel` row. If none are known: `No WPS APs - run Survey first` is shown
+   before the manual row. Manual entry edits a 17-char BSSID (lowercase hex/colon) and
+   channel 1–14.
+3. **Mode** — `Mode` = `Split PIN scan` (all 10,000 first-half + 1,000 second-half
+   candidates) or `Single PIN` (8-digit editor validated with the WPS checksum; invalid
+   checksum is rejected on screen). `Start` opens the confirmation:
+   `Start WPS PIN?` naming SSID, channel, BSSID, mode bounds (`split 10000+1000 3f/30s` or
+   `single ******** 3f/30s`) and `owned/authorised AP only`.
+4. **Running** — SSID/BSSID/mode, live stage (`auth`, `assoc`, `EAPOL start`, `EAP ID`,
+   `M1/M2`, `M3/M4`, `M5/M6`, `M7/M8`, `M8 done`, failed/stopped), attempts, split progress
+   `first n/10000` and `second m/1000` (or `single PIN ********`), failures `f/3`,
+   `lockouts l/3`, `first half found` when the scanner enters phase 2, masked PIN,
+   `retry after X s` during backoff/lockout, `BACK stops now` and `PIN/PSK not logged`.
+   BACK stops immediately and the port closes the radio. If the port cannot be opened the
+   app alerts `WPS port unavailable` and returns to setup.
+5. **Result** — `DONE: WPS PIN found` (PIN, wrapped SSID/PSK, auth/encr hex, attempts;
+   `OK: Save  BACK: target`), `LOCKED: router WPS locked` or `LOCKED: max lockouts`,
+   `NACK: router rejected PIN`, `TIMEOUT: no response`, `EXHAUSTED: no PIN found`,
+   `STOPPED: user stopped`, or `ERROR: <reason>`, with `retry after X s` where the scanner
+   policy has a backoff remaining. Only `DONE` shows PIN/SSID/PSK.
+6. **Save** — OK opens `Save WPS result?` stating
+   `captures/wps_result_NNNN.txt`, `PIN/SSID/PSK in plain text`, `authorised test only`,
+   `keep this file private`. On confirm the atomic write is read back byte-exact and the
+   saved path is shown; errors are reported on screen.
+
+**Logs:** console log lines carry state/count/mode/channel only (`wps: start mode=split
+ch=7`, `wps: done result=done attempts=3 retry=0`, `wps: saved index=1`, ...). PIN, PSK,
+SSID and BSSID are never logged; the host tests and emulator scenario assert this.
+
+**Result record** (`captures/wps_result_NNNN.txt`, first free index 0001–9999):
+
+```
+akn-wps-result 1
+pin=12345670
+ssid=LabAP
+psk=LabPsk123456
+bssid=00:11:22:33:44:55
+channel=7
+mode=split
+auth=0x0020
+encr=0x0004
+attempts=3
+note=authorised-test-record
+```
+
+Non-printable bytes in SSID/PSK are replaced with `.` so the record stays line-oriented;
+`auth`/`encr` are the WSC values from the AP's credential. The file contains the PIN and
+PSK in plain text by design for the operator's authorised test record; keep it private and
+delete it after the test.
+
+### Host tests and verification (AKN-0034)
+
+- `test/host/test_ui_wps.c`: warning/target/exit flow, split success result + save +
+  log hygiene, single checksum/success/save, NACK/LOCKED/TIMEOUT/ERROR results, split
+  backoff + stop, manual target, invalid manual BSSID, port unavailable alert, storage save
+  error, exit while running, store name parser.
+- `test/host/test_ui_narrow_wps.c`: 240×240 pixel assertions for setup → single → DONE →
+  save → saved, split progress/`first half found`/backoff, manual BSSID editor → LOCKED.
+- Emulator: `test/emu/radio/v2-wps-pin.toml` with the fake WPS port in the radio image
+  (`emu_wps_scene` poke: split/single success, fail, NACK, locked, timeout, error,
+  unavailable). Status: **PASS** (see VALIDATION §3.28).
+
+Status (AKN-0028/0034): **HOST_VERIFIED** + emulator scenario **PASS**; prod + kit builds
+clean. **HIL_OPEN:** HIL-38 on a real owned AP has not been run.

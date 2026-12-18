@@ -1043,6 +1043,7 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host at AKN-0024 | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
 | AKN-0027 | V1.1 WPS PIN core (pure WSC codec, checksum, split-PIN scanner, lockout/backoff; no crypto/on-air/UI) | ✅ `test_wps_core` (6 tests: TLV/IE/M1-M2 build+parse/M1-M8 validation), `test_wps_pin` (7 tests: checksum vectors, all 11,000 candidates, half transition, 30/60/90 s backoff, LOCKED, AP lockout, stop/resume/restart), radio policy/layer checks; 179/179 host | n/a (pure core; no radio seam) | HIL not applicable (no on-air code; on-air engine/port AKN-0028 §3.27, HIL in AKN-0034) |
 | AKN-0028 | V1.1 WPS on-air engine + ESP-IDF port (SHA-256/HMAC/AES/KDF/PSK/E-Hash, group-5 DH, 802.11/EAPOL/WSC M1–M8, bounded state machine, unassociated `WIFI_MODE_STA` port; no UI) | ✅ `test_wps_crypto` (5), `test_wps_dh` (3), `test_wps_air_core` (5), `test_wps_air_sm` (8) + corrected `test_wps_core`; 187/187 host; `check_radio_policy` + 37 unit tests; `scripts/check.sh` 31/31; prod + kit builds 0 warnings; emulator production 30/30 | n/a (port is target-only; fake registrar in host test; no emulator fake seam until AKN-0034) | **HIL_OPEN — HIL-38** (AKN-0034 UI + owned AP with WPS PIN enabled) |
+| AKN-0034 | V1.1 `WiFi: WPS PIN` app over AKN-0028 engine/port + save-with-confirmation result record + radio fake port/scenario | ✅ `test_ui_wps` (11 cases: warning/target/mode/confirm/run/stop/result/save, NACK/LOCKED/TIMEOUT/ERROR, unavailable, manual target, log ban), `test_ui_narrow_wps` (3 at 240×240), launcher update, port `start_single`/live status; **189/189** host ctest; `scripts/check.sh` 31/31; prod + kit + emu-radio builds 0 warnings | ✅ radio `v2-wps-pin` PASS (66 s, fake port, PIN/PSK/SSID/BSSID log forbid); modified radio scenarios 6/6 PASS; `v2-node-*` PASS; production suite PASS | **HIL_OPEN — HIL-38** (owned AP with WPS PIN enabled; not run) |
 | AKN-0029 | V2.0 — V2 plan + ESP-NOW helper-node protocol v1 + separate ESP32-C3 node firmware/build/policy | ✅ `test_node_proto` (8 tests: CRC vector, frame bytes, all 12 message round-trips, scan/beacon/deauth bounds, chunk limits, corruption matrix, max frame), `test_check_node_policy` (14 tests), `check_layers` (akn_node_proto L1 pure); 180/180 host; node esp32c3 build green (`node/build/akn-node.bin`) | n/a (separate C3 firmware; not in S3 emulator images) | HIL_OPEN (HIL-39; main-side Node app is AKN-0030) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
@@ -1556,3 +1557,92 @@ the port.
   `README`, `TASKS` (AKN-0028 HOST_VERIFIED; PLANNED AKN-0034 WPS UI/emulator/HIL-38,
   AKN-0035 other emulator image packages repair, AKN-0036 C3 node backup RC522/IR V2.4),
   `DECISIONS` ADR-0081.
+* **Follow-up.** The UI app, emulator fake seam/scenario and save policy are delivered by
+  AKN-0034 (§3.28, ADR-0082); HIL-38 remains open.
+
+---
+
+### 3.28 V1.1 — `WiFi: WPS PIN` UI app, port API additions, radio fake seam and emulator scenario (AKN-0034)
+
+**Status: HOST_VERIFIED + UI/narrow UI + radio emulator scenario PASS; HIL-38 NOT run (HIL_OPEN).**
+
+* **Port API (`akn_wps_air_port.h`, `port/wps_air_port.c`).** Additive changes only: new
+  `akn_wps_air_port_start_single(cfg, pin)` runs one checksum-validated 8-digit PIN through
+  the existing bounded M1–M8 engine and scanner backoff/lockout policy (PIN wiped on stop/
+  close/terminal); `akn_wps_air_port_status_t` adds live `stage` (auth/assoc/EAP/M1–M8),
+  `last_outcome`/`last_reason`, `candidate_index`, `first_half`, `consecutive_failures`,
+  `lockout_count` and `retry_after_ms`. Pure AKN-0027/0028 engine semantics are unchanged.
+  Link-time collisions with ESP-IDF `wpa_supplicant` globals were removed by renaming our
+  symbols (`wps_pin_checksum` → `akn_wps_pin_checksum`; `wps_kdf`, `wps_derive_keys`,
+  `wps_derive_psk` → `akn_wps_*`), verified inside the production and radio-image links.
+* **App (`apps/app_wps`).** `id="wps"`, title `WPS: PIN`, WiFi category last row (6th; 33
+  apps total); `wps_store.c` writes `captures/wps_result_NNNN.txt` (`akn-wps-result 1`) after
+  a separate confirmation with plain-text warning, atomic write + read-back, index scan
+  0001–9999 and sanitization; `wps_tick.c` publishes 20 ms UI ticks while running. Flow:
+  warning (`authorised lab only`, `3 wrong PINs can lock WPS`, `PIN/PSK are not logged`,
+  `owned AP only; 5 s/attempt`, split/single) → survey WPS target list (WPS vendor IE,
+  channel 1–14) or `Manual BSSID/channel` (`No WPS APs - run Survey first` when empty;
+  17-char BSSID editor + channel 1–14) → mode (`Split PIN scan` 10,000+1,000 with masked
+  `first half found`; `Single PIN` checksum-validated editor) → `Start WPS PIN?` confirmation
+  naming SSID/channel/BSSID/mode bounds and `owned/authorised AP only` → running screen
+  (live stage, attempts, split `first n/10000`/`second m/1000`, `fails f/3`,
+  `lockouts l/3`, masked PIN, `retry after X s`, `BACK stops now`, `PIN/PSK not logged`) →
+  BACK/port stop closes radio immediately → result DONE (PIN/SSID/PSK only here) / LOCKED
+  (router WPS locked vs max lockouts) / NACK / TIMEOUT / EXHAUSTED / STOPPED / ERROR with
+  retry countdown where applicable → `Save WPS result?` dialog (`PIN/SSID/PSK in plain text`,
+  `authorised test only`, `keep this file private`) → saved path. `WPS port unavailable`
+  alert when open fails. Console logs carry state/count/mode/channel only; no PIN/PSK/SSID/
+  BSSID are logged (asserted by UI tests and scenario forbid list).
+* **Host tests.** `test/host/test_ui_wps.c` (11 Unity cases: warning/target/exit, split
+  success + save + log hygiene, single checksum/success/save, NACK/LOCKED/TIMEOUT/ERROR,
+  split backoff + stop, manual target, invalid manual BSSID, port unavailable, storage save
+  error, exit while running closes radio, store name parser) and
+  `test/host/test_ui_narrow_wps.c` (3 cases, 240×240 pixel assertions: setup→single→DONE→
+  save→saved, split half/progress/backoff, manual BSSID editor→LOCKED) with host fake
+  `test/host/port/ui_port_wps_air.c` using the real `wps_pin.c`. `test_ui_narrow_launcher.c`
+  updated for `WPS: PIN` and `WiFi (6)`. `ctest`: **189/189 passed** (213 s, exit 0).
+* **Emulator seam.** Radio image ninth substitution `akn_wifi_attack`
+  (`test/emu/radio_image/components/akn_wifi_attack`: production pure WPS cores and the
+  existing `wifi_attack_port.c`/`wifi_ap_port.c`; only `wps_air_port.c` replaced by
+  `wps_air_port_fake.c` driven by pokable `emu_wps_scene` via `RADIO_POKE_VARS`). Fake
+  evidence lines `emu-wps: open/start/half_found/found/locked/nack/timeout/stop/close/
+  unavailable` carry counters/channel only. `check_emu_image.py` allowlist/cap is 9 with
+  ADR-0082; `test_check_emu_image.py` 54/54 OK and script unit tests 421 OK (`check.sh`
+  31/31). Running `check_emu_image.py --image radio` against the existing build reports only
+  the documented pre-existing `SPIFFS_OBJ_NAME_LEN` difference (root `sdkconfig` 64 vs fresh
+  image defaults 32; §3.16) — no new component/partition difference.
+* **Emulator scenarios.** `test/emu/radio/v2-wps-pin.toml`: warning → empty survey → manual
+  target channel 7 → split run (real `wps_pin` attempt 2 HALF_FOUND `0001`, attempt 3 FOUND
+  with fake PIN/SSID/PSK) → DONE → save dialog → `saved index=1` → second split run stopped
+  by BACK → STOPPED → back to target → exit; expects `emu-wifi`/`emu-wps` open/close parity
+  and forbids `00010009`, `LabPsk123456`, `LabAP`, `00:11:22`, `task_wdt`, `app: fault`,
+  `Guru`. **Result: `PASS: emu-v2-wps-pin (66 s)`**; modified existing radio scenarios
+  `v10-radio-scan`, `v10-radio-detail`, `v10-radio-errors`, `v10-radio-lifecycle`,
+  `v10-radio-capture`, `v10-radio-nocard` **6/6 PASS** (navigation updated for the sixth
+  WiFi row); `v2-node-link` PASS (106 s), `v2-node-link-ble` PASS (90 s), `v2-node-pmkid`
+  PASS (59 s); radio soak `v10-exit-soak` PASS (178 s; passes 2–4 used `OK` instead of
+  `BACK` to close the AP detail screen, fixed to `BACK` after adding the extra WiFi-row
+  `UP`).
+* **Production emulator suite.** Registry baseline updated to `n=33` / `wps`; first WiFi
+  menu navigation and V1 smoke TOMLs updated for `WiFi (6)`/WPS row. **Result: production
+  30/30 scenarios PASS** — all 30 individually logged `PASS:`; because of the 10-minute
+  background command limit they were run in chunks (no single aggregate `30 passed` line
+  was printed in this environment).
+* **Builds/checks.** Production, kit and emu-radio builds complete with **0 warnings**;
+  `scripts/check.sh` **31/31**. Host toolchain note: this environment has no `cmake` on the
+  host PATH (`scripts/test_host.sh` fails with `cmake: command not found`), so the suite was
+  configured/built/run inside the pinned IDF container with gcc; gcc emitted pre-existing
+  sign-conversion/format-truncation/stringop-truncation warnings in existing files
+  (`gfx_draw.c`, `fake_lab.c`, `test_crypto_core.c`), so those three were set to non-error
+  for the gcc host run only (no repository `-Wno-*` added). `scripts/fmt.sh --check` could
+  not be verified (no clang-format on host; container formatter version differs from the
+  repo baseline and reports pre-existing files); files follow the 4-space/100-column style.
+* **HIL.** **HIL-38 not run** — no physical AP/hardware in this environment. Updated HIL-38
+  requires an owned AP with WPS PIN enabled, 3-error/lockout observation and timing, NACK +
+  retry countdown, split/`first half found`, immediate BACK stop/radio release, DONE
+  PIN/SSID/PSK matching the AP PSK, save confirmation + exported file check, console log
+  capture free of secrets, and deletion of the result file after the test.
+* **Docs.** `docs/wps-format.md` (UI flow + `akn-wps-result 1` record + port additions),
+  `SECURITY_SCOPE` §3.1/§4.5/§7 (result file plain-text warning), `HIL_CHECKLIST` HIL-08/
+  HIL-38, `V1_USER_GUIDE` §1/§2/§15/§16/§17, `V1_PLAN`, `README`, `ARCHITECTURE` §6.9b/§10,
+  `TASKS` AKN-0034, `DECISIONS` ADR-0082.

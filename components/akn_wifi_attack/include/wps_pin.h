@@ -125,7 +125,7 @@ typedef struct {
  * 3,1,3,1,3,1,3 for digits 1..7. Returns AKN_OK and 0..9 in *check;
  * AKN_ERR_INVALID_ARG for NULL or a digit outside 0..9.
  */
-akn_err_t wps_pin_checksum(const uint8_t digits[WPS_PIN_CHECK_INPUT], uint8_t *check);
+akn_err_t akn_wps_pin_checksum(const uint8_t digits[WPS_PIN_CHECK_INPUT], uint8_t *check);
 
 /* Format 7 digits + computed checksum into out[9] (NUL-terminated). */
 akn_err_t wps_pin_from_digits(const uint8_t digits[WPS_PIN_CHECK_INPUT],

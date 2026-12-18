@@ -1,0 +1,9 @@
+# The WPS PIN app's survey snapshot and target list live in PSRAM: the
+# 32-entry survey table is too large for internal BSS. Host tests ignore
+# this fragment.
+[mapping:app_wps_extram]
+archive: libapp_wps.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_wps:s_survey (extram_bss)
+        app_wps:s_targets (extram_bss)

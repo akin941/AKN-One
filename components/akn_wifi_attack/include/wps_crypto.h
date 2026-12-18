@@ -87,7 +87,7 @@ bool wps_aes128_cbc_decrypt(const uint8_t key[WPS_AES_KEY_LEN],
  * and the result is the concatenation truncated to out_len. Returns false for
  * NULL key/out, out_len == 0 or label NULL with label_len != 0.
  */
-bool wps_kdf(const uint8_t key[WPS_SHA256_LEN], const uint8_t *label, size_t label_len,
+bool akn_wps_kdf(const uint8_t key[WPS_SHA256_LEN], const uint8_t *label, size_t label_len,
              uint8_t *out, size_t out_len);
 
 typedef struct {
@@ -101,7 +101,7 @@ typedef struct {
  * and KDF(KDK) -> AuthKey/KeyWrapKey/EMSK. NULL pointers are ignored and leave
  * out zeroed; returns false on bad input.
  */
-bool wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
+bool akn_wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
                      const uint8_t nonce_e[16], const uint8_t mac_e[6],
                      const uint8_t nonce_r[16], wps_session_keys_t *out);
 
@@ -111,7 +111,7 @@ bool wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
  * octets of HMAC-SHA256(AuthKey, half). Returns false for NULL pointers or
  * len == 0.
  */
-bool wps_derive_psk(const uint8_t authkey[WPS_AUTHKEY_LEN], const uint8_t *dev_password,
+bool akn_wps_derive_psk(const uint8_t authkey[WPS_AUTHKEY_LEN], const uint8_t *dev_password,
                     size_t len, uint8_t psk1[WPS_PSK_LEN], uint8_t psk2[WPS_PSK_LEN]);
 
 /*

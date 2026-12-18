@@ -478,10 +478,13 @@ first→second half transition, backoff/30-60-90 s timing, LOCKED, stop/resume/r
 inputs. **No crypto (DH/AES/HMAC/Pixie Dust), no EAPOL-Key framing, no radio/on-air port and
 no UI** are part of AKN-0027. AKN-0028 (ADR-0081) adds the pure on-air engine (crypto, DH,
 802.11/EAPOL/WSC frames, bounded state machine) and an unassociated `WIFI_MODE_STA` ESP-IDF
-port, host-verified and bench-only, honouring the core's backoff/lockout policy and owned/
-authorised-AP confirmation at the UI layer; the `WiFi: WPS PIN` UI, emulator scenario and
-HIL-38 are PLANNED AKN-0034. Format: `docs/wps-format.md` (verify-marked values and open
-HIL items noted).
+port, host-verified and bench-only, honouring the core's backoff/lockout policy. AKN-0034
+(ADR-0082) adds the `WiFi: WPS PIN` app (warning, survey/manual target, split or single PIN
+mode, explicit confirmation naming target/bounds, live stage/progress/lockout countdown,
+immediate BACK stop, DONE/LOCKED/NACK/TIMEOUT/EXHAUSTED/STOPPED results, explicit-confirmed
+plain-text `captures/wps_result_NNNN.txt`), the radio-image fake WPS port and the passing
+`v2-wps-pin` emulator scenario; HIL-38 on an owned AP is not yet run. Format:
+`docs/wps-format.md` (verify-marked values and open HIL items noted).
 
 ### Feature 7 — BLE GATT Explorer (AKN-0012)
 
@@ -706,8 +709,8 @@ Network → System → Tools → Developer):
 8. **V1.1:** raw L2 engine → ARP/DNS/DHCP; AKN-0024 BLE connection flood + probe/beacon
    variants after V1 radio/policies settle; WPS split into AKN-0027 (PIN core, delivered as
    host-verified pure core, ADR-0075) → AKN-0028 (on-air engine + port, host-verified
-   bench-only, ADR-0081) → AKN-0034 (WPS UI app + emulator + HIL-38, PLANNED;
-   `docs/wps-format.md`).
+   bench-only, ADR-0081) → AKN-0034 (WPS UI app + emulator PASS, ADR-0082; HIL-38 not
+   run; `docs/wps-format.md`).
 
 ---
 
@@ -791,11 +794,12 @@ V1 is successful when, with **existing hardware**:
   a jammer; V3 SDR/PA)
 - 5 GHz Wi-Fi; true radiotap monitor (promiscuous RX up to 2346 octets, truncated frames flagged)
 - WPA3/802.11w PMF bypass (PMF blocks deauth; no SAE capture)
-- WPS PIN brute force / on-air WPS attack as a user-facing feature (AKN-0027 delivers the
-  pure host-verified WSC/PIN/lockout core; AKN-0028 adds the host-verified on-air engine +
-  port as bench-only code with no UI/app; the `WiFi: WPS PIN` UI is PLANNED AKN-0034;
-  Pixie Dust offline crypto excluded; V1 survey only observes advertised WPS state; see
-  `docs/wps-format.md`)
+- WPS PIN brute force / on-air WPS attack outside an explicit owned/authorised lab run:
+  AKN-0027 delivers the pure host-tested WSC/PIN/lockout core; AKN-0028 adds the on-air
+  engine + port; AKN-0034 adds the `WiFi: WPS PIN` app with warning, explicit target/bounds
+  confirmation, bounded attempts and immediate stop (PASS in the radio emulator scenario;
+  HIL-38 not run). Pixie Dust offline crypto is excluded; V1 survey only observes
+  advertised WPS state; see `docs/wps-format.md`
 - Raw-L2 network attacks: ARP spoofing/poisoning (V1.1 AKN-0022) and DNS spoofing + bounded
   DHCP starvation (V1.1 AKN-0023) are delivered within SECURITY_SCOPE §3.2/§4.2 limits
   (authorised lab, explicit confirmation, no stealth, no autorun, ≤60 s duration, ARP restore

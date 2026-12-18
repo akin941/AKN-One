@@ -154,7 +154,7 @@ static void test_kdf_and_keys_vector(void)
         0xfdu, 0xf5u, 0x2eu, 0x86u, 0x53u, 0x6bu, 0x68u, 0xe6u, 0x87u, 0xf3u, 0x70u,
         0x9cu, 0x09u, 0x82u, 0x96u, 0xacu, 0xc3u, 0x85u, 0xf6u, 0xa7u, 0xdbu};
     wps_session_keys_t keys;
-    TEST_ASSERT_TRUE(wps_derive_keys(k_dh_shared, k_nonce_e, k_mac_e, k_nonce_r, &keys));
+    TEST_ASSERT_TRUE(akn_wps_derive_keys(k_dh_shared, k_nonce_e, k_mac_e, k_nonce_r, &keys));
     TEST_ASSERT_EQUAL_MEMORY(k_authkey, keys.authkey, sizeof k_authkey);
     TEST_ASSERT_EQUAL_MEMORY(k_kwk, keys.keywrapkey, sizeof k_kwk);
     TEST_ASSERT_EQUAL_MEMORY(want_emsk, keys.emsk, sizeof want_emsk);
@@ -169,11 +169,11 @@ static void test_kdf_and_keys_vector(void)
         0x5cu, 0xd5u, 0x50u, 0x44u, 0xeeu, 0xfdu, 0xbdu, 0x14u, 0x0cu, 0x2du, 0x12u,
         0x4au, 0x9cu};
     uint8_t out[68];
-    TEST_ASSERT_TRUE(wps_kdf(k_authkey, (const uint8_t *)"label", 5u, out, sizeof out));
+    TEST_ASSERT_TRUE(akn_wps_kdf(k_authkey, (const uint8_t *)"label", 5u, out, sizeof out));
     TEST_ASSERT_EQUAL_MEMORY(want_kdf68, out, sizeof out);
-    TEST_ASSERT_FALSE(wps_kdf(NULL, (const uint8_t *)"x", 1u, out, 4u));
-    TEST_ASSERT_FALSE(wps_kdf(k_authkey, NULL, 1u, out, 4u));
-    TEST_ASSERT_FALSE(wps_derive_keys(NULL, k_nonce_e, k_mac_e, k_nonce_r, &keys));
+    TEST_ASSERT_FALSE(akn_wps_kdf(NULL, (const uint8_t *)"x", 1u, out, 4u));
+    TEST_ASSERT_FALSE(akn_wps_kdf(k_authkey, NULL, 1u, out, 4u));
+    TEST_ASSERT_FALSE(akn_wps_derive_keys(NULL, k_nonce_e, k_mac_e, k_nonce_r, &keys));
 }
 
 static void test_psk_hash_authenticator_vectors(void)
@@ -186,7 +186,7 @@ static void test_psk_hash_authenticator_vectors(void)
     static const uint8_t want_psk2[16] = {0xe3u, 0x2eu, 0x74u, 0x1fu, 0x7au, 0xafu,
                                           0x64u, 0x16u, 0x47u, 0x05u, 0xebu, 0x9bu,
                                           0x7fu, 0xa0u, 0x25u, 0xedu};
-    TEST_ASSERT_TRUE(wps_derive_psk(k_authkey, (const uint8_t *)"12345670", 8u, psk1, psk2));
+    TEST_ASSERT_TRUE(akn_wps_derive_psk(k_authkey, (const uint8_t *)"12345670", 8u, psk1, psk2));
     TEST_ASSERT_EQUAL_MEMORY(want_psk1, psk1, sizeof want_psk1);
     TEST_ASSERT_EQUAL_MEMORY(want_psk2, psk2, sizeof want_psk2);
 

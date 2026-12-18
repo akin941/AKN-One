@@ -2039,3 +2039,35 @@ target_link_options(run_ui_node_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVER
 target_link_libraries(run_ui_node_tests PRIVATE unity)
 add_test(NAME akn_ui_node_tests COMMAND run_ui_node_tests)
 akn_narrow_ui_test(ui_narrow_node run_ui_node_tests)
+
+# The real WiFi: WPS PIN app on the host UI test port (AKN-0034, ADR-0082):
+# warning, survey WPS target + manual BSSID/channel, split/single modes,
+# confirmation, running stages/progress/lockout, BACK stop, result screens
+# (DONE/LOCKED/NACK/TIMEOUT/STOPPED), Save to captures/wps_result_NNNN.txt and
+# no PIN/PSK/SSID/BSSID in logs.
+add_executable(run_ui_wps_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_wps.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wps/app_wps.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wps/wps_store.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_pin.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wps_air.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wifi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_storage.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_wps_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_wifi/include
+    ${AKN_COMPONENTS}/akn_ble/include
+    ${AKN_COMPONENTS}/akn_wifi_attack/include
+    ${AKN_COMPONENTS}/akn_storage/include
+    ${AKN_COMPONENTS}/akn_storage_medium/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_wps)
+target_compile_options(run_ui_wps_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_wps_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_wps_tests PRIVATE unity)
+add_test(NAME akn_ui_wps_tests COMMAND run_ui_wps_tests)
+akn_narrow_ui_test(ui_narrow_wps run_ui_wps_tests)
+

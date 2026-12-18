@@ -44,7 +44,7 @@ presses = [
     { key = "BACK", at_ms = 14900, hold_ms = 60  },  # leave the app
 ]
 expect = [
-    "app: registry n=32 ",
+    "app: registry n=33 ",
     'menu: sel=6 "Developer (5)"',
     'menu: sel=5 "Tools (5)"',
     'menu: sel=4 "System (8)"',

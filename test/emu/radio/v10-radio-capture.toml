@@ -18,7 +18,8 @@ pokes = [
 presses = [
     { key = "OK", at_ms = 1800, hold_ms = 60 },
     { key = "UP", at_ms = 1900, hold_ms = 60 },
-    { key = "OK", at_ms = 2000, hold_ms = 60 },
+    { key = "UP", at_ms = 2000, hold_ms = 60 },
+    { key = "OK", at_ms = 2100, hold_ms = 60 },
     { key = "DOWN", at_ms = 2500, hold_ms = 60 }, # APs
     { key = "DOWN", at_ms = 2650, hold_ms = 60 }, # Frames
     { key = "DOWN", at_ms = 2800, hold_ms = 60 }, # BLE

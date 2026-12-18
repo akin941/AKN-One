@@ -61,6 +61,13 @@ static char s_res_ssid[33];
 static char s_res_psk[65];
 static uint16_t s_res_auth;
 static uint16_t s_res_encr;
+static bool s_single_mode;
+static char s_single_pin[WPS_PIN_LEN + 1u];
+static bool s_single_attempted;
+static uint64_t s_single_started_us;
+static wps_air_state_t s_stage;
+static wps_air_outcome_t s_last_outcome;
+static wps_air_fail_reason_t s_last_reason;
 
 static void promisc_cb(void *buf, wifi_promiscuous_pkt_type_t type)
 {
@@ -209,12 +216,22 @@ akn_err_t akn_wps_air_port_open(const uint8_t bssid[WPS_MAC_LEN], uint8_t channe
     return AKN_OK;
 }
 
+static void wipe_single_pin(void)
+{
+    memset(s_single_pin, 0, sizeof s_single_pin);
+}
+
 static void finish_stop(void)
 {
     uint64_t now = (uint64_t)esp_timer_get_time();
-    wps_scan_stop(&s_scan, now);
+    if (s_single_mode) {
+        s_stage = WPS_AIR_STATE_STOPPED;
+    } else {
+        wps_scan_stop(&s_scan, now);
+    }
     s_state = AKN_WPS_AIR_PORT_STOPPED;
     s_stop_requested = false;
+    wipe_single_pin();
     radio_down();
 }
 
@@ -239,6 +256,7 @@ void akn_wps_air_port_close(void)
             finish_stop();
         }
         s_stop_requested = false;
+        wipe_single_pin();
         radio_down();
     }
 }
@@ -303,9 +321,11 @@ static wps_send_result_t run_attempt(const char *pin, wps_scan_phase_t phase)
             wps_air_stop(&s_air, (uint64_t)esp_timer_get_time());
             break;
         }
+        s_stage = s_air.state;
         size_t len = 0u;
         while (rx_pop(frame, &len)) {
             (void)wps_air_on_rx(&s_air, frame, len, (uint64_t)esp_timer_get_time());
+            s_stage = s_air.state;
             if (wps_air_terminal(&s_air)) {
                 break;
             }
@@ -314,6 +334,7 @@ static wps_send_result_t run_attempt(const char *pin, wps_scan_phase_t phase)
             break;
         }
         (void)wps_air_tick(&s_air, (uint64_t)esp_timer_get_time());
+        s_stage = s_air.state;
         if (wps_air_terminal(&s_air)) {
             break;
         }
@@ -321,6 +342,9 @@ static wps_send_result_t run_attempt(const char *pin, wps_scan_phase_t phase)
     }
     wps_air_report_t rep;
     wps_air_report(&s_air, &rep);
+    s_stage = rep.state;
+    s_last_outcome = rep.outcome;
+    s_last_reason = rep.reason;
     s_rx_frames += rep.rx_frames;
     s_rx_bad += rep.rx_bad;
     if (rep.outcome == WPS_AIR_OUTCOME_SUCCESS) {
@@ -385,6 +409,13 @@ akn_err_t akn_wps_air_port_start(const akn_wps_air_port_cfg_t *cfg)
     s_res_auth = 0u;
     s_res_encr = 0u;
     s_stop_requested = false;
+    s_single_mode = false;
+    wipe_single_pin();
+    s_single_attempted = false;
+    s_single_started_us = 0u;
+    s_stage = WPS_AIR_STATE_IDLE;
+    s_last_outcome = WPS_AIR_OUTCOME_NONE;
+    s_last_reason = WPS_AIR_REASON_NONE;
     esp_fill_random(s_uuid, sizeof s_uuid);
     wps_air_init(&s_air);
     wps_scan_init(&s_scan);
@@ -396,10 +427,108 @@ akn_err_t akn_wps_air_port_start(const akn_wps_air_port_cfg_t *cfg)
     return AKN_OK;
 }
 
+akn_err_t akn_wps_air_port_start_single(const akn_wps_air_port_cfg_t *cfg, const char *pin)
+{
+    if (cfg == NULL || pin == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    if (s_state == AKN_WPS_AIR_PORT_RUNNING) {
+        return AKN_ERR_STATE;
+    }
+    if (cfg->ssid_len > sizeof cfg->ssid) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    bool trivial = false;
+    if (wps_pin_validate(pin, WPS_PIN_LEN, &trivial) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    (void)trivial;
+    wps_scan_cfg_t sc = cfg->scan_cfg;
+    if (sc.max_failures == 0u && sc.max_lockouts == 0u && sc.backoff_base_ms == 0u) {
+        wps_scan_cfg_default(&sc);
+    }
+    if (wps_scan_cfg_validate(&sc) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    s_cfg = *cfg;
+    s_cfg.scan_cfg = sc;
+    s_rx_frames = 0u;
+    s_rx_bad = 0u;
+    s_ap_lockout_pending = false;
+    s_ap_locked = false;
+    s_have_result = false;
+    memset(s_res_pin, 0, sizeof s_res_pin);
+    memset(s_res_ssid, 0, sizeof s_res_ssid);
+    memset(s_res_psk, 0, sizeof s_res_psk);
+    s_res_auth = 0u;
+    s_res_encr = 0u;
+    s_stop_requested = false;
+    s_single_mode = true;
+    memcpy(s_single_pin, pin, WPS_PIN_LEN);
+    s_single_pin[WPS_PIN_LEN] = '\0';
+    s_single_attempted = false;
+    s_single_started_us = (uint64_t)esp_timer_get_time();
+    s_stage = WPS_AIR_STATE_IDLE;
+    s_last_outcome = WPS_AIR_OUTCOME_NONE;
+    s_last_reason = WPS_AIR_REASON_NONE;
+    esp_fill_random(s_uuid, sizeof s_uuid);
+    wps_air_init(&s_air);
+    wps_scan_init(&s_scan);
+    s_state = AKN_WPS_AIR_PORT_RUNNING;
+    return AKN_OK;
+}
+
+static bool step_single(void)
+{
+    if (s_stop_requested) {
+        finish_stop();
+        return false;
+    }
+    s_single_attempted = true;
+    s_in_step = true;
+    wps_send_result_t sr = run_attempt(s_single_pin, WPS_SCAN_PHASE_SECOND);
+    (void)sr;
+    s_in_step = false;
+    if (s_stop_requested) {
+        finish_stop();
+        return false;
+    }
+    switch (s_last_outcome) {
+        case WPS_AIR_OUTCOME_SUCCESS:
+            s_state = s_have_result ? AKN_WPS_AIR_PORT_FOUND : AKN_WPS_AIR_PORT_ERROR;
+            break;
+        case WPS_AIR_OUTCOME_AP_LOCKED:
+            s_ap_locked = true;
+            s_state = AKN_WPS_AIR_PORT_LOCKED;
+            break;
+        case WPS_AIR_OUTCOME_PIN_FAILED:
+        case WPS_AIR_OUTCOME_TIMEOUT:
+            s_state = AKN_WPS_AIR_PORT_EXHAUSTED;
+            break;
+        case WPS_AIR_OUTCOME_STOPPED:
+            s_state = AKN_WPS_AIR_PORT_STOPPED;
+            break;
+        case WPS_AIR_OUTCOME_ERROR:
+        case WPS_AIR_OUTCOME_NONE:
+        case WPS_AIR_OUTCOME_HALF_FOUND:
+            s_state = AKN_WPS_AIR_PORT_ERROR;
+            break;
+    }
+    wipe_single_pin();
+    radio_down();
+    return false;
+}
+
 bool akn_wps_air_port_step(void)
 {
     if (s_state != AKN_WPS_AIR_PORT_RUNNING) {
         return false;
+    }
+    if (s_single_mode) {
+        return step_single();
     }
     s_in_step = true;
     uint64_t now = (uint64_t)esp_timer_get_time();
@@ -468,7 +597,31 @@ void akn_wps_air_port_status(akn_wps_air_port_status_t *out)
     out->tx_errors = s_tx_err;
     out->rx_frames = s_rx_frames;
     out->rx_bad = s_rx_bad;
-    out->elapsed_ms = wps_scan_elapsed_ms(&s_scan);
+    if (s_single_mode) {
+        uint64_t now = (uint64_t)esp_timer_get_time();
+        out->elapsed_ms = (now >= s_single_started_us)
+                              ? (now - s_single_started_us) / 1000u
+                              : 0u;
+        out->attempted = s_single_attempted ? 1u : 0u;
+        out->sent = s_single_attempted ? 1u : 0u;
+    } else {
+        out->elapsed_ms = wps_scan_elapsed_ms(&s_scan);
+        out->candidate_index = s_scan.index;
+        out->first_half = s_scan.first_half;
+        out->consecutive_failures = s_scan.consecutive_failures;
+        out->lockout_count = s_scan.lockout_count;
+    }
+    out->stage = s_stage;
+    out->last_outcome = s_last_outcome;
+    out->last_reason = s_last_reason;
+    if (s_state == AKN_WPS_AIR_PORT_RUNNING && s_scan.state == WPS_SCAN_BACKOFF) {
+        uint64_t now = (uint64_t)esp_timer_get_time();
+        uint64_t rem = (s_scan.backoff_until_us > now) ? (s_scan.backoff_until_us - now) / 1000u
+                                                       : 0u;
+        out->retry_after_ms = (uint32_t)rem;
+    } else if (s_state == AKN_WPS_AIR_PORT_LOCKED) {
+        out->retry_after_ms = s_cfg.scan_cfg.backoff_base_ms;
+    }
     out->have_result = s_have_result &&
                        s_state == AKN_WPS_AIR_PORT_FOUND;
     if (out->have_result) {

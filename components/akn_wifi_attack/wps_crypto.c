@@ -485,7 +485,7 @@ bool wps_aes128_cbc_decrypt(const uint8_t key[WPS_AES_KEY_LEN],
 
 /* --- WPS KDF and key derivation ------------------------------------------ */
 
-bool wps_kdf(const uint8_t key[WPS_SHA256_LEN], const uint8_t *label, size_t label_len,
+bool akn_wps_kdf(const uint8_t key[WPS_SHA256_LEN], const uint8_t *label, size_t label_len,
              uint8_t *out, size_t out_len)
 {
     if (key == NULL || out == NULL || out_len == 0u || (label == NULL && label_len != 0u)) {
@@ -514,7 +514,7 @@ bool wps_kdf(const uint8_t key[WPS_SHA256_LEN], const uint8_t *label, size_t lab
     return true;
 }
 
-bool wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
+bool akn_wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
                      const uint8_t nonce_e[16], const uint8_t mac_e[6],
                      const uint8_t nonce_r[16], wps_session_keys_t *out)
 {
@@ -532,7 +532,7 @@ bool wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
     uint8_t kdk[WPS_SHA256_LEN];
     wps_hmac_sha256_vector(dhkey, WPS_SHA256_LEN, parts, lens, 3u, kdk);
     uint8_t keys[WPS_KDF_OUT_LEN];
-    if (!wps_kdf(kdk, (const uint8_t *)WPS_KDF_LABEL, WPS_KDF_LABEL_LEN, keys,
+    if (!akn_wps_kdf(kdk, (const uint8_t *)WPS_KDF_LABEL, WPS_KDF_LABEL_LEN, keys,
                  sizeof keys)) {
         return false;
     }
@@ -542,7 +542,7 @@ bool wps_derive_keys(const uint8_t dh_shared[WPS_DH_SHARED_LEN],
     return true;
 }
 
-bool wps_derive_psk(const uint8_t authkey[WPS_AUTHKEY_LEN], const uint8_t *dev_password,
+bool akn_wps_derive_psk(const uint8_t authkey[WPS_AUTHKEY_LEN], const uint8_t *dev_password,
                     size_t len, uint8_t psk1[WPS_PSK_LEN], uint8_t psk2[WPS_PSK_LEN])
 {
     if (authkey == NULL || dev_password == NULL || len == 0u || psk1 == NULL ||

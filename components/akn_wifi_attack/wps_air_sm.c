@@ -272,7 +272,7 @@ static akn_err_t handle_m2(wps_air_t *air, const uint8_t *payload, size_t len, u
     memcpy(air->pub_r, w.pub_r, WPS_DH_PUBKEY_LEN);
     uint8_t shared[WPS_DH_SHARED_LEN];
     if (wps_dh_compute_shared(air->priv, air->pub_r, shared) != AKN_OK ||
-        !wps_derive_keys(shared, air->nonce_e, air->cfg.sta_mac, air->nonce_r, &air->keys)) {
+        !akn_wps_derive_keys(shared, air->nonce_e, air->cfg.sta_mac, air->nonce_r, &air->keys)) {
         memset(shared, 0, sizeof shared);
         fail_attempt(air, WPS_AIR_OUTCOME_ERROR, WPS_AIR_REASON_CRYPTO, now);
         return AKN_OK;
@@ -333,7 +333,7 @@ static akn_err_t handle_m4(wps_air_t *air, const uint8_t *payload, size_t len, u
     uint8_t psk1[WPS_PSK_LEN];
     uint8_t psk2[WPS_PSK_LEN];
     uint8_t hash[WPS_SHA256_LEN];
-    if (!wps_derive_psk(air->keys.authkey, (const uint8_t *)air->pin, WPS_PIN_LEN, psk1,
+    if (!akn_wps_derive_psk(air->keys.authkey, (const uint8_t *)air->pin, WPS_PIN_LEN, psk1,
                         psk2) ||
         !wps_hash(air->keys.authkey, air->r_snonce1, psk1, air->pub_e, WPS_DH_PUBKEY_LEN,
                   air->pub_r, WPS_DH_PUBKEY_LEN, hash)) {
@@ -399,7 +399,7 @@ static akn_err_t handle_m6(wps_air_t *air, const uint8_t *payload, size_t len, u
     uint8_t psk1[WPS_PSK_LEN];
     uint8_t psk2[WPS_PSK_LEN];
     uint8_t hash[WPS_SHA256_LEN];
-    if (!wps_derive_psk(air->keys.authkey, (const uint8_t *)air->pin, WPS_PIN_LEN, psk1,
+    if (!akn_wps_derive_psk(air->keys.authkey, (const uint8_t *)air->pin, WPS_PIN_LEN, psk1,
                         psk2) ||
         !wps_hash(air->keys.authkey, air->r_snonce2, psk2, air->pub_e, WPS_DH_PUBKEY_LEN,
                   air->pub_r, WPS_DH_PUBKEY_LEN, hash)) {

@@ -19,7 +19,8 @@ pokes = [
 presses = [
     { key = "OK", at_ms = 1800, hold_ms = 60 },
     { key = "UP", at_ms = 1900, hold_ms = 60 },
-    { key = "OK", at_ms = 2000, hold_ms = 60 },
+    { key = "UP", at_ms = 2000, hold_ms = 60 },
+    { key = "OK", at_ms = 2100, hold_ms = 60 },
     { key = "BACK", at_ms = 3200, hold_ms = 60 },
     { key = "OK", at_ms = 4400, hold_ms = 60 },   # enter again: BLE fails
     { key = "BACK", at_ms = 6800, hold_ms = 60 },

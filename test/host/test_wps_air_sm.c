@@ -328,9 +328,9 @@ static void ap_handle_m1(fake_ap_t *ap, wps_air_t *air, const uint8_t *payload,
     memcpy(ap->pub_e, w.pub_r, WPS_DH_PUBKEY_LEN);
     uint8_t shared[WPS_DH_SHARED_LEN];
     TEST_ASSERT_EQUAL(AKN_OK, wps_dh_compute_shared(ap->priv, ap->pub_e, shared));
-    TEST_ASSERT_TRUE(wps_derive_keys(shared, ap->nonce_e, ap->sta, ap->nonce_r, &ap->keys));
+    TEST_ASSERT_TRUE(akn_wps_derive_keys(shared, ap->nonce_e, ap->sta, ap->nonce_r, &ap->keys));
     memset(shared, 0, sizeof shared);
-    TEST_ASSERT_TRUE(wps_derive_psk(ap->keys.authkey, ap->pin, 8u, ap->psk1, ap->psk2));
+    TEST_ASSERT_TRUE(akn_wps_derive_psk(ap->keys.authkey, ap->pin, 8u, ap->psk1, ap->psk2));
 
     uint8_t m2[512];
     wps_builder_t b;

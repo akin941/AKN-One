@@ -22,7 +22,7 @@ static const char *const k_category_order[] = {
  * Developer apps are alphabetical (not listed). Ids are globally unique, so
  * one flat table works; an unlisted id follows the listed ones by title. */
 static const char *const k_app_priority[] = {
-    /* WiFi */ "deauth", "beacon", "eviltwin", "pmkid", "wifi",
+    /* WiFi */ "deauth", "beacon", "eviltwin", "pmkid", "wifi", "wps",
     /* Bluetooth */ "ble",
     /* NFC/RFID */ "nfc", "lf",
     /* Infrared */ "ir",

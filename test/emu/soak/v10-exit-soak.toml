@@ -24,7 +24,8 @@ presses = [
     # pass 1
     { key = "OK", at_ms = 900, hold_ms = 60 },
     { key = "UP", at_ms = 1000, hold_ms = 60 },
-    { key = "OK", at_ms = 1100, hold_ms = 60 },
+    { key = "UP", at_ms = 1100, hold_ms = 60 },
+    { key = "OK", at_ms = 1200, hold_ms = 60 },
     { key = "DOWN", at_ms = 2500, hold_ms = 60 },   # APs
     { key = "OK", at_ms = 2700, hold_ms = 60 },     # the AP list
     { key = "DOWN", at_ms = 2900, hold_ms = 60 },   # AP 2
@@ -49,7 +50,7 @@ presses = [
     { key = "OK", at_ms = 9600, hold_ms = 60 },     # the AP list
     { key = "DOWN", at_ms = 9800, hold_ms = 60 },   # AP 2
     { key = "OK", at_ms = 10000, hold_ms = 60 },    # its detail
-    { key = "OK", at_ms = 10300, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 10300, hold_ms = 60 },  # close it (AP detail)
     { key = "BACK", at_ms = 10500, hold_ms = 60 },  # back to home
     { key = "DOWN", at_ms = 10700, hold_ms = 60 },  # Frames
     { key = "DOWN", at_ms = 10850, hold_ms = 60 },  # BLE
@@ -69,7 +70,7 @@ presses = [
     { key = "OK", at_ms = 16500, hold_ms = 60 },    # the AP list
     { key = "DOWN", at_ms = 16700, hold_ms = 60 },  # AP 2
     { key = "OK", at_ms = 16900, hold_ms = 60 },    # its detail
-    { key = "OK", at_ms = 17200, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 17200, hold_ms = 60 },  # close it (AP detail)
     { key = "BACK", at_ms = 17400, hold_ms = 60 },  # back to home
     { key = "DOWN", at_ms = 17600, hold_ms = 60 },  # Frames
     { key = "DOWN", at_ms = 17750, hold_ms = 60 },  # BLE
@@ -89,7 +90,7 @@ presses = [
     { key = "OK", at_ms = 23400, hold_ms = 60 },    # the AP list
     { key = "DOWN", at_ms = 23600, hold_ms = 60 },  # AP 2
     { key = "OK", at_ms = 23800, hold_ms = 60 },    # its detail
-    { key = "OK", at_ms = 24100, hold_ms = 60 },    # close it
+    { key = "BACK", at_ms = 24100, hold_ms = 60 },  # close it (AP detail)
     { key = "BACK", at_ms = 24300, hold_ms = 60 },  # back to home
     { key = "DOWN", at_ms = 24500, hold_ms = 60 },  # Frames
     { key = "DOWN", at_ms = 24650, hold_ms = 60 },  # BLE

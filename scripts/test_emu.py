@@ -204,6 +204,7 @@ STORAGE_POKE_VARS = (
     "emu_lab_spi")  # ... and its SPI device's (AKN-0706)
 # The radio test image's fakes (ADR-0032): nothing else can be poked there.
 RADIO_POKE_VARS = ("emu_wifi_scene", "emu_ble_scene",  # the radio fakes (ADR-0032)
+                   "emu_wps_scene",  # the WPS air port fake (ADR-0082)
                    "emu_medium_present", "emu_medium_formatted")  # its medium (ADR-0033)
 # The LF test image's fakes (ADR-0035): its transport, the module's 24C02 and the medium.
 LF_POKE_VARS = ("emu_lf_scene",  # the fake LF transport

@@ -133,19 +133,21 @@ class Config(unittest.TestCase):
 
 
 def radio_desc(build_dir, wifi_dir, ble_dir, attack_dir, gatt_dir, nfc_dir, medium_dir,
-               net_dir=None, net_attack_dir=None, node_link_dir=None):
+               net_dir=None, net_attack_dir=None, node_link_dir=None, wifi_attack_dir=None):
     if net_dir is None:
         net_dir = REPO + "/components/akn_net_toolkit"
     if net_attack_dir is None:
         net_attack_dir = REPO + "/components/akn_net_attack"
     if node_link_dir is None:
         node_link_dir = REPO + "/components/akn_node_link"
+    if wifi_attack_dir is None:
+        wifi_attack_dir = REPO + "/components/akn_wifi_attack"
     return {
         "build_dir": build_dir,
         "build_components": ["akn_ui", "akn_wifi_transport", "akn_ble_transport",
                              "akn_ble_attack", "akn_ble_gatt", "akn_net_toolkit",
-                             "akn_net_attack", "akn_node_link", "akn_nfc_transport",
-                             "akn_storage_medium", "main", ""],
+                             "akn_net_attack", "akn_node_link", "akn_wifi_attack",
+                             "akn_nfc_transport", "akn_storage_medium", "main", ""],
         "build_component_info": {
             "akn_ui": comp(REPO + "/components/akn_ui", [REPO + "/components/akn_ui/a.c"]),
             "akn_wifi_transport": comp(wifi_dir, [wifi_dir + "/w.c"]),
@@ -155,6 +157,7 @@ def radio_desc(build_dir, wifi_dir, ble_dir, attack_dir, gatt_dir, nfc_dir, medi
             "akn_net_toolkit": comp(net_dir, [net_dir + "/n.c"]),
             "akn_net_attack": comp(net_attack_dir, [net_attack_dir + "/r.c"]),
             "akn_node_link": comp(node_link_dir, [node_link_dir + "/n.c"]),
+            "akn_wifi_attack": comp(wifi_attack_dir, [wifi_attack_dir + "/w.c"]),
             "akn_nfc_transport": comp(nfc_dir, [nfc_dir + "/t.c"]),
             "akn_storage_medium": comp(medium_dir, [medium_dir + "/m.c"]),
             "main": comp(REPO + "/main", [build_dir + "/gen.c"]),
@@ -177,17 +180,18 @@ REMU = radio_desc("/p/build/emu-radio", REPO + "/" + RADIO["akn_wifi_transport"]
                   REPO + "/test/emu/storage_image/components/akn_storage_medium",
                   REPO + "/" + RADIO["akn_net_toolkit"],
                   REPO + "/" + RADIO["akn_net_attack"],
-                  REPO + "/" + RADIO["akn_node_link"])
+                  REPO + "/" + RADIO["akn_node_link"],
+                  REPO + "/" + RADIO["akn_wifi_attack"])
 
 
 class RadioContract(unittest.TestCase):
-    """ADR-0032/ADR-0033/ADR-0053/ADR-0062/ADR-0065/ADR-0071/ADR-0077: the radio image has its own allowlist of exactly eight."""
+    """ADR-0032/ADR-0033/ADR-0053/ADR-0062/ADR-0065/ADR-0071/ADR-0077/ADR-0082: the radio image has its own allowlist of exactly nine."""
 
     def test_exactly_the_radio_transports_attack_port_and_the_medium(self):
         self.assertEqual(chk.contract("radio")["names"],
                          ("akn_wifi_transport", "akn_ble_transport", "akn_ble_attack",
                           "akn_ble_gatt", "akn_net_toolkit", "akn_net_attack",
-                          "akn_node_link", "akn_storage_medium"))
+                          "akn_node_link", "akn_wifi_attack", "akn_storage_medium"))
         self.assertEqual(chk.compare_components(RPROD, REMU, REPO, "radio"), [])
 
     def test_the_medium_comes_from_the_storage_image_dir_only(self):
@@ -231,15 +235,22 @@ class RadioContract(unittest.TestCase):
         msg = " ".join(chk.compare_components(RPROD, emu, REPO, "radio"))
         self.assertIn("akn_wifi_transport not substituted", msg)
 
-    def test_a_ninth_name_is_refused(self):
+    def test_a_tenth_name_is_refused(self):
         listed = chk.RADIO_SUBSTITUTED
         try:
             chk.RADIO_SUBSTITUTED = listed + ("akn_nfc_transport",)
             msg = " ".join(chk.compare_components(RPROD, REMU, REPO, "radio"))
         finally:
             chk.RADIO_SUBSTITUTED = listed
-        self.assertIn("ADR-0032/ADR-0033/ADR-0053/ADR-0062/ADR-0065/ADR-0071/ADR-0077 "
-                      "allows at most 8", msg)
+        self.assertIn("ADR-0032/ADR-0033/ADR-0053/ADR-0062/ADR-0065/ADR-0071/ADR-0077/ADR-0082 "
+                      "allows at most 9", msg)
+
+    def test_the_wps_air_port_is_substituted(self):
+        emu = copy.deepcopy(REMU)
+        emu["build_component_info"]["akn_wifi_attack"] = copy.deepcopy(
+            RPROD["build_component_info"]["akn_wifi_attack"])
+        msg = " ".join(chk.compare_components(RPROD, emu, REPO, "radio"))
+        self.assertIn("akn_wifi_attack not substituted", msg)
 
     def test_the_node_link_port_is_substituted(self):
         emu = copy.deepcopy(REMU)
@@ -387,7 +398,7 @@ class LfContract(unittest.TestCase):
 
     def test_other_contracts_unchanged(self):
         self.assertEqual(len(chk.contract("storage")["names"]), 5)
-        self.assertEqual(len(chk.contract("radio")["names"]), 8)
+        self.assertEqual(len(chk.contract("radio")["names"]), 9)
         self.assertNotIn("akn_lf_transport", chk.contract("radio")["names"])
         self.assertNotIn("akn_lf_transport", chk.contract("storage")["names"])
 
@@ -489,7 +500,7 @@ class UsbContract(unittest.TestCase):
 
     def test_other_contracts_unchanged(self):
         self.assertEqual(len(chk.contract("storage")["names"]), 5)
-        self.assertEqual(len(chk.contract("radio")["names"]), 8)
+        self.assertEqual(len(chk.contract("radio")["names"]), 9)
         self.assertEqual(len(chk.contract("lf")["names"]), 3)
         for image in ("storage", "radio", "lf"):
             self.assertNotIn("akn_usb_transport", chk.contract(image)["names"])

@@ -5,8 +5,8 @@ apps. This guide is the operator-facing companion to
 [SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
 [TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 
-> **Status.** Every V1 app is `HOST_VERIFIED` (current tree: host tests 183/183, repository
-> checks 31/31, including the V2 Node Link core/app; V1's own handoff evidence is
+> **Status.** Every V1 app is `HOST_VERIFIED` (current tree: host tests 189/189, repository
+> checks 31/31, including the V2 Node Link core/app and the V1.1 WPS PIN UI; V1's own handoff evidence is
 > [VALIDATION.md](VALIDATION.md) §3.17).
 > Emulator scenarios were written/remapped but were **not executed in this environment**
 > (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
@@ -19,7 +19,7 @@ target, has a duration limit and a visible stop path. See
 
 ## 1. Navigation and the in-app scope text
 
-The launcher is a two-level plain list for the 32 apps (AKN-0026, ADR-0070; the V1.1
+The launcher is a two-level plain list for the 33 apps (AKN-0026, ADR-0070; the V1.1
 `Net: ARP Spoof` and `Net: DNS/DHCP` apps are AKN-0022 and AKN-0023). The top level,
 titled **AKN ONE**, lists the fixed categories in this order, each labelled with its count of
 available apps:
@@ -36,7 +36,7 @@ top list is the root no-op. The last used category is remembered in RAM; after b
 The order inside each category is fixed by use priority (unknown app ids follow known ones
 alphabetically):
 
-- **WiFi:** Deauth, Beacon/Probe, Evil Twin, PMKID/Handshake, Survey
+- **WiFi:** Deauth, Beacon/Probe, Evil Twin, PMKID/Handshake, Survey, WPS: PIN
 - **Bluetooth:** BLE Scanner/Spam
 - **NFC/RFID:** NFC, RFID/1-Wire
 - **Infrared:** IR
@@ -99,11 +99,15 @@ These apply across features and are stated on the relevant screens:
   2346 octets, larger frames flagged truncated).
 - **No on-device cracking.** PMKID/handshake files are for a PC (`hashcat -m 22000`); MIFARE
   nested/hardnested key recovery also runs offline on a PC (`Nested/hardnested: PC only`).
-- **No user-facing WPS attack in V1/V1.1 AKN-0024/AKN-0027.** The survey only reports
-  advertised WPS presence/state as an observation. AKN-0027 (ADR-0075; `docs/wps-format.md`)
-  delivers the pure host-verified WSC/PIN/lockout core; AKN-0028 (ADR-0081) adds the
-  host-verified on-air engine + port as bench-only code with no UI or boot path; the
-  `WiFi: WPS PIN` app is PLANNED AKN-0034, so this release has no WPS attack screen.
+- **WPS attack is not part of V1/V1.1 AKN-0024/AKN-0027 and is not automatic.** The survey
+  only reports advertised WPS presence/state as an observation. AKN-0027 (ADR-0075;
+  `docs/wps-format.md`) delivers the pure host-tested WSC/PIN/lockout core; AKN-0028
+  (ADR-0081) adds the on-air engine + port; AKN-0034 (ADR-0082) adds the `WiFi: WPS PIN`
+  app for an owned/authorised AP only, with explicit warning, target selection and
+  confirmation, split or single PIN mode, live stage/progress/lockout countdown, immediate
+  BACK stop, honest result screens and a separately-confirmed plain-text result file
+  `captures/wps_result_NNNN.txt` (warns: contains PIN/SSID/PSK). PIN/SSID/PSK are never
+  logged. Pixie Dust offline crypto is out of scope.
 - **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
   need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071) and
   `Net: DNS/DHCP` (AKN-0023, ADR-0072; `docs/net-attack-format.md`) with lab warnings, explicit
@@ -511,6 +515,7 @@ access outside the board map, Sub-GHz (CC1101 absent), LF 125 kHz, over-the-air 
 | MIFARE Classic dump | `captures/mf_NNNN.mfd` | [nfc-format.md](nfc-format.md) (`akn-mifare 2`) |
 | IR profiles | `captures/<base>.ir` | [ir-format.md](ir-format.md) |
 | Network result report | `captures/net_NNNN.txt` | [net-format.md](net-format.md) (`akn-net 1`) |
+| WPS result (only on DONE + Save confirm) | `captures/wps_result_NNNN.txt` | [wps-format.md](wps-format.md) (`akn-wps-result 1`; **contains PIN/SSID/PSK in plain text — keep private, delete after test**) |
 | Log export | `logs/export_NNNN.txt` | `akn-log-export 1` + log-ring tail |
 | Self-test report | `logs/report_NNNN.txt` | self-test report |
 
@@ -519,21 +524,70 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **183/183** (`scripts/test_host.sh`).
-- Repository checks: **31/31** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
-- Apps in the registry/launcher: **32**; reusable components: **42**.
+- Host tests: **189/189** (`scripts/test_host.sh`; in this environment cmake is unavailable on
+  the host, so the suite was built/run in the pinned IDF container with gcc and the pre-existing
+  gcc-only sign-conversion/format-truncation warning suppressions; see [VALIDATION.md](VALIDATION.md) §3.28).
+- Repository checks: **31/31** (`scripts/check.sh`). `scripts/fmt.sh --check` could not be
+  verified in this environment (host has no clang-format; the container formatter version
+  differs from the repo baseline and reports pre-existing files); files follow 4-space/100-col style.
+- Apps in the registry/launcher: **33**; reusable components: **42**.
 - Launcher tests: `test_app_catalog` (category order, within-category priority, naming,
-  empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi order, Bluetooth
-  list, BACK/app-exit selection preservation at 240×240).
-- Firmware and kit builds: clean (per AKN-0020 handoff evidence; see
-  [VALIDATION.md](VALIDATION.md) §3.17).
-- Emulator: scenarios remapped for the two-level category/app layout and V1 smoke; **not
-  executed in this environment** (`EMU` pending).
+  empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi six-row order,
+  Bluetooth list, BACK/app-exit selection preservation at 240×240).
+- Firmware and kit builds: clean, zero warnings (production `build/akn-one.elf`, kit
+  `build/kit/akn-one.elf`, radio emulator `build/emu-radio/akn-one-emu-radio.elf`); see
+  [VALIDATION.md](VALIDATION.md) §3.28.
+- Emulator: production suite 30/30 PASS and radio `v2-wps-pin` PASS (fake WPS port);
+  integration evidence only, radio-only gates remain HIL.
+- HIL-38 (WiFi: WPS PIN on an owned AP) is **not run** (`HIL_OPEN`).
 - Physical: **HIL_OPEN** — follow [HIL_CHECKLIST.md](HIL_CHECKLIST.md) on the real kit. No
   physical check is claimed by host tests, builds or documentation review.
 
 
-## 17. V2 — Node: Link (ESP-NOW helper node)
+## 17. V1.1 — WiFi: WPS PIN (owned/authorised AP only)
+
+**App / menu path:** Launcher → **WiFi** → **WPS: PIN** (last row, after WiFi: Survey;
+AKN-0034, ADR-0082). The app uses the AKN-0028 on-air engine/port and the AKN-0027 PIN
+scanner/lockout policy; format in [wps-format.md](wps-format.md).
+
+1. **Warning screen** — `WPS PIN test`, `authorised lab only`, `3 wrong PINs can lock WPS`,
+   `owned AP only; 5 s/attempt`, `PIN/PSK are not logged`, `split or single PIN mode`.
+   OK continues; BACK exits.
+2. **Target** — survey APs that advertise a WPS vendor IE (channel 1–14), plus a
+   `Manual BSSID/channel` row. If none are known the screen says
+   `No WPS APs - run Survey first`; manual entry edits the BSSID (17 hex/colon chars) and
+   channel 1–14.
+3. **Mode** — `Split PIN scan` (all 10,000 first-half + 1,000 second-half candidates, as
+   the AKN-0027 scanner) or `Single PIN` (8-digit editor checked with the WPS checksum; an
+   invalid checksum is rejected on screen). `Start` opens the confirmation `Start WPS PIN?`
+   naming SSID, channel, BSSID, mode bounds (`split 10000+1000 3f/30s` or
+   `single ******** 3f/30s`) and `owned/authorised AP only`.
+4. **Running** — SSID/BSSID/mode, live stage (`auth`, `assoc`, `EAPOL start`, `EAP ID`,
+   `M1/M2` … `M8 done`), attempts, split progress `first n/10000` / `second m/1000` (or
+   `single PIN ********`), failures `f/3`, lockouts `l/3`, `first half found` when phase 2
+   starts, masked PIN, `retry after X s` during backoff/lockout, `BACK stops now` and
+   `PIN/PSK not logged`. BACK stops immediately and closes the radio. If the radio port
+   cannot be opened the app shows `WPS port unavailable` and returns to setup.
+5. **Result** — `DONE: WPS PIN found` (PIN, wrapped SSID/PSK, auth/encr, attempts; only this
+   result shows PIN/SSID/PSK), `LOCKED: router WPS locked` / `LOCKED: max lockouts`,
+   `NACK: router rejected PIN`, `TIMEOUT: no response`, `EXHAUSTED: no PIN found`,
+   `STOPPED: user stopped`, or `ERROR: <reason>`, with `retry after X s` where applicable.
+   On DONE: `OK: Save  BACK: target`; BACK returns to target selection.
+6. **Save** — `Save WPS result?` states `captures/wps_result_NNNN.txt`,
+   `PIN/SSID/PSK in plain text`, `authorised test only`, `keep this file private`. On
+   confirm the file is written atomically, read back and the saved path shown; errors are
+   shown on screen. Export it via Storage → USB export and delete it after the authorised
+   test.
+
+**Limits:** owned/authorised AP only; 2.4 GHz channel 1–14; 5 s per PIN attempt; 3 failures
+→ 30 s × lockout (60 s, 90 s) with max 3 lockouts and the AP lockout latch; single radio
+(no concurrent survey/deauth/AP/STA); no background run. Logs contain state/counters/mode/
+channel only — never PIN, PSK, SSID or BSSID. **Unsupported:** Pixie Dust offline crypto,
+on-device cracking/brute force beyond the bounded split/single scanner, WPS registrar/AP
+mode, WPA3/SAE-only APs, persistence of PINs on device (the saved test record is the only
+file). HIL-38 covers the owned AP on-air run and is not yet executed (HIL_OPEN).
+
+## 18. V2 — Node: Link (ESP-NOW helper node)
 
 **App / menu path:** Launcher -> **Network** -> **Node: Link** (fourth row, after Net: DNS/DHCP;
 AKN-0030, ADR-0077). The app talks to a separate ESP32-C3 helper node (firmware `node/`,

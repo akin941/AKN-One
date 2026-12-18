@@ -1,8 +1,8 @@
 /*
  * test_ui_narrow_launcher.c — the two-level launcher (AKN-0026) with the full
- * 32-app product registry on the 240x240 breadboard-kit panel: eight
+ * 33-app product registry on the 240x240 breadboard-kit panel: eight
  * category rows with available-app counts at the top level, each category's
- * app list in priority order (WiFi five rows, Bluetooth one, ...), BACK back
+ * app list in priority order (WiFi six rows, Bluetooth one, ...), BACK back
  * to the categories with the category selection kept, and BACK from an app
  * to its category list with the app row kept. No app is opened beyond the
  * stub screen: this is the launcher's own acceptance render suite.
@@ -89,13 +89,14 @@ APP(k_fwupdate, "fwupdate", "Update firmware", "System");
 APP(k_apptest, "apptest", "App Test", "Developer");
 APP(k_displaytest, "displaytest", "Display Test", "Developer");
 APP(k_crypto, "crypto", "Crypto", "Tools");
+APP(k_wps, "wps", "WPS: PIN", "WiFi");
 
 static const akn_app_t *const k_apps[] = {
     &k_hello, &k_gpio, &k_wifi, &k_about, &k_ble, &k_lf, &k_pmkid, &k_storage,
     &k_ir, &k_subghz, &k_eviltwin, &k_settings, &k_nfc, &k_uart, &k_beacon,
     &k_diag, &k_nettool, &k_arpspoof, &k_dnsdhcp, &k_node, &k_i2c, &k_deauth, &k_modules, &k_spi, &k_buzzertest,
     &k_selftest, &k_inputtest, &k_hid, &k_fwupdate, &k_apptest, &k_displaytest,
-    &k_crypto,
+    &k_crypto, &k_wps,
 };
 
 static bool s_ready;
@@ -137,7 +138,7 @@ static void test_categories_wifi_and_bluetooth(void)
 {
     ui_port_narrow_assert_inside("launcher", true);
     title_is("launcher", "AKN ONE");
-    static const char *const cats[] = {"WiFi (5)",        "Bluetooth (1)", "NFC/RFID (2)",
+    static const char *const cats[] = {"WiFi (6)",        "Bluetooth (1)", "NFC/RFID (2)",
                                        "Infrared (1)",    "Network (4)",   "System (8)",
                                        "Tools (6)",       "Developer (5)"};
     for (size_t i = 0; i < 8; i++) {
@@ -155,9 +156,9 @@ static void test_categories_wifi_and_bluetooth(void)
     title_is("launcher", "AKN ONE");
     ui_port_narrow_assert_row("launcher", 1, AKN_THEME_TEXT_X, "Bluetooth (1)", NULL, true, false);
 
-    /* WiFi: five rows in attack-first priority order. */
+    /* WiFi: six rows in attack-first priority order. */
     press(AKN_KEY_UP);
-    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"WiFi (5)\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("menu: sel=0 \"WiFi (6)\""));
     press(AKN_KEY_OK);
     title_is("wifi", "WiFi");
     ui_port_narrow_assert_inside("wifi", true);
@@ -167,6 +168,7 @@ static void test_categories_wifi_and_bluetooth(void)
     ui_port_narrow_assert_row("wifi", 3, AKN_THEME_TEXT_X, "WiFi: PMKID/Handshake", NULL, false,
                               false);
     ui_port_narrow_assert_row("wifi", 4, AKN_THEME_TEXT_X, "WiFi: Survey", NULL, false, false);
+    ui_port_narrow_assert_row("wifi", 5, AKN_THEME_TEXT_X, "WPS: PIN", NULL, false, false);
 
     /* App exit returns to the category list with the app row selected, and
      * OK launches it again without moving. */
@@ -193,7 +195,7 @@ static void test_categories_wifi_and_bluetooth(void)
     /* BACK from the category list returns to the categories with WiFi kept. */
     press(AKN_KEY_BACK);
     title_is("launcher", "AKN ONE");
-    ui_port_narrow_assert_row("launcher", 0, AKN_THEME_TEXT_X, "WiFi (5)", NULL, true, false);
+    ui_port_narrow_assert_row("launcher", 0, AKN_THEME_TEXT_X, "WiFi (6)", NULL, true, false);
 }
 
 static void test_every_category_list_renders_in_priority_order(void)
@@ -205,8 +207,8 @@ static void test_every_category_list_renders_in_priority_order(void)
         const char *rows[8];
         size_t count;
     } k_expected[] = {
-        {"WiFi", "WiFi", "WiFi (5)", {"WiFi: Deauth", "WiFi: Beacon/Probe", "WiFi: Evil Twin",
-                                      "WiFi: PMKID/Handshake", "WiFi: Survey"}, 5},
+        {"WiFi", "WiFi", "WiFi (6)", {"WiFi: Deauth", "WiFi: Beacon/Probe", "WiFi: Evil Twin",
+                                      "WiFi: PMKID/Handshake", "WiFi: Survey", "WPS: PIN"}, 6},
         {"Bluetooth", "Bluetooth", "Bluetooth (1)", {"BLE: Scanner/Spam"}, 1},
         {"NFC/RFID", "NFC/RFID", "NFC/RFID (2)", {"NFC", "RFID/1-Wire"}, 2},
         {"Infrared", "Infrared", "Infrared (1)", {"IR"}, 1},

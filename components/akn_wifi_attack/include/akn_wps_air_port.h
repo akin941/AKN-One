@@ -53,6 +53,15 @@ typedef struct {
     uint32_t rx_frames;
     uint32_t rx_bad;
     uint64_t elapsed_ms;
+    /* Live single-attempt stage and last-attempt outcome (status screen). */
+    wps_air_state_t stage;
+    wps_air_outcome_t last_outcome;
+    wps_air_fail_reason_t last_reason;
+    uint32_t candidate_index; /* next index inside the active scan phase */
+    uint32_t first_half;      /* 0..9999 after HALF_FOUND (else 0) */
+    uint8_t consecutive_failures;
+    uint8_t lockout_count;
+    uint32_t retry_after_ms;  /* BACKOFF remaining or LOCKED policy backoff */
     bool have_result; /* true only after FOUND; fields below copy the result */
     char pin[WPS_PIN_LEN + 1u];
     char ssid[33];
@@ -82,6 +91,16 @@ void akn_wps_air_port_close(void);
  * already RUNNING; AKN_ERR_INVALID_ARG for bad cfg/SSID/scan bounds.
  */
 akn_err_t akn_wps_air_port_start(const akn_wps_air_port_cfg_t *cfg);
+
+/*
+ * Start a single explicit 8-digit PIN attempt (the "Single PIN" UI mode)
+ * against the opened target. The PIN must pass the WPS checksum
+ * (wps_pin_validate()); it is run as a full M1-M8 attempt and the port
+ * observes the scanner backoff/lockout policy for the retry-after view.
+ * Same state/argument rules as akn_wps_air_port_start(). The PIN is wiped
+ * on stop/close/terminal state and never logged.
+ */
+akn_err_t akn_wps_air_port_start_single(const akn_wps_air_port_cfg_t *cfg, const char *pin);
 
 /*
  * Request stop from any state. When not inside a step, marks STOPPED and

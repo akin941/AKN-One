@@ -343,7 +343,7 @@ static void test_wsc_builders_and_parsers(void)
     /* E-Hash attributes exist with 32 octets and match PSK derivation. */
     uint8_t psk1[16];
     uint8_t psk2[16];
-    TEST_ASSERT_TRUE(wps_derive_psk(keys.authkey, (const uint8_t *)"12345670", 8u, psk1,
+    TEST_ASSERT_TRUE(akn_wps_derive_psk(keys.authkey, (const uint8_t *)"12345670", 8u, psk1,
                                     psk2));
     uint8_t h1[32];
     TEST_ASSERT_TRUE(wps_hash(keys.authkey, es1, psk1, pub_e, 192u, pub_r, 192u, h1));

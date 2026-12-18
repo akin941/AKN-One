@@ -6483,3 +6483,78 @@ port; host suite 187/187, checks 31/31, prod/kit builds clean. On-air interopera
 remains HIL_OPEN until AKN-0034 runs HIL-38 against the owner's AP with WPS PIN enabled
 (including the AP's lockout/3-error warning). The exact verified results are in
 `docs/VALIDATION.md` §3.27 and TASKS.md AKN-0028.
+
+---
+
+## ADR-0082 — `WiFi: WPS PIN` app, save-with-confirmation result record, port API additions and the ninth radio-image substitution
+
+**Status:** Accepted (AKN-0034).
+
+**Context.** AKN-0028 (ADR-0081) delivered the pure WPS on-air engine and the ESP-IDF port
+as bench-only code with no UI, and the emulator radio image had no WPS seam. AKN-0034 had
+to make the on-air path operator-facing without changing the pure engine semantics, keep
+PIN/PSK/SSID/BSSID out of logs, let the operator save a successful result only on explicit
+confirmation, and make the flow testable in host UI/narrow tests and the radio emulator.
+
+**Decision.**
+
+1. **Extend the existing port additively.** `akn_wps_air_port.h` keeps the existing
+   `open/start/step/stop/close/status` contract and adds
+   `akn_wps_air_port_start_single(cfg, pin)` for the single-PIN UI mode (checksum
+   validated with `wps_pin_validate`, wiped on stop/close/terminal, run as one M1–M8
+   attempt under the same scanner backoff/lockout policy). `akn_wps_air_port_status_t`
+   gains live `stage`, `last_outcome`/`last_reason`, `candidate_index`, `first_half`,
+   `consecutive_failures`, `lockout_count` and `retry_after_ms` so the running/result
+   screens show honest progress, NACK vs timeout and the `retry after X s` countdown.
+   The AKN-0027 scanner and AKN-0028 pure engine files are unchanged except for symbol
+   renames resolving link-time collisions with ESP-IDF `wpa_supplicant` globals:
+   `wps_pin_checksum` → `akn_wps_pin_checksum` (radio image), and `wps_kdf`,
+   `wps_derive_keys`, `wps_derive_psk` → `akn_wps_kdf`, `akn_wps_derive_keys`,
+   `akn_wps_derive_psk` (production build once the app pulls the port/engine).
+2. **App and safety flow.** `apps/app_wps` (`id = "wps"`, title `WPS: PIN`, WiFi category,
+   last row) is a pure-UI state machine over the port: owned-AP warning
+   (`authorised lab only`, `3 wrong PINs can lock WPS`, `PIN/PSK are not logged`), survey
+   target list (WPS IE APs, channel 1–14) plus manual BSSID/channel, split (10,000+1,000)
+   or checksum-validated single PIN mode, explicit confirmation naming target/bounds, live
+   running screen with immediate BACK stop, result screens DONE/LOCKED/NACK/TIMEOUT/
+   EXHAUSTED/STOPPED/ERROR, and a `WPS port unavailable` alert when the port cannot open.
+   Logs carry state/count/mode/channel only; host tests and the emulator scenario assert
+   no PIN/PSK/SSID/BSSID appears.
+3. **Result file policy.** `captures/wps_result_NNNN.txt` (`akn-wps-result 1`) is written
+   only after a second explicit confirmation (`Save WPS result?`) that states the file
+   contains PIN/SSID/PSK in plain text and is for authorised tests only. Writes are atomic
+   with byte-exact read-back; non-printable bytes are replaced with `.`; the first free
+   index 0001–9999 is used. A separate confirmation avoids silent secret persistence and
+   makes the plain-text risk explicit on screen.
+4. **Radio-image seam.** The emulator radio image adds a **ninth** substitution,
+   `akn_wifi_attack` (allowlist cap 9, ADR-0082 added to `check_emu_image.py`): the
+   radio image's own component builds the production pure WPS cores and the existing
+   `wifi_attack_port.c`/`wifi_ap_port.c`, and substitutes only `wps_air_port.c` with a
+   fake driven by the pokable `emu_wps_scene` (`RADIO_POKE_VARS`) producing fake M2/M4/M6
+   replies, NACK, lockout, timeout, error, split/single success and unavailable outcomes.
+   Its `emu-wps:` logs carry counters/channel only.
+5. **Emulator scenario and TOML updates.** `test/emu/radio/v2-wps-pin.toml` covers
+   warning, manual target, split run to DONE, save confirm, saved, a second run stopped by
+   BACK and exit, and forbids PIN/PSK/SSID/BSSID in the serial log. Existing emulator
+   TOMLs were updated for the sixth WiFi row (`WPS: PIN`) navigation order.
+6. **Verification and honesty.** Host tests `test_ui_wps.c` + `test_ui_narrow_wps.c`
+   (240×240 pixel assertions) and the radio scenario cover the UI/port seam; HIL-38 on a
+   real owned AP with WPS PIN enabled (lockout observation, PSK verification, log capture)
+   remains **HIL_OPEN**.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Add a separate single-PIN entry point in the pure engine | Would duplicate the bounded-attempt state machine; the port can run one explicit PIN through the existing engine and scanner policy. |
+| Save the result file automatically on DONE | Persists PIN/PSK without a separate, explicit consent; the dialog warning and second confirmation are the safer operator flow required by the task. |
+| Log the found PIN/PSK/SSID for convenience | Violates the no-key-material-in-logs rule; the UI and the result file are the only places secrets appear. |
+| Substitute the whole `akn_wifi_attack` component in the radio image | Would drop the production attack/AP ports and pure cores used by the other radio scenarios; only `wps_air_port.c` is faked. |
+| Keep the WPS port header unchanged and infer progress in the UI | The UI cannot distinguish NACK vs timeout vs backoff/lockout countdown honestly from the old status; the live fields are small additive changes. |
+| Rename the existing WPS port file or wrap it | Renaming would break AKN-0028 references; the `akn_wps_pin_checksum` rename is minimal and keeps the engine/port API otherwise intact. |
+
+**Consequences.** The `WiFi: WPS PIN` app is in the registry/launcher (33 apps total,
+WiFi category 6 rows), the radio-image emulator suite includes `v2-wps-pin`, and the
+result record format is documented in `docs/wps-format.md`. HIL-38 remains open; no
+on-air interoperability claim is made from host/emulator evidence. Verified results are
+in `docs/VALIDATION.md` §3.28 and `TASKS.md` AKN-0034.

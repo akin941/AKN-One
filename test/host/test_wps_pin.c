@@ -71,7 +71,7 @@ static void test_checksum_vectors(void)
 {
     const uint8_t d1234567[7] = {1u, 2u, 3u, 4u, 5u, 6u, 7u};
     uint8_t check = 0xFFu;
-    TEST_ASSERT_EQUAL(AKN_OK, wps_pin_checksum(d1234567, &check));
+    TEST_ASSERT_EQUAL(AKN_OK, akn_wps_pin_checksum(d1234567, &check));
     TEST_ASSERT_EQUAL_UINT8(0u, check);
 
     bool trivial = true;
@@ -96,9 +96,9 @@ static void test_checksum_vectors(void)
     TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wps_pin_validate("1234\0" "670", 8u, &trivial));
 
     uint8_t bad_digit[7] = {1u, 2u, 3u, 4u, 5u, 6u, 10u};
-    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wps_pin_checksum(bad_digit, &check));
-    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wps_pin_checksum(NULL, &check));
-    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, wps_pin_checksum(d1234567, NULL));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_wps_pin_checksum(bad_digit, &check));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_wps_pin_checksum(NULL, &check));
+    TEST_ASSERT_EQUAL(AKN_ERR_INVALID_ARG, akn_wps_pin_checksum(d1234567, NULL));
 
     char pin[WPS_PIN_LEN + 1u];
     TEST_ASSERT_EQUAL(AKN_OK, wps_pin_from_digits(d1234567, pin));

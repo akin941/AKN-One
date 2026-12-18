@@ -16,7 +16,7 @@ static akn_err_t format_digits(const uint8_t digits[WPS_PIN_CHECK_INPUT],
         return AKN_ERR_INVALID_ARG;
     }
     uint8_t check = 0u;
-    akn_err_t err = wps_pin_checksum(digits, &check);
+    akn_err_t err = akn_wps_pin_checksum(digits, &check);
     if (err != AKN_OK) {
         return err;
     }
@@ -28,7 +28,7 @@ static akn_err_t format_digits(const uint8_t digits[WPS_PIN_CHECK_INPUT],
     return AKN_OK;
 }
 
-akn_err_t wps_pin_checksum(const uint8_t digits[WPS_PIN_CHECK_INPUT], uint8_t *check)
+akn_err_t akn_wps_pin_checksum(const uint8_t digits[WPS_PIN_CHECK_INPUT], uint8_t *check)
 {
     if (digits == NULL || check == NULL) {
         return AKN_ERR_INVALID_ARG;
@@ -65,7 +65,7 @@ akn_err_t wps_pin_validate(const char *pin, size_t len, bool *out_trivial)
         }
     }
     uint8_t check = 0u;
-    if (wps_pin_checksum(digits, &check) != AKN_OK) {
+    if (akn_wps_pin_checksum(digits, &check) != AKN_OK) {
         return AKN_ERR_INVALID_ARG;
     }
     if ((uint8_t)(pin[WPS_PIN_CHECK_INPUT] - '0') != check) {

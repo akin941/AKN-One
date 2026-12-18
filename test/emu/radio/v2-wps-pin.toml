@@ -1,0 +1,92 @@
+# AKN-0034 on the radio test image (ADR-0082): WiFi: WPS PIN app over the fake
+# WPS air port (test/emu/radio_image/components/akn_wifi_attack). The fake walks
+# auth/assoc/EAPOL/M1-M8 stages and answers split-PIN attempts from the real
+# wps_pin scanner: attempt 2 is HALF_FOUND (first half 0001), attempt 3 FOUND
+# with a fake PIN/SSID/PSK. The scenario is: warning -> survey target list
+# (empty, "run Survey first") -> manual BSSID/channel (channel 7) -> split mode
+# -> confirmation dialog -> running -> DONE -> Save (captures/wps_result_0001.txt)
+# -> second run stopped with BACK -> STOPPED -> back to target -> exit.
+# Integration evidence only: no 802.11 frame is on the air and no DH/AES
+# exchange happens; real on-air interoperability is HIL-38. The fake's PIN,
+# SSID, PSK and BSSID never reach the console log.
+name = "emu-v2-wps-pin"
+image = "radio"
+end_ms = 11500
+heap_min = 200000
+mem_min = 200000
+mem_points = ["boot", "wps-open"]
+presses = [
+    { key = "OK", at_ms = 600, hold_ms = 60 },     # enter WiFi category
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },   # WiFi: Deauth
+    { key = "DOWN", at_ms = 800, hold_ms = 60 },   # Beacon/Probe
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },   # Evil Twin
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },  # PMKID/Handshake
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 },  # WiFi: Survey -> WPS: PIN
+    { key = "OK", at_ms = 1300, hold_ms = 60 },    # launch WPS: PIN
+    { key = "OK", at_ms = 1700, hold_ms = 60 },    # warning -> target (empty)
+    { key = "OK", at_ms = 1900, hold_ms = 60 },    # manual target
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },  # BSSID -> Channel
+    { key = "RIGHT", at_ms = 2200, hold_ms = 60 }, # channel 6 -> 7
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },  # Channel -> Continue
+    { key = "OK", at_ms = 2400, hold_ms = 60 },    # -> mode (split)
+    { key = "DOWN", at_ms = 2600, hold_ms = 60 },  # Mode -> PIN
+    { key = "DOWN", at_ms = 2700, hold_ms = 60 },  # PIN -> Start
+    { key = "OK", at_ms = 2900, hold_ms = 60 },    # confirm dialog
+    { key = "OK", at_ms = 3300, hold_ms = 60 },    # explicit confirm -> run
+    { key = "OK", at_ms = 6200, hold_ms = 60 },    # DONE -> save dialog
+    { key = "OK", at_ms = 6700, hold_ms = 60 },    # confirm save
+    { key = "OK", at_ms = 7300, hold_ms = 60 },    # saved -> target
+    { key = "OK", at_ms = 7700, hold_ms = 60 },    # manual target again
+    { key = "DOWN", at_ms = 7900, hold_ms = 60 },  # BSSID -> Channel
+    { key = "DOWN", at_ms = 8000, hold_ms = 60 },  # Channel -> Continue
+    { key = "OK", at_ms = 8100, hold_ms = 60 },    # -> mode
+    { key = "DOWN", at_ms = 8300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8400, hold_ms = 60 },
+    { key = "OK", at_ms = 8600, hold_ms = 60 },    # confirm dialog
+    { key = "OK", at_ms = 9000, hold_ms = 60 },    # start second split run
+    { key = "BACK", at_ms = 9400, hold_ms = 60 },  # stop while running
+    { key = "OK", at_ms = 10000, hold_ms = 60 },   # STOPPED -> target
+    { key = "BACK", at_ms = 10400, hold_ms = 60 }, # exit app
+]
+expect = [
+    'menu: sel=5 "WPS: PIN"',
+    "wps: start",
+    "wps: open aps=0 wifi=scan",
+    "app: start wps",
+    "wps: target open aps=0",
+    "wps: manual target open ch=6",
+    "wps: manual channel 7",
+    "wps: manual target ch=7",
+    "wps: confirm mode=split ch=7",
+    'dialog: open "Start WPS PIN?"',
+    "emu-wifi: close opens=1 closes=1",
+    "emu-wps: open ch=7",
+    "emu-wps: start mode=split ch=7",
+    "wps: start mode=split ch=7",
+    "emu-wps: half_found attempts=2",
+    "emu-wps: found attempts=3",
+    "emu-wps: close opens=1 closes=1",
+    "wps: done result=done attempts=3 retry=0",
+    "wps: save confirm",
+    'dialog: open "Save WPS result?"',
+    "wps: saved index=1",
+    "wps: back to target",
+    "wps: manual target open ch=7",
+    "wps: manual target ch=7",
+    "wps: confirm mode=split ch=7",
+    "emu-wifi: close opens=2 closes=2",
+    "emu-wps: open ch=7",
+    "emu-wps: start mode=split ch=7",
+    "wps: start mode=split ch=7",
+    "wps: stop requested",
+    "emu-wps: stop",
+    "emu-wps: close opens=2 closes=2",
+    "wps: done result=stopped attempts=1",
+    "wps: back to target",
+    "emu-wifi: close opens=3 closes=3",
+    "wps: closed",
+    "app: stop wps",
+]
+expect_re = []
+forbid = [ "00010009", "LabPsk123456", "LabAP", "00:11:22", "001122334455", "task_wdt",
+           "app: fault", "Guru" ]

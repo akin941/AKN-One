@@ -272,8 +272,8 @@ class Pokes(unittest.TestCase):
                              "pokes": [{"at_ms": 1, "var": "emu_medium_present", "value": 0}]}, 1)
         self.assertIn("set var emu_medium_present = 0", ok)
         self.assertEqual(emu.POKE_VARS["radio"],
-                         ("emu_wifi_scene", "emu_ble_scene", "emu_medium_present",
-                          "emu_medium_formatted"))
+                         ("emu_wifi_scene", "emu_ble_scene", "emu_wps_scene",
+                          "emu_medium_present", "emu_medium_formatted"))
         with self.assertRaises(SystemExit):  # nor a radio fake's in the storage image
             emu.gdb_script({"name": "t", "end_ms": 900, "image": "storage",
                             "pokes": [{"at_ms": 1, "var": "emu_ble_scene", "value": 1}]}, 1)

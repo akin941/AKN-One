@@ -485,7 +485,7 @@ size_t wps_air_build_m3(const wps_air_msg_ctx_t *m, const uint8_t *pin, size_t p
     }
     uint8_t psk1[WPS_PSK_LEN];
     uint8_t psk2[WPS_PSK_LEN];
-    if (!wps_derive_psk(m->keys->authkey, pin, pin_len, psk1, psk2)) {
+    if (!akn_wps_derive_psk(m->keys->authkey, pin, pin_len, psk1, psk2)) {
         return 0u;
     }
     uint8_t hash1[WPS_SHA256_LEN];

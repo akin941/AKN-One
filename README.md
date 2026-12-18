@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 delivered as HOST_VERIFIED; physical HIL is open.** Reusable infrastructure and
-> the V1 apps exist: 42 reusable components and 32 apps (UI, display, input, event bus, storage, settings, log,
+> the V1 apps exist: 42 reusable components and 33 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -43,10 +43,15 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > `WiFi: Beacon/Probe` RSN-look/hidden/UTF8/probe-mix modes) are also delivered as
 > host-verified cores/UI. The V1.1 WPS PIN core (AKN-0027, ADR-0075: pure WSC IE/TLV codec,
 > PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
-> host-verified; AKN-0028 (ADR-0081) adds the host-verified pure on-air engine
-> (crypto/DH/frames/state machine) + unassociated `WIFI_MODE_STA` ESP-IDF port as
-> **bench-only code with no UI/boot path yet** — the `WiFi: WPS PIN` app, emulator scenario
-> and HIL-38 are PLANNED AKN-0034 (HIL-gated; owned/authorised AP only).
+> host-verified; AKN-0028 (ADR-0081) adds the pure on-air engine (crypto/DH/frames/state
+> machine) + unassociated `WIFI_MODE_STA` ESP-IDF port; AKN-0034 (ADR-0082) adds the
+> **`WiFi: WPS PIN`** app (owned/authorised AP only: lab warning, survey/manual target,
+> split-PIN or single-PIN mode, explicit confirmation naming target/bounds, live
+> stage/attempt/split progress/lockout countdown, immediate BACK stop, honest
+> DONE/LOCKED/NACK/TIMEOUT/EXHAUSTED/STOPPED results, separate-confirmed plain-text
+> `captures/wps_result_NNNN.txt`, no PIN/PSK/SSID/BSSID in logs), the radio-image fake WPS
+> port and the `v2-wps-pin` emulator scenario (PASS). HIL-38 on an owned AP is not yet run
+> (HIL_OPEN).
 > **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
 > ADR-0078; AKN-0032, ADR-0079):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
 > radio); the pure node protocol (v2 adds BLE messages, old Wi-Fi frames stay v1-compatible),
@@ -54,7 +59,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > observer+broadcaster only), its build script and policy check are delivered and
 > build-verified. The AKN main-side Node Link port (`components/akn_node_link`, the only
 > `esp_now_*` caller, unassociated `WIFI_MODE_STA`, single radio, nothing at boot) and the
-> **Node: Link** app (`apps/app_node`, Network 4th, 32 apps total: discovery, Ping, Status,
+> **Node: Link** app (`apps/app_node`, Network 4th, 33 apps total: discovery, Ping, Status,
 > Scan APs, Deauth, Beacon spam, **BLE scan**, **BLE adv spam**, **PMKID capture** — passive
 > 802.11 RX with no deauth/trigger from the node, ordered 22000 fragment assembly and
 > `captures/node_pmkid_NNNN.22000` save) are host-verified; the emulator radio image builds
@@ -64,7 +69,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (183/183, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (repository checks
 > 31/31); `EMU` = emulator scenarios; run status is recorded in [docs/VALIDATION.md](docs/VALIDATION.md) (e.g. §3.25 `emu-v2-node-pmkid` PASS);
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -131,10 +136,10 @@ NFC/RFID, Infrared, Network, System, Tools, Developer**. Test/example apps (App 
 Buzzer Test, Display Test, Hello, Input Test) are grouped last under **Developer**.
 
 The launcher is two-level (AKN-0026, ADR-0070): the top-level **AKN ONE** list shows
-those categories in that fixed order with the number of available apps (`WiFi (5)`,
+those categories in that fixed order with the number of available apps (`WiFi (6)`,
 `System (8)`), hiding a category whose apps are all unavailable. OK opens the selected
 category's app list in priority order (WiFi: Deauth, Beacon/Probe, Evil Twin,
-PMKID/Handshake, WiFi: Survey; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP,
+PMKID/Handshake, WiFi: Survey, WPS: PIN; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP,
 Node: Link; System: Storage,
 Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About; Tools:
 Crypto, Sub-GHz, UART, I2C, SPI, GPIO; Developer alphabetical); OK launches, BACK returns with the category and app
@@ -164,6 +169,7 @@ selection kept, and unavailable apps are dimmed.
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
 | WiFi: PMKID/Handshake | PMKID / EAPOL 4-way capture with bounded trigger, explicit confirmation, duration/stop and hashcat 22000 / pcap export; console-safe reporting and read-back validation (feature 5, AKN-0009, ADR-0060) |
+| WiFi: WPS PIN | WPS PIN test over the AKN-0028 on-air engine/port (AKN-0034, ADR-0082): owned/authorised lab warning (`authorised lab only`, `3 wrong PINs can lock WPS`, `PIN/PSK are not logged`), survey WPS target or manual BSSID/channel, split-PIN scan (10,000+1,000 with masked `first half found`) or checksum-validated single PIN, confirmation naming target/bounds, live stage (auth/assoc/EAP/M1–M8)/attempts/split progress/failures/lockouts/backoff countdown, immediate BACK stop closing the radio, DONE (PIN/SSID/PSK only here)/LOCKED/NACK/TIMEOUT/EXHAUSTED/STOPPED results, explicit-confirmed `captures/wps_result_NNNN.txt` plain-text record warning, `WPS port unavailable` fallback, no PIN/PSK/SSID/BSSID in console logs; radio-image fake port + `v2-wps-pin` emulator scenario PASS; HIL-38 not run |
 | BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012); V1.1 connection flood (AKN-0024, ADR-0073): device detail → `RIGHT: conn flood` → one owned target with interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s, max attempts 60, confirmation naming target/bounds (`owned device only`, `scan stops during flood`), running counters/remaining with `BACK stops now`, active-connection cancel on stop/exit and scan resume; no address in logs |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
@@ -207,7 +213,7 @@ screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
 
 | Feature | Where | Key flow (details in the user guide) | Honestly unsupported in V1 |
 | --- | --- | --- | --- |
-| 1 Wi-Fi Survey | WiFi → WiFi: Survey | Passive scan → APs/detail, History, BLE Devices, Save to card | WPS attack, active probing, 5 GHz, PMF bypass |
+| 1 Wi-Fi Survey | WiFi → WiFi: Survey | Passive scan → APs/detail, History, BLE Devices, Save to card | Active probing, 5 GHz, PMF bypass (WPS PIN test is the separate `WiFi: WPS PIN` app) |
 | 2 Deauth/Dissoc | WiFi → WiFi: Deauth | Select target/client/broadcast → configure → confirm (PMF warning) → run/stop | PMF/WPA3 deauth, 5 GHz, jamming |
 | 3 Beacon/Probe | WiFi → WiFi: Beacon/Probe | Choose mode/channel/rate/duration (V1.1 variants: RSN look/hidden/UTF8/probe mix) → confirm → run/stop | Continuous RF jamming, SDR, 5 GHz, real crypto in variant frames |
 | 4 Evil Twin | WiFi → WiFi: Evil Twin | SSID/channel/security/template → confirm → phone portal POST → `captures/portal_NNNN.txt` | HTTPS interception, transparent capture, simultaneous AP + deauth/monitor |
@@ -247,8 +253,21 @@ and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §
   nothing at boot; radio policy allowlist + `WIFI_MODE_STA` pin), **Node: Link** app
   (`apps/app_node`: discovery, Ping, Status, Scan APs, Deauth, Beacon spam, auto-stop notice,
   fire-and-forget exit message), host/UI/narrow tests, radio-emulator fake seam +
-  `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 183/183, check.sh 31/31, prod/kit/
+  `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 189/189 (current tree), check.sh 31/31, prod/kit/
   emu-radio builds green, emulator scenario PASS; HIL-39 not run.
+- **AKN-0034 (done, HIL-38 not run; emulator PASS):** `apps/app_wps` (`WiFi: WPS PIN`, WiFi
+  category 6th row; 33 apps total): approved owned-AP warning → survey WPS target or manual
+  BSSID/channel → split-PIN (10,000+1,000, masked `first half found`) or checksum-validated
+  single PIN → `Start WPS PIN?` confirmation naming target/bounds → running screen (stage
+  auth/assoc/EAP/M1–M8, attempts, split progress, failures/lockouts/backoff countdown,
+  `BACK stops now`) → DONE (PIN/SSID/PSK only here)/LOCKED/NACK/TIMEOUT/EXHAUSTED/STOPPED →
+  separate-confirmed plain-text `captures/wps_result_NNNN.txt` (`akn-wps-result 1`) with
+  read-back; `WPS port unavailable` alert; no PIN/PSK/SSID/BSSID in logs. Port API additions
+  (`start_single`, live stage/progress/retry fields) + WPS symbol rename to avoid ESP-IDF
+  collisions; radio image ninth substitution `akn_wifi_attack` (fake `wps_air_port.c` driven
+  by `emu_wps_scene`); `test/emu/radio/v2-wps-pin.toml` PASS; host `test_ui_wps` +
+  `test_ui_narrow_wps`; ADR-0082. Host 189/189, check.sh 31/31, prod/kit/emu-radio builds
+  clean. HIL-38 not run.
 - **AKN-0032 (done, HIL not run; emulator PASS):** protocol v2 types 17..20 (`PMKID_START`
   channel 1-14 / duration 5-60 s passive; `PMKID_RESULT` ordered fragments: idx/total/
   total_len <=1400/kind pmkid|hs/SSID/BSSID/line bytes, <=16 chunks; `PMKID_STOP`;
@@ -315,7 +334,7 @@ scope.
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
 | [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
 | [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
-| [docs/wps-format.md](docs/wps-format.md) | WPS/WSC format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy (AKN-0027, ADR-0075); on-air engine (SHA-256/HMAC/AES, group-5 DH, 802.11/EAPOL-WSC frames, bounded state machine) + ESP-IDF port, host-verified bench-only (AKN-0028, ADR-0081; UI/HIL AKN-0034) |
+| [docs/wps-format.md](docs/wps-format.md) | WPS/WSC format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy (AKN-0027, ADR-0075); on-air engine (SHA-256/HMAC/AES, group-5 DH, 802.11/EAPOL-WSC frames, bounded state machine) + ESP-IDF port (AKN-0028, ADR-0081); `WiFi: WPS PIN` UI flow, result record `akn-wps-result 1` and fake-port emulator seam (AKN-0034, ADR-0082; HIL-38 not run) |
 
 ## Safety and scope
 

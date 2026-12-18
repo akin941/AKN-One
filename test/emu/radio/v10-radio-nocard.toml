@@ -19,7 +19,8 @@ pokes = [
 presses = [
     { key = "OK", at_ms = 2500, hold_ms = 60  },  # close "SD card removed"
     { key = "OK", at_ms = 3600, hold_ms = 60  },  # enter the WiFi category
-    { key = "UP", at_ms = 3700, hold_ms = 60  },  # wrap to WiFi: Survey
+    { key = "UP", at_ms = 3700, hold_ms = 60  },  # wrap to WiFi: WPS: PIN
+    { key = "UP", at_ms = 3800, hold_ms = 60  },  # -> WiFi: Survey
     { key = "OK", at_ms = 3900, hold_ms = 60  },  # open the app
     { key = "DOWN", at_ms = 4500, hold_ms = 60  },  # APs
     { key = "DOWN", at_ms = 4650, hold_ms = 60  },  # Frames

@@ -237,7 +237,7 @@ checklist.
   no connect/config, broadcast + unicast peers <=20, RX queue, send <=250 B, symmetric close.
   `scripts/check_radio_policy.py` allowlists these calls in that port only and pins
   `WIFI_MODE_STA`.
-- **App `apps/app_node` (`Node: Link`, Network 4th, 32 apps)**: lab-only + "ESP-NOW is
+- **App `apps/app_node` (`Node: Link`, Network 4th, 33 apps)**: lab-only + "ESP-NOW is
   unencrypted" warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (3 s) ->
   node list (id + MAC + uptime) -> Ping / Status / Scan APs / Deauth (broadcast or BSSID+
   client editor, channel, duration preset, confirm summary, "waiting for node...",
