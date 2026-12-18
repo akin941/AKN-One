@@ -7,6 +7,7 @@ idf_component_register(
         "adv_build.c"
         "adv_policy.c"
         "ble_spam_ctrl.c"
+        "conn_flood_ctrl.c"
         "port/ble_attack_port.c"
     INCLUDE_DIRS
         "include"

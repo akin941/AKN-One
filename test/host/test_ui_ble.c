@@ -228,6 +228,8 @@ static void test_scanner_detail_and_spam_run(void)
     ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 144,
                                "OK: GATT explore", AKN_THEME_FG, AKN_THEME_BG);
     ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 156,
+                               "RIGHT: conn flood", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("detail1", &gfx_font_mono10, AKN_THEME_TEXT_X, 168,
                                "BACK: scanner", AKN_THEME_FG, AKN_THEME_BG);
     press(AKN_KEY_BACK); /* detail -> scanner */
 
@@ -745,6 +747,177 @@ static void test_gatt_timeout_cancel_and_errors(void)
     assert_no_identifiers();
 }
 
+static void test_conn_flood_setup_run_stop(void)
+{
+    begin();
+    press(AKN_KEY_OK); /* device 1 detail */
+    press(AKN_KEY_RIGHT); /* conn flood setup for the selected device */
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "ble: conn setup dev=1 type=1 interval=1000 timeout=2000 duration=5 attempts=10"));
+    ui_port_narrow_assert_row("conn_setup", 0, AKN_THEME_TEXT_X, "Interval", "1000ms", true, false);
+    ui_port_narrow_assert_row("conn_setup", 1, AKN_THEME_TEXT_X, "Timeout", "2000ms", false, false);
+    ui_port_narrow_assert_row("conn_setup", 2, AKN_THEME_TEXT_X, "Duration", "5s", false, false);
+    ui_port_narrow_assert_row("conn_setup", 3, AKN_THEME_TEXT_X, "Attempts", "10", false, false);
+    ui_port_narrow_assert_row("conn_setup", 4, AKN_THEME_TEXT_X, "Start flood", "OK", false,
+                              false);
+    ui_port_narrow_assert_text("conn_setup", &gfx_font_mono10, AKN_THEME_TEXT_X, 204,
+                               "target 55:44:33:22:11:00", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_setup", &gfx_font_mono10, AKN_THEME_TEXT_X, 216,
+                               "owned device only", AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_setup", &gfx_font_mono10, AKN_THEME_TEXT_X, 228,
+                               "scan stops during flood", AKN_THEME_FG, AKN_THEME_BG);
+
+    /* Adjust interval 1000 -> 2000 -> 500 -> 1000 ms, timeout 2000 -> 1000 ms. */
+    press(AKN_KEY_RIGHT);
+    ui_port_narrow_assert_row("conn_setup", 0, AKN_THEME_TEXT_X, "Interval", "2000ms", true, false);
+    press(AKN_KEY_RIGHT);
+    ui_port_narrow_assert_row("conn_setup", 0, AKN_THEME_TEXT_X, "Interval", "3000ms", true, false);
+    press(AKN_KEY_LEFT);
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("conn_setup", 0, AKN_THEME_TEXT_X, "Interval", "1000ms", true, false);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("conn_setup", 1, AKN_THEME_TEXT_X, "Timeout", "1000ms", true, false);
+
+    /* Cancel from the confirmation leaves everything idle. */
+    for (int i = 0; i < 3; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("conn_confirm", "Start conn flood?",
+                                 "target 55:44:33:22:11:00\nowned device only\n"
+                                 "int 1000ms t/o 1000ms\ndur 5s max 10\n"
+                                 "scan stops during flood",
+                                 "OK: confirm  BACK: cancel");
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "ble: conn confirm dev=1 type=1 interval=1000 timeout=1000 duration=5000 attempts=10"));
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: conn start cancelled"));
+    TEST_ASSERT_EQUAL_UINT(0u, ui_port_ble_conn_attempts());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    ui_port_narrow_assert_row("conn_setup", 4, AKN_THEME_TEXT_X, "Start flood", "OK", true, false);
+
+    /* Confirm and run: scan stops, first attempt starts on the first tick. */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK);
+    TEST_ASSERT_EQUAL_INT(1, ui_port_ble_stops()); /* scan stopped before the flood */
+    TEST_ASSERT_FALSE(ui_port_ble_running());
+    TEST_ASSERT_TRUE(ui_port_ble_tick_running());
+    TEST_ASSERT_EQUAL_UINT(0u, ui_port_ble_conn_attempts());
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "ble: conn start dev=1 type=1 interval=1000 timeout=1000 duration=5000 attempts=10"));
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 20,
+                               "CONN FLOOD 55:44:33:22:11:00", AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 32,
+                               "owned device only", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "attempts=0 ok=0 err=0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 56,
+                               "elapsed=0.0s rem=5.0s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 68,
+                               "int=1000ms t/o=1000ms", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 80,
+                               "scan off: conn owns radio", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "BACK stops now", AKN_THEME_FG, AKN_THEME_BG);
+
+    publish_tick(3000000u); /* first attempt starts */
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_conn_attempts());
+    TEST_ASSERT_TRUE(ui_port_ble_conn_active());
+    TEST_ASSERT_EQUAL_UINT8(1u, ui_port_ble_conn_last_addr_type());
+    TEST_ASSERT_EQUAL_UINT32(1000u, ui_port_ble_conn_last_timeout_ms());
+    static const uint8_t want_addr[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_addr, ui_port_ble_conn_last_addr(), 6u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: conn start dev=1 type=1 interval=1000 timeout=1000 "
+                                          "duration=5000 attempts=10"));
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "attempts=1 ok=0 err=0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+
+    /* Connected result at 3.6 s; next attempt waits one interval (4.6 s). */
+    ui_port_ble_conn_step_result(AKN_GATT_CONN_RESULT_CONNECTED);
+    publish_tick(3600000u);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "attempts=1 ok=1 err=0", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 56,
+                               "elapsed=0.6s rem=4.4s", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    publish_tick(4599999u);
+    TEST_ASSERT_EQUAL_UINT(1u, ui_port_ble_conn_attempts());
+    publish_tick(4600000u);
+    TEST_ASSERT_EQUAL_UINT(2u, ui_port_ble_conn_attempts());
+    ui_port_ble_conn_step_result(AKN_GATT_CONN_RESULT_FAILED);
+    publish_tick(4700000u);
+    ui_port_narrow_assert_text("conn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "attempts=2 ok=1 err=1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+
+    /* BACK stops immediately, cancels the attempt and resumes the passive scan. */
+    publish_tick(5700000u);
+    TEST_ASSERT_EQUAL_UINT(3u, ui_port_ble_conn_attempts());
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_ble_conn_cancels() >= 1u);
+    TEST_ASSERT_FALSE(ui_port_ble_conn_active());
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    TEST_ASSERT_EQUAL_INT(2, ui_port_ble_starts());
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: conn stop reason=user attempts=3 connected=1 "
+                                          "errors=1 elapsed=2700 remaining=2300"));
+    ui_port_narrow_assert_text("conn_stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 20,
+                               "CONN FLOOD 55:44:33:22:11:00", AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "STOPPED: user", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 92,
+                               "OK/BACK: scanner", AKN_THEME_FG, AKN_THEME_BG);
+    ui_port_narrow_assert_text("conn_stopped", &gfx_font_mono10, AKN_THEME_TEXT_X, 104,
+                               "passive scan resumed", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_OK); /* back to scanner */
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    assert_no_identifiers();
+}
+
+static void test_conn_flood_done_and_exit(void)
+{
+    begin();
+    press(AKN_KEY_OK); /* detail */
+    press(AKN_KEY_RIGHT); /* setup */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm, starts at clock 3.0 s */
+    TEST_ASSERT_TRUE(ui_port_ble_tick_running());
+
+    /* Chain a connected result; the duration ends the run at 8.0 s. */
+    publish_tick(3000000u);
+    ui_port_ble_conn_step_result(AKN_GATT_CONN_RESULT_CONNECTED);
+    publish_tick(3100000u);
+    publish_tick(8000000u);
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    TEST_ASSERT_TRUE(ui_port_ble_running());
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "ble: conn stop reason=done attempts=1 connected=1 errors=0 elapsed=5000 remaining=0"));
+    ui_port_narrow_assert_text("conn_done", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "STOPPED: done", AKN_THEME_FG, AKN_THEME_BG);
+
+    /* Restart through scanner -> detail -> setup, then leave while running. */
+    press(AKN_KEY_BACK); /* stopped -> scanner */
+    press(AKN_KEY_OK);   /* device 1 detail */
+    press(AKN_KEY_RIGHT); /* conn setup */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    hal_host_set_now_us(9000000u); /* past the 1 s restart cool-down */
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(9000000u);
+    TEST_ASSERT_TRUE(ui_port_ble_conn_active());
+    ui_port_key(AKN_KEY_BACK, AKN_KEY_LONG);
+    frame();
+    TEST_ASSERT_FALSE(ui_port_ble_tick_running());
+    TEST_ASSERT_FALSE(ui_port_ble_conn_active());
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: conn stop reason=user attempts=1"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("ble: closed"));
+    assert_no_identifiers();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -752,5 +925,7 @@ int main(void)
     RUN_TEST(test_duration_end_error_and_exit);
     RUN_TEST(test_gatt_explore_read_and_disconnect);
     RUN_TEST(test_gatt_timeout_cancel_and_errors);
+    RUN_TEST(test_conn_flood_setup_run_stop);
+    RUN_TEST(test_conn_flood_done_and_exit);
     return UNITY_END();
 }

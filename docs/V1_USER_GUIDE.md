@@ -5,7 +5,7 @@ apps. This guide is the operator-facing companion to
 [SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
 [TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 
-> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 176/176, repository checks 30/30).
+> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 177/177, repository checks 30/30).
 > Emulator scenarios were written/remapped but were **not executed in this environment**
 > (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
 > [VALIDATION.md](VALIDATION.md) §3.17.
@@ -85,9 +85,11 @@ These apply across features and are stated on the relevant screens:
   cannot run simultaneously (`TX while scanning is not possible`). No hidden background run.
 - **No MFRC522 card emulation or UID spoofing.** The RC522 driver authenticates and reads/writes
   blocks only; screens show `No card emulation (MFRC522)`.
-- **No BLE in-connection sniffing/eavesdropping** and **no BLE connection flood** (V1.1).
-  BLE is passive scanning, non-connectable advertising TX, and confirmed GATT connect/discover/
-  read only.
+- **No BLE in-connection sniffing/eavesdropping.** V1.1 adds a bounded **BLE connection
+  flood** from the device detail (`RIGHT: conn flood`, AKN-0024/ADR-0073) that targets only
+  one explicit owned device (interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s,
+  max attempts 60) and cancels its active connection on stop/exit. BLE otherwise remains
+  passive scanning, non-connectable advertising TX, and confirmed GATT connect/discover/read.
 - **No continuous 2.4 GHz RF jamming.** Beacon/probe is valid 802.11 frame-level flood /
   channel congestion, labelled `frame-level spam — not continuous RF jamming`; there is no SDR,
   no raw RF and no PA.
@@ -95,8 +97,9 @@ These apply across features and are stated on the relevant screens:
   2346 octets, larger frames flagged truncated).
 - **No on-device cracking.** PMKID/handshake files are for a PC (`hashcat -m 22000`); MIFARE
   nested/hardnested key recovery also runs offline on a PC (`Nested/hardnested: PC only`).
-- **No WPS attack in V1.** The survey only reports advertised WPS presence/state as an
-  observation; WPS PIN brute force is a V1.1 item.
+- **No WPS attack in V1/V1.1 AKN-0024.** The survey only reports advertised WPS
+  presence/state as an observation. WPS PIN brute force is split into PLANNED AKN-0027
+  (PIN core) and AKN-0028 (on-air port) (ADR-0074) and is not part of this release.
 - **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
   need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071) and
   `Net: DNS/DHCP` (AKN-0023, ADR-0072; `docs/net-attack-format.md`) with lab warnings, explicit
@@ -160,19 +163,27 @@ continuous RF jamming; unattended/background operation.
 
 **App / menu path:** Launcher → **WiFi** → **WiFi: Beacon/Probe**.
 
-1. **Setup rows:** `Mode` (`Beacon fixed`, `Beacon random`, `Probe wildcard`, `Probe list`),
-   `SSIDs` (preset list count), `Channel` (1–14, `hop 1,6,11`, `hop 1-13`), `Rate`,
-   `Duration`, `Start flood`. LEFT/RIGHT changes values.
-2. **Start flood** opens a confirmation naming mode, channel/hop, rate and duration. OK starts.
+1. **Setup rows:** `Mode` (`Beacon fixed`, `Beacon random`, `Probe wildcard`, `Probe list`,
+   V1.1: `Beacon RSN look`, `Beacon hidden`, `Beacon UTF8`, `Probe mix`), `SSIDs` (preset list
+   count), `Channel` (1–14, `hop 1,6,11`, `hop 1-13`), `Rate`, `Duration`, `Start flood`.
+   LEFT/RIGHT changes values.
+2. **Start flood** opens a confirmation naming mode, channel/hop, rate and duration. For
+   `Beacon RSN look` the frame-level lines are replaced with the honest `RSN IE look only` /
+   `open/no encryption` labels (the RSN IE advertises WPA2-PSK-CCMP or WPA3-SAE AKM look with
+   no crypto). OK starts. The V1.1 variants cycle built-in lab SSIDs (`AKN-RSN`, `AKN-TEST-Ü`,
+   `AKN-📡`); `Probe mix` mixes the configured SSID list with wildcard requests and adds the
+   extended-rates IE.
 3. The **running screen** shows the active mode, current channel/hop and sent/elapsed/remaining
    counters plus the always-visible honest line `frame-level spam — not continuous RF jamming`.
    BACK or OK stops immediately, closes the radio and shows the stop summary; leaving the app
    stops it too.
 
 **Limits:** fixed preset SSID list or generated random SSID/BSSID; wildcard or fixed-SSID probe
-list; rate 10 ms–1 s; duration ≤60 s; single channel or hopping; single radio.
+list; V1.1 variants use the same rate 10 ms–1 s, duration ≤60 s and channel/hop limits; single
+channel or hopping; single radio.
 **Unsupported:** raw RF/continuous jamming, SDR, 5 GHz, hidden background flood, real-brand
-name spoofing (generated names are neutral/lab presets).
+name spoofing (generated names are neutral/lab presets), real encryption/handshake in variant
+frames.
 
 ## 6. Feature 4 — Evil Twin + Captive Portal
 
@@ -230,7 +241,8 @@ starts on entry.
 
 1. The scanner list shows devices (name, address/type, RSSI, last seen, seen count); UP/DOWN
    moves, OK opens the device detail (parsed advertisement fields: flags, UUIDs, service data,
-   manufacturer data, iBeacon/Eddystone detection). BACK returns to the scanner.
+   manufacturer data, iBeacon/Eddystone detection; plus V1.1 `RIGHT: conn flood`). BACK returns
+   to the scanner.
 2. Select the last row **Advertising spam** → OK to open setup. **Setup rows:** `Mode`
    (`ADV FLOOD`, `UUID SPAM`, `NAME SPOOF`, `IBEACON`, `EDDYSTONE`), `Preset`, `Interval`,
    `Duration`, `Burst`, `Start spam`. Reset/limits are shown in the values.
@@ -238,11 +250,22 @@ starts on entry.
    `TX while scanning is not possible`. OK stops the passive scan, starts bounded
    non-connectable advertising and shows sent/elapsed/remaining counters. BACK/OK stops TX and
    resumes the passive scan; leaving the app stops TX.
+4. **V1.1 Connection flood** (owned device only): device detail → `RIGHT` opens setup with
+   `Interval` (500/1000/2000/3000 ms), `Timeout` (1000/2000/3000/5000 ms), `Duration`
+   (5/10/30/60 s), `Max attempts` (5/10/20/60) and `Start flood`; footer shows
+   `owned device only` / `scan stops during flood`. Confirm names the target address/type and
+   bounds; OK stops the scan, takes the radio and shows attempts/connected/errors,
+   elapsed/remaining and `BACK stops now`. BACK stops now (cancels the active connection);
+   the stopped screen shows the reason/counters; BACK/OK returns to the scanner and resumes
+   the passive scan. Leaving the app also cancels the connection.
 
 **Limits:** interval 100 ms–10.24 s, duration ≤60 s, burst ≤32 payloads, start-rate ≤8/60 s,
-1 s cool-down; neutral example names only; passive scan resumes after stop.
-**Unsupported:** BLE in-connection sniffing/eavesdropping, connection flood (V1.1), real brand
-name impersonation, hidden/background advertising, simultaneous scan + TX.
+1 s cool-down; neutral example names only; passive scan resumes after stop. Connection flood:
+one owned target, interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s, max attempts 60,
+8 starts/60 s, 1 s restart gap; no scan during attempts.
+**Unsupported:** BLE in-connection sniffing/eavesdropping, connection flood against
+non-owned/multiple targets, real brand name impersonation, hidden/background advertising,
+simultaneous scan + TX/connection.
 
 ## 9. Feature 7 — BLE GATT Explorer
 
@@ -263,7 +286,8 @@ name impersonation, hidden/background advertising, simultaneous scan + TX.
 **Limits:** connect/discover/read only; explicit target confirmation; no hidden GATT calls;
 timeouts and clean BACK disconnect; device identifiers stay off the console log.
 **Unsupported:** writes, notify/indicate subscribe, pairing/bonding, BLE sniffing, hidden
-scanning while connected, connection flood.
+scanning while connected (connection flood is a separate device-detail tool, `RIGHT`, not
+part of GATT explorer).
 
 ## 10. Feature 8 — NFC/RFID ISO14443A Toolkit
 
@@ -491,7 +515,7 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **176/176** (`scripts/test_host.sh`).
+- Host tests: **177/177** (`scripts/test_host.sh`).
 - Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
 - Apps in the registry/launcher: **31**; reusable components: **41**.
 - Launcher tests: `test_app_catalog` (category order, within-category priority, naming,

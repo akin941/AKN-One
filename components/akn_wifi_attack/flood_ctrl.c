@@ -17,6 +17,17 @@ static const dot11_mac_t k_fixed_mac = {{0x02u, 0x41u, 0x4Bu, 0x4Eu, 0x57u, 0x31
 #define FLOOD_BEACON_INTERVAL DOT11_BEACON_INTERVAL_DEFAULT
 #define FLOOD_CAPABILITY DOT11_CAP_ESS
 
+/* Built-in neutral variant presets (AKN-0024, ADR-0073). */
+static const char k_rsn_ssid[] = "AKN-RSN";
+#define FLOOD_RSN_SSID_LEN 7u
+
+static const uint8_t k_utf8_ssids[][DOT11_SSID_MAX] = {
+    {'A', 'K', 'N', '-', 'T', 'E', 'S', 'T', '-', 0xC3u, 0x9Cu}, /* "AKN-TEST-Ü" */
+    {'A', 'K', 'N', '-', 0xF0u, 0x9Fu, 0x93u, 0xA1u},            /* "AKN-📡" (4-byte UTF-8) */
+};
+static const uint8_t k_utf8_lens[] = {11u, 8u};
+#define FLOOD_UTF8_COUNT (sizeof k_utf8_lens / sizeof k_utf8_lens[0])
+
 static bool cfg_valid(const flood_cfg_t *cfg)
 {
     switch (cfg->mode) {
@@ -24,6 +35,10 @@ static bool cfg_valid(const flood_cfg_t *cfg)
         case FLOOD_MODE_BEACON_RANDOM:
         case FLOOD_MODE_PROBE_WILDCARD:
         case FLOOD_MODE_PROBE_LIST:
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+        case FLOOD_MODE_BEACON_HIDDEN:
+        case FLOOD_MODE_BEACON_UTF8:
+        case FLOOD_MODE_PROBE_MIX:
             break;
         default:
             return false;
@@ -54,7 +69,8 @@ static bool cfg_valid(const flood_cfg_t *cfg)
             return false;
         }
     }
-    if ((cfg->mode == FLOOD_MODE_BEACON_FIXED || cfg->mode == FLOOD_MODE_PROBE_LIST) &&
+    if ((cfg->mode == FLOOD_MODE_BEACON_FIXED || cfg->mode == FLOOD_MODE_PROBE_LIST ||
+         cfg->mode == FLOOD_MODE_PROBE_MIX) &&
         cfg->ssid_count == 0u) {
         return false;
     }
@@ -116,6 +132,7 @@ akn_err_t flood_ctrl_start(flood_ctrl_t *c, uint64_t now_us)
     c->channel_index = 0u;
     c->current_channel = c->cfg.channels[0];
     c->ssid_index = 0u;
+    c->frame_index = 0u;
     c->channel_applied = false;
     c->rng = c->cfg.seed != 0u ? c->cfg.seed : FLOOD_RNG_DEFAULT_SEED;
     return AKN_OK;
@@ -206,6 +223,36 @@ static size_t build_frame(flood_ctrl_t *c, uint8_t *out, size_t cap, uint64_t el
             c->ssid_index = (uint8_t)((c->ssid_index + 1u) % c->cfg.ssid_count);
             return dot11_probe_build(&k_fixed_mac, s->data, s->len, c->current_channel, out, cap);
         }
+        case FLOOD_MODE_BEACON_RSN_LOOK: {
+            dot11_rsn_look_t look = (c->frame_index & 1u) != 0u ? DOT11_RSN_LOOK_WPA3_SAE
+                                                                : DOT11_RSN_LOOK_WPA2_CCMP;
+            return dot11_beacon_build_rsn_look(&k_fixed_mac, (const uint8_t *)k_rsn_ssid,
+                                              (uint8_t)FLOOD_RSN_SSID_LEN, c->current_channel,
+                                              FLOOD_BEACON_INTERVAL, elapsed_us, look, out, cap);
+        }
+        case FLOOD_MODE_BEACON_HIDDEN:
+            return dot11_beacon_build_hidden(&k_fixed_mac, c->current_channel,
+                                             FLOOD_BEACON_INTERVAL, FLOOD_CAPABILITY, elapsed_us,
+                                             out, cap);
+        case FLOOD_MODE_BEACON_UTF8: {
+            size_t idx = (size_t)(c->frame_index % FLOOD_UTF8_COUNT);
+            return dot11_beacon_build(&k_fixed_mac, k_utf8_ssids[idx], k_utf8_lens[idx],
+                                      c->current_channel, FLOOD_BEACON_INTERVAL,
+                                      FLOOD_CAPABILITY, elapsed_us, out, cap);
+        }
+        case FLOOD_MODE_PROBE_MIX: {
+            dot11_ssid_t list[FLOOD_MAX_SSIDS];
+            uint8_t count = c->cfg.ssid_count;
+            if (count > FLOOD_MAX_SSIDS) {
+                count = FLOOD_MAX_SSIDS;
+            }
+            for (uint8_t i = 0u; i < count; i++) {
+                list[i].len = c->cfg.ssids[i].len;
+                memcpy(list[i].data, c->cfg.ssids[i].data, list[i].len);
+            }
+            return dot11_probe_build_mixed(&k_fixed_mac, list, count, c->frame_index,
+                                           c->current_channel, out, cap);
+        }
     }
     return 0u;
 }
@@ -273,6 +320,7 @@ akn_err_t flood_ctrl_tick(flood_ctrl_t *c, uint64_t now_us, flood_tx_fn tx,
             return stop_error(c, now_us, err);
         }
         c->frames_sent++;
+        c->frame_index++;
         c->next_due_us = now_us + (uint64_t)c->cfg.interval_ms * 1000u;
     }
     return AKN_OK;
@@ -346,6 +394,14 @@ const char *flood_mode_str(flood_mode_t mode)
             return "probe_wildcard";
         case FLOOD_MODE_PROBE_LIST:
             return "probe_list";
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+            return "beacon_rsn_look";
+        case FLOOD_MODE_BEACON_HIDDEN:
+            return "beacon_hidden";
+        case FLOOD_MODE_BEACON_UTF8:
+            return "beacon_utf8";
+        case FLOOD_MODE_PROBE_MIX:
+            return "probe_mix";
     }
     return "unknown";
 }

@@ -206,7 +206,7 @@ channel → victim/gateway/attacker setup + rules editor + duration → confirma
 poison/forward/spoof run → stop → ARP restore result) and `DHCP Starve` (warning → channel →
 rate/duration → confirmation → broadcast DHCPDISCOVER flood → stop), with honest labels `no
 rogue DHCP server offered`, `pool may stay full after stop` and `wait or restart lab DHCP`.
-Host tests: `test_net_dns_dhcp`, `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp` (176/176 host);
+Host tests: `test_net_dns_dhcp`, `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp` (177/177 host at AKN-0024);
 the radio fake seam stages a canned `example.test` DNS query and classifies ARP/DNS/DHCP TX;
 `test/emu/radio/v11-dns-dhcp.toml` is written (not executed here). Physical DNS victim
 answers and DHCP pool drain/recovery are HIL-34/35. Rogue DHCP, DNSSEC bypass, stealth and
@@ -329,6 +329,17 @@ and `test_ui_wifi_beacon` (240×240, all run/stop/done/error/exit paths, no SSID
 cover the feature; HIL observation of frames on a second device remains unverified and the
 radio emulator scenarios were not run.
 
+**Delivered variants (AKN-0024, ADR-0073).** `dot11_mgmt.c` adds `dot11_ie_append`,
+`dot11_beacon_build_hidden` (empty SSID IE), full 32-byte/UTF-8 SSID beacons, an RSN-IE look
+beacon (WPA2-PSK-CCMP or WPA3-SAE AKM IE only, capability ESS|PRIVACY, no crypto) and
+`dot11_probe_build_mixed` (SSID list + wildcard, supported/extended rates + DS IEs).
+`flood_ctrl` adds `BEACON_RSN_LOOK`, `BEACON_HIDDEN`, `BEACON_UTF8`, `PROBE_MIX` under the
+same rate/duration/channel-hop policy with `frame_index` cycling built-ins (`AKN-RSN`,
+`AKN-TEST-Ü`, `AKN-📡`). `app_wifi_beacon` lists all 8 modes and labels the RSN look
+`RSN IE look only` / `open/no encryption`; host byte vectors/mode tests and a new
+`v11-beacon-variants.toml` scenario (written, not run; radio image compiles the real
+component, no fake substitution) accompany it. HIL-37 remains the gate.
+
 ### Feature 4 — Evil Twin + Captive Portal (AKN-0008)
 
 **Goal.** Rogue AP with HTTP portal and DNS redirect capturing submitted credentials on an
@@ -436,6 +447,18 @@ released before TX and TX is refused while scan owns the radio. Host suites
 `test_ble_spam_ctrl` and `test_ui_ble` (240×240) plus extended `test_ble_adv`/`test_ble_svc`
 cover payload/preset/policy/state, scanner fields, flow, scan stop/resume, stop reasons and
 no-identifier logs. HIL observation with a phone BLE scanner remains the gate.
+
+**Delivered connection flood (AKN-0024, ADR-0073).** Pure `conn_flood_ctrl.c/h` in
+`akn_ble_attack` adds bounded lightweight connection attempts to one explicit owned device
+(interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s, max attempts 60, 8 starts/60 s,
+1 s restart gap, arbiter ownership with no scan/adv concurrently, stop cancels the active
+attempt, counters/labels). `akn_ble_gatt/port/ble_gatt_port.c` adds
+`conn_attempt/conn_cancel/conn_status_copy` using only the existing NimBLE allowlist calls.
+`app_ble` detail → `RIGHT: conn flood` → setup (`owned device only`, `scan stops during
+flood`) → confirm → running/stopped screens; BACK/exit cancels and resumes scan; no address
+in logs. Host `test_ble_conn_flood` + `test_ui_ble` flow; radio-image fake seam implements
+the calls and `v11-ble-conn-flood.toml` was written (not executed). HIL-36 remains the gate.
+WPS was split into PLANNED AKN-0027 (PIN core) and AKN-0028 (on-air port) (ADR-0074).
 
 ### Feature 7 — BLE GATT Explorer (AKN-0012)
 
@@ -631,11 +654,11 @@ Network → System → Tools → Developer):
 | --- | --- | --- | --- | --- |
 | 1 | Wi-Fi Survey — WiFi → WiFi: Survey | Passive scan starts → APs/detail (RSN/WPS/cipher/PMF) → History → BLE Devices → Save to card → BACK stops radios | Receive-only; 2.4 GHz; 32-entry AP table; findings are observations of advertised IEs | WPS attack, active probing, 5 GHz, PMF/PMKID bypass, true radiotap monitor |
 | 2 | Deauth/Dissoc — WiFi → WiFi: Deauth | Target (AP/AP+client/broadcast) → configure mode/reason/interval/duration → confirm naming target + PMF warning → run counters → BACK/OK stop → summary | Interval 50 ms–5 s; duration ≤60 s; ≤4 tracked client MACs per AP; stops/radio close immediate | PMF/WPA3 deauth (PMF blocks it), 5 GHz, continuous RF jamming, background run |
-| 3 | Beacon/Probe — WiFi → WiFi: Beacon/Probe | Choose mode (beacon fixed/random, probe wildcard/list), SSIDs, channel/hop, rate, duration → confirm → run/stop summary | Rate 10 ms–1 s; duration ≤60 s; fixed presets or generated neutral SSIDs; channel 1–14 or hop 1/6/11 or 1–13 | Continuous RF jamming/SDR (frame-level spam only), 5 GHz, real brand-name spoofing (generated names are neutral/lab presets), hidden background flood |
+| 3 | Beacon/Probe — WiFi → WiFi: Beacon/Probe | Choose mode (beacon fixed/random, probe wildcard/list; V1.1: Beacon RSN look/hidden/UTF8, Probe mix), SSIDs, channel/hop, rate, duration → confirm → run/stop summary | Rate 10 ms–1 s; duration ≤60 s; fixed presets or generated neutral SSIDs; V1.1 variants cycle fixed lab SSIDs; RSN look is IE only (`open/no encryption`); channel 1–14 or hop 1/6/11 or 1–13 | Continuous RF jamming/SDR (frame-level spam only), 5 GHz, real brand-name spoofing (generated names are neutral/lab presets), real WPA2/WPA3 crypto in variant frames, hidden background flood |
 | 4 | Evil Twin — WiFi → WiFi: Evil Twin | SSID/channel/security/password/template → confirm (storage + single-radio warnings) → phone joins, DNS A→192.168.4.1, portal POST → captures/portal_NNNN.txt → BACK stops AP/HTTP/DNS | Open or WPA2-PSK (8–63 printable); channel 1–14; two built-in templates; POST body/fields bounded (≤2048 bytes) | HTTPS interception, transparent credential capture, simultaneous AP + deauth/monitor, 5 GHz, auto-run |
 | 5 | PMKID/Handshake — WiFi → WiFi: PMKID/Handshake | Survey first → target/channel/mode (passive or trigger) → confirm (PMF/no-AP/PC-cracking warnings) → capture → export `.22000` + `.pcap` read back → PC hashcat -m 22000 / pcap verify | Passive pinned-channel EAPOL/PMKID parse; trigger reason 7, 100–1000 ms, 0.5–3 s; no AP mode; WPA3/SAE/protected skipped; stop immediate | On-device cracking, WPA3/SAE capture, concurrent AP, 5 GHz, nested/hardnested on device (PC only), PMF bypass |
-| 6 | BLE Scanner/Spam — Bluetooth → BLE: Scanner/Spam | Passive scanner list/detail → last row Advertising spam → mode/preset/interval/duration/burst → confirm (`TX while scanning is not possible`) → run counters → stop and scan resumes | Interval 100 ms–10.24 s; duration ≤60 s; burst ≤32; start-rate ≤8/60 s; 1 s cool-down; neutral names only | BLE in-connection sniffing/eavesdropping, connection flood (V1.1), scan + TX simultaneously, real brand names |
-| 7 | BLE GATT Explorer — Bluetooth → BLE: Scanner/Spam → device → OK: GATT explore | Select device → confirm `connect to <addr>` (`owned/target device only`) → services → characteristics (UUID+properties) → confirmed single READ → BACK disconnect → scan resumes | Scan stops while connected; connect/discovery 10 s timeouts; read only; identifiers kept off console logs | Writes, notify/indicate subscribe, pairing/bonding, BLE sniffing, connection flood, hidden GATT calls |
+| 6 | BLE Scanner/Spam — Bluetooth → BLE: Scanner/Spam | Passive scanner list/detail → last row Advertising spam → mode/preset/interval/duration/burst → confirm (`TX while scanning is not possible`) → run counters → stop and scan resumes; V1.1: detail → RIGHT conn flood → interval/timeout/duration/attempts → confirm (`owned device only`) → run/stop, scan resumes | Interval 100 ms–10.24 s; duration ≤60 s; burst ≤32; start-rate ≤8/60 s; 1 s cool-down; neutral names only; V1.1 conn flood: 1 owned target, interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s, ≤60 attempts, 8 starts/60 s, 1 s cool-down | BLE in-connection sniffing/eavesdropping, conn flood against multiple/non-owned targets, scan + TX/connect simultaneously, real brand names |
+| 7 | BLE GATT Explorer — Bluetooth → BLE: Scanner/Spam → device → OK: GATT explore | Select device → confirm `connect to <addr>` (`owned/target device only`) → services → characteristics (UUID+properties) → confirmed single READ → BACK disconnect → scan resumes | Scan stops while connected; connect/discovery 10 s timeouts; read only; identifiers kept off console logs | Writes, notify/indicate subscribe, pairing/bonding, BLE sniffing, hidden GATT calls |
 | 8 | NFC/RFID — NFC/RFID → NFC | Hold tag → UID/ATQA/SAK/inferred type → Type 2 NDEF write/dump or MIFARE tools (dictionary dump `mf_NNNN.mfd`, block read/write, double-confirmed trailer arm) → unknown card gets no actions | RC522 ISO14443A only; hardware Crypto1/MFAuthent; abort on removal/timeout; dump read-back verified; RC522 only for MIFARE | Card emulation, UID changing/spoofing, on-device nested/hardnested (PC only), LF 125 kHz, DESFire, PN532 |
 | 9 | IR Learn/Replay — Infrared → IR | Learn/Stop learn → capture detail (protocol/address/command/carrier/raw timing list) → Save/Save as `.ir` → Send (Own devices only, gate) / Stop TX; Browse saved send/rename/delete | 15 s idle learn timeout; TX gate ≤1 s, ≤3 repeats, 30–60 kHz, ≥1 s interval; profile names 1–29 chars; RX/TX optional per direction | Unknown-protocol inference without reference, Flying Fish obstacle sensors as IR RX, background TX, non-owned remotes |
 | 10 | Network Toolkit — Network → Net: Toolkit | Confirm STA SSID (single-radio STA-only warning) → ping sweep, ARP table, port scan, DNS, HTTP GET/HEAD, TLS inspect, subnet calc → Save results `captures/net_NNNN.txt` → Disconnect | STA only; ping ≤/24 (254 hosts, 45 s); ports 1–1024 (300 ms, 60 s); DNS 3 s; HTTP/TLS 5 s connect/read, 512 B preview; identifiers off logs | Concurrent Wi-Fi attack/monitor/AP, 5 GHz, ARP/DNS/DHCP attacks (V1.1), HTTP POST, TLS trust changes/cert install, web vuln scanning, UDP scan |
@@ -657,7 +680,9 @@ Network → System → Tools → Developer):
    but sharing the single-radio arbiter.
 6. **System/Files/Lab:** storage → files/crypto/system; lab completion independent.
 7. **Integration:** UI/launcher acceptance pass, then docs/HIL review.
-8. **V1.1:** raw L2 engine → ARP/DNS/DHCP; WPS/flood variants after V1 radio/policies settle.
+8. **V1.1:** raw L2 engine → ARP/DNS/DHCP; AKN-0024 BLE connection flood + probe/beacon
+   variants after V1 radio/policies settle; WPS split into AKN-0027 (PIN core) → AKN-0028
+   (on-air port), both still PLANNED (ADR-0074).
 
 ---
 
@@ -735,12 +760,14 @@ V1 is successful when, with **existing hardware**:
 ## 9. Explicitly unsupported in V1
 
 - MFRC522 card emulation / UID spoofing (V2 PN532/PN7160); RC522 can only authenticate/read/write
-- BLE in-connection sniffing or eavesdropping (V2 nRF/Ubertooth) and BLE connection flood (V1.1)
+- BLE in-connection sniffing or eavesdropping (V2 nRF/Ubertooth); BLE connection flood in V1.1 is
+  limited to one explicit owned device over the BLE app (AKN-0024)
 - Real continuous 2.4 GHz RF jamming (802.11 frame flood / channel congestion only, never called
   a jammer; V3 SDR/PA)
 - 5 GHz Wi-Fi; true radiotap monitor (promiscuous RX up to 2346 octets, truncated frames flagged)
 - WPA3/802.11w PMF bypass (PMF blocks deauth; no SAE capture)
-- WPS PIN brute force / WPS attack (V1.1; V1 survey only observes advertised WPS state)
+- WPS PIN brute force / WPS attack (split out of AKN-0024 to PLANNED AKN-0027/0028, ADR-0074;
+  V1 survey only observes advertised WPS state)
 - Raw-L2 network attacks: ARP spoofing/poisoning (V1.1 AKN-0022) and DNS spoofing + bounded
   DHCP starvation (V1.1 AKN-0023) are delivered within SECURITY_SCOPE §3.2/§4.2 limits
   (authorised lab, explicit confirmation, no stealth, no autorun, ≤60 s duration, ARP restore

@@ -1,0 +1,45 @@
+# AKN-0024 on the radio test image (ADR-0073): the WiFi: Beacon/Probe app
+# opened from the WiFi category, mode cycled to the RSN-look variant
+# (BEACON_RSN_LOOK, built-in "AKN-RSN" SSID) and started with the default
+# channel 6 / 100 ms rate / 10 s duration. The app shows the honest confirm
+# label ("RSN IE look only" / "open/no encryption"), runs for about a second
+# and stops with BACK. Integration evidence only: the radio test image has
+# no fake substitution for akn_wifi_attack (only the streaming Wi-Fi receive
+# transport is faked), so the real TX port's esp_wifi behaviour is the
+# physical HIL gate; the scenario was written and harness-validated, not
+# executed here (see TASKS.md AKN-0024 status). No SSID reaches the log.
+# Boot starts on WiFi row 0; OK enters the category, DOWN selects Beacon.
+name = "emu-v11-beacon-variants"
+image = "radio"
+end_ms = 6500
+presses = [
+    { key = "OK", at_ms = 1000, hold_ms = 60 },    # enter WiFi category
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },  # WiFi: Deauth -> Beacon
+    { key = "OK", at_ms = 1400, hold_ms = 60 },    # launch WiFi: Beacon/Probe
+    { key = "RIGHT", at_ms = 1600, hold_ms = 60 }, # Beacon random
+    { key = "RIGHT", at_ms = 1700, hold_ms = 60 }, # Probe wildcard
+    { key = "RIGHT", at_ms = 1800, hold_ms = 60 }, # Probe list
+    { key = "RIGHT", at_ms = 1900, hold_ms = 60 }, # Beacon RSN look
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },  # Start flood
+    { key = "OK", at_ms = 2700, hold_ms = 60 },    # confirm dialog
+    { key = "OK", at_ms = 2900, hold_ms = 60 },    # explicit confirm -> run
+    { key = "BACK", at_ms = 4100, hold_ms = 60 },  # stop user
+    { key = "OK", at_ms = 4300, hold_ms = 60 },    # stopped -> setup
+    { key = "BACK", at_ms = 4500, hold_ms = 60 },  # setup -> launcher
+]
+expect = [
+    'menu: sel=1 "WiFi: Beacon/Probe"',
+    "app: start beacon",
+    "beacon: confirm mode=beacon_rsn_look ch=ch=6 rate=100 duration=10000 ssids=0",
+    "beacon: start mode=beacon_rsn_look ch=ch 6 rate=100 duration=10000 ssids=0",
+]
+expect_re = [
+    "beacon: stop reason=user sent=[1-9][0-9]* elapsed=[0-9]+ remaining=[0-9]+",
+    "beacon: closed",
+    "app: stop beacon",
+]
+forbid = ["AKN-RSN", "AKN-Lab", "task_wdt", "did not come up", "app: fault"]

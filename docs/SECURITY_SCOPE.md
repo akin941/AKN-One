@@ -63,7 +63,15 @@ shown on the device screen and written to the operator's own storage; console lo
   that the same radio cannot run capture/trigger and AP mode together, shows the captured
   type (PMKID vs handshake) and export path, and closes the radio/tick on stop or app exit.
   No on-device cracking and no WPA3 SAE capture.
-- V1.1: WPS PIN brute force, probe/beacon variants
+- V1.1 probe/beacon variants (AKN-0024, ADR-0073): within the AKN-0007 policy (same
+  10 ms–1 s rate, ≤60 s duration, channel/hop limits, explicit confirmation and immediate
+  stop) the Beacon/Probe app adds hidden-SSID beacons (SSID IE length 0), full 32-byte and
+  UTF-8 SSID beacons, an RSN-IE look beacon (WPA2-PSK-CCMP or WPA3-SAE AKM IE only, no key
+  material or crypto; labelled `RSN IE look only` / `open/no encryption`) and mixed probe
+  requests (SSID list + wildcard, extended-rates IE). Frame builders emit IEs only; no
+  association or handshake state is faked.
+- WPS PIN brute force is **not** part of V1/V1.1 AKN-0024; it is split into PLANNED
+  AKN-0027 (pure PIN core) and AKN-0028 (on-air port) (ADR-0074).
 - Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
 WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a PC. No 5 GHz.
 
@@ -134,7 +142,15 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
 - BLE scanner, advertisement inspection and RSSI proximity
 - BLE advertising spam, UUID/device-name spoofing, iBeacon/Eddystone broadcast
 - BLE GATT explorer (connect, enumerate services/characteristics on owned devices)
-- V1.1: BLE connection flood. BLE in-connection sniffing/eavesdropping is **not supported** in V1.
+- V1.1 BLE connection flood (AKN-0024, ADR-0073): lightweight connection attempts against
+  one explicitly owned device selected from the scanner list, confirmed with the target
+  address/type and bounds (`owned device only`); interval 500–3000 ms, connect timeout
+  1000–5000 ms, duration ≤60 s, max attempts 60, 8 starts/60 s window, 1 s restart gap.
+  Each attempt connects and is terminated immediately; BACK/exit cancels the active
+  connection. The single BLE radio is owned by the flood while running — passive scan and
+  advertising are refused, and the scan is stopped before the first attempt and resumed
+  after stop. Logs carry counts/state only, never the device address.
+- BLE in-connection sniffing/eavesdropping is **not supported** in V1.
 - BLE advertising TX (AKN-0010, ADR-0053) is non-connectable and non-discoverable only, explicitly
   started from its app (never at boot), bounded by fixed interval (100 ms–10.24 s), duration (≤60 s),
   burst (≤32 payloads), start-rate (≤8 runs/60 s) and cool-down (1 s) limits, and refused while the
@@ -214,8 +230,10 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
 - **No on-device cracking or key recovery:** PMKID/handshake export is for a PC (`hashcat -m
   22000`); MIFARE nested/hardnested recovery runs offline on a PC from captured data. The device
   never runs a cracking engine.
-- **No WPS attack in V1:** the survey only observes advertised WPS presence/state (and RSN/WPA
-  cipher/AKM/PMF/open/WEP as observations); WPS PIN brute force is V1.1.
+- **No WPS attack in V1/V1.1 AKN-0024:** the survey only observes advertised WPS
+  presence/state (and RSN/WPA cipher/AKM/PMF/open/WEP as observations). WPS PIN brute force
+  was split out of AKN-0024 into PLANNED AKN-0027 (PIN core) and AKN-0028 (on-air port)
+  (ADR-0074) and is not shipped by AKN-0024.
 - **No raw-L2 network attacks in V1:** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
   require raw 802.11 L2 and are V1.1; the Network Toolkit is bounded STA-only diagnostics
   (ping sweep, ARP table snapshot, TCP port scan, DNS A/AAAA/PTR, HTTP GET/HEAD, TLS inspection
@@ -266,9 +284,11 @@ No IMSI catching / Stingray, SMS interception, cellular jamming, satellite inter
 
 ### 4.5 Unsupported Hardware Capabilities
 No MFRC522 card emulation or UID spoofing, no 5 GHz Wi-Fi, no BLE in-connection sniffing/
-eavesdropping, no BLE connection flood (V1.1), no true continuous 2.4 GHz RF jamming in V1
+eavesdropping, no BLE connection flood against non-owned/multiple targets (V1.1 tool is one
+explicit owned device, bounded as in §3.3), no true continuous 2.4 GHz RF jamming in V1
 (802.11 frame flood / channel congestion only, labelled as such), no WPS PIN brute force
-(V1.1), no on-device WPA cracking or MIFARE nested/hardnested recovery (PC only), no rogue
+(split to AKN-0027/0028, not shipped in AKN-0024), no on-device WPA cracking or MIFARE
+nested/hardnested recovery (PC only), no rogue
 DHCP server, no DNSSEC bypass, and no IPv6 NDP; ARP spoofing and DNS/DHCP attacks are bounded
 as in §3.2/§4.2,
 no microSD card storage requirement (no card owned; internal FAT
@@ -321,8 +341,10 @@ privacy laws when capturing traffic or card data.
 **V1 — Existing Hardware Edition:** the 12 priority features in [Baslangıc.md](../Baslangıc.md)
 §4/§8 and [V1_PLAN.md](V1_PLAN.md); no feature requires new hardware.
 **V1.1 — Same hardware, later:** ARP spoofing/poisoning over raw L2 (AKN-0022, delivered as
-`Net: ARP Spoof`), DNS spoofing/DHCP starvation (AKN-0023, delivered as `Net: DNS/DHCP`), WPS
-PIN brute force, BLE connection flood, probe/beacon variants.
+`Net: ARP Spoof`), DNS spoofing/DHCP starvation (AKN-0023, delivered as `Net: DNS/DHCP`),
+BLE connection flood and probe/beacon variants (AKN-0024, delivered in `BLE: Scanner/Spam`
+and `WiFi: Beacon/Probe`; ADR-0073). WPS PIN brute force is split into PLANNED AKN-0027
+(pure PIN core) and AKN-0028 (on-air port) (ADR-0074) and is not part of AKN-0024.
 **V2 — Peripheral Expansion:** PN532/PN7160 card emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE
 sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ESP-NOW nodes.
 **V3 — Advanced Hardware:** SDR/PA real jamming and spectrum analysis (regulation applies).

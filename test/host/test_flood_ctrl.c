@@ -571,6 +571,127 @@ static void test_random_beacon_and_rng(void)
     }
 }
 
+/* AKN-0024 variant presets: hidden and built-in UTF-8 beacons. */
+static void test_variant_hidden_and_utf8(void)
+{
+    flood_ctrl_t c;
+    flood_cfg_t cfg;
+    rec_t r;
+    memset(&r, 0, sizeof r);
+    base_cfg(&cfg, FLOOD_MODE_BEACON_HIDDEN);
+    flood_ctrl_init(&c);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_confirm(&c, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_start(&c, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 0u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_UINT(1u, r.calls);
+    TEST_ASSERT_EQUAL_size_t(47u, r.lens[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, r.frames[0][DOT11_OFF_FC]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, r.frames[0][36]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, r.frames[0][37]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RATES, r.frames[0][38]);
+    TEST_ASSERT_EQUAL_UINT8(6u, r.frames[0][46]);
+    TEST_ASSERT_EQUAL_STRING("beacon_hidden", flood_mode_str(FLOOD_MODE_BEACON_HIDDEN));
+
+    memset(&r, 0, sizeof r);
+    base_cfg(&cfg, FLOOD_MODE_BEACON_UTF8);
+    flood_ctrl_init(&c);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_confirm(&c, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_start(&c, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 0u, tx_cb, ch_cb, &r));
+    static const uint8_t want_utf8[] = {'A', 'K', 'N', '-', 'T', 'E', 'S', 'T', '-', 0xC3u,
+                                        0x9Cu};
+    TEST_ASSERT_EQUAL_size_t(58u, r.lens[0]); /* 24+12+2+11+6+3 */
+    TEST_ASSERT_EQUAL_UINT8(11u, r.frames[0][37]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_utf8, &r.frames[0][38], sizeof want_utf8);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 100000u, tx_cb, ch_cb, &r));
+    static const uint8_t want_emoji[] = {'A', 'K', 'N', '-', 0xF0u, 0x9Fu, 0x93u, 0xA1u};
+    TEST_ASSERT_EQUAL_UINT8(8u, r.frames[1][37]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_emoji, &r.frames[1][38], sizeof want_emoji);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 200000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_UINT8(11u, r.frames[2][37]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_utf8, &r.frames[2][38], sizeof want_utf8);
+    TEST_ASSERT_EQUAL_STRING("beacon_utf8", flood_mode_str(FLOOD_MODE_BEACON_UTF8));
+}
+
+/* RSN-look beacon alternates WPA2-CCMP and WPA3-SAE appearances. */
+static void test_variant_rsn_look(void)
+{
+    flood_ctrl_t c;
+    flood_cfg_t cfg;
+    rec_t r;
+    memset(&r, 0, sizeof r);
+    base_cfg(&cfg, FLOOD_MODE_BEACON_RSN_LOOK);
+    TEST_ASSERT_EQUAL_UINT8(0u, cfg.ssid_count); /* built-in SSID needs no list */
+    flood_ctrl_init(&c);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_confirm(&c, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_start(&c, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 0u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_size_t(76u, r.lens[0]);
+    const uint8_t *f1 = r.frames[0];
+    TEST_ASSERT_EQUAL_UINT8(0x11u, f1[34]); /* ESS|privacy capability */
+    TEST_ASSERT_EQUAL_UINT8(0x00u, f1[35]);
+    size_t rsn = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u + 7u + 2u + DOT11_RATES_LEN + 3u;
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RSN, f1[rsn]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_RSN_IE_LEN, f1[rsn + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(0x01u, f1[rsn + 2u]); /* version 1 */
+    TEST_ASSERT_EQUAL_UINT8(0x04u, f1[rsn + 2u + 5u]);  /* group CCMP */
+    TEST_ASSERT_EQUAL_UINT8(0x02u, f1[rsn + 2u + 17u]); /* AKM PSK */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 100000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_UINT8(0x08u, r.frames[1][rsn + 2u + 17u]); /* AKM SAE */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 200000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_UINT8(0x02u, r.frames[2][rsn + 2u + 17u]);
+    TEST_ASSERT_EQUAL_STRING("beacon_rsn_look", flood_mode_str(FLOOD_MODE_BEACON_RSN_LOOK));
+}
+
+/* Mixed probe: SSID list + wildcard and the extended-rates IE set. */
+static void test_variant_probe_mix(void)
+{
+    flood_ctrl_t c;
+    flood_cfg_t cfg;
+    rec_t r;
+    memset(&r, 0, sizeof r);
+    base_cfg(&cfg, FLOOD_MODE_PROBE_MIX);
+    flood_ctrl_init(&c);
+    /* List mode requires at least one SSID. */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, flood_ctrl_confirm(&c, &cfg));
+    put_ssid(&cfg.ssids[0], "AB");
+    put_ssid(&cfg.ssids[1], "C");
+    cfg.ssid_count = 2u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_confirm(&c, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_start(&c, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 0u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_size_t(43u, r.lens[0]);
+    TEST_ASSERT_EQUAL_UINT8(0x40u, r.frames[0][DOT11_OFF_FC]);
+    TEST_ASSERT_EQUAL_UINT8(0x02u, r.frames[0][DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY("AB", &r.frames[0][DOT11_OFF_BODY + 2u], 2u);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_EXT_RATES, r.frames[0][DOT11_OFF_BODY + 10u]);
+    TEST_ASSERT_EQUAL_UINT8(0x04u, r.frames[0][DOT11_OFF_BODY + 11u]);
+
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 100000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_size_t(42u, r.lens[1]);
+    TEST_ASSERT_EQUAL_UINT8(0x01u, r.frames[1][DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8('C', r.frames[1][DOT11_OFF_BODY + 2u]);
+
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 200000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_size_t(41u, r.lens[2]); /* wildcard slot */
+    TEST_ASSERT_EQUAL_UINT8(0x00u, r.frames[2][DOT11_OFF_BODY + 1u]);
+
+    TEST_ASSERT_EQUAL_INT(AKN_OK, flood_ctrl_tick(&c, 300000u, tx_cb, ch_cb, &r));
+    TEST_ASSERT_EQUAL_size_t(43u, r.lens[3]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY("AB", &r.frames[3][DOT11_OFF_BODY + 2u], 2u);
+    TEST_ASSERT_EQUAL_STRING("probe_mix", flood_mode_str(FLOOD_MODE_PROBE_MIX));
+
+    /* Unknown mode and bad bounds are still refused. */
+    flood_ctrl_t bad;
+    flood_ctrl_init(&bad);
+    flood_cfg_t cfg_bad = cfg;
+    cfg_bad.mode = (flood_mode_t)99;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, flood_ctrl_confirm(&bad, &cfg_bad));
+    cfg_bad = cfg;
+    cfg_bad.interval_ms = 5u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, flood_ctrl_confirm(&bad, &cfg_bad));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -582,5 +703,8 @@ int main(void)
     RUN_TEST(test_fixed_list_cycling_and_hidden_ssid);
     RUN_TEST(test_probe_wildcard_and_list);
     RUN_TEST(test_random_beacon_and_rng);
+    RUN_TEST(test_variant_hidden_and_utf8);
+    RUN_TEST(test_variant_rsn_look);
+    RUN_TEST(test_variant_probe_mix);
     return UNITY_END();
 }

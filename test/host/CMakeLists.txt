@@ -1846,6 +1846,23 @@ target_link_options(run_ble_spam_ctrl_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR
 target_link_libraries(run_ble_spam_ctrl_tests PRIVATE unity)
 add_test(NAME akn_ble_spam_ctrl_tests COMMAND run_ble_spam_ctrl_tests)
 
+# akn_ble_attack's pure BLE connection-flood controller (AKN-0024, ADR-0073):
+# policy clamps, owned-target validation, attempt cadence/result callbacks,
+# connect timeout cancel, max-attempt and duration/timeout stops, scan arbiter
+# and restart cool-down/start-rate limits.
+add_executable(run_ble_conn_flood_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ble_conn_flood.c
+    ${AKN_COMPONENTS}/akn_ble_attack/conn_flood_ctrl.c
+    ${AKN_COMPONENTS}/akn_ble_attack/adv_policy.c
+    ${AKN_COMPONENTS}/akn_err/akn_err.c
+)
+target_include_directories(run_ble_conn_flood_tests PRIVATE ${BBA_INCLUDES}
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_ble_conn_flood_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ble_conn_flood_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ble_conn_flood_tests PRIVATE unity)
+add_test(NAME akn_ble_conn_flood_tests COMMAND run_ble_conn_flood_tests)
+
 # akn_ble_gatt's pure GATT explorer core (AKN-0012, ADR-0062): UUID/property
 # formatting, service/characteristic model, lines/value format and the
 # connection state machine with connect/discovery timeouts.
@@ -1868,6 +1885,7 @@ add_executable(run_ui_ble_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_ble.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_ble/app_ble.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/akn_ble_attack/ble_spam_ctrl.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/akn_ble_attack/conn_flood_ctrl.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/akn_ble_attack/adv_build.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/akn_ble_attack/adv_policy.c
     ${AKN_COMPONENTS}/akn_ble/ble_adv.c

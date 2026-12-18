@@ -50,6 +50,16 @@ static uint16_t s_gatt_read_handle;
 static uint8_t s_gatt_read_len;
 static uint8_t s_gatt_read_data[AKN_GATT_VALUE_MAX];
 
+/* Fake connection-flood attempt seam (AKN-0024). */
+static bool s_ca_active;
+static unsigned s_ca_attempts;
+static unsigned s_ca_cancels;
+static uint8_t s_ca_addr[6];
+static uint8_t s_ca_addr_type;
+static uint32_t s_ca_timeout_ms;
+static uint32_t s_ca_seq;
+static akn_gatt_conn_result_t s_ca_result;
+
 void ui_port_ble_reset(void)
 {
     memset(&s_ble, 0, sizeof s_ble);
@@ -248,6 +258,14 @@ void ui_port_ble_gatt_reset(void)
     s_gatt_read_handle = 0u;
     s_gatt_read_len = 0u;
     memset(s_gatt_read_data, 0, sizeof s_gatt_read_data);
+    s_ca_active = false;
+    s_ca_attempts = 0u;
+    s_ca_cancels = 0u;
+    memset(s_ca_addr, 0, sizeof s_ca_addr);
+    s_ca_addr_type = 0u;
+    s_ca_timeout_ms = 0u;
+    s_ca_seq = 0u;
+    s_ca_result = AKN_GATT_CONN_RESULT_NONE;
 }
 
 void ui_port_ble_gatt_set_model(const akn_gatt_model_t *m)
@@ -421,4 +439,83 @@ bool akn_ble_gatt_port_model_copy(akn_gatt_model_t *out)
     }
     *out = s_gatt_model;
     return true;
+}
+
+akn_err_t akn_ble_gatt_port_conn_attempt(const uint8_t addr[6], uint8_t addr_type,
+                                         uint32_t timeout_ms)
+{
+    if (addr == NULL || timeout_ms < AKN_GATT_CONN_ATTEMPT_MIN_TIMEOUT_MS ||
+        timeout_ms > AKN_GATT_CONN_ATTEMPT_MAX_TIMEOUT_MS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_ca_active) {
+        return AKN_ERR_BUSY;
+    }
+    s_ca_attempts++;
+    memcpy(s_ca_addr, addr, sizeof s_ca_addr);
+    s_ca_addr_type = addr_type;
+    s_ca_timeout_ms = timeout_ms;
+    s_ca_active = true;
+    s_ca_result = AKN_GATT_CONN_RESULT_NONE;
+    return AKN_OK;
+}
+
+void akn_ble_gatt_port_conn_cancel(void)
+{
+    s_ca_cancels++;
+    if (s_ca_active) {
+        s_ca_active = false;
+        s_ca_result = AKN_GATT_CONN_RESULT_NONE;
+    }
+}
+
+void akn_ble_gatt_port_conn_status_copy(akn_gatt_conn_status_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->active = s_ca_active;
+    out->result_seq = s_ca_seq;
+    out->result = s_ca_result;
+}
+
+void ui_port_ble_conn_step_result(akn_gatt_conn_result_t result)
+{
+    if (!s_ca_active) {
+        return;
+    }
+    s_ca_active = false;
+    s_ca_result = result;
+    s_ca_seq++;
+}
+
+unsigned ui_port_ble_conn_attempts(void)
+{
+    return s_ca_attempts;
+}
+
+unsigned ui_port_ble_conn_cancels(void)
+{
+    return s_ca_cancels;
+}
+
+bool ui_port_ble_conn_active(void)
+{
+    return s_ca_active;
+}
+
+const uint8_t *ui_port_ble_conn_last_addr(void)
+{
+    return s_ca_addr;
+}
+
+uint8_t ui_port_ble_conn_last_addr_type(void)
+{
+    return s_ca_addr_type;
+}
+
+uint32_t ui_port_ble_conn_last_timeout_ms(void)
+{
+    return s_ca_timeout_ms;
 }

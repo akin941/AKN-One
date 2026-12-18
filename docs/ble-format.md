@@ -214,3 +214,62 @@ failure shows an alert and resumes the scan. Device addresses/names and UUIDs ar
 screen only; console logs carry indices, handles, counts and the explicit read result, never
 device identity. The radio emulator image substitutes `akn_ble_gatt` with a fake port
 (connect → discovering → ready with two canned services, read returns `41 4b 4e`).
+
+## Connection flood (AKN-0024, ADR-0073)
+
+`components/akn_ble_attack/conn_flood_ctrl.c/h` is a pure controller (no ESP-IDF headers)
+that runs bounded lightweight connection attempts against **one explicitly selected owned
+device**:
+
+| Limit | Value |
+| --- | --- |
+| Target | one 6-byte address + address type `0..3`; all-zero address or type >3 refused |
+| Attempt interval | 500–3000 ms (clamped, zero refused) |
+| Connect timeout | 1000–5000 ms (clamped, zero refused) |
+| Run duration | 1000–60,000 ms (clamped to the same 60 s ceiling as advertising) |
+| Max attempts | 1–60 (clamped) |
+| Start rate | 8 starts per 60,000 ms window, 1,000 ms minimum restart gap |
+| Timeout grace | 1,000 ms past the attempt deadline before the controller cancels |
+
+State machine: `IDLE → CONFIRMED → RUNNING → STOPPED`; stop reasons `NONE`, `DONE`, `USER`,
+`TIMEOUT`, `ERROR`. The controller uses external `now_us`, invokes a connect-attempt callback
+(`addr, addr_type, timeout_ms`) and a cancel callback on stop/duration/timeout, consumes
+attempt results (`NONE`, `CONNECTED`, `FAILED`, `TIMEOUT`) via `conn_flood_ctrl_result()`,
+and keeps counters for attempts/connected/errors plus elapsed/remaining milliseconds.
+Attempts are scheduled `result + interval`; a successful connection counts as `connected`
+and the port immediately terminates the link so the next attempt can run. The controller
+owns the single-radio arbiter (`ble_radio_connect_begin/end`): passive scan and advertising
+are refused while a flood owns the radio, and `conn_flood_ctrl_scan_begin/end()` prevent a
+scan from starting during attempts. `stop()` cancels an active attempt through the stored
+callback and releases the arbiter; `reset()` clears history. Labels: modes
+`idle/confirmed/running/stopped`, stop reasons `none/done/user/timeout/error`, results
+`none/connected/failed/timeout`.
+
+### Port seam
+
+`components/akn_ble_gatt/port/ble_gatt_port.c` adds
+`akn_ble_gatt_port_conn_attempt(addr, addr_type, timeout_ms)`,
+`akn_ble_gatt_port_conn_cancel()` and `akn_ble_gatt_port_conn_status_copy()` (active flag,
+`result_seq`, result). The port validates the timeout bounds, ensures the NimBLE host is up,
+refuses (`AKN_ERR_BUSY`) while a GATT explorer connect is active, calls `ble_gap_connect`
+with the same connection parameters as the GATT client, discards a cancelled in-flight
+connect, classifies `BLE_HS_ETIMEOUT` as `TIMEOUT` (other failures `FAILED`), and terminates
+a successful link immediately so the attempt is lightweight. It uses only NimBLE calls
+already in the GATT port allowlist (`ble_gap_connect`, `ble_gap_conn_cancel`,
+`ble_gap_terminate`), so no radio-policy change was needed.
+
+### App flow
+
+`BLE: Scanner/Spam` → device detail → `RIGHT: conn flood` opens the setup screen for the
+selected scanner device: interval (500/1000/2000/3000 ms), timeout (1000/2000/3000/5000 ms),
+duration (5/10/30/60 s) and max attempts (5/10/20/60), with footer `owned device only` and
+`scan stops during flood`. A confirmation dialog names the target address + type and the
+selected bounds; on start the passive scan is stopped, the arbiter is taken and the running
+screen shows attempts/connected/errors, elapsed/remaining, interval/timeout,
+`scan off: conn owns radio` and `BACK stops now`. BACK stops immediately (cancels the active
+attempt), the stopped screen shows the final stop reason/counters, and BACK/exit returns to
+the scanner and resumes the passive scan. Long-BACK/app exit also cancels and leaves the
+radio clean. Console logs carry numeric fields and state labels only — never the address.
+Host tests: `test/host/test_ble_conn_flood.c` (policy/validation, cadence/counters,
+timeout/cancel/error paths, limits/stop, arbiter/cooldown/start rate) and
+`test/host/test_ui_ble.c` (setup/run/stop/done/exit; 240×240 narrow assertions).

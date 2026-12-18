@@ -5792,3 +5792,101 @@ DNSSEC bypass, stealth and IPv6 NDP stay explicitly out of scope.
 victim rejects the spoofed DNS response (for example DNSSEC/EDNS dependencies), DHCP pool
 recovery needs a resume/rate control, or DNS spoofing needs CNAME/AAAA or return-path
 forwarding (new ADR).
+
+## ADR-0073 — BLE connection flood + probe/beacon variants
+
+**Status:** accepted (AKN-0024 AC 1–3, V1.1). Builds on ADR-0069's BLE port/adv-policy
+bounds and ADR-0015/AKN-0007's flood policy.
+
+**Context.** AKN-0024 (rescoped, ADR-0074) adds two radio-lite extensions: BLE connection
+flood against one explicitly owned device (bounded interval/timeout/duration/attempts,
+stop cancels the active connection, no passive scan during attempts, logs without addresses)
+and extra probe/beacon patterns within the existing AKN-0007 policy (hidden SSID, 32-byte
+and UTF-8 SSIDs, RSN-IE look, mixed probe request). Both need pure host-testable cores, thin
+ports, honest UI labels and no new radio-policy exceptions if avoidable.
+
+**Decision.**
+1. **BLE connection flood core.** New pure `components/akn_ble_attack/conn_flood_ctrl.c/h`
+   with its own `ble_radio_arbiter_t`: one explicit target address + type (0–3), interval
+   500–3000 ms, connect timeout 1000–5000 ms, duration 1–60 s, max attempts 60, external
+   `now_us`, connect-attempt and cancel callbacks, attempt result callback. State machine
+   `IDLE → CONFIRMED → RUNNING → STOPPED` with stop reason `DONE/USER/TIMEOUT/ERROR`;
+   counters for attempts/connected/errors/elapsed/remaining; start rate limit 8 starts per
+   60 s, 1 s restart gap, 1 s timeout grace; stop cancels the active attempt via the stored
+   cancel callback and releases the arbiter; `scan_begin/scan_end` helpers guarantee no
+   passive scan concurrently with attempts (arbiter reports BUSY otherwise).
+2. **GATT port seam.** `components/akn_ble_gatt/port/ble_gatt_port.c` (already the only
+   BLE GATT NimBLE caller) implements `akn_ble_gatt_port_conn_attempt`, `conn_cancel` and
+   `conn_status_copy`: validates timeout bounds, ensures host, rejects overlap with a GATT
+   connect, uses the existing `ble_gap_connect` parameters, discards a cancelled in-flight
+   connect, classifies `BLE_HS_ETIMEOUT` as TIMEOUT else FAILED, and immediately terminates
+   a successful lightweight link. No new NimBLE call is introduced, so
+   `scripts/check_radio_policy.py`'s GATT allowlist is unchanged.
+3. **BLE app.** `apps/app_ble` detail screen adds `RIGHT: conn flood`; the setup screen edits
+   interval/timeout/duration/attempts for the selected scanner device, shows the footer
+   `owned device only` and `scan stops during flood`, a confirmation dialog names the target
+   and parameters, the running screen shows counters/elapsed/remaining with `BACK stops now`
+   and stops on BACK/exit (cancelling the active connection and resuming scan). Console logs
+   carry numeric fields and state only — no address.
+4. **Probe/beacon variants.** `akn_wifi_attack` adds pure `dot11_ie_append` and builders in
+   `dot11_mgmt.c` for hidden-SSID beacon (empty SSID IE), 32-byte full-length and UTF-8
+   SSIDs, an RSN-IE "look" beacon advertising WPA2-PSK-CCMP or WPA3-SAE AKM (IE only, no
+   crypto, capability ESS|PRIVACY, honest label `RSN IE look only` / `open/no encryption`)
+   and a mixed probe request (SSID list + wildcard, supported/extended rates and DS IE).
+   `flood_ctrl` adds presets `BEACON_RSN_LOOK`, `BEACON_HIDDEN`, `BEACON_UTF8`, `PROBE_MIX`
+   under the unchanged 10–1000 ms rate, ≤60 s duration and channel-hop limits with a
+   `frame_index` cycling the built-in SSIDs/variants. `apps/app_wifi_beacon` lists all 8
+   modes with per-mode confirm text.
+5. **Tests and emulator.** Host suites: new `test_ble_conn_flood` (5 tests), added
+   `dot11_mgmt`/`flood_ctrl` byte vectors, `test_ui_ble` conn-flood flow and
+   `test_ui_wifi_beacon` variants (177/177). The radio image's `akn_ble_gatt` fake seam
+   implements conn attempt/cancel/status; `test/emu/radio/v11-ble-conn-flood.toml` and
+   `v11-beacon-variants.toml` were written and harness-validated but not executed here. The
+   radio image has no `akn_wifi_attack` fake substitution (only the streaming Wi-Fi receive
+   transport is faked), so the beacon scenario compiles the real component and is
+   integration-only; over-the-air verification stays HIL-36/37.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Separate BLE flood port/component with new NimBLE calls | The existing `akn_ble_gatt` port already owns the GATT NimBLE allowlist; adding the lightweight attempt there avoids a new radio-policy exception. |
+| Allow passive scan during connection attempts | Single BLE radio cannot scan while connecting; arbiter ownership keeps the state machine deterministic and avoids controller conflicts. |
+| Real WPA2/WPA3 crypto in the variant frames | Out of scope (honest `IE look only`); key-material identifiers are forbidden in frame builders by the radio policy. |
+| Fake a `wifi_attack` emulator port | Would require a new eighth radio substitution and duplicate the real pure code; the radio image compiles the real component, so the scenario is integration-only. |
+| Log the target address for debugging | SECURITY_SCOPE §2; UI tests assert no address reaches the console. |
+
+**Consequences.** AKN-0024's cores, ports, apps and tests are host-verified (177/177,
+firmware + kit + emu-radio builds, `scripts/check.sh` 30/30); no radio allowlist or layer
+change. WPS was split into AKN-0027 (pure PIN core) and AKN-0028 (on-air port) by ADR-0074.
+Real BLE peer behaviour, controller timing at the 500 ms/1 s bounds and phone-visible beacon
+variants remain HIL-36/37 (not run); the emulator scenarios were not executed here.
+
+**Revisit trigger.** HIL-36 shows the controller cannot complete/terminate attempts cleanly
+or needs different `ble_gap_connect` parameters, interval/timeout bounds prove too tight or
+too loose, a BLE GATT connect conflicts with the lightweight attempt in a new path, or a
+phone rejects the RSN-look/hidden/UTF-8 frames differently from expectations.
+
+## ADR-0074 — Split WPS out of AKN-0024 into AKN-0027 (PIN core) and AKN-0028 (on-air port)
+
+**Status:** accepted (scope decision, V1.1).
+
+**Context.** AKN-0024 originally bundled WPS PIN brute force with BLE connection flood and
+probe/beacon variants. WPS needs a WSC/EAPOL-WSC codec, PIN checksum/iterator, lockout
+backoff and an 802.11 auth/assoc + EAPOL exchange port — a much larger, security-sensitive
+body of work than the other two items, and it cannot be honestly verified to the same depth
+in the same step. The rescope removes WPS from AKN-0024 and tracks it as two PLANNED V1.1
+tasks.
+
+**Decision.**
+1. **AKN-0024** is redefined as "BLE connection flood + probe/beacon variants"; the WPS AC
+   and WPS files are removed; its status records the split.
+2. **AKN-0027 — WPS PIN core** is PLANNED: pure WSC/EAPOL-WSC M1–M8 codec, PIN checksum,
+   split PIN iterator and lockout backoff with host vectors.
+3. **AKN-0028 — WPS on-air port** is PLANNED: auth/association + EAPOL-WSC M1–M8 exchange
+   over raw 802.11 on top of AKN-0022/AKN-0027, bounded/confirmed/stoppable, HIL required.
+4. No WPS code, calls, allowlist entries or UI are added by AKN-0024.
+
+**Consequences.** WPS is not available in V1/V1.1 builds until AKN-0027/0028 are scheduled;
+SECURITY_SCOPE and the user guide keep it out of scope. AKN-0024 stays bounded and
+host-verifiable; the WPS radio/port work gets its own ADR when implemented.

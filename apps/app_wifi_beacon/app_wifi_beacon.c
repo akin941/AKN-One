@@ -57,10 +57,9 @@ typedef enum {
 } setup_row_t;
 
 static const flood_mode_t k_modes[] = {
-    FLOOD_MODE_BEACON_FIXED,
-    FLOOD_MODE_BEACON_RANDOM,
-    FLOOD_MODE_PROBE_WILDCARD,
-    FLOOD_MODE_PROBE_LIST,
+    FLOOD_MODE_BEACON_FIXED,     FLOOD_MODE_BEACON_RANDOM, FLOOD_MODE_PROBE_WILDCARD,
+    FLOOD_MODE_PROBE_LIST,       FLOOD_MODE_BEACON_RSN_LOOK, FLOOD_MODE_BEACON_HIDDEN,
+    FLOOD_MODE_BEACON_UTF8,      FLOOD_MODE_PROBE_MIX,
 };
 
 /* Bounded preset SSID table; the SSIDs row selects a prefix of 2, 4 or 6. */
@@ -161,7 +160,15 @@ static flood_mode_t mode_value(void)
 static bool mode_is_list(void)
 {
     flood_mode_t m = mode_value();
-    return m == FLOOD_MODE_BEACON_FIXED || m == FLOOD_MODE_PROBE_LIST;
+    return m == FLOOD_MODE_BEACON_FIXED || m == FLOOD_MODE_PROBE_LIST ||
+           m == FLOOD_MODE_PROBE_MIX;
+}
+
+static bool mode_is_beacon(flood_mode_t m)
+{
+    return m == FLOOD_MODE_BEACON_FIXED || m == FLOOD_MODE_BEACON_RANDOM ||
+           m == FLOOD_MODE_BEACON_RSN_LOOK || m == FLOOD_MODE_BEACON_HIDDEN ||
+           m == FLOOD_MODE_BEACON_UTF8;
 }
 
 static const char *mode_label(void)
@@ -175,6 +182,14 @@ static const char *mode_label(void)
             return "Probe wildcard";
         case FLOOD_MODE_PROBE_LIST:
             return "Probe list";
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+            return "Beacon RSN look";
+        case FLOOD_MODE_BEACON_HIDDEN:
+            return "Beacon hidden";
+        case FLOOD_MODE_BEACON_UTF8:
+            return "Beacon UTF8";
+        case FLOOD_MODE_PROBE_MIX:
+            return "Probe mix";
     }
     return "?";
 }
@@ -190,6 +205,14 @@ static const char *mode_run_label(flood_mode_t m)
             return "PROBE WILDCARD";
         case FLOOD_MODE_PROBE_LIST:
             return "PROBE LIST";
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+            return "BEACON RSN LOOK";
+        case FLOOD_MODE_BEACON_HIDDEN:
+            return "BEACON HIDDEN";
+        case FLOOD_MODE_BEACON_UTF8:
+            return "BEACON UTF8";
+        case FLOOD_MODE_PROBE_MIX:
+            return "PROBE MIX";
     }
     return "?";
 }
@@ -232,6 +255,18 @@ static void ssid_class_text(const flood_cfg_t *cfg, char *out, size_t n)
             return;
         case FLOOD_MODE_PROBE_LIST:
             (void)snprintf(out, n, "SSID list x%u", (unsigned)cfg->ssid_count);
+            return;
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+            (void)snprintf(out, n, "SSID RSN look");
+            return;
+        case FLOOD_MODE_BEACON_HIDDEN:
+            (void)snprintf(out, n, "SSID hidden");
+            return;
+        case FLOOD_MODE_BEACON_UTF8:
+            (void)snprintf(out, n, "SSID UTF8 x2");
+            return;
+        case FLOOD_MODE_PROBE_MIX:
+            (void)snprintf(out, n, "SSID mix x%u", (unsigned)cfg->ssid_count);
             return;
     }
     (void)snprintf(out, n, "?");
@@ -504,7 +539,7 @@ static void ask_start(void)
     }
     s_pending_cfg = cfg;
 
-    bool beacon = cfg.mode == FLOOD_MODE_BEACON_FIXED || cfg.mode == FLOOD_MODE_BEACON_RANDOM;
+    bool beacon = mode_is_beacon(cfg.mode);
     char title[32];
     (void)snprintf(title, sizeof title, "Start %s?", beacon ? "beacon" : "probe");
 
@@ -524,6 +559,19 @@ static void ask_start(void)
             (void)snprintf(line_mode, sizeof line_mode, "Probe SSID list x%u",
                            (unsigned)cfg.ssid_count);
             break;
+        case FLOOD_MODE_BEACON_RSN_LOOK:
+            (void)snprintf(line_mode, sizeof line_mode, "Beacon RSN look");
+            break;
+        case FLOOD_MODE_BEACON_HIDDEN:
+            (void)snprintf(line_mode, sizeof line_mode, "Beacon hidden SSID");
+            break;
+        case FLOOD_MODE_BEACON_UTF8:
+            (void)snprintf(line_mode, sizeof line_mode, "Beacon UTF8 SSID x2");
+            break;
+        case FLOOD_MODE_PROBE_MIX:
+            (void)snprintf(line_mode, sizeof line_mode, "Probe mix x%u",
+                           (unsigned)cfg.ssid_count);
+            break;
     }
     char line_ch[32];
     if (cfg.channel_count <= 1u) {
@@ -533,10 +581,11 @@ static void ask_start(void)
         hop_text(&cfg, hop, sizeof hop);
         (void)snprintf(line_ch, sizeof line_ch, "ch=%s", hop);
     }
+    const char *h1 = cfg.mode == FLOOD_MODE_BEACON_RSN_LOOK ? "RSN IE look only" : HONEST_LINE1;
+    const char *h2 = cfg.mode == FLOOD_MODE_BEACON_RSN_LOOK ? "open/no encryption" : HONEST_LINE2;
     char msg[160];
     (void)snprintf(msg, sizeof msg, "%s\n%s\nrate=%ums dur=%us\n%s\n%s", line_mode, line_ch,
-                   (unsigned)cfg.interval_ms, (unsigned)(cfg.duration_ms / 1000u), HONEST_LINE1,
-                   HONEST_LINE2);
+                   (unsigned)cfg.interval_ms, (unsigned)(cfg.duration_ms / 1000u), h1, h2);
     AKN_LOGI("beacon", "confirm mode=%s ch=%s rate=%u duration=%u ssids=%u",
              flood_mode_str(cfg.mode), line_ch, (unsigned)cfg.interval_ms,
              (unsigned)cfg.duration_ms, (unsigned)cfg.ssid_count);

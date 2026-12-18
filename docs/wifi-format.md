@@ -211,3 +211,39 @@ WPA*02*MIC*MAC_AP*MAC_STA*ESSID*NONCE_AP*EAPOL*MESSAGEPAIR
   states the single-radio limit (capture/trigger and AP mode are not simultaneous) and the
   trigger mode wraps the bounded AKN-0006 deauth policy. Real WPA2 capture and PC hashcat /
   pcap verification remain the HIL gate.
+
+## Beacon/probe variant IEs (AKN-0024, ADR-0073)
+
+`components/akn_wifi_attack/dot11_mgmt.c` adds pure, bounds-checked variant builders behind
+the same 24-byte 802.11 header / 12-byte beacon fixed fields used by the AKN-0007 builders
+(`test/host/test_dot11_mgmt.c` byte vectors):
+
+* **IE helper** — `dot11_ie_append(out, off, cap, id, data, len)` appends `[id][len][data]`
+  and returns the new offset, or `0` on bad args/overflow (`len > 255` refused).
+* **Hidden SSID beacon** — `dot11_beacon_build_hidden()` emits the SSID IE with length 0
+  (`00 00`) while keeping the normal supported-rates/DS IEs and capability field.
+* **Full 32-byte and UTF-8 SSIDs** — the secure/UTF-8 paths accept an arbitrary byte string
+  up to 32 octets (full length is not truncated). Built-in presets are `AKN-TEST-Ü`
+  (`41 4b 4e 2d 54 45 53 54 2d C3 9C`, 11 bytes) and `AKN-📡`
+  (`41 4b 4e 2d F0 9F 93 A1`, 8 bytes), cycled by `frame_index % 2`; frames carry the raw
+  bytes in the SSID IE (the IE length counts bytes, not characters).
+* **RSN-IE look beacon** — `dot11_beacon_build_rsn_look()` sets the capability field to
+  `ESS | PRIVACY` (`0x0011`) and appends the 20-byte RSN IE (`30 14`):
+  version `01 00`, group cipher CCMP `00 0F AC 04`, pairwise count 1 + CCMP `00 0F AC 04`,
+  AKM count 1 + either PSK `00 0F AC 02` (WPA2-PSK look) or SAE `00 0F AC 08` (WPA3-SAE
+  look), RSN capabilities `00 00`. No key, PMK, MIC or handshake material is built or sent;
+  the app labels this mode `RSN IE look only` / `open/no encryption`. `FLOOD_MODE_BEACON_RSN_LOOK`
+  alternates the two AKM looks by `frame_index & 1` with the built-in SSID `AKN-RSN`.
+* **Mixed probe request** — `dot11_probe_build_mixed()` takes up to the configured SSID list
+  and emits, by `variant % (count + 1)`, either one listed SSID IE or the wildcard SSID IE
+  (length 0) when the remainder equals `count`; the IE set is SSID, Supported Rates,
+  Extended Supported Rates (`32 04 0C 12 18 24`) and DS channel, so its length/IE layout
+  differs from `dot11_probe_build()`.
+
+`flood_ctrl` exposes these as `FLOOD_MODE_BEACON_RSN_LOOK`, `FLOOD_MODE_BEACON_HIDDEN`,
+`FLOOD_MODE_BEACON_UTF8` and `FLOOD_MODE_PROBE_MIX` with the unchanged rate (10–1000 ms),
+duration (≤60 s) and channel/hop limits; `frame_index` advances after each successful TX so
+the presets rotate deterministically. `WiFi: Beacon/Probe` lists all 8 modes; the RSN-look
+confirmation replaces the frame-level lines with `RSN IE look only` and `open/no encryption`.
+Host vectors live in `test/host/test_dot11_mgmt.c`, `test/host/test_flood_ctrl.c` and
+`test/host/test_ui_wifi_beacon.c`.

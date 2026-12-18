@@ -81,3 +81,40 @@ void akn_ble_gatt_port_status_copy(akn_gatt_port_status_t *out);
  * out is NULL or discovery is not complete.
  */
 bool akn_ble_gatt_port_model_copy(akn_gatt_model_t *out);
+
+/* ---- Connection-flood attempt seam (AKN-0024, ADR-0073) ------------------ */
+
+#define AKN_GATT_CONN_ATTEMPT_MIN_TIMEOUT_MS 1000u
+#define AKN_GATT_CONN_ATTEMPT_MAX_TIMEOUT_MS 5000u
+
+typedef enum {
+    AKN_GATT_CONN_RESULT_NONE = 0,
+    AKN_GATT_CONN_RESULT_CONNECTED, /* link came up, then the port dropped it at once */
+    AKN_GATT_CONN_RESULT_FAILED,
+    AKN_GATT_CONN_RESULT_TIMEOUT,
+} akn_gatt_conn_result_t;
+
+typedef struct {
+    bool active;
+    uint32_t result_seq; /* incremented on every completed (ok or failed) attempt */
+    akn_gatt_conn_result_t result;
+} akn_gatt_conn_status_t;
+
+/*
+ * Start one lightweight connection attempt to addr[6]/addr_type with
+ * timeout_ms (1000..5000). Unlike akn_ble_gatt_port_connect() this performs
+ * no service discovery: when the link completes the port immediately
+ * terminates it and reports AKN_GATT_CONN_RESULT_CONNECTED; a failed or timed
+ * out attempt reports FAILED/TIMEOUT. AKN_OK once started; AKN_ERR_INVALID_ARG
+ * for bad input; AKN_ERR_BUSY while a GATT connection or another attempt is
+ * active; AKN_ERR_STATE when the host cannot synchronise; AKN_ERR_IO when the
+ * stack rejects the request.
+ */
+akn_err_t akn_ble_gatt_port_conn_attempt(const uint8_t addr[6], uint8_t addr_type,
+                                         uint32_t timeout_ms);
+
+/* Cancel the active connection attempt or terminate its short-lived link. */
+void akn_ble_gatt_port_conn_cancel(void);
+
+/* Consistent snapshot of the connection-attempt state/result (NULL ignored). */
+void akn_ble_gatt_port_conn_status_copy(akn_gatt_conn_status_t *out);

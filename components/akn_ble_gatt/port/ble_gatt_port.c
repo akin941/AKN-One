@@ -49,6 +49,14 @@ static akn_gatt_port_state_t s_state;   /* under s_mux */
 static akn_gatt_port_reason_t s_reason; /* under s_mux */
 static uint16_t s_conn_handle;          /* under s_mux */
 static bool s_cancel_req;               /* under s_mux: user cancel requested */
+/* Connection-flood attempt seam (AKN-0024, ADR-0073). */
+static bool s_ca_connecting;            /* under s_mux: ble_gap_connect in flight */
+static bool s_ca_discard;               /* under s_mux: cancelled connect, discard event */
+static bool s_ca_active;                /* under s_mux: attempt owns the connection slot */
+static bool s_ca_link_up;               /* under s_mux: link came up, terminate pending */
+static uint16_t s_ca_handle;            /* under s_mux */
+static uint32_t s_ca_seq;               /* under s_mux */
+static akn_gatt_conn_result_t s_ca_result; /* under s_mux */
 static bool s_read_pending;             /* under s_mux */
 static uint32_t s_read_seq;             /* under s_mux */
 static bool s_read_ok;                  /* under s_mux */
@@ -80,6 +88,18 @@ static void on_reset(int reason)
         s_state == AKN_GATT_PORT_READY) {
         s_state = AKN_GATT_PORT_DISCONNECTED;
         s_reason = AKN_GATT_PORT_REASON_ERROR;
+    }
+    if (s_ca_active) {
+        s_ca_connecting = false;
+        s_ca_discard = false;
+        s_ca_active = false;
+        s_ca_link_up = false;
+        s_ca_handle = 0u;
+        s_ca_result = AKN_GATT_CONN_RESULT_FAILED;
+        s_ca_seq++;
+    } else if (s_ca_connecting) {
+        s_ca_connecting = false;
+        s_ca_discard = false;
     }
     taskEXIT_CRITICAL(&s_mux);
 }
@@ -263,6 +283,45 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     (void)arg;
     if (event->type == BLE_GAP_EVENT_CONNECT) {
         uint16_t h = event->connect.conn_handle;
+        bool ca_attempt;
+        taskENTER_CRITICAL(&s_mux);
+        ca_attempt = s_ca_connecting;
+        taskEXIT_CRITICAL(&s_mux);
+        if (ca_attempt) {
+            bool ok = (event->connect.status == 0);
+            taskENTER_CRITICAL(&s_mux);
+            bool discard = s_ca_discard;
+            s_ca_discard = false;
+            s_ca_connecting = false;
+            s_ca_active = false;
+            if (discard) {
+                s_ca_link_up = false;
+                s_ca_handle = 0u;
+                taskEXIT_CRITICAL(&s_mux);
+                if (ok) {
+                    (void)ble_gap_terminate(h, BLE_ERR_REM_USER_CONN_TERM);
+                }
+                return 0;
+            }
+            if (ok) {
+                s_ca_result = AKN_GATT_CONN_RESULT_CONNECTED;
+                s_ca_link_up = true;
+                s_ca_handle = h;
+            } else {
+                s_ca_result = (event->connect.status == BLE_HS_ETIMEOUT)
+                                  ? AKN_GATT_CONN_RESULT_TIMEOUT
+                                  : AKN_GATT_CONN_RESULT_FAILED;
+                s_ca_link_up = false;
+                s_ca_handle = 0u;
+            }
+            s_ca_seq++;
+            taskEXIT_CRITICAL(&s_mux);
+            if (ok) {
+                /* Flood semantics: a link is established, then dropped at once. */
+                (void)ble_gap_terminate(h, BLE_ERR_REM_USER_CONN_TERM);
+            }
+            return 0;
+        }
         if (event->connect.status == 0) {
             bool connect_expected;
             taskENTER_CRITICAL(&s_mux);
@@ -296,6 +355,18 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         return 0;
     }
     if (event->type == BLE_GAP_EVENT_DISCONNECT) {
+        bool ca_link;
+        taskENTER_CRITICAL(&s_mux);
+        ca_link = (s_ca_handle != 0u &&
+                   event->disconnect.conn.conn_handle == s_ca_handle);
+        if (ca_link) {
+            s_ca_handle = 0u;
+            s_ca_link_up = false;
+        }
+        taskEXIT_CRITICAL(&s_mux);
+        if (ca_link) {
+            return 0; /* our immediate flood disconnect; not a GATT flow change */
+        }
         taskENTER_CRITICAL(&s_mux);
         s_conn_handle = 0u;
         s_read_pending = false;
@@ -321,7 +392,8 @@ akn_err_t akn_ble_gatt_port_connect(const uint8_t addr[6], uint8_t addr_type)
     }
     taskENTER_CRITICAL(&s_mux);
     bool active = (s_state == AKN_GATT_PORT_CONNECTING ||
-                   s_state == AKN_GATT_PORT_DISCOVERING || s_state == AKN_GATT_PORT_READY);
+                   s_state == AKN_GATT_PORT_DISCOVERING || s_state == AKN_GATT_PORT_READY ||
+                   s_ca_active);
     if (active) {
         taskEXIT_CRITICAL(&s_mux);
         return AKN_ERR_BUSY;
@@ -467,4 +539,117 @@ bool akn_ble_gatt_port_model_copy(akn_gatt_model_t *out)
     }
     taskEXIT_CRITICAL(&s_mux);
     return ready;
+}
+
+akn_err_t akn_ble_gatt_port_conn_attempt(const uint8_t addr[6], uint8_t addr_type,
+                                         uint32_t timeout_ms)
+{
+    if (addr == NULL || timeout_ms < AKN_GATT_CONN_ATTEMPT_MIN_TIMEOUT_MS ||
+        timeout_ms > AKN_GATT_CONN_ATTEMPT_MAX_TIMEOUT_MS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!ensure_host()) {
+        return AKN_ERR_STATE;
+    }
+    taskENTER_CRITICAL(&s_mux);
+    bool active = (s_state == AKN_GATT_PORT_CONNECTING ||
+                   s_state == AKN_GATT_PORT_DISCOVERING || s_state == AKN_GATT_PORT_READY ||
+                   s_ca_active);
+    if (active) {
+        taskEXIT_CRITICAL(&s_mux);
+        return AKN_ERR_BUSY;
+    }
+    s_ca_connecting = true;
+    s_ca_discard = false;
+    s_ca_active = true;
+    s_ca_link_up = false;
+    s_ca_handle = 0u;
+    s_ca_result = AKN_GATT_CONN_RESULT_NONE;
+    taskEXIT_CRITICAL(&s_mux);
+
+    uint8_t own_addr_type = 0u;
+    int rc = ble_hs_id_infer_auto(0, &own_addr_type);
+    if (rc != 0) {
+        taskENTER_CRITICAL(&s_mux);
+        s_ca_connecting = false;
+        s_ca_active = false;
+        taskEXIT_CRITICAL(&s_mux);
+        return AKN_ERR_IO;
+    }
+
+    ble_addr_t peer;
+    memset(&peer, 0, sizeof peer);
+    peer.type = addr_type;
+    memcpy(peer.val, addr, 6);
+
+    struct ble_gap_conn_params params;
+    memset(&params, 0, sizeof params);
+    params.scan_itvl = 0x0010;
+    params.scan_window = 0x0010;
+    params.itvl_min = BLE_GAP_INITIAL_CONN_ITVL_MIN;
+    params.itvl_max = BLE_GAP_INITIAL_CONN_ITVL_MAX;
+    params.latency = 0;
+    params.supervision_timeout = 0x0100;
+    params.min_ce_len = 0x0010;
+    params.max_ce_len = 0x0300;
+
+    rc = ble_gap_connect(own_addr_type, &peer, (int32_t)timeout_ms, &params, gap_event, NULL);
+    if (rc != 0) {
+        taskENTER_CRITICAL(&s_mux);
+        s_ca_connecting = false;
+        s_ca_active = false;
+        s_ca_link_up = false;
+        s_ca_handle = 0u;
+        taskEXIT_CRITICAL(&s_mux);
+        if (rc == BLE_HS_EALREADY || rc == BLE_HS_EBUSY) {
+            return AKN_ERR_BUSY;
+        }
+        return AKN_ERR_IO;
+    }
+    return AKN_OK;
+}
+
+void akn_ble_gatt_port_conn_cancel(void)
+{
+    bool was_connecting;
+    bool was_link;
+    uint16_t handle;
+    taskENTER_CRITICAL(&s_mux);
+    was_connecting = s_ca_connecting;
+    was_link = s_ca_link_up;
+    handle = s_ca_handle;
+    bool any = s_ca_connecting || s_ca_active || s_ca_link_up;
+    if (s_ca_connecting || s_ca_active || s_ca_link_up) {
+        if (s_ca_connecting) {
+            s_ca_discard = true; /* route the cancelled connect event to ignore */
+        } else {
+            s_ca_connecting = false;
+        }
+        s_ca_active = false;
+        s_ca_link_up = false;
+        s_ca_handle = 0u;
+    }
+    taskEXIT_CRITICAL(&s_mux);
+    if (!any) {
+        return;
+    }
+    if (was_connecting) {
+        (void)ble_gap_conn_cancel();
+    }
+    if (was_link && handle != 0u) {
+        (void)ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+    }
+}
+
+void akn_ble_gatt_port_conn_status_copy(akn_gatt_conn_status_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    taskENTER_CRITICAL(&s_mux);
+    out->active = s_ca_active;
+    out->result_seq = s_ca_seq;
+    out->result = s_ca_result;
+    taskEXIT_CRITICAL(&s_mux);
 }

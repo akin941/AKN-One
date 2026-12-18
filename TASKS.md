@@ -440,18 +440,44 @@ docs, `DECISIONS.md`, `TASKS.md`.
 **Tests.** HOST · HIL.
 **Out of scope.** Rogue DHCP server, DNSSEC bypass.
 
-### AKN-0024 — WPS PIN brute force + BLE connection flood + probe/beacon variants
+### AKN-0024 — BLE connection flood + probe/beacon variants
 
-**Status.** PLANNED
-**Goal.** Add remaining V1.1 extensions: WPS PIN flow with backoff, BLE connection flood and extra probe/beacon patterns.
-**Files.** `wifi_attack` WPS core/port and variants; `ble` connection-attempt port; app UIs; host tests; HIL checklist; ADRs.
+**Status.** HOST_VERIFIED (HIL not run) — WPS moved to AKN-0027/AKN-0028 (ADR-0074). `components/akn_ble_attack` adds pure `conn_flood_ctrl.c/h`: one explicit owned target address/type (0–3), interval 500–3000 ms, connect timeout 1000–5000 ms, duration 1–60 s, max attempts 60, state machine IDLE→CONFIRMED→RUNNING→STOPPED (done/user/timeout/error), external `now_us`, attempt result callback, counters (attempts/connected/errors/elapsed/remaining), arbiter ownership (no passive scan/adv during attempts), 8 starts per 60 s window, 1 s restart gap, 1 s timeout grace, cancel of the active connection on stop and `scan_begin/scan_end` helpers. `components/akn_ble_gatt` adds `akn_ble_gatt_port_conn_attempt/cancel/status_copy` in the existing NimBLE port (`ble_gap_connect/terminate/conn_cancel` already in the GATT allowlist; no new radio calls or allowlist change); it is mutually exclusive with the GATT connect and terminates a successful lightweight link immediately. `apps/app_ble` detail screen adds `RIGHT: conn flood` → setup (target from scanner device, interval/timeout/duration/attempts, footer `owned device only`, `scan stops during flood`) → confirmation → running screen (counters, elapsed/remaining, `BACK stops now`) → stopped; BACK/exit cancels the connection and resumes scan; logs contain no device address. `akn_wifi_attack` adds `dot11_ie_append` plus pure builders for hidden beacon (SSID IE length 0), full 32-byte/UTF-8 SSIDs, RSN-IE look beacon (WPA2-PSK-CCMP or WPA3-SAE AKM look; IE only, open/no encryption) and mixed probe request (SSID list + wildcard, supported/extended rates and DS IEs); `flood_ctrl` adds `BEACON_RSN_LOOK`, `BEACON_HIDDEN`, `BEACON_UTF8`, `PROBE_MIX` within the existing rate/duration/channel-hop policy; `apps/app_wifi_beacon` lists all 8 modes with honest confirm labels (`RSN IE look only`/`open/no encryption`). Host tests: `test_ble_conn_flood` (5 tests), added `dot11_mgmt`/`flood_ctrl` vectors, `test_ui_ble` conn-flood setup/run/stop/done/exit, `test_ui_wifi_beacon` variant labels/run. Radio-image fake GATT seam implements the conn-attempt calls; new `test/emu/radio/v11-ble-conn-flood.toml` and `test/emu/radio/v11-beacon-variants.toml` written (not run here; the radio image has no `akn_wifi_attack` fake substitution, so the real component runs). Docs: `ble-format.md`, `wifi-format.md`, SECURITY_SCOPE §3.1/§3.3, V1_PLAN, V1_USER_GUIDE, VALIDATION, README, ARCHITECTURE §10, HIL-36/37, ADR-0073/0074. Verified: host 177/177, firmware + kit + emu-radio builds, `scripts/check.sh` 30/30. NOT run: HIL-36/37 (real BLE peer and phone-visible beacon variants) and the emulator scenarios. ADR-0073, ADR-0074.
+**Goal.** Add remaining V1.1 radio-lite extensions: bounded BLE connection flood to one owned device and extra probe/beacon patterns within the AKN-0007 policy (WPS split out, §AKN-0027/0028).
+**Files.** `ble_attack` connection-flood core; `ble_gatt` conn-attempt port; `wifi_attack` variant builders/presets; app UIs; host tests; HIL checklist; ADRs.
 **Deps.** AKN-0005, AKN-0006, AKN-0011, AKN-0016.
 **AC.**
-1. WPS core builds M1–M8 messages, checks PIN checksum and iterates split PIN space with backoff; host vectors pass.
-2. BLE connection flood attempts bounded connections to an explicit owned device with rate limit and stop.
-3. Probe/beacon variant presets run within the same duration/stop policy as AKN-0007.
+1. BLE connection flood attempts bounded connections to an explicit owned device with rate limit and stop; no passive scan during attempts; BACK/exit cancels the active connection and leaves the radio clean.
+2. Probe/beacon variant presets (hidden SSID, full 32-byte and UTF-8 SSIDs, RSN-IE look WPA2/WPA3, mixed probe list/wildcard) run within the same duration/stop policy as AKN-0007; the RSN look is labelled as IE only, no encryption.
+3. Host tests cover both pure cores and both apps; logs contain no device address/SSID.
 **Tests.** HOST · HIL.
-**Out of scope.** Pixie Dust crypto; BLE sniffing.
+**Out of scope.** Pixie Dust crypto; BLE sniffing; WPS (AKN-0027/AKN-0028).
+
+### AKN-0027 — WPS PIN core (WSC/EAPOL-WSC codec, PIN checksum, split PIN iterator, lockout backoff)
+
+**Status.** PLANNED (split out of AKN-0024, ADR-0074)
+**Goal.** Build the pure host-testable WPS PIN brute-force core: WSC/EAPOL-WSC M1–M8 message codec, PIN checksum validation, split PIN-space iterator and lockout backoff.
+**Files.** `wifi_attack` pure WPS/WSC core; host test suite and byte vectors; ADR if the codec layout deviates.
+**Deps.** AKN-0005, AKN-0006.
+**AC.**
+1. WSC/EAPOL-WSC codec builds and parses M1–M8 messages (WSC IE attributes, EAPOL-Key framing) with bounds checks and host byte vectors.
+2. PIN checksum validation and split PIN iterator (first-half/last-digit split) cover the bounded candidate space deterministically; host tests pass.
+3. Lockout/backoff state machine handles AP lockout signals and time-based backoff with external `now_us`; stop/reset leaves a clean state; no key material in logs.
+**Tests.** HOST.
+**Out of scope.** On-air WPS port/driver (AKN-0028); Pixie Dust offline crypto; persistence of cracked PINs.
+
+### AKN-0028 — WPS on-air port (auth/assoc + EAPOL-WSC M1–M8 exchange over raw 802.11)
+
+**Status.** PLANNED (split out of AKN-0024, ADR-0074)
+**Goal.** Deliver WPS over the air on top of the raw-L2 attack port: 802.11 auth/association to one explicit authorized AP and the EAPOL-WSC M1–M8 exchange using the AKN-0027 core, bounded and stoppable.
+**Files.** `wifi_attack`/`net_attack` raw 802.11 port extension (or dedicated port) for auth/assoc + EAPOL-WSC TX/RX; app UI; host tests for framing; HIL checklist; ADR/radio policy if new calls are needed.
+**Deps.** AKN-0022, AKN-0027.
+**AC.**
+1. Port performs auth/assoc and exchanges EAPOL-WSC M1–M8 with one explicit authorized AP over raw 802.11; host tests cover frame construction/parsing.
+2. Bounded duration/attempts with explicit confirmation, stop and radio cleanup; lockout backoff from AKN-0027 is honored.
+3. Honest UI/result reporting (registered vs failed vs locked out); logs contain no PIN/key material.
+**Tests.** HOST · HIL.
+**Out of scope.** Pixie Dust offline crypto; attacks against APs not explicitly authorized in the UI; WPS registrar/AP mode.
 
 ---
 

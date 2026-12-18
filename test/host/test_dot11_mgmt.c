@@ -248,6 +248,198 @@ void test_probe_builder_wildcard_and_invalid(void)
     TEST_ASSERT_EQUAL_size_t(0u, dot11_probe_build(&k_src, NULL, 0u, 1u, NULL, 64u));
 }
 
+/* IE helper (AKN-0024): append [id][len][data], reject overflow/NULL. */
+void test_ie_append_and_bounds(void)
+{
+    uint8_t out[16];
+    static const uint8_t data[3] = {0xAAu, 0xBBu, 0xCCu};
+    TEST_ASSERT_EQUAL_size_t(5u, dot11_ie_append(out, 0u, sizeof out, 0x30u, data, 3u));
+    static const uint8_t want[5] = {0x30u, 0x03u, 0xAAu, 0xBBu, 0xCCu};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, out, sizeof want);
+    /* Second append starts at the returned offset. */
+    TEST_ASSERT_EQUAL_size_t(8u, dot11_ie_append(out, 5u, sizeof out, 0x03u, data, 1u));
+    TEST_ASSERT_EQUAL_UINT8(0x03u, out[5]);
+    TEST_ASSERT_EQUAL_UINT8(0x01u, out[6]);
+    TEST_ASSERT_EQUAL_UINT8(0xAAu, out[7]);
+    /* Zero length emits header only (no data dereference). */
+    TEST_ASSERT_EQUAL_size_t(2u, dot11_ie_append(out, 0u, sizeof out, 0x00u, NULL, 0u));
+    /* Bad arguments and overflow. */
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_ie_append(NULL, 0u, sizeof out, 0x00u, data, 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_ie_append(out, 0u, sizeof out, 0x00u, NULL, 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_ie_append(out, 0u, sizeof out, 0x00u, data, 15u));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_ie_append(out, SIZE_MAX, sizeof out, 0x00u, data, 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_ie_append(out, 15u, sizeof out, 0x00u, data, 1u));
+}
+
+/* Hidden beacon is a beacon with a zero-length SSID element. */
+void test_hidden_beacon_vector(void)
+{
+    uint8_t out[DOT11_BEACON_FRAME_MAX];
+    size_t n = dot11_beacon_build_hidden(&k_bssid, 6u, 100u, DOT11_CAP_ESS, 0u, out, sizeof out);
+    size_t expect = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u + 2u + DOT11_RATES_LEN + 3u;
+    TEST_ASSERT_EQUAL_size_t(expect, n);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, out[DOT11_OFF_FC]);
+    size_t p = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN;
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, out[p]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[p + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RATES, out[p + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_DS, out[p + 8u]);
+    TEST_ASSERT_EQUAL_UINT8(0x06u, out[p + 10u]);
+    /* Argument checks. */
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_hidden(NULL, 6u, 100u, DOT11_CAP_ESS, 0u, out,
+                                                           sizeof out));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_hidden(&k_bssid, 0u, 100u, DOT11_CAP_ESS, 0u,
+                                                           out, sizeof out));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_hidden(&k_bssid, 6u, 0u, DOT11_CAP_ESS, 0u,
+                                                           out, sizeof out));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_hidden(&k_bssid, 6u, 100u, DOT11_CAP_ESS, 0u,
+                                                           out, expect - 1u));
+}
+
+/* Full-length 32-octet and multi-byte UTF-8 SSID beacons use raw octets. */
+void test_full32_and_utf8_beacon_vectors(void)
+{
+    uint8_t out[DOT11_BEACON_FRAME_MAX];
+    uint8_t ssid32[DOT11_SSID_MAX];
+    for (size_t i = 0; i < sizeof ssid32; i++) {
+        ssid32[i] = (uint8_t)('a' + (i % 26u));
+    }
+    size_t n = dot11_beacon_build(&k_bssid, ssid32, DOT11_SSID_MAX, 11u, 100u, DOT11_CAP_ESS, 0u,
+                                  out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(DOT11_BEACON_FRAME_MAX, n);
+    size_t p = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN;
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, out[p]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_SSID_MAX, out[p + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(ssid32, &out[p + 2u], DOT11_SSID_MAX);
+    /* 33 octets is refused. */
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build(&k_bssid, ssid32, 33u, 11u, 100u,
+                                                    DOT11_CAP_ESS, 0u, out, sizeof out));
+
+    /* UTF-8 "AKN-TEST-Ü" (11 octets, C3 9C for Ü). */
+    static const uint8_t utf8[] = {'A', 'K', 'N', '-', 'T', 'E', 'S', 'T', '-', 0xC3u, 0x9Cu};
+    n = dot11_beacon_build(&k_bssid, utf8, sizeof utf8, 1u, 100u, DOT11_CAP_ESS, 0u, out,
+                           sizeof out);
+    TEST_ASSERT_EQUAL_size_t(DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u + sizeof utf8 + 2u +
+                                 DOT11_RATES_LEN + 3u,
+                             n);
+    p = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN;
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)sizeof utf8, out[p + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(utf8, &out[p + 2u], sizeof utf8);
+
+    /* Emoji takes four UTF-8 octets and stays raw bytes. */
+    static const uint8_t emoji[] = {'A', 'K', 'N', '-', 0xF0u, 0x9Fu, 0x93u, 0xA1u};
+    n = dot11_beacon_build(&k_bssid, emoji, sizeof emoji, 6u, 100u, DOT11_CAP_ESS, 0u, out,
+                           sizeof out);
+    TEST_ASSERT_EQUAL_size_t(DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u + sizeof emoji + 2u +
+                                 DOT11_RATES_LEN + 3u,
+                             n);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(emoji, &out[DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u],
+                                  sizeof emoji);
+}
+
+/* RSN-look beacon: exact IE bytes for WPA2-CCMP and WPA3-SAE appearances. */
+void test_rsn_look_beacon_vectors(void)
+{
+    uint8_t out[DOT11_RSN_FRAME_MAX];
+    const uint8_t ssid[] = "AKN-RSN";
+    const size_t ssid_len = sizeof ssid - 1u;
+    size_t n = dot11_beacon_build_rsn_look(&k_bssid, ssid, (uint8_t)ssid_len, 6u, 100u, 0u,
+                                           DOT11_RSN_LOOK_WPA2_CCMP, out, sizeof out);
+    size_t rsn_len = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + DOT11_IE_HDR_LEN +
+                     ssid_len + DOT11_IE_HDR_LEN + DOT11_RATES_LEN + DOT11_IE_HDR_LEN +
+                     DOT11_DS_LEN + DOT11_IE_HDR_LEN + DOT11_RSN_IE_LEN;
+    TEST_ASSERT_EQUAL_size_t(rsn_len, n);
+    TEST_ASSERT_EQUAL_UINT8(0x11u, out[34]); /* capability ESS|privacy (LE) */
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[35]);
+    size_t p = DOT11_HDR_LEN + DOT11_BEACON_FIXED_LEN + 2u + ssid_len + 2u +
+               DOT11_RATES_LEN + 3u;
+    static const uint8_t want_wpa2[DOT11_IE_HDR_LEN + DOT11_RSN_IE_LEN] = {
+        0x30u, 0x14u, 0x01u, 0x00u, 0x00u, 0x0Fu, 0xACu, 0x04u, 0x01u, 0x00u, 0x00u,
+        0x0Fu, 0xACu, 0x04u, 0x01u, 0x00u, 0x00u, 0x0Fu, 0xACu, 0x02u, 0x00u, 0x00u,
+    };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want_wpa2, &out[p], sizeof want_wpa2);
+
+    /* WPA3-SAE differs only in the AKM suite type byte (0x08). */
+    n = dot11_beacon_build_rsn_look(&k_bssid, ssid, (uint8_t)ssid_len, 6u, 100u, 1234u,
+                                    DOT11_RSN_LOOK_WPA3_SAE, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(rsn_len, n);
+    TEST_ASSERT_EQUAL_UINT8(0x08u, out[p + 2u + 17u]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[p + 2u + 19u]);
+
+    /* Bounds/arguments. */
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_rsn_look(&k_bssid, ssid, 3u, 6u, 100u, 0u,
+                                                             (dot11_rsn_look_t)9, out, sizeof out));
+    uint8_t tiny[75];
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_rsn_look(&k_bssid, ssid, 7u, 6u, 100u, 0u,
+                                                             DOT11_RSN_LOOK_WPA2_CCMP, tiny,
+                                                             sizeof tiny));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_beacon_build_rsn_look(NULL, ssid, 7u, 6u, 100u, 0u,
+                                                             DOT11_RSN_LOOK_WPA2_CCMP, out,
+                                                             sizeof out));
+}
+
+/* Mixed probe: SSID list with a wildcard slot and the extended-rates IE set. */
+void test_probe_mixed_vectors(void)
+{
+    dot11_ssid_t list[2];
+    memset(list, 0, sizeof list);
+    list[0].len = 1u;
+    list[0].data[0] = 'A';
+    list[1].len = 2u;
+    list[1].data[0] = 'B';
+    list[1].data[1] = 'C';
+    uint8_t out[DOT11_PROBE_MIX_FRAME_MAX];
+
+    size_t n = dot11_probe_build_mixed(&k_src, list, 2u, 0u, 6u, out, sizeof out);
+    size_t want_len = DOT11_HDR_LEN + 2u + 1u + 2u + DOT11_RATES_LEN + 2u +
+                      DOT11_EXT_RATES_LEN + 2u + DOT11_DS_LEN;
+    TEST_ASSERT_EQUAL_size_t(want_len, n);
+    static const uint8_t want0[42] = {
+        0x40, 0x00, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x00, 0x00,
+        0x00, 0x01, 'A',
+        0x01, 0x04, 0x82, 0x84, 0x8B, 0x96,
+        0x32, 0x04, 0x0C, 0x12, 0x18, 0x24,
+        0x03, 0x01, 0x06,
+    };
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want0, out, sizeof want0);
+
+    /* Variant 1 -> "BC", variant 2 -> wildcard (empty SSID), variant 3 -> "A" again. */
+    n = dot11_probe_build_mixed(&k_src, list, 2u, 1u, 11u, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(want_len + 1u, n);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x02u, out[DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY("BC", &out[DOT11_OFF_BODY + 2u], 2u);
+    TEST_ASSERT_EQUAL_UINT8(0x0Bu, out[n - 1u]);
+
+    n = dot11_probe_build_mixed(&k_src, list, 2u, 2u, 6u, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(41u, n);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_SSID, out[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RATES, out[DOT11_OFF_BODY + 2u]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_EXT_RATES, out[DOT11_OFF_BODY + 8u]);
+
+    n = dot11_probe_build_mixed(&k_src, list, 2u, 3u, 6u, out, sizeof out);
+    TEST_ASSERT_EQUAL_UINT8(0x01u, out[DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8('A', out[DOT11_OFF_BODY + 2u]);
+
+    /* Empty list is always the wildcard; bad args and overflow refused. */
+    n = dot11_probe_build_mixed(&k_src, NULL, 0u, 0u, 6u, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(41u, n);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, out[DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_probe_build_mixed(&k_src, NULL, 1u, 0u, 6u, out,
+                                                         sizeof out));
+    list[0].len = 33u;
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_probe_build_mixed(&k_src, list, 2u, 0u, 6u, out,
+                                                         sizeof out));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_probe_build_mixed(&k_src, list, 2u, 0u, 0u, out,
+                                                         sizeof out));
+    TEST_ASSERT_EQUAL_size_t(0u, dot11_probe_build_mixed(&k_src, list, 2u, 0u, 6u, out, 40u));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -264,5 +456,10 @@ int main(void)
     RUN_TEST(test_beacon_invalid_args);
     RUN_TEST(test_probe_builder_vector);
     RUN_TEST(test_probe_builder_wildcard_and_invalid);
+    RUN_TEST(test_ie_append_and_bounds);
+    RUN_TEST(test_hidden_beacon_vector);
+    RUN_TEST(test_full32_and_utf8_beacon_vectors);
+    RUN_TEST(test_rsn_look_beacon_vectors);
+    RUN_TEST(test_probe_mixed_vectors);
     return UNITY_END();
 }

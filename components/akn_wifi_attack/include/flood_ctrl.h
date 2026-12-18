@@ -60,6 +60,11 @@ typedef enum {
     FLOOD_MODE_BEACON_RANDOM,
     FLOOD_MODE_PROBE_WILDCARD,
     FLOOD_MODE_PROBE_LIST,
+    /* AKN-0024 variant presets (ADR-0073): same bounds and stop policy. */
+    FLOOD_MODE_BEACON_RSN_LOOK, /* RSN IE look only (WPA2 CCMP / WPA3 SAE alternating) */
+    FLOOD_MODE_BEACON_HIDDEN,   /* SSID length 0 */
+    FLOOD_MODE_BEACON_UTF8,     /* built-in multi-byte UTF-8 SSIDs */
+    FLOOD_MODE_PROBE_MIX,       /* SSID list + wildcard mix, extended-rates IE set */
 } flood_mode_t;
 
 typedef enum {
@@ -125,6 +130,7 @@ typedef struct {
     uint8_t channel_index;  /* index into cfg.channels */
     uint8_t current_channel; /* channel in use for the next frame */
     uint8_t ssid_index;     /* next SSID entry for the list modes */
+    uint32_t frame_index;   /* frames built so far (variant sequencing, AKN-0024) */
     bool channel_applied;   /* the first channel callback has succeeded */
 } flood_ctrl_t;
 
@@ -181,7 +187,8 @@ uint8_t flood_random_ssid(uint32_t *rng, uint8_t out[FLOOD_SSID_MAX]);
 
 /* Static labels, never NULL: "idle"/"confirmed"/"running"/"stopped",
  * "none"/"done"/"user"/"error"/"timeout", and the mode names
- * "beacon_fixed"/"beacon_random"/"probe_wildcard"/"probe_list". */
+ * "beacon_fixed"/"beacon_random"/"probe_wildcard"/"probe_list" plus the
+ * AKN-0024 variants "beacon_rsn_look"/"beacon_hidden"/"beacon_utf8"/"probe_mix". */
 const char *flood_state_str(flood_state_t state);
 const char *flood_stop_reason_str(flood_stop_reason_t reason);
 const char *flood_mode_str(flood_mode_t mode);

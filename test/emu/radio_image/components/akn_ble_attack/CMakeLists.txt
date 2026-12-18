@@ -8,6 +8,7 @@ idf_component_register(
         "../../../../../components/akn_ble_attack/adv_build.c"
         "../../../../../components/akn_ble_attack/adv_policy.c"
         "../../../../../components/akn_ble_attack/ble_spam_ctrl.c"
+        "../../../../../components/akn_ble_attack/conn_flood_ctrl.c"
     INCLUDE_DIRS
         "../../../../../components/akn_ble_attack/include"
     REQUIRES

@@ -28,6 +28,12 @@ static uint16_t s_read_handle;
 static uint8_t s_read_len;
 static uint8_t s_read_data[AKN_GATT_VALUE_MAX];
 
+/* Connection-flood attempt seam (AKN-0024, ADR-0073). */
+static bool s_ca_active;
+static unsigned s_ca_polls;
+static uint32_t s_ca_seq;
+static akn_gatt_conn_result_t s_ca_result;
+
 static void build_model(void)
 {
     akn_gatt_model_init(&s_model);
@@ -145,4 +151,51 @@ bool akn_ble_gatt_port_model_copy(akn_gatt_model_t *out)
     }
     *out = s_model;
     return true;
+}
+
+akn_err_t akn_ble_gatt_port_conn_attempt(const uint8_t addr[6], uint8_t addr_type,
+                                         uint32_t timeout_ms)
+{
+    if (addr == NULL || timeout_ms < AKN_GATT_CONN_ATTEMPT_MIN_TIMEOUT_MS ||
+        timeout_ms > AKN_GATT_CONN_ATTEMPT_MAX_TIMEOUT_MS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (s_ca_active) {
+        return AKN_ERR_BUSY;
+    }
+    s_ca_active = true;
+    s_ca_polls = 0u;
+    s_ca_result = AKN_GATT_CONN_RESULT_NONE;
+    printf("emu-ble-gatt: conn attempt type=%u timeout=%lu\n", (unsigned)addr_type,
+           (unsigned long)timeout_ms);
+    return AKN_OK;
+}
+
+void akn_ble_gatt_port_conn_cancel(void)
+{
+    if (s_ca_active) {
+        s_ca_active = false;
+        s_ca_result = AKN_GATT_CONN_RESULT_NONE;
+        printf("emu-ble-gatt: conn cancel\n");
+    }
+}
+
+void akn_ble_gatt_port_conn_status_copy(akn_gatt_conn_status_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    if (s_ca_active) {
+        s_ca_polls++;
+        if (s_ca_polls >= 1u) {
+            s_ca_active = false;
+            s_ca_result = AKN_GATT_CONN_RESULT_CONNECTED;
+            s_ca_seq++;
+            printf("emu-ble-gatt: conn result connected\n");
+        }
+    }
+    memset(out, 0, sizeof(*out));
+    out->active = s_ca_active;
+    out->result_seq = s_ca_seq;
+    out->result = s_ca_result;
 }

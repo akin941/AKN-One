@@ -38,12 +38,15 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > delivered as host-verified apps; the V1.1 raw-L2 engine and ARP
 > spoofing/poisoning with restore (`Net: ARP Spoof`, AKN-0022, ADR-0071) plus DNS
 > spoofing over that position and bounded DHCP starvation (`Net: DNS/DHCP`, AKN-0023,
-> ADR-0072; `docs/net-attack-format.md`) are also delivered as host-verified cores/UI.
+> ADR-0072; `docs/net-attack-format.md`) plus the V1.1 BLE connection flood and probe/beacon
+> variants (AKN-0024, ADR-0073; `BLE: Scanner/Spam` device detail `RIGHT: conn flood` and
+> `WiFi: Beacon/Probe` RSN-look/hidden/UTF8/probe-mix modes; WPS split to PLANNED
+> AKN-0027/0028, ADR-0074) are also delivered as host-verified cores/UI.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (176/176, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (177/177, repository checks
 > 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -131,11 +134,11 @@ selection kept, and unavailable apps are dimmed.
 | IR | Learn/decode NEC/NECX/RC5/RC6/SIRC and raw (`unknown (raw)`), protocol/address/command and scrollable raw timing detail view; learn timeout/cancel; replay of saved profiles with confirmation, guard limits, `Stop TX` stop path and on-screen/logged result; `.ir` profile manager (list, save-as, rename, delete, name/conflict/exported errors); honest `IR receiver/transmitter not detected`, `IR HW optional` and `Flying Fish not IR RX` rows (feature 9, AKN-0015) |
 | Sub-GHz | CC1101 RSSI, band scan, capture, decode and own-capture replay (dormant) |
 | WiFi: Survey | Wi-Fi Survey & Security Analyzer: receive-only AP scan with SSID/BSSID/channel/RSSI/PHY/first-last seen, channel/RSSI history graph, RSN/WPA/WPS audit (cipher/AKM/PMF/WPS, open/WEP findings), passive BLE scan and survey save/read-back to V1 storage (feature 1, AKN-0005) |
-| WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007) |
+| WiFi: Beacon/Probe | Beacon spam (fixed preset SSID list or generated random SSID/BSSID) and probe request flood (wildcard or preset SSID list) with single channel or hopping presets, bounded rate/duration, explicit confirmation, visible current channel and sent/elapsed/remaining counters, honest "frame-level spam — not continuous RF jamming" label, immediate stop and safe radio close (feature 3, AKN-0007); V1.1 variants (AKN-0024, ADR-0073): Beacon RSN look (WPA2-PSK-CCMP/WPA3-SAE RSN IE only, labelled `RSN IE look only` / `open/no encryption`), Beacon hidden (empty SSID IE), Beacon UTF8 (`AKN-TEST-Ü`, `AKN-📡`) and Probe mix (SSID list + wildcard, extended-rates IE) under the same rate/duration/hop limits |
 | WiFi: Deauth | Deauth/disassoc against an authorised survey AP/client or channel broadcast: mode, reason code, interval and bounded duration, explicit confirmed target, sent/elapsed/remaining counters, PMF warning, immediate stop and safe radio close (feature 2, AKN-0006) |
 | WiFi: Evil Twin | Rogue softAP with captive HTTP portal and DNS redirect to 192.168.4.1: survey or manual SSID, channel 1–14, open or WPA2-PSK, two built-in portal templates, explicit confirmation with single-radio warning, connected clients and captures counters, submitted forms saved as `captures/portal_NNNN.txt`, immediate stop and AP/HTTP/DNS close (feature 4, AKN-0008) |
 | WiFi: PMKID/Handshake | PMKID / EAPOL 4-way capture with bounded trigger, explicit confirmation, duration/stop and hashcat 22000 / pcap export; console-safe reporting and read-back validation (feature 5, AKN-0009, ADR-0060) |
-| BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012) |
+| BLE: Scanner/Spam | Passive BLE scanner with parsed advertisement fields (flags, 16/128-bit UUIDs, manufacturer/service data, iBeacon/Eddystone detection); advertising spam modes adv flood, UUID spam, neutral-name spoof, iBeacon and Eddystone with presets, bounded interval/duration/burst, explicit confirmation (`TX while scanning is not possible`), sent/elapsed/remaining counters, immediate stop and scan resume (feature 6, AKN-0011); GATT explorer: confirmed connect to a selected device, service/characteristic discovery with UUID + properties, explicit read with logged result, timeouts and clean BACK disconnect (feature 7, AKN-0012); V1.1 connection flood (AKN-0024, ADR-0073): device detail → `RIGHT: conn flood` → one owned target with interval 500–3000 ms, timeout 1000–5000 ms, duration ≤60 s, max attempts 60, confirmation naming target/bounds (`owned device only`, `scan stops during flood`), running counters/remaining with `BACK stops now`, active-connection cancel on stop/exit and scan resume; no address in logs |
 | RFID/1-Wire | Read-only 125 kHz tags and 1-Wire bus (dormant, no LF module) |
 | Modules | Module-slot and ID-EEPROM inventory (no connector on the kit) |
 | Storage | Card state, eject/mount, USB export to a PC and write test (internal flash; no microSD card yet); file manager (feature 11, AKN-0018): Browse files on the active storage across captures/logs/apps/config/scripts with free space, sorted sizes, text viewer (first 4 KB, line/page scroll, binary notice), rename editor with validation, confirmed delete and honest unavailable/exported states; Export log writes `logs/export_NNNN.txt` (`akn-log-export 1` header + log-ring tail, `(no log lines)` when empty) |
@@ -179,10 +182,10 @@ screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
 | --- | --- | --- | --- |
 | 1 Wi-Fi Survey | WiFi → WiFi: Survey | Passive scan → APs/detail, History, BLE Devices, Save to card | WPS attack, active probing, 5 GHz, PMF bypass |
 | 2 Deauth/Dissoc | WiFi → WiFi: Deauth | Select target/client/broadcast → configure → confirm (PMF warning) → run/stop | PMF/WPA3 deauth, 5 GHz, jamming |
-| 3 Beacon/Probe | WiFi → WiFi: Beacon/Probe | Choose mode/channel/rate/duration → confirm → run/stop | Continuous RF jamming, SDR, 5 GHz |
+| 3 Beacon/Probe | WiFi → WiFi: Beacon/Probe | Choose mode/channel/rate/duration (V1.1 variants: RSN look/hidden/UTF8/probe mix) → confirm → run/stop | Continuous RF jamming, SDR, 5 GHz, real crypto in variant frames |
 | 4 Evil Twin | WiFi → WiFi: Evil Twin | SSID/channel/security/template → confirm → phone portal POST → `captures/portal_NNNN.txt` | HTTPS interception, transparent capture, simultaneous AP + deauth/monitor |
 | 5 PMKID/Handshake | WiFi → WiFi: PMKID/Handshake | Survey → target/mode → confirm → capture → `.22000` + `.pcap` → PC `hashcat -m 22000` | On-device cracking, WPA3/SAE, concurrent AP |
-| 6 BLE Scanner/Spam | Bluetooth → BLE: Scanner/Spam | Passive scan/detail → spam setup/confirm → run/stop (scan resumes) | BLE sniffing, connection flood, scan + TX together |
+| 6 BLE Scanner/Spam | Bluetooth → BLE: Scanner/Spam | Passive scan/detail → spam setup/confirm → run/stop (scan resumes); V1.1: detail → RIGHT conn flood (owned target) → confirm → run/stop | BLE sniffing, multi/non-owned conn flood targets, scan + TX/connect together |
 | 7 BLE GATT Explorer | Bluetooth → BLE: Scanner/Spam → device → OK | Confirm connect (`owned/target device only`) → services/chars → confirmed read → BACK disconnect | Writes, pairing, notify subscribe, sniffing |
 | 8 NFC/RFID | NFC/RFID → NFC | Hold tag → identify → Type 2 NDEF write/dump or MIFARE dictionary/read/write/dump | Card emulation, UID spoofing, on-device nested/hardnested (PC only), LF/DESFire |
 | 9 IR Learn/Replay | Infrared → IR | Learn/capture → detail → Save `.ir` → Send (Own devices only, gate) / Stop TX; Browse/rename/delete | Unknown-protocol inference, Flying Fish as IR RX, background TX |
@@ -194,7 +197,8 @@ screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
 
 **Physical verification:** follow **[docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md)** in order
 (flash erase + `write_flash @flash_args`, first boot, buttons/display/buzzer/LED, Wi-Fi
-survey/deauth/beacon/evil twin/PMKID, BLE scanner/spam/GATT, RC522, IR, Net Toolkit, storage/USB
+survey/deauth/beacon/evil twin/PMKID, BLE scanner/spam/GATT/connection flood, beacon variants,
+RC522, IR, Net Toolkit, storage/USB
 export, system/crypto/settings/factory reset, CP2102 lab). HIL has **not** been run; SD card is
 recorded `BLOCKED` (no card) and there is **no battery** in V1.
 
@@ -213,7 +217,8 @@ recorded `BLOCKED` (no card) and there is **no battery** in V1.
 | [AGENTS.md](AGENTS.md) / [ARCHITECTURE.md](ARCHITECTURE.md) / [DECISIONS.md](DECISIONS.md) | Agent agreement; firmware layering and APIs; ADRs |
 | [TESTING.md](TESTING.md) / [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Test strategy and build/simulation guide |
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
-| [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits and GATT explorer UUID/property/state formats (AKN-0010/0011/0012, ADR-0053/0061/0062) |
+| [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
+| [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
 
 ## Safety and scope
 

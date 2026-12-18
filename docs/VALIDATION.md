@@ -9,7 +9,7 @@
 > are historical and not current requirements. The AKN-0001…0026 evidence matrix is §3.17.
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **176/176**, `scripts/check.sh` **30/30**,
+`HOST_VERIFIED` (host tests pass — current snapshot **177/177**, `scripts/check.sh` **30/30**,
 **31** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
 the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
@@ -1003,7 +1003,7 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 
 ### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0026
 
-**Snapshot:** host tests **176/176**, repository checks **30/30**, **31** apps (launcher
+**Snapshot:** host tests **177/177**, repository checks **30/30**, **31** apps (launcher
 registry), **41** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
 the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
 written or remapped (two-level category/app layout + V1 smoke) but **were not executed in this
@@ -1023,7 +1023,7 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0020 | UI integration, launcher categories, V1 acceptance | ✅ catalog/layout 240×240 goldens, flow audit | `v1-smoke-core`, `v1-smoke-nfc-subghz`, `v1-smoke-lf` + remapped TOMLs (not run here) | HIL_OPEN (all rows) |
 | AKN-0005 | Feature 1 — Wi-Fi Survey & Security Analyzer | ✅ `test_sec_audit`, `test_wifi_log`, `test_wifi_survey`, `test_ui_wifi` | radio `v10-radio-scan/detail`, smoke (not run here) | HIL_OPEN (HIL-08) |
 | AKN-0006 | Feature 2 — Wi-Fi Deauth/Dissoc | ✅ `test_deauth_ctrl`, `test_ui_wifi_attack` | smoke launch only (no dedicated attack scenario) | HIL_OPEN (HIL-09) |
-| AKN-0007 | Feature 3 — Beacon/Probe flood | ✅ `test_dot11_mgmt`, `test_flood_ctrl`, `test_ui_wifi_beacon` | smoke launch only | HIL_OPEN (HIL-10) |
+| AKN-0007 | Feature 3 — Beacon/Probe flood (plus AKN-0024 variants) | ✅ `test_dot11_mgmt`, `test_flood_ctrl`, `test_ui_wifi_beacon` (variant IEs/presets/UI added for AKN-0024) | smoke launch only; `v11-beacon-variants` written (not run here) | HIL_OPEN (HIL-10/HIL-37) |
 | AKN-0008 | Feature 4 — Evil Twin + Captive Portal | ✅ `test_portal_core/dns/ctrl`, `test_ui_wifi_evil_twin` | smoke launch only | HIL_OPEN (HIL-11) |
 | AKN-0009 | Feature 5 — PMKID / EAPOL capture + export | ✅ `test_eapol_core`, `test_wpa22000`, `test_trigger_ctrl`, `test_ui_wifi_pmkid` | smoke launch only | HIL_OPEN (HIL-12) |
 | AKN-0011 | Feature 6 — BLE Scanner + Advertising Spam | ✅ `test_ble_adv`, `test_ble_spam_ctrl`, UI suites | smoke launch only | HIL_OPEN (HIL-13) |
@@ -1036,7 +1036,8 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0021 | V1 documentation and HIL checklist review (this task) | ✅ DOC review: relative links checked, counts/labels aligned; host 169/169 and check 30/30 re-verified | n/a (docs) | HIL_OPEN (checklist delivered, not executed) |
 | AKN-0026 | Two-level launcher + priority ordering | ✅ `test_app_catalog` (category order, priority table, empty-category hiding), `test_ui_narrow_launcher`, updated launcher goldens/UI tests; 170/170 host | all emulator TOMLs remapped to category → app flow (not run here) | HIL_OPEN (launcher navigation on kit) |
 | AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 176/176 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
-| AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 176/176 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
+| AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 177/177 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
+| AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
@@ -1206,3 +1207,55 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   controller/limits and DHCPDISCOVER/MAC/rate/limits; `SECURITY_SCOPE.md`
   §3.2/§4.2/§4.5, README, V1_PLAN §3.6, V1_USER_GUIDE, ARCHITECTURE §10, HIL_CHECKLIST,
   TASKS and ADR-0072 are updated.
+
+---
+
+### 3.21 V1.1 — BLE connection flood + probe/beacon variants (AKN-0024)
+
+**Status: HOST_VERIFIED; emulator scenarios written (not run here); HIL_OPEN.**
+
+* **BLE connection-flood core (`components/akn_ble_attack/conn_flood_ctrl.c/h`).** Pure
+  controller (no ESP-IDF headers) with one explicit target address/type (0–3), interval
+  500–3000 ms, connect timeout 1000–5000 ms, duration 1–60 s, max attempts 60, start-rate
+  8/60 s and 1 s restart gap; state `IDLE→CONFIRMED→RUNNING→STOPPED` with stop reasons
+  `done/user/timeout/error`, result states `none/connected/failed/timeout`, attempt/cancel
+  callbacks, external `now_us`, counters (attempts/connected/errors/elapsed/remaining) and
+  radio-arbiter ownership (scan/adv refused while running; scan helpers block scan during
+  attempts). `test_ble_conn_flood` has 5 tests: policy/validation/labels; cadence/results/
+  counters; attempt timeout cancel + launch error + user stop; max attempts/duration/timeout/
+  bad args; scan arbiter/cooldown/start rate/reset.
+* **Port (`components/akn_ble_gatt/port/ble_gatt_port.c`).** Adds
+  `akn_ble_gatt_port_conn_attempt`, `conn_cancel` and `conn_status_copy` using the existing
+  GATT allowlist NimBLE calls (`ble_gap_connect`, `ble_gap_conn_cancel`,
+  `ble_gap_terminate`); validates timeout bounds, ensures the host, refuses overlap with a
+  GATT connect (BUSY), discards a cancelled in-flight connect, maps `BLE_HS_ETIMEOUT` to
+  `TIMEOUT`, terminates successful links immediately. No radio-policy allowlist change.
+* **BLE app.** Device detail adds `RIGHT: conn flood`; setup (interval/timeout/duration/max
+  attempts, footer `owned device only`, `scan stops during flood`) → confirmation naming the
+  target/bounds → running screen (attempts/connected/errors, elapsed/remaining,
+  `scan off: conn owns radio`, `BACK stops now`) → stopped; BACK/exit cancels the active
+  attempt and resumes the passive scan; console logs contain numeric fields/state only (no
+  address). `test_ui_ble` covers setup/run/stop/done/exit and 240×240 narrow assertions.
+* **Probe/beacon variants (`components/akn_wifi_attack/dot11_mgmt.c`, `flood_ctrl.c`).**
+  `dot11_ie_append`, `dot11_beacon_build_hidden` (empty SSID IE), full 32-byte/UTF-8 SSID
+  beacons, `dot11_beacon_build_rsn_look` (WPA2-PSK-CCMP / WPA3-SAE AKM RSN IE only, no
+  crypto, capability ESS|PRIVACY) and `dot11_probe_build_mixed` (SSID list + wildcard,
+  extended-rates IE); presets `BEACON_RSN_LOOK`, `BEACON_HIDDEN`, `BEACON_UTF8`, `PROBE_MIX`
+  under the same rate/duration/channel-hop policy. `test_dot11_mgmt` (IE helper/bounds,
+  hidden, full-32/UTF-8, RSN vectors, probe-mix vectors), `test_flood_ctrl` (presets,
+  rotation, lengths/AKM alternation, wildcard) and `test_ui_wifi_beacon` (8 modes, honest
+  `RSN IE look only`/`open/no encryption` labels, running frames) cover it.
+* **Emulator.** Radio-image `akn_ble_gatt` fake implements conn attempt/cancel/status;
+  `test/emu/radio/v11-ble-conn-flood.toml` and `test/emu/radio/v11-beacon-variants.toml`
+  are written and harness-validated but **not executed** here. The radio image has no
+  `akn_wifi_attack` fake substitution (only the streaming Wi-Fi receive transport is faked),
+  so the beacon scenario runs the real component and is integration-only; the over-the-air
+  gate is HIL.
+* **WPS split.** WPS PIN work is removed from AKN-0024 and tracked as PLANNED AKN-0027 (pure
+  WSC/EAPOL-WSC M1–M8 codec, PIN checksum, split iterator, lockout backoff, host vectors)
+  and AKN-0028 (auth/assoc + EAPOL-WSC on-air port) — ADR-0074; no WPS code is present.
+* **HIL.** Real owned-device connection attempts/termination (`HIL-36`) and phone-visible
+  beacon variants (`HIL-37`) are **HIL_OPEN**. Host tests 177/177, firmware + kit +
+  emu-radio builds, `scripts/check.sh` 30/30. Docs: `ble-format.md`, `wifi-format.md`,
+  SECURITY_SCOPE §3.1/§3.3/§4.5/§7, V1_PLAN, V1_USER_GUIDE, README, ARCHITECTURE §10,
+  HIL_CHECKLIST, TASKS, ADR-0073/0074.

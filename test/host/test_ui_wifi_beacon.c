@@ -573,6 +573,161 @@ static void test_probe_list_random_errors_and_exit(void)
     assert_no_ssid_in_log();
 }
 
+static void test_variant_modes_labels_and_confirm(void)
+{
+    begin();
+    /* Left from Beacon fixed wraps to Probe mix (last mode). */
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("setup", 0, AKN_THEME_TEXT_X, "Mode", "Probe mix", true, false);
+    ui_port_narrow_assert_row("setup", 1, AKN_THEME_TEXT_X, "SSIDs", "4 fixed", false, false);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("mix", "Start probe?",
+                                 "Probe mix x4\nch=6\nrate=100ms dur=10s\n"
+                                 "frame-level spam\nnot continuous RF jamming",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("beacon: start cancelled"));
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_UP);
+    }
+
+    /* Beacon UTF8: built-in multi-byte SSIDs, no SSID list row. */
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("setup", 0, AKN_THEME_TEXT_X, "Mode", "Beacon UTF8", true, false);
+    ui_port_narrow_assert_row("setup", 1, AKN_THEME_TEXT_X, "SSIDs", "-", false, false);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("utf8", "Start beacon?",
+                                 "Beacon UTF8 SSID x2\nch=6\nrate=100ms dur=10s\n"
+                                 "frame-level spam\nnot continuous RF jamming",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_BACK);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_UP);
+    }
+
+    /* Beacon hidden: zero-length SSID. */
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("setup", 0, AKN_THEME_TEXT_X, "Mode", "Beacon hidden", true, false);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("hidden", "Start beacon?",
+                                 "Beacon hidden SSID\nch=6\nrate=100ms dur=10s\n"
+                                 "frame-level spam\nnot continuous RF jamming",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_BACK);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_UP);
+    }
+
+    /* RSN look: the confirmation carries the honest look-only label. */
+    press(AKN_KEY_LEFT);
+    ui_port_narrow_assert_row("setup", 0, AKN_THEME_TEXT_X, "Mode", "Beacon RSN look", true,
+                              false);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_dialog("rsn", "Start beacon?",
+                                 "Beacon RSN look\nch=6\nrate=100ms dur=10s\n"
+                                 "RSN IE look only\nopen/no encryption",
+                                 "OK: confirm  BACK: cancel");
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_BACK); /* setup -> launcher */
+    TEST_ASSERT_TRUE(ui_port_log_contains("beacon: closed"));
+    assert_no_ssid_in_log();
+}
+
+static void test_variant_rsn_look_run(void)
+{
+    begin();
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_LEFT); /* -> Beacon RSN look */
+    }
+    ui_port_narrow_assert_row("setup", 0, AKN_THEME_TEXT_X, "Mode", "Beacon RSN look", true,
+                              false);
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_wifi_attack_is_open());
+    ui_port_narrow_assert_text("rsn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 20,
+                               "MODE BEACON RSN LOOK", AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("rsn_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "SSID RSN look", AKN_THEME_FG, AKN_THEME_BG);
+
+    publish_tick(100000u);
+    TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_tx_count());
+    const uint8_t *f1 = ui_port_wifi_attack_last_frame();
+    size_t len1 = ui_port_wifi_attack_last_len();
+    TEST_ASSERT_EQUAL_size_t(76u, len1);
+    TEST_ASSERT_EQUAL_UINT8(0x80u, f1[DOT11_OFF_FC]);
+    TEST_ASSERT_EQUAL_UINT8(0x11u, f1[34]); /* ESS|privacy capability */
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_RSN, f1[54]);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_RSN_IE_LEN, f1[55]);
+    TEST_ASSERT_EQUAL_UINT8(0x02u, f1[54 + 2 + 17]); /* WPA2-PSK AKM look */
+
+    publish_tick(200000u);
+    TEST_ASSERT_EQUAL_INT(2, ui_port_wifi_attack_tx_count());
+    TEST_ASSERT_EQUAL_UINT8(0x08u, ui_port_wifi_attack_last_frame()[54 + 2 + 17]); /* SAE */
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());
+    TEST_ASSERT_TRUE(ui_port_log_contains("beacon: stop reason=user sent=2 elapsed=200 remaining=9800"));
+    assert_no_ssid_in_log();
+}
+
+static void test_variant_probe_mix_run(void)
+{
+    begin();
+    press(AKN_KEY_LEFT); /* -> Probe mix */
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_wifi_attack_is_open());
+    ui_port_narrow_assert_text("mix_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 20,
+                               "MODE PROBE MIX", AKN_THEME_ACCENT, AKN_THEME_BG);
+    ui_port_narrow_assert_text("mix_run", &gfx_font_mono10, AKN_THEME_TEXT_X, 44,
+                               "SSID mix x4", AKN_THEME_FG, AKN_THEME_BG);
+
+    /* Preset SSIDs cycle with a wildcard every fifth frame; IE set has ext rates. */
+    publish_tick(100000u);
+    TEST_ASSERT_EQUAL_INT(1, ui_port_wifi_attack_tx_count());
+    const uint8_t *f1 = ui_port_wifi_attack_last_frame();
+    TEST_ASSERT_EQUAL_size_t(48u, ui_port_wifi_attack_last_len());
+    TEST_ASSERT_EQUAL_UINT8(0x40u, f1[DOT11_OFF_FC]);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, f1[DOT11_OFF_BODY]);
+    TEST_ASSERT_EQUAL_UINT8(0x07u, f1[DOT11_OFF_BODY + 1u]);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY("AKN-Lab", &f1[DOT11_OFF_BODY + 2u], 7u);
+    TEST_ASSERT_EQUAL_UINT8(DOT11_IE_ID_EXT_RATES, f1[DOT11_OFF_BODY + 15u]);
+    TEST_ASSERT_EQUAL_UINT8(0x04u, f1[DOT11_OFF_BODY + 16u]);
+
+    publish_tick(200000u);
+    TEST_ASSERT_TRUE(frame_has_ssid(ui_port_wifi_attack_last_frame(),
+                                    ui_port_wifi_attack_last_len(), "AKN-Guest"));
+    publish_tick(300000u);
+    TEST_ASSERT_TRUE(frame_has_ssid(ui_port_wifi_attack_last_frame(),
+                                    ui_port_wifi_attack_last_len(), "AKN-Test"));
+    publish_tick(400000u);
+    TEST_ASSERT_TRUE(frame_has_ssid(ui_port_wifi_attack_last_frame(),
+                                    ui_port_wifi_attack_last_len(), "Free-WiFi"));
+    publish_tick(500000u);
+    TEST_ASSERT_EQUAL_size_t(41u, ui_port_wifi_attack_last_len());
+    TEST_ASSERT_EQUAL_UINT8(0x00u, ui_port_wifi_attack_last_frame()[DOT11_OFF_BODY + 1u]);
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_FALSE(ui_port_wifi_attack_is_open());
+    assert_no_ssid_in_log();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -580,5 +735,8 @@ int main(void)
     RUN_TEST(test_fixed_beacon_run_and_user_stop);
     RUN_TEST(test_probe_wildcard_hop_and_duration_end);
     RUN_TEST(test_probe_list_random_errors_and_exit);
+    RUN_TEST(test_variant_modes_labels_and_confirm);
+    RUN_TEST(test_variant_rsn_look_run);
+    RUN_TEST(test_variant_probe_mix_run);
     return UNITY_END();
 }

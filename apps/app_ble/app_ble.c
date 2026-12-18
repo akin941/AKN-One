@@ -41,6 +41,7 @@
 #include "ble_adv.h"
 #include "ble_spam_ctrl.h"
 #include "ble_svc.h"
+#include "conn_flood_ctrl.h"
 #include "ble_tick.h"
 #include "gfx_font.h"
 #include "ui_dialog.h"
@@ -62,7 +63,19 @@ typedef enum {
     MODE_GATT_CHARS,
     MODE_GATT_CHAR,
     MODE_GATT_DISCONNECTED,
+    MODE_CONN_SETUP,
+    MODE_CONN_RUNNING,
+    MODE_CONN_STOPPED,
 } app_mode_t;
+
+typedef enum {
+    CONN_ROW_INTERVAL = 0,
+    CONN_ROW_TIMEOUT,
+    CONN_ROW_DURATION,
+    CONN_ROW_ATTEMPTS,
+    CONN_ROW_START,
+    CONN_ROW_COUNT
+} conn_setup_row_t;
 
 typedef enum {
     ROW_MODE = 0,
@@ -132,6 +145,26 @@ static char s_val[40];
 /* Run state. */
 static ble_spam_cfg_t s_pending_cfg;
 static ble_spam_ctrl_t s_ctrl;
+
+/* Connection flood state (AKN-0024, ADR-0073). */
+static const uint16_t k_conn_intervals_ms[] = {500u, 1000u, 2000u, 3000u};
+static const uint16_t k_conn_timeouts_ms[] = {1000u, 2000u, 3000u, 5000u};
+static const uint32_t k_conn_durations_s[] = {5u, 10u, 30u, 60u};
+static const uint8_t k_conn_attempts[] = {5u, 10u, 20u, 60u};
+#define CONN_INTERVAL_DEFAULT 1u /* 1000 ms */
+#define CONN_TIMEOUT_DEFAULT  1u /* 2000 ms */
+#define CONN_DURATION_DEFAULT 0u /* 5 s */
+#define CONN_ATTEMPTS_DEFAULT 1u /* 10 */
+static ble_device_t s_conn_target;
+static size_t s_conn_row;
+static size_t s_conn_interval_sel;
+static size_t s_conn_timeout_sel;
+static size_t s_conn_duration_sel;
+static size_t s_conn_attempts_sel;
+static conn_flood_request_t s_conn_pending;
+static conn_flood_ctrl_t s_conn;
+static bool s_conn_running;
+static uint32_t s_conn_seq_seen;
 
 /* ---- helpers ----------------------------------------------------------------------------- */
 
@@ -445,6 +478,8 @@ static void detail_render(akn_screen_t *self, gfx_surface_t *s)
              adv.beacon != BLE_BEACON_NONE ? AKN_THEME_ACTIVE : AKN_THEME_FG, AKN_THEME_BG, true);
     y = (int16_t)(y + 16);
     gfx_text(s, &gfx_font_mono10, x, y, "OK: GATT explore", AKN_THEME_FG, AKN_THEME_BG, true);
+    y = (int16_t)(y + 12);
+    gfx_text(s, &gfx_font_mono10, x, y, "RIGHT: conn flood", AKN_THEME_FG, AKN_THEME_BG, true);
     y = (int16_t)(y + 12);
     gfx_text(s, &gfx_font_mono10, x, y, "BACK: scanner", AKN_THEME_FG, AKN_THEME_BG, true);
 }
@@ -835,6 +870,342 @@ static void setup_activate(void)
     } else {
         akn_buzzer_reject();
     }
+}
+
+/* ---- connection flood (AKN-0024, ADR-0073) ----------------------------------------------- */
+
+static const char *conn_setup_value(size_t row)
+{
+    switch (row) {
+        case CONN_ROW_INTERVAL:
+            (void)snprintf(s_val, sizeof s_val, "%ums",
+                           (unsigned)k_conn_intervals_ms[s_conn_interval_sel]);
+            return s_val;
+        case CONN_ROW_TIMEOUT:
+            (void)snprintf(s_val, sizeof s_val, "%ums",
+                           (unsigned)k_conn_timeouts_ms[s_conn_timeout_sel]);
+            return s_val;
+        case CONN_ROW_DURATION:
+            (void)snprintf(s_val, sizeof s_val, "%lus",
+                           (unsigned long)k_conn_durations_s[s_conn_duration_sel]);
+            return s_val;
+        case CONN_ROW_ATTEMPTS:
+            (void)snprintf(s_val, sizeof s_val, "%u", (unsigned)k_conn_attempts[s_conn_attempts_sel]);
+            return s_val;
+        case CONN_ROW_START:
+            return "OK";
+        case CONN_ROW_COUNT:
+            break;
+    }
+    return "";
+}
+
+static void conn_setup_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    static const char *const k_labels[CONN_ROW_COUNT] = {"Interval", "Timeout", "Duration",
+                                                         "Attempts", "Start flood"};
+    int16_t w = c.w;
+    for (size_t i = 0u; i < CONN_ROW_COUNT; i++) {
+        bool selected = i == s_conn_row;
+        uint16_t bg = selected ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+        uint16_t fg = selected ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+        int16_t y = (int16_t)(AKN_THEME_STATUSBAR_H + (int16_t)i * AKN_THEME_ROW_H);
+        if (selected) {
+            gfx_fill(s, (gfx_rect_t){0, y, w, AKN_THEME_ROW_H}, bg);
+        }
+        int16_t ty = (int16_t)(y + AKN_THEME_ROW_TEXT_Y);
+        (void)gfx_text(s, &gfx_font_mono16, AKN_THEME_TEXT_X, ty, k_labels[i], fg, bg, true);
+        const char *value = conn_setup_value(i);
+        int16_t vx = (int16_t)(w - AKN_THEME_TEXT_X - gfx_text_width(&gfx_font_mono16, value));
+        (void)gfx_text(s, &gfx_font_mono16, vx, ty, value, fg, bg, true);
+    }
+    char addr[BLE_SVC_ADDR_STR];
+    ble_svc_addr_str(s_conn_target.addr, addr, sizeof addr);
+    char line[40];
+    (void)snprintf(line, sizeof line, "target %s", addr);
+    int16_t y2 = (int16_t)(c.y + c.h - gfx_font_mono10.h - 2);
+    int16_t y1 = (int16_t)(y2 - 12);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, (int16_t)(y1 - 12), line, AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y1, "owned device only", AKN_THEME_ACCENT,
+                   AKN_THEME_BG, true);
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y2, "scan stops during flood", AKN_THEME_FG,
+                   AKN_THEME_BG, true);
+}
+
+static void open_conn_setup(void)
+{
+    s_conn_target = s_detail;
+    s_conn_row = CONN_ROW_INTERVAL;
+    s_conn_interval_sel = CONN_INTERVAL_DEFAULT;
+    s_conn_timeout_sel = CONN_TIMEOUT_DEFAULT;
+    s_conn_duration_sel = CONN_DURATION_DEFAULT;
+    s_conn_attempts_sel = CONN_ATTEMPTS_DEFAULT;
+    AKN_LOGI("ble", "conn setup dev=%u type=%u interval=%u timeout=%u duration=%u attempts=%u",
+             (unsigned)(s_detail_index + 1u), (unsigned)s_conn_target.addr_type,
+             (unsigned)k_conn_intervals_ms[s_conn_interval_sel],
+             (unsigned)k_conn_timeouts_ms[s_conn_timeout_sel],
+             (unsigned)k_conn_durations_s[s_conn_duration_sel],
+             (unsigned)k_conn_attempts[s_conn_attempts_sel]);
+    s_mode = MODE_CONN_SETUP;
+    invalidate_all();
+}
+
+static bool conn_row_adjust(size_t row, int dir)
+{
+    size_t *sel = NULL;
+    size_t count = 0u;
+    const char *what = "";
+    switch (row) {
+        case CONN_ROW_INTERVAL:
+            sel = &s_conn_interval_sel;
+            count = sizeof k_conn_intervals_ms / sizeof k_conn_intervals_ms[0];
+            what = "interval";
+            break;
+        case CONN_ROW_TIMEOUT:
+            sel = &s_conn_timeout_sel;
+            count = sizeof k_conn_timeouts_ms / sizeof k_conn_timeouts_ms[0];
+            what = "timeout";
+            break;
+        case CONN_ROW_DURATION:
+            sel = &s_conn_duration_sel;
+            count = sizeof k_conn_durations_s / sizeof k_conn_durations_s[0];
+            what = "duration";
+            break;
+        case CONN_ROW_ATTEMPTS:
+            sel = &s_conn_attempts_sel;
+            count = sizeof k_conn_attempts / sizeof k_conn_attempts[0];
+            what = "attempts";
+            break;
+        case CONN_ROW_START:
+        case CONN_ROW_COUNT:
+            return false;
+    }
+    *sel = dir > 0 ? (*sel + 1u) % count : (*sel + count - 1u) % count;
+    AKN_LOGI("ble", "conn %s %s", what, conn_setup_value(row));
+    return true;
+}
+
+static conn_flood_request_t conn_build_request(void)
+{
+    conn_flood_request_t req;
+    memset(&req, 0, sizeof req);
+    memcpy(req.addr, s_conn_target.addr, sizeof req.addr);
+    req.addr_type = s_conn_target.addr_type;
+    req.interval_ms = k_conn_intervals_ms[s_conn_interval_sel];
+    req.timeout_ms = k_conn_timeouts_ms[s_conn_timeout_sel];
+    req.duration_ms = k_conn_durations_s[s_conn_duration_sel] * 1000u;
+    req.max_attempts = k_conn_attempts[s_conn_attempts_sel];
+    return req;
+}
+
+static void conn_finish_run(void)
+{
+    ble_tick_stop();
+    akn_ble_gatt_port_conn_cancel();
+    s_conn_running = false;
+    s_mode = MODE_CONN_STOPPED;
+    AKN_LOGI("ble", "conn stop reason=%s attempts=%lu connected=%lu errors=%lu elapsed=%lu "
+                    "remaining=%lu",
+             conn_flood_stop_reason_str(s_conn.stop_reason), (unsigned long)s_conn.attempts,
+             (unsigned long)s_conn.connected, (unsigned long)s_conn.errors,
+             (unsigned long)s_conn.elapsed_ms, (unsigned long)s_conn.remaining_ms);
+    resume_scan();
+    devices_refresh();
+    invalidate_all();
+}
+
+static void conn_start_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("ble", "conn start cancelled");
+        return;
+    }
+    if (s_ble_started) {
+        akn_ble_stop();
+        s_ble_started = false;
+    }
+    ble_spam_ctrl_scan_end(&s_ctrl);
+    uint64_t now = akn_hal_now_us();
+    akn_err_t err = conn_flood_ctrl_confirm(&s_conn, &s_conn_pending);
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "conn confirm refused: %s", akn_err_str(err));
+        resume_scan();
+        alert("Invalid setup", "The connection flood configuration was refused.");
+        return;
+    }
+    err = conn_flood_ctrl_start(&s_conn, now);
+    if (err != AKN_OK) {
+        (void)conn_flood_ctrl_stop(&s_conn, now, CONN_FLOOD_STOP_NONE);
+        AKN_LOGW("ble", "conn start failed: %s", akn_err_str(err));
+        resume_scan();
+        alert("Radio busy", "The BLE radio could not start the flood.");
+        return;
+    }
+    akn_gatt_conn_status_t cst;
+    akn_ble_gatt_port_conn_status_copy(&cst);
+    s_conn_seq_seen = cst.result_seq;
+    err = ble_tick_start();
+    if (err != AKN_OK) {
+        (void)conn_flood_ctrl_stop_user(&s_conn, now);
+        akn_ble_gatt_port_conn_cancel();
+        AKN_LOGW("ble", "conn timer failed: %s", akn_err_str(err));
+        resume_scan();
+        alert("Timer error", "The connection flood timer could not start.");
+        return;
+    }
+    s_conn_running = true;
+    s_mode = MODE_CONN_RUNNING;
+    AKN_LOGI("ble", "conn start dev=%u type=%u interval=%u timeout=%u duration=%u attempts=%u",
+             (unsigned)(s_detail_index + 1u), (unsigned)s_conn_target.addr_type,
+             (unsigned)s_conn_pending.interval_ms, (unsigned)s_conn_pending.timeout_ms,
+             (unsigned)s_conn_pending.duration_ms, (unsigned)s_conn_pending.max_attempts);
+    invalidate_all();
+}
+
+static void conn_ask_start(void)
+{
+    conn_flood_request_t req = conn_build_request();
+    conn_flood_ctrl_t tmp;
+    conn_flood_ctrl_init(&tmp);
+    akn_err_t err = conn_flood_ctrl_confirm(&tmp, &req);
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "conn setup refused: %s", akn_err_str(err));
+        alert("Invalid setup", "Check the connection flood parameters.");
+        return;
+    }
+    s_conn_pending = req;
+    char addr[BLE_SVC_ADDR_STR];
+    ble_svc_addr_str(req.addr, addr, sizeof addr);
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "target %s\nowned device only\nint %ums t/o %ums\ndur %lus max %u\n"
+                   "scan stops during flood",
+                   addr, (unsigned)req.interval_ms, (unsigned)req.timeout_ms,
+                   (unsigned long)(req.duration_ms / 1000u), (unsigned)req.max_attempts);
+    AKN_LOGI("ble", "conn confirm dev=%u type=%u interval=%u timeout=%u duration=%u attempts=%u",
+             (unsigned)(s_detail_index + 1u), (unsigned)req.addr_type,
+             (unsigned)req.interval_ms, (unsigned)req.timeout_ms, (unsigned)req.duration_ms,
+             (unsigned)req.max_attempts);
+    (void)akn_ui_dialog_confirm("Start conn flood?", msg, conn_start_confirmed, NULL);
+}
+
+static akn_err_t conn_attempt_cb(void *ctx, const uint8_t addr[6], uint8_t addr_type,
+                                 uint32_t timeout_ms)
+{
+    (void)ctx;
+    return akn_ble_gatt_port_conn_attempt(addr, addr_type, timeout_ms);
+}
+
+static void conn_cancel_cb(void *ctx)
+{
+    (void)ctx;
+    akn_ble_gatt_port_conn_cancel();
+}
+
+static void step_conn(void)
+{
+    uint64_t now = akn_hal_now_us();
+    akn_gatt_conn_status_t st;
+    akn_ble_gatt_port_conn_status_copy(&st);
+    if (st.result_seq != s_conn_seq_seen) {
+        s_conn_seq_seen = st.result_seq;
+        conn_flood_result_t r = CONN_FLOOD_RESULT_FAILED;
+        if (st.result == AKN_GATT_CONN_RESULT_CONNECTED) {
+            r = CONN_FLOOD_RESULT_CONNECTED;
+        } else if (st.result == AKN_GATT_CONN_RESULT_TIMEOUT) {
+            r = CONN_FLOOD_RESULT_TIMEOUT;
+        }
+        (void)conn_flood_ctrl_result(&s_conn, now, r);
+    }
+    akn_err_t err =
+        conn_flood_ctrl_tick(&s_conn, now, conn_attempt_cb, conn_cancel_cb, NULL);
+    if (s_conn.state == CONN_FLOOD_STATE_STOPPED) {
+        if (err != AKN_OK) {
+            AKN_LOGW("ble", "conn flood failed: %s", akn_err_str(err));
+        }
+        conn_finish_run();
+        return;
+    }
+    if (err != AKN_OK) {
+        AKN_LOGW("ble", "conn tick failed: %s", akn_err_str(err));
+    }
+    invalidate_all();
+}
+
+static void conn_stop_user(void)
+{
+    if (!s_conn_running) {
+        return;
+    }
+    (void)conn_flood_ctrl_stop_user(&s_conn, akn_hal_now_us());
+    akn_ble_gatt_port_conn_cancel();
+    conn_finish_run();
+}
+
+static void conn_status_render(akn_screen_t *self, gfx_surface_t *s, bool running)
+{
+    (void)self;
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t cols = text_cols(c, false);
+    int16_t x = (int16_t)(c.x + AKN_THEME_TEXT_X);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[96];
+    char addr[BLE_SVC_ADDR_STR];
+    ble_svc_addr_str(s_conn_target.addr, addr, sizeof addr);
+    (void)snprintf(line, sizeof line, "CONN FLOOD %s", addr);
+    draw_line(s, x, y, cols, line, AKN_THEME_ACCENT);
+    y = (int16_t)(y + 12);
+    draw_line(s, x, y, cols, "owned device only", AKN_THEME_FG);
+    y = (int16_t)(y + 12);
+    if (!running) {
+        (void)snprintf(line, sizeof line, "STOPPED: %s",
+                       conn_flood_stop_reason_str(s_conn.stop_reason));
+        draw_line(s, x, y, cols, line,
+                  s_conn.stop_reason == CONN_FLOOD_STOP_ERROR ? AKN_THEME_ERROR : AKN_THEME_FG);
+        y = (int16_t)(y + 12);
+    }
+    (void)snprintf(line, sizeof line, "attempts=%lu ok=%lu err=%lu",
+                   (unsigned long)s_conn.attempts, (unsigned long)s_conn.connected,
+                   (unsigned long)s_conn.errors);
+    draw_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
+    char elapsed[16];
+    char remaining[16];
+    draw_tenths(elapsed, sizeof elapsed, s_conn.elapsed_ms);
+    draw_tenths(remaining, sizeof remaining, s_conn.remaining_ms);
+    (void)snprintf(line, sizeof line, "elapsed=%ss rem=%ss", elapsed, remaining);
+    draw_line(s, x, y, cols, line, AKN_THEME_ACTIVE);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "int=%ums t/o=%ums",
+                   (unsigned)s_conn.eff.interval_ms, (unsigned)s_conn.eff.timeout_ms);
+    draw_line(s, x, y, cols, line, AKN_THEME_FG);
+    y = (int16_t)(y + 12);
+    if (running) {
+        draw_line(s, x, y, cols, "scan off: conn owns radio", AKN_THEME_FG);
+        y = (int16_t)(y + 12);
+        draw_line(s, x, y, cols, "BACK stops now", AKN_THEME_FG);
+    } else {
+        draw_line(s, x, y, cols, "OK/BACK: scanner", AKN_THEME_FG);
+        y = (int16_t)(y + 12);
+        draw_line(s, x, y, cols, s_ble_started ? "passive scan resumed" : "passive scan off",
+                  AKN_THEME_FG);
+    }
+}
+
+static void conn_running_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    conn_status_render(self, s, true);
+}
+
+static void conn_stopped_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    conn_status_render(self, s, false);
 }
 
 /* ---- GATT explorer (AKN-0012, ADR-0062) -------------------------------------------------- */
@@ -1519,6 +1890,9 @@ static bool gatt_event(const akn_event_t *e)
         case MODE_SPAM_SETUP:
         case MODE_RUNNING:
         case MODE_STOPPED:
+        case MODE_CONN_SETUP:
+        case MODE_CONN_RUNNING:
+        case MODE_CONN_STOPPED:
             break;
     }
     return false;
@@ -1581,6 +1955,10 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
             step_run();
             return true;
         }
+        if (s_mode == MODE_CONN_RUNNING) {
+            step_conn();
+            return true;
+        }
         if (s_gatt_active) {
             gatt_poll((uint32_t)(akn_hal_now_us() / 1000u));
             return true;
@@ -1602,7 +1980,69 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
     if (s_mode == MODE_DETAIL) {
         if (e->key.action == AKN_KEY_SHORT && key == AKN_KEY_OK) {
             ask_gatt_connect();
+        } else if (e->key.action == AKN_KEY_SHORT && key == AKN_KEY_RIGHT) {
+            open_conn_setup();
         } else if (e->key.action == AKN_KEY_SHORT && key == AKN_KEY_BACK) {
+            s_mode = MODE_SCAN;
+            devices_refresh();
+            invalidate_all();
+        }
+        return true;
+    }
+    if (s_mode == MODE_CONN_SETUP) {
+        if (key == AKN_KEY_UP || key == AKN_KEY_DOWN) {
+            if (press_or_repeat) {
+                if (key == AKN_KEY_DOWN) {
+                    s_conn_row = (s_conn_row + 1u) % CONN_ROW_COUNT;
+                } else {
+                    s_conn_row = (s_conn_row + CONN_ROW_COUNT - 1u) % CONN_ROW_COUNT;
+                }
+                invalidate_all();
+                akn_buzzer_click();
+            }
+            return true;
+        }
+        if (key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) {
+            if (press_or_repeat) {
+                if (conn_row_adjust(s_conn_row, key == AKN_KEY_RIGHT ? 1 : -1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            }
+            return true;
+        }
+        if (key == AKN_KEY_OK) {
+            if (e->key.action == AKN_KEY_SHORT) {
+                if (s_conn_row == CONN_ROW_START) {
+                    conn_ask_start();
+                } else if (conn_row_adjust(s_conn_row, 1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            }
+            return true;
+        }
+        if (key == AKN_KEY_BACK) {
+            if (e->key.action == AKN_KEY_SHORT) {
+                s_mode = MODE_DETAIL;
+                invalidate_all();
+            }
+            return true;
+        }
+        return true;
+    }
+    if (s_mode == MODE_CONN_RUNNING) {
+        if (e->key.action == AKN_KEY_SHORT && (key == AKN_KEY_BACK || key == AKN_KEY_OK)) {
+            conn_stop_user();
+        }
+        return true; /* every key is the run's while attempting */
+    }
+    if (s_mode == MODE_CONN_STOPPED) {
+        if (e->key.action == AKN_KEY_SHORT && (key == AKN_KEY_BACK || key == AKN_KEY_OK)) {
             s_mode = MODE_SCAN;
             devices_refresh();
             invalidate_all();
@@ -1697,6 +2137,15 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
         case MODE_GATT_DISCONNECTED:
             gatt_disconnected_render(self, s);
             break;
+        case MODE_CONN_SETUP:
+            conn_setup_render(self, s);
+            break;
+        case MODE_CONN_RUNNING:
+            conn_running_render(self, s);
+            break;
+        case MODE_CONN_STOPPED:
+            conn_stopped_render(self, s);
+            break;
     }
 }
 
@@ -1725,6 +2174,16 @@ static akn_err_t app_on_start(void **state)
     s_gatt_chr_sel = 0u;
     s_gatt_chr_top = 0u;
     ble_spam_ctrl_init(&s_ctrl);
+    memset(&s_conn_target, 0, sizeof s_conn_target);
+    memset(&s_conn_pending, 0, sizeof s_conn_pending);
+    conn_flood_ctrl_init(&s_conn);
+    s_conn_running = false;
+    s_conn_seq_seen = 0u;
+    s_conn_row = CONN_ROW_INTERVAL;
+    s_conn_interval_sel = CONN_INTERVAL_DEFAULT;
+    s_conn_timeout_sel = CONN_TIMEOUT_DEFAULT;
+    s_conn_duration_sel = CONN_DURATION_DEFAULT;
+    s_conn_attempts_sel = CONN_ATTEMPTS_DEFAULT;
     s_screen = (akn_screen_t){
         .name = "BLE Scanner/Spam",
         .on_event = app_event,
@@ -1760,6 +2219,17 @@ static akn_err_t app_on_start(void **state)
 static void app_on_stop(void *state)
 {
     (void)state;
+    if (s_conn_running || s_conn.state == CONN_FLOOD_STATE_RUNNING) {
+        (void)conn_flood_ctrl_stop_user(&s_conn, akn_hal_now_us());
+        akn_ble_gatt_port_conn_cancel();
+        s_conn_running = false;
+        AKN_LOGI("ble", "conn stop reason=%s attempts=%lu connected=%lu errors=%lu elapsed=%lu "
+                        "remaining=%lu",
+                 conn_flood_stop_reason_str(s_conn.stop_reason),
+                 (unsigned long)s_conn.attempts, (unsigned long)s_conn.connected,
+                 (unsigned long)s_conn.errors, (unsigned long)s_conn.elapsed_ms,
+                 (unsigned long)s_conn.remaining_ms);
+    }
     if (s_gatt_active) {
         akn_ble_gatt_port_cancel();
         ble_spam_ctrl_connect_end(&s_ctrl);

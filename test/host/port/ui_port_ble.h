@@ -50,3 +50,13 @@ uint16_t ui_port_ble_gatt_last_read_handle(void);
 uint8_t ui_port_ble_gatt_last_addr_type(void);
 const uint8_t *ui_port_ble_gatt_last_addr(void);
 akn_gatt_port_state_t ui_port_ble_gatt_state(void);
+
+/* Fake connection-flood attempt seam (AKN-0024): no automatic completion;
+ * tests call ui_port_ble_conn_step_result() to deliver the result. */
+void ui_port_ble_conn_step_result(akn_gatt_conn_result_t result);
+unsigned ui_port_ble_conn_attempts(void);
+unsigned ui_port_ble_conn_cancels(void);
+bool ui_port_ble_conn_active(void);
+const uint8_t *ui_port_ble_conn_last_addr(void);
+uint8_t ui_port_ble_conn_last_addr_type(void);
+uint32_t ui_port_ble_conn_last_timeout_ms(void);
