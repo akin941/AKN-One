@@ -63,6 +63,24 @@ shown on the device screen and written to the operator's own storage; console lo
   that the same radio cannot run capture/trigger and AP mode together, shows the captured
   type (PMKID vs handshake) and export path, and closes the radio/tick on stop or app exit.
   No on-device cracking and no WPA3 SAE capture.
+- **V2 helper-node passive PMKID capture (AKN-0032, ADR-0079):** the ESP32-C3 helper node
+  captures PMKID/handshake lines **passively only** — no deauth, association or trigger frame
+  is sent by `node_pmkid.c` (`scripts/check_node_policy.py` forbids all 802.11 TX calls there);
+  the promiscuous RX path (`node_radio.c`, management+data+control filter, bounded queue) is
+  enabled only for a confirmed `PMKID_START` (channel 1–14, duration 5–60 s, `authorised lab
+  only`, `passive capture - no deauth from node`, `exit: node keeps running`) and is disabled
+  symmetrically on `PMKID_STOP`, duration expiry or error. Received EAPOL-Key frames go through
+  the existing pure `eapol_core`/`wpa22000` cores (WPA3/SAE and protected frames skipped),
+  with at most 16 stored findings and four handshake peer slots; findings are relayed as
+  fragmented `PMKID_RESULT` frames on the capture channel. On the S3 the Node app assembles
+  fragments strictly in order (≤16 findings), shows counts and the result list, saves
+  `captures/node_pmkid_NNNN.22000` through the storage API with atomic write + read-back
+  validation, and states `cracking is a PC task (hashcat -m 22000)`. Logs carry numbers/state
+  only — never SSID, BSSID or key material. PMKID capture is mutually exclusive with every
+  other node command (`ERROR(BUSY)`). There is no on-device cracking; the device never uses
+  captured material. The "S3 evil twin + C3 capture" two-radio scenario is documented in
+  `docs/V2_PLAN.md` §8 (an S3 busy in another app cannot receive ESP-NOW results; results are
+  delivered only while the Node app is open on the capture channel).
 - V1.1 probe/beacon variants (AKN-0024, ADR-0073): within the AKN-0007 policy (same
   10 ms–1 s rate, ≤60 s duration, channel/hop limits, explicit confirmation and immediate
   stop) the Beacon/Probe app adds hidden-SSID beacons (SSID IE length 0), full 32-byte and
@@ -248,9 +266,10 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
   `single radio: no AP mode`, `single radio: AP only`, `TX while scanning is not possible`).
   There is no 5 GHz support. The V2 ESP32-C3 helper node likewise has **one 2.4 GHz radio**
   shared by Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster): Wi-Fi commands
-  (scan/deauth/beacon) and BLE commands (BLE scan/BLE adv) are mutually exclusive and the
-  conflicting request gets `ERROR(BUSY)`; BLE scan is passive and BLE adv is non-connectable
-  with a 60 s auto-stop.
+  (scan/deauth/beacon), BLE commands (BLE scan/BLE adv) and passive PMKID capture are
+  mutually exclusive and the conflicting request gets `ERROR(BUSY)`; BLE scan is passive,
+  BLE adv is non-connectable with a 60 s auto-stop, and PMKID capture is passive only (no
+  deauth/trigger TX; cracking is a PC task).
 - **No microSD card and no battery in V1:** storage is the internal-flash wear-levelled FAT
   `storage` partition with USB MSC export via the native USB port (armed only from the Storage
   app, never at boot); SD card is a future optional medium when a card is owned and is **not

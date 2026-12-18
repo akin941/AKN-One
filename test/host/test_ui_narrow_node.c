@@ -368,10 +368,76 @@ static void test_narrow_node_ble_screens(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
 }
 
+static void test_narrow_node_pmkid_screens(void)
+{
+    begin();
+    press(AKN_KEY_OK); /* open */
+    press(AKN_KEY_OK); /* discover */
+    publish_tick(1000000u);
+    publish_tick(2000000u);
+    publish_tick(3000000u);
+    press(AKN_KEY_DOWN); /* node 1 */
+    press(AKN_KEY_OK);   /* command menu */
+    press(AKN_KEY_UP);   /* wrap to PMKID capture */
+
+    ui_port_narrow_assert_inside("cmd_pmkid", true);
+    assert_line("cmd_pmkid", 132, "PMKID capture", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    press(AKN_KEY_OK);
+
+    ui_port_narrow_assert_inside("pmkid_setup", true);
+    assert_line("pmkid_setup", 20, "PMKID node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("pmkid_setup", 34, "Channel: 6", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("pmkid_setup", 48, "Duration: 10 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_setup", 62, "Start capture", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_setup", 78, "passive capture", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("pmkid_setup", 90, "no deauth from node", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_setup", 228, "OK select  BACK menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_RIGHT); /* channel 7 */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* duration 30 s */
+    press(AKN_KEY_DOWN);  /* Start capture */
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("pmkid_dialog", false);
+    ui_port_narrow_assert_dialog(
+        "pmkid_dialog", "Start PMKID capture?",
+        "ch=7 dur=30 s\nauthorised lab only\npassive capture - no deauth from node\n"
+        "exit: node keeps running",
+        "OK: confirm  BACK: cancel");
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(3200000u); /* ACK + result chunks */
+
+    ui_port_narrow_assert_inside("pmkid_run", true);
+    assert_line("pmkid_run", 20, "PMKID capture node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("pmkid_run", 34, "ch=7 dur=30 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_run", 46, "elapsed 0 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_run", 58, "found pmkid 1 hs 1", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_run", 70, "rx - eapol - (done)", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_run", 82, "BACK stops", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("pmkid_run", 94, "exit: node keeps running", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK); /* stop requested */
+    publish_tick(3300000u); /* DONE stopped */
+
+    ui_port_narrow_assert_inside("pmkid_res", true);
+    assert_line("pmkid_res", 20, "PMKID node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("pmkid_res", 32, "found pmkid 1 hs 1", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 44, "rx 1234 eapol 45", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 56, "stop:stopped tx2 rx3", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("pmkid_res", 70, "PMKID LabNet", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 82, "00:11:22:33:44:55", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 96, "HS LabNet", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 108, "00:11:22:33:44:55", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("pmkid_res", 228, "OK save  BACK menu  U/D scroll", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK); /* result -> command menu */
+    press(AKN_KEY_BACK); /* command menu -> home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_narrow_node_screens);
     RUN_TEST(test_narrow_node_ble_screens);
+    RUN_TEST(test_narrow_node_pmkid_screens);
     return UNITY_END();
 }

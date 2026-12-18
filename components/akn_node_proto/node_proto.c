@@ -169,6 +169,70 @@ static bool beacon_start_valid(const node_beacon_start_t *m)
     return true;
 }
 
+static bool pmkid_start_valid(const node_pmkid_start_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->channel < 1u || m->channel > 14u) {
+        return false;
+    }
+    if (m->duration_s < NODE_PROTO_PMKID_MIN_DURATION_S ||
+        m->duration_s > NODE_PROTO_PMKID_MAX_DURATION_S) {
+        return false;
+    }
+    return true;
+}
+
+static bool pmkid_result_valid(const node_pmkid_result_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->chunk_total < 1u || m->chunk_total > NODE_PROTO_PMKID_MAX_CHUNKS ||
+        m->chunk_idx >= m->chunk_total) {
+        return false;
+    }
+    if (m->total_len < 1u || m->total_len > NODE_PROTO_PMKID_LINE_MAX) {
+        return false;
+    }
+    if (m->kind != (uint8_t)NODE_PMKID_KIND_PMKID && m->kind != (uint8_t)NODE_PMKID_KIND_HS) {
+        return false;
+    }
+    if (m->ssid_len > NODE_PROTO_SSID_MAX) {
+        return false;
+    }
+    if (m->data_len < 1u || m->data_len > NODE_PROTO_PMKID_CHUNK_DATA_MAX) {
+        return false;
+    }
+    if (m->chunk_total > m->total_len) {
+        return false;
+    }
+    if ((uint32_t)m->chunk_idx + (uint32_t)m->data_len > (uint32_t)m->total_len) {
+        return false;
+    }
+    size_t payload = NODE_PROTO_PMKID_HDR_LEN + (size_t)m->ssid_len + (size_t)m->data_len;
+    if (payload > NODE_PROTO_MAX_PAYLOAD) {
+        return false;
+    }
+    return true;
+}
+
+static bool pmkid_done_valid(const node_pmkid_done_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->pmkid_count > NODE_PROTO_PMKID_MAX_FINDINGS ||
+        m->hs_count > NODE_PROTO_PMKID_MAX_FINDINGS) {
+        return false;
+    }
+    if (m->stop_reason > (uint8_t)NODE_PMKID_DONE_ABORTED) {
+        return false;
+    }
+    return true;
+}
+
 uint16_t node_crc16_ccitt(const uint8_t *data, size_t len)
 {
     uint16_t crc = 0xFFFFu;
@@ -190,7 +254,7 @@ uint16_t node_crc16_ccitt(const uint8_t *data, size_t len)
 
 bool node_msg_type_valid(uint8_t type)
 {
-    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_BLE_ADV_STOP;
+    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_PMKID_DONE;
 }
 
 size_t node_frame_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, uint16_t node_id,
@@ -298,6 +362,12 @@ size_t node_encode_ble_adv_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_
                                 uint16_t seq)
 {
     return encode_empty(out, cap, (uint8_t)NODE_MSG_BLE_ADV_STOP, flags, node_id, seq);
+}
+
+size_t node_encode_pmkid_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_PMKID_STOP, flags, node_id, seq);
 }
 
 size_t node_encode_pong(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
@@ -752,6 +822,131 @@ akn_err_t node_decode_ble_adv_start(const node_frame_t *f, node_ble_adv_start_t 
     return AKN_OK;
 }
 
+size_t node_encode_pmkid_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_pmkid_start_t *msg)
+{
+    if (!pmkid_start_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[2] = {msg->channel, msg->duration_s};
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_PMKID_START, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_pmkid_start(const node_frame_t *f, node_pmkid_start_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_PMKID_START ||
+        f->payload_len != 2u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_pmkid_start_t m = {.channel = f->payload[0], .duration_s = f->payload[1]};
+    if (!pmkid_start_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
+size_t node_encode_pmkid_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq, const node_pmkid_result_t *msg)
+{
+    if (!pmkid_result_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->chunk_idx;
+    p[1] = msg->chunk_total;
+    put_u16(&p[2], msg->total_len);
+    p[4] = msg->kind;
+    p[5] = msg->ssid_len;
+    size_t pos = 6u;
+    if (msg->ssid_len > 0u) {
+        memcpy(&p[pos], msg->ssid, (size_t)msg->ssid_len);
+        pos += (size_t)msg->ssid_len;
+    }
+    memcpy(&p[pos], msg->bssid, 6u);
+    pos += 6u;
+    memcpy(&p[pos], msg->data, (size_t)msg->data_len);
+    pos += (size_t)msg->data_len;
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_PMKID_RESULT, flags, node_id, seq, p, pos);
+}
+
+akn_err_t node_decode_pmkid_result(const node_frame_t *f, node_pmkid_result_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_PMKID_RESULT ||
+        f->payload_len < NODE_PROTO_PMKID_HDR_LEN + 1u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->chunk_idx = f->payload[0];
+    out->chunk_total = f->payload[1];
+    out->total_len = get_u16(&f->payload[2]);
+    out->kind = f->payload[4];
+    out->ssid_len = f->payload[5];
+    if (out->ssid_len > NODE_PROTO_SSID_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    size_t pos = 6u;
+    if (pos + (size_t)out->ssid_len + 6u >= (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (out->ssid_len > 0u) {
+        memcpy(out->ssid, &f->payload[pos], (size_t)out->ssid_len);
+        pos += (size_t)out->ssid_len;
+    }
+    memcpy(out->bssid, &f->payload[pos], 6u);
+    pos += 6u;
+    size_t data_len = (size_t)f->payload_len - pos;
+    if (data_len < 1u || data_len > NODE_PROTO_PMKID_CHUNK_DATA_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->data_len = (uint8_t)data_len;
+    memcpy(out->data, &f->payload[pos], data_len);
+    if (!pmkid_result_valid(out)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_pmkid_done(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq, const node_pmkid_done_t *msg)
+{
+    if (!pmkid_done_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[19];
+    put_u32(&p[0], msg->rx_frames);
+    put_u32(&p[4], msg->eapol_frames);
+    p[8] = msg->pmkid_count;
+    p[9] = msg->hs_count;
+    put_u32(&p[10], msg->tx_err);
+    put_u32(&p[14], msg->rx_err);
+    p[18] = msg->stop_reason;
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_PMKID_DONE, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_pmkid_done(const node_frame_t *f, node_pmkid_done_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_PMKID_DONE ||
+        f->payload_len != 19u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_pmkid_done_t m;
+    m.rx_frames = get_u32(&f->payload[0]);
+    m.eapol_frames = get_u32(&f->payload[4]);
+    m.pmkid_count = f->payload[8];
+    m.hs_count = f->payload[9];
+    m.tx_err = get_u32(&f->payload[10]);
+    m.rx_err = get_u32(&f->payload[14]);
+    m.stop_reason = f->payload[18];
+    if (!pmkid_done_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
 const char *node_msg_type_str(uint8_t type)
 {
     switch (type) {
@@ -787,6 +982,14 @@ const char *node_msg_type_str(uint8_t type)
             return "ble_adv_start";
         case NODE_MSG_BLE_ADV_STOP:
             return "ble_adv_stop";
+        case NODE_MSG_PMKID_START:
+            return "pmkid_start";
+        case NODE_MSG_PMKID_RESULT:
+            return "pmkid_result";
+        case NODE_MSG_PMKID_STOP:
+            return "pmkid_stop";
+        case NODE_MSG_PMKID_DONE:
+            return "pmkid_done";
         default:
             return "unknown";
     }

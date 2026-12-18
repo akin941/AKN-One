@@ -22,6 +22,10 @@ This script locks the node down instead:
     nowhere else. ESP-NOW is plain/unencrypted here (no session); lab use only.
   * Network-stack calls (`esp_netif_*`, `esp_ping_*`, `esp_eth_*`) are refused in
     the node; it has no IP stack and no TCP/UDP path.
+  * Passive PMKID capture (AKN-0032, ADR-0079): promiscuous RX calls stay inside
+    node_radio.c (management+data+control filter, symmetric enable/disable);
+    eapol_core/wpa22000 calls live only in node_pmkid.c and it never sends
+    802.11 frames (no deauth/beacon/tx) - the capture is passive.
   * The pure protocol component `components/akn_node_proto` stays pure: no ESP-IDF
     header and no radio call.
   * node/CMakeLists.txt enforces the target (IDF_TARGET must be esp32c3).
@@ -39,6 +43,8 @@ NODE_DIR = "node"
 RADIO_FILE = "node/components/akn_node/node_radio.c"
 ESPNOW_FILE = "node/components/akn_node/node_espnow.c"
 BLE_FILE = "node/components/akn_node/node_ble.c"
+PMKID_FILE = "node/components/akn_node/node_pmkid.c"
+NODE_COMPONENT_CMAKE = "node/components/akn_node/CMakeLists.txt"
 SDKCONFIG_FILE = "node/sdkconfig.defaults"
 NODE_CMAKE = "node/CMakeLists.txt"
 PROTO_DIR = "components/akn_node_proto"
@@ -54,6 +60,10 @@ FORBIDDEN_BLE_CALL = re.compile(r"\b(ble_gap_connect[a-z0-9_]*|ble_gap_conn_[a-z
                                 r"ble_gap_security_[a-z0-9_]+|ble_gap_pair[a-z0-9_]*|"
                                 r"ble_gatt[cs]_[a-z0-9_]+)\b")
 FORBIDDEN_BLE_TOKEN = re.compile(r"\b(BLE_GAP_CONN_MODE_(UND|DIR)|BLE_GAP_DISC_MODE_(GEN|LTD))\b")
+EAPOL_CALL = re.compile(r"\b(eapol_parse_frame|eapol_handshake_[a-z0-9_]+|eapol_msg_str|"
+                        r"wpa22000_format_[a-z0-9_]+)\b")
+PMKID_FORBIDDEN_TX = re.compile(r"\b(node_radio_send_deauth|node_radio_send_beacon|"
+                                r"node_radio_tx_frame)\b")
 
 
 def strip(text):
@@ -111,6 +121,20 @@ def check(root):
         if "esp_wifi_start" not in code:
             findings.append(f"{RADIO_FILE}: missing esp_wifi_start (the unassociated STA "
                             f"must be started for raw 802.11 TX)")
+        if not re.search(r"esp_wifi_set_promiscuous\s*\(\s*true\s*\)", code):
+            findings.append(f"{RADIO_FILE}: missing esp_wifi_set_promiscuous(true) "
+                            f"(passive PMKID capture)")
+        if not re.search(r"esp_wifi_set_promiscuous\s*\(\s*false\s*\)", code):
+            findings.append(f"{RADIO_FILE}: missing esp_wifi_set_promiscuous(false) "
+                            f"(symmetric RX close)")
+        if "esp_wifi_set_promiscuous_filter" not in code:
+            findings.append(f"{RADIO_FILE}: missing esp_wifi_set_promiscuous_filter")
+        if "esp_wifi_set_promiscuous_rx_cb" not in code:
+            findings.append(f"{RADIO_FILE}: missing esp_wifi_set_promiscuous_rx_cb")
+        for mask in ("WIFI_PROMIS_FILTER_MASK_MGMT", "WIFI_PROMIS_FILTER_MASK_DATA",
+                     "WIFI_PROMIS_FILTER_MASK_CTRL"):
+            if mask not in code:
+                findings.append(f"{RADIO_FILE}: promiscuous filter missing {mask}")
 
     if not espnow.is_file():
         findings.append(f"{ESPNOW_FILE}: missing")
@@ -135,6 +159,28 @@ def check(root):
             if rel != BLE_FILE and not FORBIDDEN_BLE_CALL.match(m.group(1)):
                 findings.append(f"{rel}:{line_of(code, m.start())}: NimBLE call '{m.group(1)}' "
                                 f"outside {BLE_FILE}")
+
+    pmkid = root / PMKID_FILE
+    if not pmkid.is_file():
+        findings.append(f"{PMKID_FILE}: missing")
+    else:
+        code = strip(pmkid.read_text(encoding="utf-8"))
+        if "eapol_parse_frame" not in code:
+            findings.append(f"{PMKID_FILE}: missing eapol_parse_frame")
+        if "wpa22000_format_pmkid" not in code:
+            findings.append(f"{PMKID_FILE}: missing wpa22000_format_pmkid")
+        if "wpa22000_format_eapol" not in code:
+            findings.append(f"{PMKID_FILE}: missing wpa22000_format_eapol")
+        for m in PMKID_FORBIDDEN_TX.finditer(code):
+            findings.append(f"{PMKID_FILE}:{line_of(code, m.start())}: '{m.group(1)}' is "
+                            f"forbidden in node_pmkid.c (passive capture: no 802.11 TX)")
+    for path in node_sources(root):
+        rel = path.relative_to(root).as_posix()
+        code = strip(path.read_text(encoding="utf-8"))
+        for m in EAPOL_CALL.finditer(code):
+            if rel != PMKID_FILE:
+                findings.append(f"{rel}:{line_of(code, m.start())}: EAPOL/22000 call "
+                                f"'{m.group(1)}' outside {PMKID_FILE}")
 
     if not ble.is_file():
         findings.append(f"{BLE_FILE}: missing")
@@ -196,6 +242,15 @@ def check(root):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure protocol makes a "
                                 f"radio call ('{m.group(1)}')")
 
+    node_cmake = root / NODE_COMPONENT_CMAKE
+    if not node_cmake.is_file():
+        findings.append(f"{NODE_COMPONENT_CMAKE}: missing")
+    else:
+        text = node_cmake.read_text(encoding="utf-8")
+        for src in ("eapol_core.c", "wpa22000.c"):
+            if src not in text:
+                findings.append(f"{NODE_COMPONENT_CMAKE}: missing pure source {src}")
+
     # The node project is ESP32-C3 only, enforced in CMake.
     cmake = root / NODE_CMAKE
     if not cmake.is_file():
@@ -221,7 +276,9 @@ def main(argv=None):
     print("OK: node radio policy (esp_wifi_* only in node_radio.c, "
           "esp_now_* only in node_espnow.c, NimBLE only in node_ble.c, "
           "esp_wifi_set_mode=WIFI_MODE_STA only, no esp_wifi_connect, no IP stack, "
-          "akn_node_proto pure, BLE observer+broadcaster only, esp32c3 guard).")
+          "akn_node_proto pure, BLE observer+broadcaster only, promiscuous "
+          "MGMT|DATA|CTRL RX in node_radio.c only, passive PMKID in node_pmkid.c, "
+          "esp32c3 guard).")
     return 0
 
 

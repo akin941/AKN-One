@@ -38,6 +38,7 @@
 #include "ble_adv.h"
 #include "gfx_font.h"
 #include "node_link.h"
+#include "node_pmkid_save.h"
 #include "node_tick.h"
 #include "ui_dialog.h"
 
@@ -55,6 +56,9 @@
 #define BLE_CHANNEL_SEL_DEFAULT 0u /* all */
 #define BLE_INTERVAL_SEL_DEFAULT 1u /* 250 ms */
 #define BLE_DURATION_SEL_DEFAULT 1u /* 10 s */
+#define PMKID_CHANNEL_DEFAULT   6u
+#define PMKID_DURATION_SEL_DEFAULT 1u /* 10 s */
+#define PMKID_VISIBLE_FINDINGS  3u
 #define ALPHA_SSID "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 #define ALPHA_MAC  "0123456789abcdef:"
 
@@ -71,6 +75,9 @@ typedef enum {
     MODE_BLE_SCAN,
     MODE_BLE_DETAIL,
     MODE_BLE_SETUP,
+    MODE_PMKID_SETUP,
+    MODE_PMKID_RESULT,
+    MODE_PMKID_SAVED,
     MODE_EDIT,
 } app_mode_t;
 
@@ -84,6 +91,7 @@ typedef enum {
     OP_BEACON,
     OP_BLE_SCAN,
     OP_BLE_ADV,
+    OP_PMKID,
 } op_kind_t;
 
 typedef enum {
@@ -115,6 +123,13 @@ typedef enum {
 } ble_row_t;
 
 typedef enum {
+    ROW_P_CHANNEL = 0,
+    ROW_P_DURATION,
+    ROW_P_START,
+    ROW_P_COUNT,
+} pmkid_row_t;
+
+typedef enum {
     EDIT_NONE = 0,
     EDIT_BSSID,
     EDIT_CLIENT,
@@ -132,6 +147,7 @@ static const uint8_t k_ble_adv_modes[] = {NODE_BLE_ADV_FLOOD, NODE_BLE_ADV_UUID_
 static const uint8_t k_ble_channels[] = {0u, 37u, 38u, 39u};
 static const uint16_t k_ble_intervals_ms[] = {100u, 250u, 500u, 1000u};
 static const uint8_t k_ble_durations_s[] = {5u, 10u, 30u, 60u};
+static const uint8_t k_pmkid_durations_s[] = {5u, 10u, 30u, 60u};
 #define DEAUTH_DURATION_DEFAULT 1u /* 500 ms */
 #define BEACON_INTERVAL_DEFAULT 1u /* 100 ms */
 #define BEACON_DURATION_DEFAULT 2u /* 30 s */
@@ -175,6 +191,14 @@ static size_t s_ble_int_sel = BLE_INTERVAL_SEL_DEFAULT;
 static size_t s_ble_dur_sel = BLE_DURATION_SEL_DEFAULT;
 static node_link_ble_adv_cfg_t s_pending_ble_adv;
 static node_link_ble_adv_cfg_t s_last_ble_adv_cfg;
+static uint8_t s_pmkid_channel = PMKID_CHANNEL_DEFAULT;
+static size_t s_pmkid_dur_sel = PMKID_DURATION_SEL_DEFAULT;
+static node_link_pmkid_cfg_t s_pending_pmkid;
+static node_link_pmkid_cfg_t s_last_pmkid_cfg;
+static bool s_pmkid_tuned;
+static size_t s_pmkid_top;
+static char s_pmkid_saved_path[NODE_PMKID_SAVE_PATH_MAX];
+static uint32_t s_pmkid_saved_count;
 
 static char s_edit_buf[EDIT_SSID_MAX + 1u];
 static uint8_t s_edit_len;
@@ -670,10 +694,13 @@ static void discovering_render(gfx_surface_t *s)
               AKN_THEME_BG);
 }
 
+static void pmkid_counts(uint8_t *pmkid_n, uint8_t *hs_n);
+
 /* ---- command menu ------------------------------------------------------------------------ */
 
-static const char *const k_cmd_labels[7] = {"Ping",    "Status",      "Scan APs", "Deauth",
-                                            "Beacon spam", "BLE scan", "BLE adv spam"};
+static const char *const k_cmd_labels[8] = {"Ping",         "Status",   "Scan APs",
+                                            "Deauth",       "Beacon spam", "BLE scan",
+                                            "BLE adv spam", "PMKID capture"};
 
 static void cmd_render(gfx_surface_t *s)
 {
@@ -690,7 +717,7 @@ static void cmd_render(gfx_surface_t *s)
     }
     draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
     y = (int16_t)(y + 14);
-    for (size_t i = 0u; i < 7u; i++) {
+    for (size_t i = 0u; i < 8u; i++) {
         bool sel = i == s_cmd_sel;
         draw_line(s, y, k_cmd_labels[i], sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
                   sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
@@ -794,6 +821,36 @@ static void running_render(gfx_surface_t *s)
                 return;
             }
             break;
+        case OP_PMKID: {
+            (void)snprintf(title, sizeof title, "PMKID capture node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            if (s_link.state == NODE_LINK_STATE_PMKID_STOP) {
+                draw_line(s, (int16_t)(y + 14), "Stopping capture...", AKN_THEME_ACTIVE,
+                          AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 26), "waiting for DONE", AKN_THEME_FG, AKN_THEME_BG);
+                break;
+            }
+            (void)snprintf(line, sizeof line, "ch=%u dur=%u s",
+                           (unsigned)s_last_pmkid_cfg.channel,
+                           (unsigned)s_last_pmkid_cfg.duration_s);
+            draw_line(s, (int16_t)(y + 14), line, AKN_THEME_FG, AKN_THEME_BG);
+            uint64_t now = akn_hal_now_us();
+            uint64_t elapsed = now > s_link.op_start_us ? now - s_link.op_start_us : 0u;
+            (void)snprintf(line, sizeof line, "elapsed %lu s",
+                           (unsigned long)(elapsed / 1000000u));
+            draw_line(s, (int16_t)(y + 26), line, AKN_THEME_FG, AKN_THEME_BG);
+            uint8_t pmkid_n = 0u;
+            uint8_t hs_n = 0u;
+            pmkid_counts(&pmkid_n, &hs_n);
+            (void)snprintf(line, sizeof line, "found pmkid %u hs %u", (unsigned)pmkid_n,
+                           (unsigned)hs_n);
+            draw_line(s, (int16_t)(y + 38), line, AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 50), "rx - eapol - (done)", AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 62), "BACK stops", AKN_THEME_ACTIVE, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 74), "exit: node keeps running", AKN_THEME_FG,
+                      AKN_THEME_BG);
+            return;
+        }
         case OP_DISCOVER:
         case OP_NONE:
             return;
@@ -1093,6 +1150,164 @@ static void ble_setup_render(gfx_surface_t *s)
               AKN_THEME_FG, AKN_THEME_BG);
 }
 
+/* ---- passive PMKID capture setup / result (AKN-0032) ----------------------------------- */
+
+static const char *pmkid_done_reason_str(uint8_t reason)
+{
+    switch (reason) {
+        case (uint8_t)NODE_PMKID_DONE_COMPLETED:
+            return "completed";
+        case (uint8_t)NODE_PMKID_DONE_STOPPED:
+            return "stopped";
+        case (uint8_t)NODE_PMKID_DONE_ERROR:
+            return "error";
+        case (uint8_t)NODE_PMKID_DONE_ABORTED:
+            return "aborted";
+        default:
+            return "unknown";
+    }
+}
+
+static void pmkid_counts(uint8_t *pmkid_n, uint8_t *hs_n)
+{
+    *pmkid_n = 0u;
+    *hs_n = 0u;
+    for (uint8_t i = 0u; i < s_link.pmkid.count; i++) {
+        if (s_link.pmkid.findings[i].kind == (uint8_t)NODE_PMKID_KIND_HS) {
+            (*hs_n)++;
+        } else {
+            (*pmkid_n)++;
+        }
+    }
+}
+
+static void pmkid_row_text(size_t row, char *out, size_t n)
+{
+    switch (row) {
+        case ROW_P_CHANNEL:
+            (void)snprintf(out, n, "Channel: %u", (unsigned)s_pmkid_channel);
+            break;
+        case ROW_P_DURATION:
+            (void)snprintf(out, n, "Duration: %u s",
+                           (unsigned)k_pmkid_durations_s[s_pmkid_dur_sel]);
+            break;
+        case ROW_P_START:
+            (void)snprintf(out, n, "Start capture");
+            break;
+        case ROW_P_COUNT:
+            out[0] = '\0';
+            break;
+    }
+}
+
+static void pmkid_setup_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    (void)snprintf(line, sizeof line, "PMKID node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    for (size_t row = 0u; row < ROW_P_COUNT; row++) {
+        pmkid_row_text(row, line, sizeof line);
+        bool sel = row == s_setup_row;
+        draw_line(s, y, line, sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                  sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    draw_line(s, (int16_t)(y + 2), "passive capture", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    draw_line(s, (int16_t)(y + 14), "no deauth from node", AKN_THEME_FG, AKN_THEME_BG);
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK select  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+static const char *fail_text(node_link_done_t done, uint16_t node_err, akn_err_t last_err);
+
+static void pmkid_result_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[64];
+    uint8_t pmkid_n = 0u;
+    uint8_t hs_n = 0u;
+    pmkid_counts(&pmkid_n, &hs_n);
+    bool ok = s_link.done == NODE_LINK_DONE_OK;
+    (void)snprintf(line, sizeof line, "PMKID node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    if (s_link.has_pmkid_done) {
+        (void)snprintf(line, sizeof line, "found pmkid %u hs %u",
+                       (unsigned)s_link.pmkid_done.pmkid_count,
+                       (unsigned)s_link.pmkid_done.hs_count);
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        (void)snprintf(line, sizeof line, "rx %lu eapol %lu",
+                       (unsigned long)s_link.pmkid_done.rx_frames,
+                       (unsigned long)s_link.pmkid_done.eapol_frames);
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        (void)snprintf(line, sizeof line, "stop:%s tx%lu rx%lu",
+                       pmkid_done_reason_str(s_link.pmkid_done.stop_reason),
+                       (unsigned long)s_link.pmkid_done.tx_err,
+                       (unsigned long)s_link.pmkid_done.rx_err);
+        draw_line(s, y, line, ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR, AKN_THEME_BG);
+    } else {
+        (void)snprintf(line, sizeof line, "found pmkid %u hs %u", (unsigned)pmkid_n,
+                       (unsigned)hs_n);
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        draw_line(s, y, "rx - eapol -", AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        (void)snprintf(line, sizeof line, "capture %s",
+                       fail_text(s_link.done, s_link.node_error, s_link.last_err));
+        draw_line(s, y, line, AKN_THEME_ERROR, AKN_THEME_BG);
+    }
+    y = (int16_t)(y + 14);
+    if (s_link.pmkid.count == 0u) {
+        draw_line(s, y, "No findings", AKN_THEME_FG, AKN_THEME_BG);
+    }
+    for (size_t j = 0u; j < PMKID_VISIBLE_FINDINGS; j++) {
+        size_t idx = s_pmkid_top + j;
+        if (idx >= s_link.pmkid.count) {
+            break;
+        }
+        const node_link_pmkid_finding_t *fd = &s_link.pmkid.findings[idx];
+        char ssid[40];
+        sanitize_ssid(fd->ssid, fd->ssid_len, ssid, sizeof ssid);
+        (void)snprintf(line, sizeof line, "%s %s",
+                       fd->kind == (uint8_t)NODE_PMKID_KIND_HS ? "HS" : "PMKID", ssid);
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        (void)snprintf(line, sizeof line, "%02x:%02x:%02x:%02x:%02x:%02x", fd->bssid[0],
+                       fd->bssid[1], fd->bssid[2], fd->bssid[3], fd->bssid[4], fd->bssid[5]);
+        draw_line(s, (int16_t)(y + 12), line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 26);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK save  BACK menu  U/D scroll",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+static void pmkid_saved_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[64];
+    draw_line(s, y, "Saved .22000", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    draw_line(s, y, s_pmkid_saved_path, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "findings %lu", (unsigned long)s_pmkid_saved_count);
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    draw_line(s, y, "cracking is a PC task", AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    draw_line(s, y, "hashcat -m 22000", AKN_THEME_FG, AKN_THEME_BG);
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK/BACK: menu", AKN_THEME_FG,
+              AKN_THEME_BG);
+}
+
 /* ---- app render -------------------------------------------------------------------------- */
 
 static void app_render(akn_screen_t *self, gfx_surface_t *s)
@@ -1135,6 +1350,15 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
         case MODE_BLE_SETUP:
             ble_setup_render(s);
             break;
+        case MODE_PMKID_SETUP:
+            pmkid_setup_render(s);
+            break;
+        case MODE_PMKID_RESULT:
+            pmkid_result_render(s);
+            break;
+        case MODE_PMKID_SAVED:
+            pmkid_saved_render(s);
+            break;
         case MODE_EDIT:
             editor_render(s);
             break;
@@ -1176,6 +1400,8 @@ static const char *op_name(op_kind_t op)
             return "ble scan";
         case OP_BLE_ADV:
             return "ble adv";
+        case OP_PMKID:
+            return "pmkid";
         case OP_NONE:
             break;
     }
@@ -1320,6 +1546,32 @@ static void dispatch_done(uint64_t now_us)
                 AKN_LOGI("node", "ble scan done result=%s", node_link_done_str(done));
             }
             break;
+        case OP_PMKID:
+            if (s_pmkid_tuned) {
+                akn_err_t cerr = akn_node_link_set_channel(LINK_CHANNEL_DEFAULT);
+                s_pmkid_tuned = false;
+                if (cerr == AKN_OK) {
+                    AKN_LOGI("node", "pmkid radio restored ch=%u",
+                             (unsigned)LINK_CHANNEL_DEFAULT);
+                } else {
+                    AKN_LOGW("node", "pmkid radio restore failed: %s", akn_err_str(cerr));
+                }
+            }
+            s_pmkid_top = 0u;
+            if (s_link.has_pmkid_done) {
+                const node_pmkid_done_t *pd = &s_link.pmkid_done;
+                AKN_LOGI("node",
+                         "pmkid done reason=%s pmkid=%u hs=%u rx=%lu eapol=%lu txerr=%lu "
+                         "rxerr=%lu",
+                         pmkid_done_reason_str(pd->stop_reason), (unsigned)pd->pmkid_count,
+                         (unsigned)pd->hs_count, (unsigned long)pd->rx_frames,
+                         (unsigned long)pd->eapol_frames, (unsigned long)pd->tx_err,
+                         (unsigned long)pd->rx_err);
+            } else {
+                AKN_LOGI("node", "pmkid done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_PMKID_RESULT;
+            break;
         case OP_BLE_ADV:
             res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
             if (ok && reason == NODE_LINK_STOP_AUTO_STOP) {
@@ -1367,6 +1619,17 @@ static void app_step(void)
             }
             node_link_on_frame(&s_link, f.data, f.len, now, f.has_src ? f.src_mac : NULL,
                                f.rssi, f.has_rssi);
+            if (s_op == OP_PMKID && !s_pmkid_tuned &&
+                s_link.state == NODE_LINK_STATE_PMKID_RUNNING) {
+                akn_err_t terr = akn_node_link_set_channel(s_last_pmkid_cfg.channel);
+                s_pmkid_tuned = true;
+                if (terr == AKN_OK) {
+                    AKN_LOGI("node", "pmkid tuned ch=%u",
+                             (unsigned)s_last_pmkid_cfg.channel);
+                } else {
+                    AKN_LOGW("node", "pmkid tune failed: %s", akn_err_str(terr));
+                }
+            }
             activity = true;
         }
     }
@@ -1639,6 +1902,134 @@ static void ask_ble_adv(void)
     (void)akn_ui_dialog_confirm("Start BLE adv spam?", msg, ble_adv_confirmed, NULL);
 }
 
+static uint8_t pmkid_channel_default(void)
+{
+    uint8_t ch = PMKID_CHANNEL_DEFAULT;
+    int best = -128;
+    for (size_t i = 0u; i < s_link.scan.count; i++) {
+        const node_scan_ap_t *ap = &s_link.scan.aps[i];
+        if ((int)ap->rssi > best && ap->channel >= 1u && ap->channel <= 14u) {
+            best = (int)ap->rssi;
+            ch = ap->channel;
+        }
+    }
+    return ch;
+}
+
+static void start_pmkid_capture(void)
+{
+    akn_err_t err = node_link_pmkid_start(&s_link, akn_hal_now_us(), s_node_id,
+                                          &s_pending_pmkid);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "pmkid start failed: %s", akn_err_str(err));
+        alert_error("PMKID error", "start failed", err);
+        return;
+    }
+    s_last_pmkid_cfg = s_pending_pmkid;
+    s_op = OP_PMKID;
+    s_mode = MODE_RUNNING;
+    s_pmkid_tuned = false;
+    AKN_LOGI("node", "pmkid start node=%u ch=%u dur=%u", (unsigned)s_node_id,
+             (unsigned)s_last_pmkid_cfg.channel, (unsigned)s_last_pmkid_cfg.duration_s);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void pmkid_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("node", "pmkid cancelled");
+        return;
+    }
+    start_pmkid_capture();
+}
+
+static void ask_pmkid(void)
+{
+    node_link_pmkid_cfg_t cfg = {.channel = s_pmkid_channel,
+                                 .duration_s = k_pmkid_durations_s[s_pmkid_dur_sel]};
+    if (node_link_validate_pmkid(&cfg) != AKN_OK) {
+        AKN_LOGW("node", "pmkid refused: invalid setup");
+        alert("Invalid setup", "Check channel 1-14 and duration 5-60 s.");
+        return;
+    }
+    s_pending_pmkid = cfg;
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "ch=%u dur=%u s\nauthorised lab only\n"
+                   "passive capture - no deauth from node\nexit: node keeps running",
+                   (unsigned)cfg.channel, (unsigned)cfg.duration_s);
+    AKN_LOGI("node", "pmkid confirm ch=%u dur=%u", (unsigned)cfg.channel,
+             (unsigned)cfg.duration_s);
+    (void)akn_ui_dialog_confirm("Start PMKID capture?", msg, pmkid_confirmed, NULL);
+}
+
+static bool adjust_pmkid_row(int dir)
+{
+    switch (s_setup_row) {
+        case ROW_P_CHANNEL:
+            if (dir > 0) {
+                s_pmkid_channel = (uint8_t)(s_pmkid_channel % 14u + 1u);
+            } else {
+                s_pmkid_channel = (uint8_t)((s_pmkid_channel + 12u) % 14u + 1u);
+            }
+            AKN_LOGI("node", "pmkid channel %u", (unsigned)s_pmkid_channel);
+            return true;
+        case ROW_P_DURATION: {
+            size_t n = sizeof k_pmkid_durations_s / sizeof k_pmkid_durations_s[0];
+            s_pmkid_dur_sel =
+                dir > 0 ? (s_pmkid_dur_sel + 1u) % n : (s_pmkid_dur_sel + n - 1u) % n;
+            AKN_LOGI("node", "pmkid duration %u",
+                     (unsigned)k_pmkid_durations_s[s_pmkid_dur_sel]);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static void activate_pmkid_row(void)
+{
+    switch (s_setup_row) {
+        case ROW_P_CHANNEL:
+        case ROW_P_DURATION:
+            if (adjust_pmkid_row(1)) {
+                invalidate_all();
+                akn_buzzer_click();
+            }
+            return;
+        case ROW_P_START:
+            ask_pmkid();
+            return;
+        case ROW_P_COUNT:
+            return;
+    }
+}
+
+static void pmkid_save_action(void)
+{
+    if (s_link.pmkid.count == 0u) {
+        AKN_LOGI("node", "pmkid save refused: no findings");
+        alert("Nothing to save", "No PMKID or handshake was captured.");
+        return;
+    }
+    char path[NODE_PMKID_SAVE_PATH_MAX];
+    uint32_t saved = 0u;
+    akn_err_t err = node_pmkid_save_findings(&s_link.pmkid, path, sizeof path, &saved);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "pmkid save failed: %s", akn_err_str(err));
+        alert_error("Save error", "save failed", err);
+        return;
+    }
+    (void)snprintf(s_pmkid_saved_path, sizeof s_pmkid_saved_path, "%s", path);
+    s_pmkid_saved_count = saved;
+    AKN_LOGI("node", "pmkid saved findings=%lu", (unsigned long)saved);
+    s_mode = MODE_PMKID_SAVED;
+    invalidate_all();
+    akn_buzzer_click();
+}
+
 /* ---- input handling ---------------------------------------------------------------------- */
 
 static void open_link(void)
@@ -1881,6 +2272,21 @@ static void running_stop_key(void)
         }
         return;
     }
+    if (s_op == OP_PMKID) {
+        if (s_link.state == NODE_LINK_STATE_PMKID_RUNNING) {
+            akn_err_t err = node_link_pmkid_stop(&s_link, now);
+            if (err == AKN_OK) {
+                AKN_LOGI("node", "pmkid stop requested");
+                invalidate_all();
+            }
+        } else if (s_link.state == NODE_LINK_STATE_PMKID_START) {
+            if (node_link_stop(&s_link, now)) {
+                AKN_LOGI("node", "pmkid abort");
+            }
+            app_step();
+        }
+        return;
+    }
     if (s_op == OP_BLE_ADV) {
         if (s_link.state == NODE_LINK_STATE_BLE_ADV_ACTIVE) {
             akn_err_t err = node_link_ble_adv_stop(&s_link, now);
@@ -1967,8 +2373,8 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
             return true;
         case MODE_CMD:
             if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
-                size_t step = key == AKN_KEY_DOWN ? 1u : 6u;
-                s_cmd_sel = (s_cmd_sel + step) % 7u;
+                size_t step = key == AKN_KEY_DOWN ? 1u : 7u;
+                s_cmd_sel = (s_cmd_sel + step) % 8u;
                 invalidate_all();
                 akn_buzzer_click();
             } else if (short_press && key == AKN_KEY_OK) {
@@ -2000,6 +2406,16 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                     case 6u:
                         s_setup_row = 0u;
                         s_mode = MODE_BLE_SETUP;
+                        invalidate_all();
+                        akn_buzzer_click();
+                        break;
+                    case 7u:
+                        s_setup_row = 0u;
+                        s_pmkid_channel = pmkid_channel_default();
+                        s_mode = MODE_PMKID_SETUP;
+                        AKN_LOGI("node", "pmkid setup ch=%u dur=%u",
+                                 (unsigned)s_pmkid_channel,
+                                 (unsigned)k_pmkid_durations_s[s_pmkid_dur_sel]);
                         invalidate_all();
                         akn_buzzer_click();
                         break;
@@ -2137,6 +2553,52 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                 invalidate_all();
             }
             return true;
+        case MODE_PMKID_SETUP:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : ROW_P_COUNT - 1u;
+                s_setup_row = (s_setup_row + step) % ROW_P_COUNT;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+                if (adjust_pmkid_row(key == AKN_KEY_RIGHT ? 1 : -1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                activate_pmkid_row();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_PMKID_RESULT:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat &&
+                s_link.pmkid.count > PMKID_VISIBLE_FINDINGS) {
+                size_t max_top = (size_t)s_link.pmkid.count - PMKID_VISIBLE_FINDINGS;
+                if (key == AKN_KEY_DOWN) {
+                    s_pmkid_top = s_pmkid_top < max_top ? s_pmkid_top + 1u : 0u;
+                } else {
+                    s_pmkid_top = s_pmkid_top > 0u ? s_pmkid_top - 1u : max_top;
+                }
+                invalidate_all();
+                akn_buzzer_click();
+            } else if (short_press && key == AKN_KEY_OK) {
+                pmkid_save_action();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_PMKID_SAVED:
+            if (short_press && (key == AKN_KEY_OK || key == AKN_KEY_BACK)) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
         case MODE_EDIT:
             return edit_event(e);
     }
@@ -2189,6 +2651,12 @@ static akn_err_t app_on_start(void **state)
     s_ble_ch_sel = BLE_CHANNEL_SEL_DEFAULT;
     s_ble_int_sel = BLE_INTERVAL_SEL_DEFAULT;
     s_ble_dur_sel = BLE_DURATION_SEL_DEFAULT;
+    s_pmkid_channel = PMKID_CHANNEL_DEFAULT;
+    s_pmkid_dur_sel = PMKID_DURATION_SEL_DEFAULT;
+    s_pmkid_tuned = false;
+    s_pmkid_top = 0u;
+    s_pmkid_saved_path[0] = '\0';
+    s_pmkid_saved_count = 0u;
     s_edit_field = EDIT_NONE;
     s_edit_len = 0u;
     s_edit_cursor = 0u;
@@ -2211,7 +2679,10 @@ static void app_on_stop(void *state)
                            st == NODE_LINK_STATE_BEACON_STOP ||
                            st == NODE_LINK_STATE_BLE_ADV_START ||
                            st == NODE_LINK_STATE_BLE_ADV_ACTIVE ||
-                           st == NODE_LINK_STATE_BLE_ADV_STOP;
+                           st == NODE_LINK_STATE_BLE_ADV_STOP ||
+                           st == NODE_LINK_STATE_PMKID_START ||
+                           st == NODE_LINK_STATE_PMKID_RUNNING ||
+                           st == NODE_LINK_STATE_PMKID_STOP;
         if (node_active) {
             AKN_LOGI("node", "exit: node keeps running; radio released (state=%s)",
                      node_link_state_str(st));

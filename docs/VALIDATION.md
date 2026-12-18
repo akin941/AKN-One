@@ -1417,3 +1417,68 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   8->12, node_link 8->10, ui_node 5->9, narrow 1->2); `scripts/check.sh` **31/31**; AKN
   production and `--kit` builds green; node build green; ADR-0078. **HIL-39 not run** (needs
   C3 board + phone BLE scanner + S3).
+
+---
+
+### 3.25 V2.3 — C3 passive PMKID/handshake capture + Node: Link PMKID tool (AKN-0032)
+
+**Status: HOST_VERIFIED + UI + narrow UI + node build verified + emulator scenario PASS
+(HIL-39 not run).**
+
+* **Protocol v2 (types 17..20).** `components/akn_node_proto` adds `PMKID_START` (channel
+  1–14, duration 5–60 s, passive), `PMKID_RESULT` (ordered fragments: `chunk_idx`,
+  `chunk_total` 1..16, `total_len` 1..1400, kind 1 PMKID / 2 HS, `ssid_len` ≤32, SSID,
+  `bssid` 6, line bytes; payload ≤235, ≤191 line bytes with a 32-byte SSID), `PMKID_STOP`
+  (empty) and `PMKID_DONE` (19 octets: rx/eapol frames, pmkid/hs counts ≤16, tx/rx errors,
+  stop reason 0 COMPLETED/1 STOPPED/2 ERROR/3 ABORTED). Frame/CRC unchanged; the new types
+  use wire version 2 and a v1 frame carrying one is refused; unknown type 21 is
+  `NOT_SUPPORTED`. `test_node_proto.c` now 15 Unity tests (3 new: START/STOP bounds, RESULT
+  chunks/order/full 250-octet frame/strict decoder bounds, DONE/counts/ACK).
+* **Node firmware.** `node_radio.c` adds a bounded promiscuous RX queue (MGMT+DATA+CTRL
+  filter, 8×600 B, symmetric start/stop, dropped counter) — still the only `esp_wifi_*`
+  caller. `node_pmkid.c/h` implements passive capture with the unchanged pure
+  `eapol_core`/`wpa22000` cores (and `survey`/`dot11_frame`/`sec_audit` compiled from the
+  repository; `eapol_core`/`wpa22000` added to `node/components/akn_node/CMakeLists.txt`):
+  ACK on the control channel then tune next tick, beacon/probe SSID learning, M1 PMKID KDE,
+  four handshake peer slots, ≤16 deduplicated findings (≤1400-byte line), chunked
+  `PMKID_RESULT`, `PMKID_DONE` on stop/expiry before restoring the control channel; no
+  802.11 TX. `node_cmd.c` handles START/STOP, adds PMKID to `node_cmd_busy()` and all
+  busy checks. `scripts/check_node_policy.py` pins promiscuous calls/filter masks to
+  `node_radio.c`, EAPOL/22000 calls to `node_pmkid.c`, forbids 802.11 TX there and requires
+  the pure EAPOL/22000 sources in the node CMake; `test_check_node_policy.py` 25 tests
+  (19 -> 25, 6 new). Node firmware builds (esp32c3, `d8a60` bytes, 42% partition free).
+* **Link core.** `components/akn_node_link`: `node_link_validate_pmkid`,
+  `node_link_pmkid_start/stop`, states `PMKID_START/PMKID_RUNNING/PMKID_STOP`, ordered
+  fragment assembly (index 0 first, same header, no gaps/overlaps, exact total length),
+  ≤16 findings with NUL-terminated 22000 lines, `PMKID_DONE` counters/reason mapping,
+  `NOT_RUNNING` → auto-stop, `ERROR(BUSY)` → `AKN_ERR_BUSY`, duration+3 s margin timeout,
+  local abort, labels. `test_node_link.c` now 12 Unity tests (2 new: start/ACK/results/DONE/
+  busy/validation; stop/not-running/out-of-order/missing/overlap/header-mismatch/incomplete-
+  DONE/17-finding overflow/duration timeout/abort labels).
+* **Node: Link app.** Command menu adds `PMKID capture` (8th row). Setup: Channel (1–14,
+  default strongest AP channel from the last Scan APs or 6), Duration (5/10/30/60 s), `Start
+  capture`, `passive capture`/`no deauth from node`; confirm dialog (`authorised lab only`,
+  `passive capture - no deauth from node`, `exit: node keeps running`); running screen
+  (`ch=... dur=... s`, elapsed, live `found pmkid N hs M`, `rx - eapol - (done)`, `BACK stops`,
+  `exit: node keeps running`); channel handoff (`akn_node_link_set_channel` to capture
+  channel after START ACK, restore channel 1 after DONE); result screen (pmkid/hs, rx/eapol,
+  `stop:<reason> tx... rx...`, findings `PMKID`/`HS` + SSID + BSSID, scroll, `OK save  BACK
+  menu  U/D scroll`); `node_pmkid_save.c/h` saves all lines to
+  `captures/node_pmkid_NNNN.22000` via the storage API (atomic write + byte-exact read-back
+  validation, next free index scanned) and the saved screen shows the path, finding count and
+  `cracking is a PC task` / `hashcat -m 22000`. Logs carry numbers/state only. `app_node`
+  adds `akn_storage`; host UI port answers PMKID_START with ACK + 3 result chunks (2 findings)
+  and PMKID_STOP with DONE/ACK NOT_RUNNING plus BUSY/auto-complete flags; `test_ui_node.c`
+  now 11 tests (2 new: setup/confirm/stop/result/save + file content/no-identifier logs,
+  completed-on-start + index continuation + BUSY) and `test_ui_narrow_node.c` now 3 tests
+  (PMKID menu/setup/dialog/running/result fit 240×240 whole).
+* **Emulator.** `test/emu/radio_image/components/akn_node_link/node_link_port_fake.c`
+  answers PMKID_START with ACK + 3 PMKID_RESULT chunks (1 PMKID + 1 HS finding) and
+  PMKID_STOP with PMKID_DONE(stopped); new scenario `test/emu/radio/v2-node-pmkid.toml`
+  drives setup/channel 7/duration 30 s/confirm/stop/result/save/exit with SSID/BSSID/WPA line
+  tokens forbidden in logs. Radio image builds green; **emu-v2-node-pmkid PASS** in 47 s
+  (esp-emu 1.5.0 aarch64 Linux verified).
+* **Builds/checks.** Host ctest **183/183** (cases increased inside node_proto 12→15,
+  node_link 10→12, ui_node 9→11, narrow 2→3; policy unit tests 19→25); `scripts/check.sh`
+  **31/31**; AKN production and `--kit` builds green; emu-radio build green; node build
+  green. **HIL-39 not run** (needs C3 + S3 + owned WPA2 AP/client + PC hashcat).

@@ -17,6 +17,26 @@ void radio(void)
     (void)esp_wifi_start();
     (void)esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
     (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+    wifi_promiscuous_filter_t filter = {0};
+    filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA |
+                         WIFI_PROMIS_FILTER_MASK_CTRL;
+    (void)esp_wifi_set_promiscuous_filter(&filter);
+    (void)esp_wifi_set_promiscuous_rx_cb(promisc_rx_cb);
+    (void)esp_wifi_set_promiscuous(true);
+    (void)esp_wifi_set_promiscuous(false);
+}
+"""
+PMKID_OK = """
+static void capture(const uint8_t *frame, size_t len)
+{
+    eapol_key_t k;
+    if (eapol_parse_frame(frame, len, &k) != AKN_OK) {
+        return;
+    }
+    (void)wpa22000_format_pmkid(k.pmkid, k.ap, k.sta, NULL, 0u, line, sizeof line, &n);
+    (void)wpa22000_format_eapol(k.mic, k.ap, k.sta, NULL, 0u, k.nonce, k.eapol, k.eapol_len,
+                                0u, line, sizeof line, &n);
+    eapol_handshake_add(&hs, &k);
 }
 """
 ESPNOW_OK = """
@@ -29,6 +49,7 @@ void link(void)
 }
 """
 CMAKE_OK = """
+set(PURE_SRCS eapol_core.c wpa22000.c)
 if(NOT IDF_TARGET STREQUAL "esp32c3")
     message(FATAL_ERROR "esp32c3 only")
 endif()
@@ -79,6 +100,8 @@ class Tree:
         self.put("node/components/akn_node/node_espnow.c", ESPNOW_OK)
         self.put("node/components/akn_node/node_cmd.c", "int cmd(void) { return 0; }\\n")
         self.put("node/components/akn_node/node_ble.c", BLE_OK)
+        self.put("node/components/akn_node/node_pmkid.c", PMKID_OK)
+        self.put("node/components/akn_node/CMakeLists.txt", CMAKE_OK)
         self.put("node/sdkconfig.defaults", SDKCONFIG_OK)
         self.put("node/CMakeLists.txt", CMAKE_OK)
         self.put("components/akn_node_proto/node_proto.c", PROTO_OK)
@@ -243,6 +266,57 @@ void bad(void)
         self.tree.put("node/sdkconfig.defaults", "CONFIG_BT_ENABLED=n\n")
         f = self.tree.findings()
         self.assertTrue(any("CONFIG_BT_ENABLED must be y" in x for x in f), f)
+
+    def test_promiscuous_requirements_in_radio(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      RADIO_OK.replace("esp_wifi_set_promiscuous(true);",
+                                       "esp_wifi_set_promiscuous(0);"))
+        f = self.tree.findings()
+        self.assertTrue(any("set_promiscuous(true)" in x for x in f), f)
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      RADIO_OK.replace("WIFI_PROMIS_FILTER_MASK_CTRL", "0"))
+        f = self.tree.findings()
+        self.assertTrue(any("FILTER_MASK_CTRL" in x for x in f), f)
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      RADIO_OK.replace("esp_wifi_set_promiscuous(false);", ""))
+        f = self.tree.findings()
+        self.assertTrue(any("set_promiscuous(false)" in x for x in f), f)
+
+    def test_eapol_call_outside_pmkid_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void f(void) { (void)eapol_parse_frame(p, 1, &k); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "node_pmkid.c" in x for x in f), f)
+
+    def test_pmkid_file_required(self):
+        self.tree.base()
+        (self.tree.root / "node/components/akn_node/node_pmkid.c").unlink()
+        f = self.tree.findings()
+        self.assertTrue(any("node_pmkid.c: missing" in x for x in f), f)
+
+    def test_pmkid_forbids_deauth_tx(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_pmkid.c",
+                      PMKID_OK + "void bad(void) { (void)node_radio_send_deauth(a, b, true, 1, 7); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("passive capture" in x and "node_radio_send_deauth" in x for x in f), f)
+
+    def test_pmkid_requires_eapol_and_22000_calls(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_pmkid.c", "int x(void) { return 0; }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing eapol_parse_frame" in x for x in f), f)
+        self.assertTrue(any("missing wpa22000_format_pmkid" in x for x in f), f)
+        self.assertTrue(any("missing wpa22000_format_eapol" in x for x in f), f)
+
+    def test_node_cmake_requires_pure_eapol_sources(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/CMakeLists.txt", "set(SRCS node_cmd.c)\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing pure source eapol_core.c" in x for x in f), f)
+        self.assertTrue(any("missing pure source wpa22000.c" in x for x in f), f)
 
     def test_real_tree_passes(self):
         root = Path(__file__).resolve().parent.parent

@@ -512,7 +512,8 @@ static void test_encode_capacity_and_empty_requests(void)
     TEST_ASSERT_FALSE(node_msg_type_valid(0u));
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_ERROR));
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_BLE_ADV_STOP));
-    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_BLE_ADV_STOP + 1u));
+    TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_PMKID_DONE));
+    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_PMKID_DONE + 1u));
 }
 
 static void fill_ble_dev(node_ble_device_t *d, uint8_t seed, uint8_t adv_len)
@@ -759,6 +760,249 @@ static void test_ble_adv_start_roundtrip_and_bounds(void)
     TEST_ASSERT_EQUAL_UINT8(NODE_ERR_BUSY, ack_out.status);
 }
 
+static void test_pmkid_start_stop_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    node_pmkid_start_t st = {.channel = 6u, .duration_s = 15u};
+    size_t n = node_encode_pmkid_start(frame, sizeof frame, NODE_PROTO_FLAG_NONE, 1u, 9u, &st);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_START, f.type);
+    node_pmkid_start_t st_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_start(&f, &st_out));
+    TEST_ASSERT_EQUAL_UINT8(6u, st_out.channel);
+    TEST_ASSERT_EQUAL_UINT8(15u, st_out.duration_s);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_start(&f, NULL));
+    node_pmkid_start_t bad = st;
+    bad.channel = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_start(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad.channel = 15u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_start(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = st;
+    bad.duration_s = 4u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_start(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad.duration_s = 61u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_start(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_start(NULL, sizeof frame, 0u, 1u, 1u, &st));
+    uint8_t raw[2] = {0u, 10u};
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_START, 0u, 1u, 1u, raw, 1u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_start(&f, &st_out));
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_START, 0u, 1u, 1u, raw, 2u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_start(&f, &st_out));
+
+    n = node_encode_pmkid_stop(frame, sizeof frame, 0u, 1u, 4u);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_STOP, f.type);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+    TEST_ASSERT_EQUAL_STRING("pmkid_start", node_msg_type_str(NODE_MSG_PMKID_START));
+    TEST_ASSERT_EQUAL_STRING("pmkid_result", node_msg_type_str(NODE_MSG_PMKID_RESULT));
+    TEST_ASSERT_EQUAL_STRING("pmkid_stop", node_msg_type_str(NODE_MSG_PMKID_STOP));
+    TEST_ASSERT_EQUAL_STRING("pmkid_done", node_msg_type_str(NODE_MSG_PMKID_DONE));
+}
+
+static void test_pmkid_result_chunks_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    uint8_t line[300];
+    for (size_t i = 0u; i < sizeof line; i++) {
+        line[i] = (uint8_t)('a' + (i % 26u));
+    }
+    static const uint8_t k_ssid[6] = {'L', 'a', 'b', 'N', 'e', 't'};
+    uint8_t bssid[6];
+    fill_mac(bssid, 0x00u, 0x55u);
+    size_t max_data = NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_PMKID_HDR_LEN - sizeof k_ssid;
+    TEST_ASSERT_EQUAL_size_t(217u, max_data);
+    node_pmkid_result_t r0;
+    memset(&r0, 0, sizeof r0);
+    r0.chunk_idx = 0u;
+    r0.chunk_total = 2u;
+    r0.total_len = (uint16_t)sizeof line;
+    r0.kind = (uint8_t)NODE_PMKID_KIND_PMKID;
+    r0.ssid_len = sizeof k_ssid;
+    memcpy(r0.ssid, k_ssid, sizeof k_ssid);
+    memcpy(r0.bssid, bssid, 6u);
+    r0.data_len = (uint8_t)max_data;
+    memcpy(r0.data, line, max_data);
+    size_t n = node_encode_pmkid_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 7u, &r0);
+    TEST_ASSERT_EQUAL_UINT32(250u, (uint32_t)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_RESULT, f.type);
+    node_pmkid_result_t out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_result(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(0u, out.chunk_idx);
+    TEST_ASSERT_EQUAL_UINT8(2u, out.chunk_total);
+    TEST_ASSERT_EQUAL_UINT16(300u, out.total_len);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PMKID_KIND_PMKID, out.kind);
+    TEST_ASSERT_EQUAL_UINT8(6u, out.ssid_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_ssid, out.ssid, 6u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(bssid, out.bssid, 6u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)max_data, out.data_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(line, out.data, max_data);
+    node_pmkid_result_t r1 = r0;
+    r1.chunk_idx = 1u;
+    r1.kind = (uint8_t)NODE_PMKID_KIND_HS;
+    r1.data_len = (uint8_t)(sizeof line - max_data);
+    memcpy(r1.data, line + max_data, r1.data_len);
+    n = node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 8u, &r1);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_result(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(1u, out.chunk_idx);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PMKID_KIND_HS, out.kind);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(line + max_data, out.data, r1.data_len);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+
+    node_pmkid_result_t big;
+    memset(&big, 0, sizeof big);
+    big.chunk_idx = 0u;
+    big.chunk_total = 10u;
+    big.total_len = 1400u;
+    big.kind = (uint8_t)NODE_PMKID_KIND_HS;
+    big.ssid_len = 32u;
+    memset(big.ssid, 'S', 32u);
+    memcpy(big.bssid, bssid, 6u);
+    big.data_len = (uint8_t)(NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_PMKID_HDR_LEN - 32u);
+    memset(big.data, 'x', big.data_len);
+    n = node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 9u, &big);
+    TEST_ASSERT_EQUAL_UINT32(250u, (uint32_t)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_result(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(32u, out.ssid_len);
+    TEST_ASSERT_EQUAL_UINT16(1400u, out.total_len);
+
+    node_pmkid_result_t bad = r0;
+    bad.chunk_total = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.chunk_total = NODE_PROTO_PMKID_MAX_CHUNKS + 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.chunk_total = 1u;
+    bad.chunk_idx = 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.total_len = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.total_len = NODE_PROTO_PMKID_LINE_MAX + 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.kind = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.kind = 3u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.ssid_len = 33u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.data_len = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.data_len = NODE_PROTO_PMKID_CHUNK_DATA_MAX + 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.chunk_total = 2u;
+    bad.chunk_idx = 1u;
+    bad.total_len = 2u;
+    bad.data_len = 2u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = r0;
+    bad.ssid_len = 31u;
+    bad.chunk_total = 2u;
+    bad.chunk_idx = 0u;
+    bad.total_len = 500u;
+    bad.data_len = NODE_PROTO_PMKID_CHUNK_DATA_MAX;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+
+    uint8_t raw[64];
+    memset(raw, 0, sizeof raw);
+    raw[1] = 1u;
+    raw[3] = 20u;
+    raw[4] = 1u;
+    raw[5] = 33u;
+    memset(&raw[6], 'A', 33u);
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_RESULT, 0u, 1u, 1u, raw, 44u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_result(&f, &out));
+    memset(raw, 0, sizeof raw);
+    raw[1] = 1u;
+    raw[3] = 1u;
+    raw[4] = 1u;
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_RESULT, 0u, 1u, 1u, raw, 12u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_result(&f, &out));
+    memset(raw, 0, sizeof raw);
+    raw[1] = 2u;
+    raw[3] = 1u;
+    raw[4] = 1u;
+    raw[12] = 'z';
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_RESULT, 0u, 1u, 1u, raw, 13u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_result(&f, &out));
+}
+
+static void test_pmkid_done_and_ack_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    node_pmkid_done_t done = {.rx_frames = 1000u,
+                              .eapol_frames = 12u,
+                              .pmkid_count = 3u,
+                              .hs_count = 2u,
+                              .tx_err = 1u,
+                              .rx_err = 4u,
+                              .stop_reason = (uint8_t)NODE_PMKID_DONE_STOPPED};
+    size_t n = node_encode_pmkid_done(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 11u, &done);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_DONE, f.type);
+    node_pmkid_done_t out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_done(&f, &out));
+    TEST_ASSERT_EQUAL_UINT32(1000u, out.rx_frames);
+    TEST_ASSERT_EQUAL_UINT32(12u, out.eapol_frames);
+    TEST_ASSERT_EQUAL_UINT8(3u, out.pmkid_count);
+    TEST_ASSERT_EQUAL_UINT8(2u, out.hs_count);
+    TEST_ASSERT_EQUAL_UINT32(1u, out.tx_err);
+    TEST_ASSERT_EQUAL_UINT32(4u, out.rx_err);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PMKID_DONE_STOPPED, out.stop_reason);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+    node_pmkid_done_t bad = done;
+    bad.pmkid_count = NODE_PROTO_PMKID_MAX_FINDINGS + 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_done(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = done;
+    bad.hs_count = NODE_PROTO_PMKID_MAX_FINDINGS + 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_done(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = done;
+    bad.stop_reason = (uint8_t)(NODE_PMKID_DONE_ABORTED + 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_pmkid_done(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    uint8_t raw[20];
+    memset(raw, 0, sizeof raw);
+    raw[18] = 4u;
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_DONE, 0u, 1u, 1u, raw, 19u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_done(&f, &out));
+    n = node_frame_encode(frame, sizeof frame, NODE_MSG_PMKID_DONE, 0u, 1u, 1u, raw, 18u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_pmkid_done(&f, &out));
+
+    node_ack_t ack = {.acked_type = NODE_MSG_PMKID_START, .status = NODE_ERR_BUSY};
+    n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 12u, &ack);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ack_t ack_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ack(&f, &ack_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_START, ack_out.acked_type);
+}
+
 static void set_version_and_crc(uint8_t *frame, size_t n, uint8_t version)
 {
     frame[4] = version;
@@ -793,11 +1037,17 @@ static void test_protocol_version_compatibility(void)
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
     /* Unknown type 17 is NOT_SUPPORTED, with the CRC still checked first. */
     n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
-    frame[5] = (uint8_t)(NODE_MSG_BLE_ADV_STOP + 1u);
+    frame[5] = (uint8_t)(NODE_MSG_PMKID_DONE + 1u);
     uint16_t crc = node_crc16_ccitt(frame, n - NODE_PROTO_CRC_LEN);
     frame[n - 2u] = (uint8_t)(crc >> 8);
     frame[n - 1u] = (uint8_t)(crc & 0xFFu);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_NOT_SUPPORTED, node_frame_decode(frame, n, &f));
+    /* PMKID messages are version 2 and refused with a v1 version byte. */
+    node_pmkid_start_t pst = {.channel = 1u, .duration_s = 5u};
+    n = node_encode_pmkid_start(frame, sizeof(frame), 0u, 1u, 3u, &pst);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    set_version_and_crc(frame, n, NODE_PROTO_VERSION_V1);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
     /* BLE_ADV_STOP is version 2, empty payload, truncation refused. */
     n = node_encode_ble_adv_stop(frame, sizeof(frame), 0u, 1u, 8u);
     TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
@@ -820,6 +1070,9 @@ int main(void)
     RUN_TEST(test_ble_scan_req_roundtrip_and_bounds);
     RUN_TEST(test_ble_scan_result_roundtrip_chunks_and_bounds);
     RUN_TEST(test_ble_adv_start_roundtrip_and_bounds);
+    RUN_TEST(test_pmkid_start_stop_bounds);
+    RUN_TEST(test_pmkid_result_chunks_and_bounds);
+    RUN_TEST(test_pmkid_done_and_ack_bounds);
     RUN_TEST(test_protocol_version_compatibility);
     return UNITY_END();
 }

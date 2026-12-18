@@ -17,10 +17,12 @@
 #include "akn_event.h"
 #include "akn_hal_host_control.h"
 #include "akn_input.h"
+#include "akn_storage.h"
 #include "akn_ui.h"
 #include "node_proto.h"
 #include "ui_port.h"
 #include "ui_port_node_link.h"
+#include "ui_port_storage.h"
 #include "unity.h"
 
 extern const akn_app_t app_node;
@@ -350,6 +352,7 @@ static void test_ble_adv_duration_stop_and_auto_stop_60s(void)
     publish_tick(34200000u); /* STOP ACK */
     TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=duration auto=0"));
     press(AKN_KEY_OK);  /* back to command menu, selection reset to Ping */
+    press(AKN_KEY_UP);  /* wrap to PMKID capture */
     press(AKN_KEY_UP);  /* wrap to BLE adv spam */
 
     /* Duration 60 s: the node's own 60 s limit ends it, no STOP frame. */
@@ -417,6 +420,104 @@ static void test_ble_adv_busy_and_presumed_stopped(void)
     assert_no_identifiers();
 }
 
+static void pmkid_open_setup(void)
+{
+    /* Command menu -> PMKID capture (last row). */
+    press(AKN_KEY_UP); /* wrap to PMKID capture */
+    press(AKN_KEY_OK);
+}
+
+static void test_pmkid_setup_confirm_stop_result_and_save(void)
+{
+    begin();
+    ui_port_storage_clear_files();
+    ui_port_storage_set_text_max(16384);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 1000000u, 999000u);
+    open_and_discover();
+    pmkid_open_setup();
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid setup ch=6 dur=10"));
+    press(AKN_KEY_RIGHT); /* channel 6 -> 7 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid channel 7"));
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* duration 10 -> 30 s */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid duration 30"));
+    press(AKN_KEY_DOWN); /* Start capture */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Start PMKID capture?\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid confirm ch=7 dur=30"));
+    press(AKN_KEY_OK); /* confirm -> start */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid start node=1 ch=7 dur=30"));
+    publish_tick(2000000u); /* ACK + result chunks -> running on capture channel */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid tuned ch=7"));
+    TEST_ASSERT_EQUAL_UINT8(7u, ui_port_node_link_channel());
+    TEST_ASSERT_FALSE(ui_port_log_contains("node: pmkid done"));
+    press(AKN_KEY_BACK); /* stop */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid stop requested"));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_STOP, ui_port_node_link_last_frame()[5]);
+    publish_tick(2100000u); /* DONE on the capture channel */
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "node: pmkid done reason=stopped pmkid=1 hs=1 rx=1234 eapol=45 txerr=2 rxerr=3"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid radio restored ch=1"));
+    TEST_ASSERT_EQUAL_UINT8(1u, ui_port_node_link_channel());
+    press(AKN_KEY_OK); /* save .22000 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid saved findings=2"));
+    const char *file = ui_port_storage_file("node_pmkid_0001.22000");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_size_t(81u + 1u + 400u + 1u, strlen(file));
+    TEST_ASSERT_EQUAL_MEMORY("WPA*01*", file, 7u);
+    TEST_ASSERT_NOT_NULL(strstr(file, "WPA*02*"));
+    press(AKN_KEY_OK);   /* saved -> command menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+    assert_no_identifiers();
+}
+
+static void test_pmkid_complete_on_start_save_numbering_and_busy(void)
+{
+    begin();
+    ui_port_storage_clear_files();
+    ui_port_storage_set_text_max(16384);
+    ui_port_storage_set(AKN_STORAGE_MOUNTED, 1000000u, 999000u);
+    ui_port_storage_add_file("node_pmkid_0005.22000", "WPA*01*old\n");
+    ui_port_node_link_pmkid_complete_on_start(true);
+    open_and_discover();
+    pmkid_open_setup();
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN); /* Start capture */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid confirm ch=6 dur=10"));
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid start node=1 ch=6 dur=10"));
+    publish_tick(3000000u); /* ACK + chunks + DONE completed */
+    TEST_ASSERT_TRUE(ui_port_log_contains(
+        "node: pmkid done reason=completed pmkid=1 hs=1 rx=1234 eapol=45 txerr=2 rxerr=3"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid radio restored ch=1"));
+    TEST_ASSERT_EQUAL_UINT8(1u, ui_port_node_link_channel());
+    press(AKN_KEY_OK); /* save -> next index after 0005 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid saved findings=2"));
+    const char *saved = ui_port_storage_file("node_pmkid_0006.22000");
+    TEST_ASSERT_NOT_NULL(saved);
+    TEST_ASSERT_EQUAL_MEMORY("WPA*01*", saved, 7u);
+    TEST_ASSERT_NOT_NULL(ui_port_storage_file("node_pmkid_0005.22000"));
+    press(AKN_KEY_BACK); /* saved -> command menu */
+
+    /* Node busy on start -> ERROR(BUSY) result screen. */
+    ui_port_node_link_pmkid_complete_on_start(false);
+    ui_port_node_link_pmkid_busy(true);
+    pmkid_open_setup();
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(4000000u); /* ERROR BUSY */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: pmkid done result=error"));
+    press(AKN_KEY_BACK); /* result -> command menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    assert_no_identifiers();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -429,5 +530,7 @@ int main(void)
     RUN_TEST(test_ble_adv_setup_confirm_user_stop);
     RUN_TEST(test_ble_adv_duration_stop_and_auto_stop_60s);
     RUN_TEST(test_ble_adv_busy_and_presumed_stopped);
+    RUN_TEST(test_pmkid_setup_confirm_stop_result_and_save);
+    RUN_TEST(test_pmkid_complete_on_start_save_numbering_and_busy);
     return UNITY_END();
 }

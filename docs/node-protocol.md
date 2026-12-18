@@ -1,13 +1,15 @@
 # AKN Node Protocol v1/v2 (ESP-NOW helper node)
 
-AKN-0029, ADR-0076 (v1 Wi-Fi); AKN-0031, ADR-0078 (v2 BLE second radio). Pure implementation:
+AKN-0029, ADR-0076 (v1 Wi-Fi); AKN-0031, ADR-0078 (v2 BLE second radio); AKN-0032,
+ADR-0079 (v2 passive PMKID/handshake capture). Pure implementation:
 `components/akn_node_proto/node_proto.c` + `include/node_proto.h` (no ESP-IDF headers;
 host-tested in `test/host/test_node_proto.c`). Node firmware: `node/` (ESP32-C3, target
 `esp32c3`). The AKN main-side Node Link that speaks this protocol is AKN-0030
 (`components/akn_node_link`, `Node: Link` app).
 
 Version 2 is backward compatible: the original Wi-Fi types 1..12 still go on the wire with
-version **1** (byte-for-byte the v1 frame), and only the BLE types 13..16 carry version **2**.
+version **1** (byte-for-byte the v1 frame), and the BLE types 13..16 plus the passive PMKID
+types 17..20 carry version **2**.
 The decoder accepts both versions and rejects a frame whose version is below the minimum for
 its type (e.g. a v1 frame with a BLE type, or a version 0/3 frame).
 
@@ -27,8 +29,8 @@ ESP-NOW payload maximum is 250 octets (the IDF limit), so the whole frame is ≤
 | Octet | Size | Field | Notes |
 | --- | --- | --- | --- |
 | 0..3 | 4 | magic | `"AKN2"` = `41 4B 4E 32` |
-| 4 | 1 | version | `0x01` for types 1..12; `0x02` for types 13..16 (`type_min_version`) |
-| 5 | 1 | type | `node_msg_type_t`, 1..16; other values are refused |
+| 4 | 1 | version | `0x01` for types 1..12; `0x02` for types 13..20 (`type_min_version`) |
+| 5 | 1 | type | `node_msg_type_t`, 1..20; other values are refused |
 | 6 | 1 | flags | `NODE_PROTO_FLAG_NONE = 0x00`, `NODE_PROTO_FLAG_REPLY = 0x01` (informational) |
 | 7..8 | 2 | node_id | `0` = any node (broadcast target for a command); otherwise the target node id (node default is 1) |
 | 9..10 | 2 | seq | request/response correlation, echoed in the reply |
@@ -80,6 +82,10 @@ DEAUTH_DONE, ACK, ERROR) is ignored.
 | 14 | `BLE_SCAN_RESULT` | node → main | `chunk_idx` u8, `chunk_total` u8, `count` u8, records (v2) |
 | 15 | `BLE_ADV_START` | main → node | `channel` u8, `mode` u8, `interval_ms` u16, `duration_s` u8 (v2) |
 | 16 | `BLE_ADV_STOP` | main → node | empty (v2) |
+| 17 | `PMKID_START` | main → node | `channel` u8 (1..14), `duration_s` u8 (5..60) (v2) |
+| 18 | `PMKID_RESULT` | node → main | `chunk_idx` u8, `chunk_total` u8, `total_len` u16, `kind` u8, `ssid_len` u8, `ssid`, `bssid` 6, line bytes (v2) |
+| 19 | `PMKID_STOP` | main → node | empty (v2) |
+| 20 | `PMKID_DONE` | node → main | `rx_frames` u32, `eapol_frames` u32, `pmkid_count` u8, `hs_count` u8, `tx_err` u32, `rx_err` u32, `stop_reason` u8 (v2) |
 
 Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The node sets
 `node_id` to its own id in replies.
@@ -91,10 +97,10 @@ Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The no
 | 0 | `NODE_ERR_NONE` | no error |
 | 1 | `NODE_ERR_BAD_FRAME` | frame could not be decoded |
 | 2 | `NODE_ERR_INVALID_ARG` | request payload failed validation |
-| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon/BLE adv, or Wi-Fi vs BLE single-radio conflict) is running |
+| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon/BLE adv/PMKID capture, or Wi-Fi vs BLE single-radio conflict) is running |
 | 4 | `NODE_ERR_RADIO` | radio/scan/configuration failure |
 | 5 | `NODE_ERR_UNSUPPORTED` | message type not supported |
-| 6 | `NODE_ERR_NOT_RUNNING` | `BEACON_STOP` / `BLE_ADV_STOP` when nothing is running |
+| 6 | `NODE_ERR_NOT_RUNNING` | `BEACON_STOP` / `BLE_ADV_STOP` / `PMKID_STOP` when nothing is running |
 
 `STATUS.last_error` holds the last error code the node sent (0 after boot).
 
@@ -234,6 +240,68 @@ non-discoverable (broadcaster only). `BLE_ADV_STOP` (empty payload) replies
 `ACK(BLE_ADV_STOP, NONE)`, or `ACK(BLE_ADV_STOP, NOT_RUNNING)` when nothing is running, or
 `ERROR(BUSY)` while a Wi-Fi operation owns the radio.
 
+### PMKID_START (2 octets)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `channel` u8 (1..14) |
+| 1 | 1 | `duration_s` u8 (5..60) |
+
+**Passive only:** the node does not send deauth, association or any other 802.11 frame in
+this message set. It accepts the request on its control channel, replies
+`ACK(PMKID_START, NONE)` (or `ERROR(INVALID_ARG)` / `ERROR(BUSY)`), then arms promiscuous RX
+(management + data + control filter, bounded queue) and tunes to `channel` on the next loop
+tick. The capture runs for `duration_s`, ends on `PMKID_STOP`, and restores the control
+channel afterwards. While a capture is active every other command (SCAN/DEAUTH/BEACON/BLE)
+gets `ERROR(BUSY)`; a PMKID_START while any operation is active also gets `ERROR(BUSY)`.
+
+### PMKID_RESULT (12 + `ssid_len` + chunk bytes)
+
+A `WPA*01*`/`WPA*02*` hashcat 22000 line can exceed the 235-octet payload, so each new finding
+is sent as `chunk_total` fragments in order (`chunk_idx` 0..`chunk_total-1`).
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `chunk_idx` u8 (0-based) |
+| 1 | 1 | `chunk_total` u8 (1..16) |
+| 2 | 2 | `total_len` u16 (full 22000 line length, 1..1400) |
+| 4 | 1 | `kind` u8 — 1 `PMKID`, 2 `HS` (4-way handshake) |
+| 5 | 1 | `ssid_len` u8 (0..32; 0 when the SSID was not observed) |
+| 6 | `ssid_len` | `ssid` bytes (learned from beacons/probe responses on the capture channel) |
+| 6+`ssid_len` | 6 | `bssid` (AP MAC) |
+| 12+`ssid_len` | ... | that chunk's bytes of the 22000 line (at least 1, ≤ 191 with a 32-byte SSID) |
+
+Bounds: `chunk_total` 1..16, `chunk_idx < chunk_total`, `total_len` 1..1400,
+`chunk_total <= total_len`, `chunk_idx + data_len <= total_len`, exact payload length; the
+encoder refuses anything larger than 235 payload octets (a 32-byte SSID leaves 191 line
+bytes per chunk, so a 1400-byte line needs 8 chunks). Every chunk repeats the same header;
+the main side reassembles fragments strictly in order (a gap, duplicate/overlap or header
+mismatch is an error) and keeps at most 16 findings per capture.
+
+### PMKID_DONE (19 octets)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | `rx_frames` u32 — 802.11 frames consumed from the promiscuous queue |
+| 4 | 4 | `eapol_frames` u32 — well-formed EAPOL-Key frames parsed |
+| 8 | 1 | `pmkid_count` u8 (0..16 stored findings) |
+| 9 | 1 | `hs_count` u8 (0..16 stored findings) |
+| 10 | 4 | `tx_err` u32 — failed ESP-NOW sends of result/done frames |
+| 14 | 4 | `rx_err` u32 — dropped promiscuous frames (queue overflow / oversized) |
+| 18 | 1 | `stop_reason` u8 — 0 `COMPLETED` (duration elapsed), 1 `STOPPED` (PMKID_STOP), 2 `ERROR` (tune failure), 3 `ABORTED` |
+
+The node sends `PMKID_DONE` on the capture channel **before** restoring its control channel,
+so the main side receives it while tuned to the capture channel.
+
+### PMKID_STOP (0 octets)
+
+`PMKID_STOP` (empty payload) ends an active capture: the node stops promiscuous RX, sends
+`PMKID_DONE(..., STOPPED)` with the stop request's `seq` on the capture channel, then restores
+its control channel. When no capture is active it replies
+`ACK(PMKID_STOP, NOT_RUNNING)`; while another operation is active it replies `ERROR(BUSY)`.
+`PMKID_START` is acknowledged on the control channel by `ACK(PMKID_START, NONE)` before the
+node tunes; result chunks and the duration-expiry `PMKID_DONE` echo the `PMKID_START` `seq`.
+
 ### ACK (2 octets) / ERROR (2 octets)
 
 `ACK`: `acked_type` u8 (a valid command type), `status` u8 (`node_err_code_t`).
@@ -265,6 +333,10 @@ non-discoverable (broadcaster only). `BLE_ADV_STOP` (empty payload) replies
 | BLE adv modes | 1..5 (FLOOD, UUID_SPAM, NAME_SPOOF, IBEACON, EDDYSTONE) |
 | BLE adv interval | 100..1000 ms |
 | BLE adv max duration | 5..60 s (node auto-stop at 60 s) |
+| PMKID duration | 5..60 s (passive) |
+| PMKID max findings / chunks / line | 16 / 16 / 1400 octets |
+| PMKID chunk line bytes | ≤ 235 − 12 − SSID length (≤ 191 with a 32-byte SSID) |
+| PMKID RX queue / frame | 8 frames / 600 octets per frame, promiscuous MGMT+DATA+CTRL |
 | ESP-NOW peer | broadcast (`FF:FF:FF:FF:FF:FF`), channel 0 = current Wi-Fi channel |
 
 ---
@@ -286,6 +358,15 @@ Consequences:
 - a scan's results and the final `DEAUTH_DONE` are sent after the node is back on the control
   channel;
 - there is no mid-run cancel of a deauth in v1: it ends at `duration_ms`.
+
+**PMKID channel handoff (AKN-0032).** The node acknowledges `PMKID_START` on its control
+channel, then tunes to the requested capture channel for the whole run (passive promiscuous
+RX, plus ESP-NOW results and `PMKID_STOP` on that channel). The main side must switch its
+Node Link radio to the capture channel after the START ACK (the Node app does this via
+`akn_node_link_set_channel`) and back to the control channel after `PMKID_DONE`, which the
+node sends on the capture channel before restoring its own control channel. If the main side
+leaves the capture running (app exit), the node finishes at `duration_s`, sends its DONE to
+nobody, stops promiscuous RX and restores its control channel.
 
 **Single radio — Wi-Fi and BLE never run together.** The ESP32-C3 shares one 2.4 GHz radio
 between Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster). Wi-Fi commands
@@ -314,12 +395,20 @@ first BLE command; no BLE transmission happens at boot.
 | Corrupt frame, CRC mismatch, wrong node_id, reply-type message | dropped silently |
 | `BEACON_STOP` with no beacon active | `ACK(BEACON_STOP, NOT_RUNNING)` |
 | `BLE_ADV_STOP` with no BLE adv active | `ACK(BLE_ADV_STOP, NOT_RUNNING)` |
+| Invalid PMKID_START fields or non-empty PMKID_STOP | `ERROR(INVALID_ARG)` |
+| PMKID_START while any operation (including PMKID) is active, or PMKID_STOP while a Wi-Fi/BLE operation is active | `ERROR(BUSY)` |
+| PMKID_STOP with no capture active | `ACK(PMKID_STOP, NOT_RUNNING)` |
+| Promiscuous start / channel tune failure | `ERROR(RADIO)` or `PMKID_DONE(ERROR)` |
+| Passive capture: any 802.11 TX from `node_pmkid.c` | forbidden by `check_node_policy.py` |
 
 ---
 
 ## 7. Verification
 
 - Host: `test/host/test_node_proto.c` (`akn_node_proto_tests`): CRC vector, frame bytes,
+  PMKID_START/STOP/PMKID_RESULT/PMKID_DONE round-trips and strict bounds (chunk index/total/order,
+  total_len 1400, SSID 32 + 191 bytes = 250-octet frame, 300-byte line in two chunks, kinds,
+  counts, stop reasons, version 2 min version),
   round-trips of every message, scan chunk limit (6 short SSIDs fit, 6 × 32-byte SSIDs refused,
   5 × 32-byte SSIDs fit), deauth/beacon bounds, BLE scan/adv round-trips and bounds (attempts
   0/6 s refused, addr_type 4, adv_len 32, chunk_total 0/25, chunk_idx ≥ total, count 7, 6 × 31
@@ -327,7 +416,11 @@ first BLE command; no BLE transmission happens at boot.
   compatibility (old types v1 accepted, v1 frame with a BLE type rejected, versions 0/3
   rejected, unknown type `NOT_SUPPORTED`), corruption (bad magic/version/type/length/CRC/
   trailing/truncated), capacity edges.
-- Node policy: `scripts/check_node_policy.py` keeps `ble_gap_*` / `ble_hs_*` / `nimble_port_*`
+- Node policy: `scripts/check_node_policy.py` also requires promiscuous RX with MGMT+DATA+CTRL
+  filters in `node_radio.c` (symmetric enable/disable), pins `eapol_parse_frame` /
+  `eapol_handshake_*` / `wpa22000_format_*` to `node_pmkid.c`, forbids any 802.11 TX there, and
+  requires the pure `eapol_core.c`/`wpa22000.c` sources in the node CMake; it keeps
+  `ble_gap_*` / `ble_hs_*` / `nimble_port_*`
   inside `node_ble.c` only, forbids central/connect/peripheral/GATT calls, requires passive
   scan (`passive = 1`) and non-connectable advertising, and pins `sdkconfig.defaults`
   (`CONFIG_BT_ENABLED=y`, NimBLE observer + broadcaster, central/peripheral off).

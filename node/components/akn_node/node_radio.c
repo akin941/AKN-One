@@ -13,6 +13,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 #include "akn_wifi_attack.h"
 #include "node_proto.h"
@@ -20,9 +22,33 @@
 static const char *TAG = "node_radio";
 
 static bool s_open;
+static bool s_promisc;
 static uint8_t s_channel;
 static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
+static volatile uint32_t s_rx_dropped;
+static QueueHandle_t s_rxq;
+
+static void promisc_rx_cb(void *buf, wifi_promiscuous_pkt_type_t type)
+{
+    (void)type;
+    if (buf == NULL || s_rxq == NULL) {
+        return;
+    }
+    const wifi_promiscuous_pkt_t *pkt = (const wifi_promiscuous_pkt_t *)buf;
+    int sig = (int)pkt->rx_ctrl.sig_len;
+    if (sig <= 0 || (size_t)sig > NODE_RADIO_RX_FRAME_MAX) {
+        s_rx_dropped++;
+        return;
+    }
+    node_radio_rx_frame_t f;
+    f.len = (uint16_t)sig;
+    f.rssi = (int8_t)pkt->rx_ctrl.rssi;
+    memcpy(f.data, pkt->payload, (size_t)sig);
+    if (xQueueSend(s_rxq, &f, 0) != pdTRUE) {
+        s_rx_dropped++;
+    }
+}
 
 static akn_err_t radio_tune(uint8_t channel)
 {
@@ -81,10 +107,21 @@ akn_err_t node_radio_init(uint8_t channel)
         (void)esp_wifi_deinit();
         return AKN_ERR_IO;
     }
+    if (s_rxq == NULL) {
+        s_rxq = xQueueCreate((UBaseType_t)NODE_RADIO_PROMISC_QUEUE_LEN,
+                             (UBaseType_t)sizeof(node_radio_rx_frame_t));
+        if (s_rxq == NULL) {
+            (void)esp_wifi_stop();
+            (void)esp_wifi_deinit();
+            return AKN_ERR_NO_MEM;
+        }
+    }
     s_open = true;
+    s_promisc = false;
     s_channel = channel;
     s_tx_ok = 0u;
     s_tx_err = 0u;
+    s_rx_dropped = 0u;
     ESP_LOGI(TAG, "Wi-Fi STA (unassociated) up on channel %u; no TX at boot", (unsigned)channel);
     return AKN_OK;
 }
@@ -253,5 +290,70 @@ void node_radio_stats(node_radio_stats_t *out)
     }
     out->tx_ok = s_tx_ok;
     out->tx_err = s_tx_err;
+    out->rx_dropped = s_rx_dropped;
     out->channel = s_channel;
+}
+
+akn_err_t node_radio_promisc_start(void)
+{
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    if (s_promisc) {
+        return AKN_OK;
+    }
+    if (s_rxq == NULL) {
+        s_rxq = xQueueCreate((UBaseType_t)NODE_RADIO_PROMISC_QUEUE_LEN,
+                             (UBaseType_t)sizeof(node_radio_rx_frame_t));
+        if (s_rxq == NULL) {
+            return AKN_ERR_NO_MEM;
+        }
+    }
+    xQueueReset(s_rxq);
+    s_rx_dropped = 0u;
+    wifi_promiscuous_filter_t filter;
+    memset(&filter, 0, sizeof(filter));
+    filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA |
+                         WIFI_PROMIS_FILTER_MASK_CTRL;
+    esp_err_t e = esp_wifi_set_promiscuous_filter(&filter);
+    if (e == ESP_OK) {
+        e = esp_wifi_set_promiscuous_rx_cb(promisc_rx_cb);
+    }
+    if (e == ESP_OK) {
+        e = esp_wifi_set_promiscuous(true);
+    }
+    if (e != ESP_OK) {
+        (void)esp_wifi_set_promiscuous(false);
+        (void)esp_wifi_set_promiscuous_rx_cb(NULL);
+        return AKN_ERR_IO;
+    }
+    s_promisc = true;
+    return AKN_OK;
+}
+
+void node_radio_promisc_stop(void)
+{
+    if (!s_open) {
+        s_promisc = false;
+        return;
+    }
+    (void)esp_wifi_set_promiscuous(false);
+    (void)esp_wifi_set_promiscuous_rx_cb(NULL);
+    if (s_rxq != NULL) {
+        xQueueReset(s_rxq);
+    }
+    s_promisc = false;
+}
+
+bool node_radio_promisc_active(void)
+{
+    return s_open && s_promisc;
+}
+
+bool node_radio_promisc_poll(node_radio_rx_frame_t *out)
+{
+    if (out == NULL || s_rxq == NULL || !s_promisc) {
+        return false;
+    }
+    return xQueueReceive(s_rxq, out, 0) == pdTRUE;
 }

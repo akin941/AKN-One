@@ -28,6 +28,7 @@
 #include "akn_err.h"
 #include "node_espnow.h"
 #include "node_ble.h"
+#include "node_pmkid.h"
 #include "node_proto.h"
 #include "node_radio.h"
 
@@ -117,7 +118,7 @@ static void handle_scan_req(const node_frame_t *f)
         send_error(f->seq, NODE_ERR_INVALID_ARG);
         return;
     }
-    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -206,7 +207,7 @@ static void finish_deauth(void)
 
 static void handle_deauth_req(const node_frame_t *f, uint64_t now_us)
 {
-    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -248,7 +249,7 @@ static void finish_beacon(bool notify_stop, uint16_t seq)
 
 static void handle_beacon_start(const node_frame_t *f, uint64_t now_us)
 {
-    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -311,7 +312,7 @@ static void handle_ble_scan_req(const node_frame_t *f)
         send_error(f->seq, NODE_ERR_INVALID_ARG);
         return;
     }
-    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -378,7 +379,7 @@ static void handle_ble_adv_start(const node_frame_t *f, uint64_t now_us)
         send_error(f->seq, NODE_ERR_INVALID_ARG);
         return;
     }
-    if (s_deauth_active || s_beacon_active) {
+    if (s_deauth_active || s_beacon_active || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -396,7 +397,7 @@ static void handle_ble_adv_stop(const node_frame_t *f, uint64_t now_us)
         send_error(f->seq, NODE_ERR_INVALID_ARG);
         return;
     }
-    if (s_deauth_active || s_beacon_active) {
+    if (s_deauth_active || s_beacon_active || node_pmkid_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -406,6 +407,43 @@ static void handle_ble_adv_stop(const node_frame_t *f, uint64_t now_us)
     }
     node_ble_adv_stop(now_us);
     send_ack(f->seq, (uint8_t)NODE_MSG_BLE_ADV_STOP, (uint8_t)NODE_ERR_NONE);
+}
+
+static void handle_pmkid_start(const node_frame_t *f, uint64_t now_us)
+{
+    node_pmkid_start_t req;
+    if (node_decode_pmkid_start(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    akn_err_t err = node_pmkid_start(&req, f->seq, s_node_id, now_us);
+    if (err != AKN_OK) {
+        send_error(f->seq, err == AKN_ERR_INVALID_ARG ? NODE_ERR_INVALID_ARG : NODE_ERR_RADIO);
+        return;
+    }
+    /* ACK goes out on the control channel; the capture channel is tuned next tick. */
+    send_ack(f->seq, (uint8_t)NODE_MSG_PMKID_START, (uint8_t)NODE_ERR_NONE);
+}
+
+static void handle_pmkid_stop(const node_frame_t *f, uint64_t now_us)
+{
+    if (f->payload_len != 0u) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    if (!node_pmkid_active()) {
+        send_ack(f->seq, (uint8_t)NODE_MSG_PMKID_STOP, (uint8_t)NODE_ERR_NOT_RUNNING);
+        return;
+    }
+    (void)node_pmkid_stop(now_us, f->seq);
 }
 
 void node_cmd_init(uint8_t node_id)
@@ -420,6 +458,7 @@ void node_cmd_init(uint8_t node_id)
     memset(&s_deauth, 0, sizeof(s_deauth));
     memset(&s_beacon, 0, sizeof(s_beacon));
     node_ble_init();
+    node_pmkid_init();
 }
 
 void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
@@ -462,6 +501,12 @@ void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
         case NODE_MSG_BLE_ADV_STOP:
             handle_ble_adv_stop(&f, now_us);
             break;
+        case NODE_MSG_PMKID_START:
+            handle_pmkid_start(&f, now_us);
+            break;
+        case NODE_MSG_PMKID_STOP:
+            handle_pmkid_stop(&f, now_us);
+            break;
         case NODE_MSG_PONG:
         case NODE_MSG_STATUS:
         case NODE_MSG_SCAN_RESULT:
@@ -469,6 +514,8 @@ void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
         case NODE_MSG_ACK:
         case NODE_MSG_ERROR:
         case NODE_MSG_BLE_SCAN_RESULT:
+        case NODE_MSG_PMKID_RESULT:
+        case NODE_MSG_PMKID_DONE:
         default:
             /* Replies/acks are not commands for the node; ignore silently. */
             break;
@@ -522,9 +569,10 @@ void node_cmd_tick(uint64_t now_us)
         }
     }
     node_ble_adv_tick(now_us);
+    node_pmkid_tick(now_us);
 }
 
 bool node_cmd_busy(void)
 {
-    return s_deauth_active || s_beacon_active || node_ble_adv_active();
+    return s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active();
 }

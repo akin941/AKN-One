@@ -642,6 +642,280 @@ static void test_stop_from_every_state_and_labels(void)
     TEST_ASSERT_EQUAL_STRING("unknown", node_link_error_str(99u));
 }
 
+static size_t make_pmkid_result(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                                uint8_t idx, uint8_t total, uint8_t kind, uint16_t total_len,
+                                const uint8_t *ssid, uint8_t ssid_len, const uint8_t bssid[6],
+                                const uint8_t *data, uint8_t data_len)
+{
+    node_pmkid_result_t r;
+    memset(&r, 0, sizeof r);
+    r.chunk_idx = idx;
+    r.chunk_total = total;
+    r.total_len = total_len;
+    r.kind = kind;
+    r.ssid_len = ssid_len;
+    if (ssid_len > 0u) {
+        memcpy(r.ssid, ssid, ssid_len);
+    }
+    memcpy(r.bssid, bssid, 6u);
+    r.data_len = data_len;
+    memcpy(r.data, data, data_len);
+    return node_encode_pmkid_result(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &r);
+}
+
+static size_t make_pmkid_done_frame(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                                    uint32_t rx, uint32_t eapol, uint8_t pmkid, uint8_t hs,
+                                    uint8_t reason)
+{
+    node_pmkid_done_t d = {.rx_frames = rx,
+                           .eapol_frames = eapol,
+                           .pmkid_count = pmkid,
+                           .hs_count = hs,
+                           .tx_err = 0u,
+                           .rx_err = 0u,
+                           .stop_reason = reason};
+    return node_encode_pmkid_done(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &d);
+}
+
+static void test_pmkid_start_results_done_and_validation(void)
+{
+    node_link_pmkid_cfg_t cfg = {.channel = 6u, .duration_s = 15u};
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_validate_pmkid(&cfg));
+    node_link_pmkid_cfg_t bad = cfg;
+    bad.channel = 0u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_pmkid(&bad));
+    bad.channel = 15u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_pmkid(&bad));
+    bad = cfg;
+    bad.duration_s = 4u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_pmkid(&bad));
+    bad.duration_s = 61u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_pmkid(&bad));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_pmkid(NULL));
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_pmkid_start(&s_link, 0u, 0u, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_pmkid_start(&s_link, 0u, 1u, &bad));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_pmkid_start(&s_link, 1u, 1u, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_STATE, node_link_pmkid_stop(&s_link, 1u));
+    node_frame_t f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_START, f.type);
+    node_pmkid_start_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_pmkid_start(&f, &req));
+    TEST_ASSERT_EQUAL_UINT8(6u, req.channel);
+    TEST_ASSERT_EQUAL_UINT8(15u, req.duration_s);
+
+    /* ACK -> running. */
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_PMKID_RUNNING, s_link.state);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_NONE, s_link.done);
+
+    /* A 250-byte finding in two ordered chunks (ssid "LabNet"). */
+    static const uint8_t k_ssid[6] = {'L', 'a', 'b', 'N', 'e', 't'};
+    uint8_t line[250];
+    for (size_t i = 0u; i < sizeof line; i++) {
+        line[i] = (uint8_t)('A' + (i % 26u));
+    }
+    uint16_t seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 250u,
+                          k_ssid, 6u, k_bssid, line, 200u);
+    push_frame(frame, n, k_node1, -50, true, 200000u);
+    TEST_ASSERT_TRUE(s_link.pmkid.assembling);
+    TEST_ASSERT_EQUAL_UINT8(0u, s_link.pmkid.count);
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 1u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 250u,
+                          k_ssid, 6u, k_bssid, line + 200u, 50u);
+    push_frame(frame, n, k_node1, -50, true, 300000u);
+    TEST_ASSERT_FALSE(s_link.pmkid.assembling);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.pmkid.count);
+    const node_link_pmkid_finding_t *fd = &s_link.pmkid.findings[0];
+    TEST_ASSERT_EQUAL_UINT8(NODE_PMKID_KIND_PMKID, fd->kind);
+    TEST_ASSERT_EQUAL_UINT16(250u, fd->line_len);
+    TEST_ASSERT_EQUAL_MEMORY(line, fd->line, 250u);
+    TEST_ASSERT_EQUAL_UINT8(6u, fd->ssid_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_ssid, fd->ssid, 6u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_bssid, fd->bssid, 6u);
+    TEST_ASSERT_EQUAL_CHAR('\0', fd->line[250]);
+
+    /* Single-chunk handshake finding. */
+    uint8_t hsline[120];
+    memset(hsline, 'Z', sizeof hsline);
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 1u, (uint8_t)NODE_PMKID_KIND_HS,
+                          (uint16_t)sizeof hsline, k_ssid, 6u, k_bssid, hsline,
+                          (uint8_t)sizeof hsline);
+    push_frame(frame, n, k_node1, -50, true, 400000u);
+    TEST_ASSERT_EQUAL_UINT8(2u, s_link.pmkid.count);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PMKID_KIND_HS, s_link.pmkid.findings[1].kind);
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)sizeof hsline, s_link.pmkid.findings[1].line_len);
+
+    /* PMKID_DONE: counters and completion. */
+    n = make_pmkid_done_frame(frame, sizeof frame, 1u, seq, 500u, 17u, 1u, 1u,
+                              (uint8_t)NODE_PMKID_DONE_COMPLETED);
+    push_frame(frame, n, k_node1, -50, true, 500000u);
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_DONE, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.has_pmkid_done);
+    TEST_ASSERT_EQUAL_UINT32(500u, s_link.pmkid_done.rx_frames);
+    TEST_ASSERT_EQUAL_UINT32(17u, s_link.pmkid_done.eapol_frames);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.pmkid_done.pmkid_count);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.pmkid_done.hs_count);
+    TEST_ASSERT_EQUAL_STRING("pmkid running", node_link_state_str(NODE_LINK_STATE_PMKID_RUNNING));
+
+    /* ERROR(BUSY) on START maps to AKN_ERR_BUSY. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_error(frame, sizeof frame, 1u, s_link.seq, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -50, true, 1000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, s_link.last_err);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+}
+
+static void test_pmkid_stop_errors_and_limits(void)
+{
+    node_link_pmkid_cfg_t cfg = {.channel = 1u, .duration_s = 5u};
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    static const uint8_t k_ssid[3] = {'l', 'a', 'b'};
+    uint8_t data[200];
+    memset(data, 'p', sizeof data);
+
+    /* User stop: PMKID_STOP with a new seq, DONE echoes the stop seq. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    size_t n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_stop(&s_link, 100000u));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_PMKID_STOP, s_link.state);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_STOP, decode_sent(1u).type);
+    n = make_pmkid_done_frame(frame, sizeof frame, 1u, s_link.seq, 10u, 2u, 0u, 0u,
+                              (uint8_t)NODE_PMKID_DONE_STOPPED);
+    push_frame(frame, n, k_node1, -50, true, 200000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_USER, s_link.stop_reason);
+
+    /* Stop answered NOT_RUNNING (node already finished): auto-stop. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_stop(&s_link, 1000u));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_STOP, NODE_ERR_NOT_RUNNING);
+    push_frame(frame, n, k_node1, -50, true, 2000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_AUTO_STOP, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.pmkid_auto_stopped);
+
+    /* Out-of-order chunk (index 1 first) is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    uint16_t seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 1u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 10u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, s_link.last_err);
+
+    /* Missing chunk: idx jumps 0 -> 2 of 3. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 3u, (uint8_t)NODE_PMKID_KIND_PMKID, 15u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 2u, 3u, (uint8_t)NODE_PMKID_KIND_PMKID, 15u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 2u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, s_link.last_err);
+
+    /* Overlapping chunk (duplicate index 0) is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 10u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    push_frame(frame, n, k_node1, -50, true, 2u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* Chunk header mismatch (different SSID) is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 10u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    static const uint8_t k_ssid2[3] = {'x', 'y', 'z'};
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 1u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 10u,
+                          k_ssid2, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 2u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* DONE while a finding is incomplete is an error (missing chunk). */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    seq = s_link.seq;
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 2u, (uint8_t)NODE_PMKID_KIND_PMKID, 10u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    n = make_pmkid_done_frame(frame, sizeof frame, 1u, seq, 1u, 1u, 0u, 0u,
+                              (uint8_t)NODE_PMKID_DONE_COMPLETED);
+    push_frame(frame, n, k_node1, -50, true, 2u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* More than 16 findings overflows into an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    seq = s_link.seq;
+    for (uint8_t i = 0u; i < NODE_LINK_PMKID_MAX_FINDINGS; i++) {
+        n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 1u,
+                              (uint8_t)NODE_PMKID_KIND_PMKID, 5u, k_ssid, 3u, k_bssid, data, 5u);
+        push_frame(frame, n, k_node1, -50, true, (uint64_t)(i + 1u));
+    }
+    TEST_ASSERT_EQUAL_UINT8(NODE_LINK_PMKID_MAX_FINDINGS, s_link.pmkid.count);
+    n = make_pmkid_result(frame, sizeof frame, 1u, seq, 0u, 1u, (uint8_t)NODE_PMKID_KIND_PMKID, 5u,
+                          k_ssid, 3u, k_bssid, data, 5u);
+    push_frame(frame, n, k_node1, -50, true, 100u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* Duration + margin timeout when no DONE arrives. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 1000u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 2000000u);
+    node_link_tick(&s_link, 2000000u + 7999999u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    node_link_tick(&s_link, 2000000u + 8000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+
+    /* Local stop while running aborts without sending a frame. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_pmkid_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_PMKID_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 1u));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ABORTED, s_link.done);
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    TEST_ASSERT_EQUAL_STRING("pmkid start", node_link_state_str(NODE_LINK_STATE_PMKID_START));
+    TEST_ASSERT_EQUAL_STRING("pmkid stop", node_link_state_str(NODE_LINK_STATE_PMKID_STOP));
+}
+
 static void fill_ble_dev(node_ble_device_t *d, uint8_t seed)
 {
     memset(d, 0, sizeof(*d));
@@ -858,5 +1132,7 @@ int main(void)
     RUN_TEST(test_stop_from_every_state_and_labels);
     RUN_TEST(test_ble_scan_chunks_window_and_errors);
     RUN_TEST(test_ble_adv_start_stop_autostop_and_errors);
+    RUN_TEST(test_pmkid_start_results_done_and_validation);
+    RUN_TEST(test_pmkid_stop_errors_and_limits);
     return UNITY_END();
 }

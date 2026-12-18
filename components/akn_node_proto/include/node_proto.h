@@ -36,6 +36,13 @@
  *                 interval_ms u16 (100..1000), duration_s u8 (5..60; the node
  *                 stops itself at 60 s at the latest)
  *   BLE_ADV_STOP  empty
+ *   PMKID_START   channel u8 (1..14), duration_s u8 (5..60; passive, no TX)
+ *   PMKID_RESULT  chunk_idx u8, chunk_total u8, total_len u16, kind u8
+ *                 (node_pmkid_kind_t), ssid_len u8, ssid[ssid_len], bssid 6,
+ *                 then that chunk's bytes of the hashcat 22000 line
+ *   PMKID_STOP    empty
+ *   PMKID_DONE    rx_frames u32, eapol_frames u32, pmkid_count u8, hs_count u8,
+ *                 tx_err u32, rx_err u32, stop_reason u8
  *   ACK           acked_type u8, status u8 (node_err_code_t)
  *   ERROR         code u16 (node_err_code_t)
  *
@@ -101,6 +108,16 @@
 #define NODE_PROTO_BLE_CHANNEL_39         39u
 #define NODE_PROTO_BLE_ADV_MAX_DURATION_MS 60000u
 
+/* Passive PMKID / 4-way handshake capture over 802.11 RX (AKN-0032, ADR-0079).
+ * No deauth/trigger is sent by the node in this message set. */
+#define NODE_PROTO_PMKID_MIN_DURATION_S  5u
+#define NODE_PROTO_PMKID_MAX_DURATION_S  60u
+#define NODE_PROTO_PMKID_MAX_FINDINGS    16u
+#define NODE_PROTO_PMKID_MAX_CHUNKS      16u
+#define NODE_PROTO_PMKID_LINE_MAX        1400u /* WPA22000_LINE_MAX */
+#define NODE_PROTO_PMKID_HDR_LEN         12u   /* fixed result header without SSID */
+#define NODE_PROTO_PMKID_CHUNK_DATA_MAX  (NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_PMKID_HDR_LEN)
+
 /* Scan record flags. */
 #define NODE_SCAN_FLAG_PRIVACY            0x01u
 #define NODE_SCAN_FLAG_MASK               0x01u
@@ -123,6 +140,11 @@ typedef enum {
     NODE_MSG_BLE_SCAN_RESULT = 14,
     NODE_MSG_BLE_ADV_START = 15,
     NODE_MSG_BLE_ADV_STOP = 16,
+    /* Version 2 (AKN-0032): passive PMKID/handshake capture on the C3 node. */
+    NODE_MSG_PMKID_START = 17,
+    NODE_MSG_PMKID_RESULT = 18,
+    NODE_MSG_PMKID_STOP = 19,
+    NODE_MSG_PMKID_DONE = 20,
 } node_msg_type_t;
 
 /* BLE advertising modes (wire values match the BLE spam presets). */
@@ -149,6 +171,18 @@ typedef enum {
     NODE_DEAUTH_DONE_ERROR = 1,
     NODE_DEAUTH_DONE_ABORTED = 2,
 } node_deauth_done_reason_t;
+
+typedef enum {
+    NODE_PMKID_KIND_PMKID = 1,
+    NODE_PMKID_KIND_HS = 2,
+} node_pmkid_kind_t;
+
+typedef enum {
+    NODE_PMKID_DONE_COMPLETED = 0,
+    NODE_PMKID_DONE_STOPPED = 1,
+    NODE_PMKID_DONE_ERROR = 2,
+    NODE_PMKID_DONE_ABORTED = 3,
+} node_pmkid_done_reason_t;
 
 typedef struct {
     uint8_t version;
@@ -248,10 +282,37 @@ typedef struct {
     uint8_t duration_s;
 } node_ble_adv_start_t;
 
+typedef struct {
+    uint8_t channel;    /* 1..14 */
+    uint8_t duration_s; /* 5..60 */
+} node_pmkid_start_t;
+
+typedef struct {
+    uint8_t chunk_idx;  /* 0-based */
+    uint8_t chunk_total; /* 1..16 */
+    uint16_t total_len; /* full 22000 line length, 1..1400 */
+    uint8_t kind;       /* node_pmkid_kind_t */
+    uint8_t ssid_len;
+    uint8_t ssid[NODE_PROTO_SSID_MAX];
+    uint8_t bssid[6];
+    uint8_t data_len;
+    uint8_t data[NODE_PROTO_PMKID_CHUNK_DATA_MAX];
+} node_pmkid_result_t;
+
+typedef struct {
+    uint32_t rx_frames;
+    uint32_t eapol_frames;
+    uint8_t pmkid_count;
+    uint8_t hs_count;
+    uint32_t tx_err;
+    uint32_t rx_err;
+    uint8_t stop_reason; /* node_pmkid_done_reason_t */
+} node_pmkid_done_t;
+
 /* CRC16-CCITT (poly 0x1021, init 0xFFFF) over data[0..len-1]; "123456789" = 0x29B1. */
 uint16_t node_crc16_ccitt(const uint8_t *data, size_t len);
 
-/* True for the sixteen defined message types (v1: 1..12, v2: 13..16). */
+/* True for the defined message types (v1: 1..12, v2: 13..20). */
 bool node_msg_type_valid(uint8_t type);
 
 /*
@@ -280,6 +341,8 @@ size_t node_encode_beacon_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t
                                uint16_t seq);
 size_t node_encode_ble_adv_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
                                 uint16_t seq);
+size_t node_encode_pmkid_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq);
 
 /* Typed encoders: return the frame length or 0 on invalid content/capacity. */
 size_t node_encode_pong(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
@@ -304,6 +367,12 @@ size_t node_encode_ble_scan_result(uint8_t *out, size_t cap, uint8_t flags, uint
                                    uint16_t seq, const node_ble_scan_result_t *msg);
 size_t node_encode_ble_adv_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
                                  uint16_t seq, const node_ble_adv_start_t *msg);
+size_t node_encode_pmkid_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_pmkid_start_t *msg);
+size_t node_encode_pmkid_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq, const node_pmkid_result_t *msg);
+size_t node_encode_pmkid_done(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq, const node_pmkid_done_t *msg);
 
 /* Typed decoders over an already validated frame: AKN_ERR_INVALID_ARG when the
  * type does not match or the payload length/content is out of bounds. */
@@ -318,6 +387,9 @@ akn_err_t node_decode_error(const node_frame_t *f, node_error_t *out);
 akn_err_t node_decode_ble_scan_req(const node_frame_t *f, node_ble_scan_req_t *out);
 akn_err_t node_decode_ble_scan_result(const node_frame_t *f, node_ble_scan_result_t *out);
 akn_err_t node_decode_ble_adv_start(const node_frame_t *f, node_ble_adv_start_t *out);
+akn_err_t node_decode_pmkid_start(const node_frame_t *f, node_pmkid_start_t *out);
+akn_err_t node_decode_pmkid_result(const node_frame_t *f, node_pmkid_result_t *out);
+akn_err_t node_decode_pmkid_done(const node_frame_t *f, node_pmkid_done_t *out);
 
 /* Static labels, never NULL. */
 const char *node_msg_type_str(uint8_t type);

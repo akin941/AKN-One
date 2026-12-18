@@ -6204,3 +6204,94 @@ BLE replies + `v2-node-link-ble.toml`, ADR-0078, and docs updates (`node-protoco
 TASKS). Verified: host suite, `scripts/check.sh` 31/31, node build (esp32c3), AKN prod + kit
 builds. **HIL-39 is not run** (needs C3 board + phone BLE scanner + S3); emulator scenario
 written and run only if esp-emu is available.
+
+---
+
+## ADR-0079 — Passive PMKID/handshake capture on the C3 helper node (AKN-0032): protocol v2 types 17..20, promiscuous RX + pure EAPOL core, Node: Link PMKID tool
+
+**Status.** Accepted (AKN-0032, V2.3).
+
+**Context.** The V2 ESP32-C3 helper node (AKN-0029/0030/0031) is a second 2.4 GHz radio for the
+owned lab. AKN-0032 makes it capture PMKID/4-way handshake material **passively** while the S3
+keeps its own role, relay each hashcat 22000 line over ESP-NOW, and expose a confirmed
+`PMKID capture` tool with `.22000` export in the main-side **Node: Link** app. No deauth or
+association trigger is added in this task: capture depends on real EAPOL traffic on the
+selected channel.
+
+**Decision.**
+
+1. **Protocol v2 extension (types 17..20).** `PMKID_START` (channel 1..14, duration 5..60 s),
+   `PMKID_RESULT` (fragmented line: `chunk_idx`/`chunk_total` 1..16, `total_len` 1..1400,
+   kind 1 PMKID / 2 HS, `ssid_len` 0..32 + SSID, `bssid` 6, line bytes ≤191 with a 32-byte
+   SSID; payload ≤235), `PMKID_STOP` (empty) and `PMKID_DONE` (rx/eapol frames, pmkid/hs
+   counts ≤16, tx/rx errors, reason COMPLETED/STOPPED/ERROR/ABORTED). Same `AKN2` frame and
+   CRC; the new types keep wire version 2 (`type_min_version`), strict exact-length and
+   bounds decoders, unknown type 21 `NOT_SUPPORTED`. Lines longer than the 235-octet payload
+   are split into ordered chunks because a hashcat 22000 EAPOL line can reach ~1223 bytes.
+2. **Node promiscuous RX is isolated in `node_radio.c`.** The existing unassociated
+   `WIFI_MODE_STA` interface gains a bounded promiscuous queue (MGMT+DATA+CTRL filter, 8
+   frames × 600 B, dropped counter) enabled only by a capture and disabled symmetrically on
+   stop/expiry; it remains the only `esp_wifi_*` caller. `node_pmkid.c` is passive: it does
+   not reference `node_radio_send_deauth`/`node_radio_send_beacon`/`node_radio_tx_frame`.
+   `check_node_policy.py` pins the promiscuous calls/mask to `node_radio.c`, pins
+   `eapol_parse_frame`/`eapol_handshake_*`/`wpa22000_format_*` to `node_pmkid.c`, forbids TX
+   there and requires the pure `eapol_core.c`/`wpa22000.c` sources in the node CMake. The
+   pure Wi-Fi sources (`eapol_core`, `wpa22000`, `survey`, `dot11_frame`, `sec_audit`) are
+   compiled unchanged from the repository; no ESP-IDF header is needed by them.
+3. **Capture flow and channel handoff.** `PMKID_START` is validated and busy-checked (PMKID is
+   mutually exclusive with every other node command; all existing busy checks include it).
+   The node prepares promiscuous RX on its control channel, sends `ACK(PMKID_START, NONE)`,
+   then tunes to the capture channel on the next 5 ms tick (so the ACK is not lost to the
+   channel change). Received management frames teach a bounded BSSID→SSID table; data frames
+   go through the existing pure `eapol_core` (M1 PMKID KDE, M1–M4 pairing, WPA3/protected
+   frames skipped) and `wpa22000` writer. New findings are deduplicated by PMKID/MIC, capped
+   at 16, stored with ≤1400-byte lines, and sent as `PMKID_RESULT` chunks on the capture
+   channel. Four handshake peer slots bound multi-client interleaving. On `PMKID_STOP` or
+   duration expiry the node stops promiscuous RX, sends `PMKID_DONE` (with the stop request's
+   `seq` for user stop, the start `seq` for duration/error) on the capture channel, then
+   restores its control channel. The main-side Node app switches its Node Link radio to the
+   capture channel after the START ACK and back to channel 1 after DONE.
+4. **Main-side link core.** `node_link_pmkid_start/stop` add states
+   `PMKID_START/PMKID_RUNNING/PMKID_STOP`: START ACK → running with duration+3 s local
+   deadline; `PMKID_RESULT` assembly is strictly ordered (first chunk index 0, matching
+   header/kind/length/SSID/BSSID, no gaps/overlaps, exact total length), capped at 16
+   findings and 1400-byte lines; `PMKID_DONE` maps COMPLETED/STOPPED/ERROR/ABORTED and stores
+   counters; `PMKID_STOP` answers with DONE or `ACK(NOT_RUNNING)` (auto-stop); ERROR(BUSY)
+   maps to `AKN_ERR_BUSY`; local `stop()` aborts without sending a frame (the node finishes
+   its own duration).
+5. **Node: Link app.** Command menu adds `PMKID capture`: setup Channel (1..14, default
+   strongest AP from the last Scan APs or 6) and Duration (5/10/30/60 s) with `passive
+   capture` / `no deauth from node`; confirm dialog (`authorised lab only`, `passive capture
+   - no deauth from node`, `exit: node keeps running`); running screen (channel/duration,
+   elapsed, live found pmkid/hs, `BACK stops`, `Stopping capture...`); result screen (counts,
+   rx/eapol, stop reason + tx/rx errors, findings `PMKID`/`HS` + SSID + BSSID list); Save
+   `.22000` writes `captures/node_pmkid_NNNN.22000` through the storage API with atomic write
+   and byte-exact read-back validation (`apps/app_node/node_pmkid_save.c/h`), continuing the
+   highest existing index, and shows the path plus `cracking is a PC task` / `hashcat -m
+   22000`. Logs contain numbers/state only. The existing `pmkid_store` is tied to the
+   Wi-Fi PMKID app's per-job pcap/name layout, so a small dedicated writer is used.
+6. **Emulator and docs.** The radio-image fake port answers PMKID_START/STOP with canned
+   chunked results + DONE; new scenario `test/emu/radio/v2-node-pmkid.toml` runs the app flow
+   and save end to end on the emulated FAT card (no RSSI/channel model, integration evidence
+   only). The dual-radio "S3 evil twin + C3 capture" recipe and its honest limits (no
+   deauth/trigger from the node in AKN-0032; results are delivered only while the Node app
+   is open on the capture channel) are documented in `docs/V2_PLAN.md` §8.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Trigger deauth from the node in this task | The task scope is passive capture; adding an 802.11 TX path would need its own policy/rate/confirmation design and risks client disruption. Passive capture is safe and testable; trigger remains a future step. |
+| Send the 22000 line in one ESP-NOW frame | ESP-NOW caps payload at 250 octets; EAPOL 22000 lines reach ~1223 bytes. Ordered fragments with a strict decoder + ordered assembler preserve the frame format and give bounded, testable assembly. |
+| Parse EAPOL/format 22000 in the app or node from scratch | The repository already has audited pure `eapol_core`/`wpa22000` cores (AKN-0009); the node compiles them unchanged. Duplicating them would risk divergent parsing. |
+| Put promiscuous RX in `node_pmkid.c` | Radio policy keeps every `esp_wifi_*` call in `node_radio.c`; a queue API keeps the policy allowlist narrow and the symmetric start/stop checkable. |
+| Keep the node on its control channel during capture | ESP-NOW rides the Wi-Fi channel; a passive capture on another channel requires tuning. The explicit control-channel ACK → capture-channel chunks/DONE → restore handoff is documented and handled by the app. |
+| Reuse `pmkid_store` for node saves | It writes per-job `<ssid>_<bssid4>_...` + PCAP with a worker; the node flow needs all findings in `captures/node_pmkid_NNNN.22000`. A small atomic writer with read-back is simpler and testable. |
+
+**Consequences.** AKN-0032 adds protocol v2 types 17..20 + codecs/decoders/tests;
+`node_radio.c` promiscuous queue; `node_pmkid.c/h`; `node_cmd.c` busy/handlers; policy script
++ 6 tests; link PMKID state machine + 2 tests; app PMKID screens + `node_pmkid_save.c/h` +
+2 UI tests + 1 narrow test; host fake/emulator fake replies + `v2-node-pmkid.toml` (PASS);
+ADR-0079; docs updates. Verified: host 183/183 (cases increased), `scripts/check.sh` 31/31,
+node build, AKN prod + kit + emu-radio builds, emulator v2-node-pmkid PASS. **HIL-39 is not
+run** (owned C3 + S3 + WPA2 AP/client + PC hashcat).

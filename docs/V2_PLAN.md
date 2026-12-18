@@ -103,7 +103,7 @@ checklist.
 | V2.0 | **AKN-0029** | V2 plan; pure protocol v1 `components/akn_node_proto` + host tests; separate C3 node firmware `node/` with ESP-NOW transport, radio port and command handler; `scripts/build_node.sh`; `scripts/check_node_policy.py` + unit tests + check.sh (30→31); docs, ADR-0076; HIL-39 written | delivered (AKN-0029) |
 | V2.1 | **AKN-0030** | AKN main-side **Node Link** port (`components/akn_node_link`: pure core + the only `esp_now_*` port, radio-policy allowlist + `WIFI_MODE_STA` pin) + **Node** app (`Node: Link`): discovery/ping, status, scan chunk assembly, deauth, beacon start/stop, results; host/UI/emulator tests; ADR-0077 | delivered, HOST_VERIFIED + EMU scenario; HIL-39 not run |
 | V2.2 | **AKN-0031** | C3 **BLE second radio** over protocol v2 (NimBLE observer + broadcaster only: passive scan 1–5 s, non-connectable adv spam 100–1000 ms / ≤60 s auto-stop, single-radio Wi-Fi↔BLE `ERROR(BUSY)`), main-side link BLE scan chunk assembly + BLE adv start/stop/auto-stop/busy, Node: Link **BLE scan** (list/detail via `ble_adv`) and **BLE adv spam** (setup/confirm/running/Stop), policy + host/UI/narrow tests, emulator seam + `v2-node-link-ble.toml`; ADR-0078 | delivered, HOST_VERIFIED + node build; emulator scenario written; HIL-39 not run |
-| V2.3 | AKN-0032 (future) | Optional RC522/IR on a C3 node; orchestrated second-radio operations (evil twin on S3 + node deauth/PMKID trigger, scan assist, expiring commands) | planned |
+| V2.3 | **AKN-0032** | C3 passive PMKID/4-way handshake capture over protocol v2 (busy PMKID_START/STOP, fragmented PMKID_RESULT, PMKID_DONE counters, promiscuous RX only in `node_radio.c`, pure `eapol_core`/`wpa22000` in `node_pmkid.c`, no deauth/trigger TX) + main link chunk assembly/state machine + Node: Link **PMKID capture** (setup/confirm/running/result list/Save `.22000`) + policy/host/UI/narrow/emulator tests; ADR-0079 | delivered, HOST_VERIFIED + node/emu builds; emulator `v2-node-pmkid.toml` PASS; HIL-39 not run |
 | Purchase phases | separate ADRs | PN532/PN7160, CC1101, microSD, battery, SDR — each with its own ADR, SECURITY_SCOPE review and HIL | out of scope |
 
 ---
@@ -246,3 +246,87 @@ checklist.
 - **Security:** ESP-NOW remains plain/unencrypted with no session; lab channel and owned
   devices only. Single radio on the S3; the C3 keeps running its own bounded command after
   the app exits and logs "node keeps running; radio released".
+
+
+---
+
+## 8. Passive PMKID / handshake capture on the C3 node (AKN-0032, ADR-0079)
+
+Protocol v2 gains four messages (types 17..20, wire version 2, same `AKN2` frame/CRC):
+`PMKID_START` (channel 1..14, duration 5..60 s; passive, no deauth/trigger TX), `PMKID_RESULT`
+(ordered fragments of a hashcat 22000 line: `chunk_idx`/`chunk_total`/`total_len`/kind
+`pmkid|hs`/SSID/BSSID/line bytes, ≤ 16 chunks), `PMKID_STOP` (empty) and `PMKID_DONE`
+(rx/eapol frame counters, pmkid/hs finding counts, tx/rx errors, stop reason). Details are in
+[docs/node-protocol.md](node-protocol.md).
+
+**Node side.** `node_radio.c` remains the only `esp_wifi_*` caller; it adds a bounded
+promiscuous RX queue (management+data+control filter, 8 frames × 600 B) that is enabled only
+for a capture and disabled symmetrically on stop/expiry (nothing is transmitted by the
+capture path). `node_pmkid.c` handles `PMKID_START`: it prepares promiscuous RX on the
+control channel, the command handler sends `ACK(PMKID_START, NONE)`, the next 5 ms tick tunes
+to the capture channel and starts the duration timer. Received 802.11 data frames go through
+the existing pure `eapol_core` (M1 PMKID KDE, M1–M4 handshake pairing, WPA3/protected frames
+skipped) and beacons/probe responses teach a bounded BSSID→SSID table; each new finding is
+formatted with the pure `wpa22000` writer (`WPA*01*`/`WPA*02*`) and sent as `PMKID_RESULT`
+fragments. Findings are capped at 16, deduplicated by PMKID/MIC, and handshake pairing uses
+four bounded (AP,STA) slots. On `PMKID_STOP` or duration expiry the node stops promiscuous RX,
+sends `PMKID_DONE` on the capture channel, then restores its control channel. PMKID capture
+counts as busy for every other node command (single radio) and everything else counts as busy
+for `PMKID_START`. `scripts/check_node_policy.py` now also pins the promiscuous calls/filter
+masks to `node_radio.c`, pins EAPOL/22000 calls to `node_pmkid.c`, forbids 802.11 TX there and
+requires the pure `eapol_core.c`/`wpa22000.c` sources in the node CMake; the node compiles the
+pure Wi-Fi cores from the repository unchanged.
+
+**Main side.** `components/akn_node_link`: `PMKID_START` ACK → `PMKID_RUNNING`, strict ordered
+chunk assembly (index 0 first, same header/length/kind, no gaps/overlaps, ≤ 16-line length and
+≤ 16 findings), `PMKID_DONE` counters and reasons (`completed`/`stopped`/`error`/`aborted`),
+user `PMKID_STOP` (new seq; DONE or `NOT_RUNNING` auto-stop), duration+margin timeout, late
+reply handling and stop-from-any-state. The Node app `PMKID capture` flow: command menu →
+setup (channel 1..14, default the strongest AP from the last Scan APs or 6; duration
+5/10/30/60 s; `passive capture`, `no deauth from node`) → confirm dialog (`authorised lab
+only`, `passive capture - no deauth from node`, `exit: node keeps running`) → running screen
+(channel/duration, elapsed, found pmkid/hs counts, `BACK stops`) → result screen (pmkid/hs,
+rx/eapol, stop reason and tx/rx error counters; findings list with kind, SSID, BSSID) →
+`Save .22000` writes `captures/node_pmkid_NNNN.22000` through the storage API (atomic write
+then byte-exact read-back validation) and shows the path with the note `cracking is a PC task
+(hashcat -m 22000)`. Because ESP-NOW uses the node's channel, the app switches its Node Link
+port to the capture channel after the START ACK and restores channel 1 after `PMKID_DONE`.
+Logs carry numbers/state only, never SSID/BSSID/key material.
+
+**Two-radio scenario (S3 evil twin AP + C3 passive PMKID capture).** The C3 has its own 2.4
+GHz radio, so it can capture while the S3 is doing something else — but the two boards are
+not linked over the air unless the S3 Node app is open. The supported owned-lab recipe is:
+
+1. **Option A (app-driven, simplest):** On the S3 open **Node: Link** → Node 1 → **PMKID
+   capture**, pick the target AP's channel (use **Scan APs** first to fill the default
+   channel) and duration, confirm. Generate association/4-way traffic on the target from an
+   owned client (or an owned test flow) while the C3 passively captures. Stop or let the
+   duration expire; review the findings (`pmkid`/`hs`), **Save .22000**, copy the file off
+   (Storage → USB export) and run `hashcat -m 22000 captures/node_pmkid_NNNN.22000
+   <wordlist>` on a PC. This is the HIL-39 recipe.
+2. **Option B (dual-radio lab exercise, two owned radios):** On the S3 open **WiFi: Evil
+   Twin** on the target channel (created with its SSID to attract an owned test client and
+   observe the association/EAPOL exchange); the S3's Wi-Fi radio is dedicated to the AP.
+   With the **second owned C3 board** (or the same C3 after the Node app has started the
+   capture) the C3 runs the passive promiscuous capture on the same channel and relays
+   findings over ESP-NOW. Note the honest limit: a PMKID/4-way capture needs actual EAPOL
+   traffic on the channel; the C3 is passive (no deauth/trigger in AKN-0032), so Option B
+   depends on the owned client attempting the handshake on its own or on a triggered evil-twin
+   capture path (planned follow-up). If the S3 is running Evil Twin it is NOT in the Node
+   app, so the capture must already be armed (the C3 keeps running a started capture to its
+   duration even after the S3 leaves the Node app, logging `node keeps running; radio
+   released`, exactly like a 60 s beacon); the S3 can then launch Evil Twin on the same
+   channel and the C3 finishes passively and restores its control channel. Honest limit:
+   ESP-NOW results are emitted while the node is on the capture channel, so an S3 busy in
+   another app does not receive them (the node retains up to 16 findings internally but does
+   not re-send them after `PMKID_DONE`). The supported V2.3 scope is therefore passive
+   capture seeded and collected from the Node app (Option A); a fully orchestrated "S3 evil
+   twin triggers, C3 captures" flow is a future step (it would need a deauth/trigger message,
+   explicitly out of AKN-0032).
+
+**Limits / security.** Passive only: no deauth, no association, no trigger frame from
+`node_pmkid.c` (policy-enforced). Capture requires real WPA2/2-EAPOL traffic on the selected
+channel; WPA3/SAE, PMF-protected and encrypted frames are skipped; SSID is learned from
+beacons/probe responses (0 if unseen); ≤16 findings per run, ≤60 s, ≤32-byte SSID, lines
+≤1400 bytes. Cracking is a PC task (`hashcat -m 22000`), never on the device. ESP-NOW remains
+plain/unencrypted — owned lab devices only.

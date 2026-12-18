@@ -1,0 +1,71 @@
+# AKN-0032 on the radio test image: Node: Link PMKID capture with the fake
+# ESP-NOW port (test/emu/radio_image/components/akn_node_link). The fake
+# answers PMKID_START with ACK + two findings in PMKID_RESULT chunks (1 PMKID
+# line + 1 handshake line across 3 chunks, node id 1) and PMKID_STOP with
+# PMKID_DONE(stopped). The scenario opens the app, discovers node 1, enters
+# PMKID capture, selects channel 7 / duration 30 s, confirms, stops, saves the
+# .22000 file (captures/node_pmkid_NNNN.22000) and exits. Integration evidence
+# only: no ESP-NOW frame is on the air and no 802.11 RX/PMKID capture happens;
+# real passive capture + hashcat verification is HIL-39. No SSID/BSSID/key
+# material reaches the console log.
+name = "emu-v2-node-pmkid"
+image = "radio"
+end_ms = 12000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (4)
+    { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 }, # -> Node: Link
+    { key = "OK", at_ms = 1300, hold_ms = 60 },   # launch
+    { key = "OK", at_ms = 1500, hold_ms = 60 },   # warning -> open link
+    { key = "OK", at_ms = 1800, hold_ms = 60 },   # Discover nodes (3 s window)
+    { key = "DOWN", at_ms = 5300, hold_ms = 60 }, # Discover -> node 1
+    { key = "OK", at_ms = 5500, hold_ms = 60 },   # select node -> command menu
+    { key = "UP", at_ms = 5700, hold_ms = 60 },   # wrap to PMKID capture
+    { key = "OK", at_ms = 5900, hold_ms = 60 },   # PMKID setup
+    { key = "RIGHT", at_ms = 6100, hold_ms = 60 }, # channel 6 -> 7
+    { key = "DOWN", at_ms = 6200, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 6300, hold_ms = 60 }, # duration 10 -> 30 s
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },  # Start capture
+    { key = "OK", at_ms = 6600, hold_ms = 60 },    # confirm dialog
+    { key = "OK", at_ms = 6900, hold_ms = 60 },    # confirm -> start
+    { key = "BACK", at_ms = 7900, hold_ms = 60 },  # stop capture
+    { key = "OK", at_ms = 8600, hold_ms = 60 },    # result -> save .22000
+    { key = "OK", at_ms = 9300, hold_ms = 60 },    # saved -> command menu
+    { key = "BACK", at_ms = 9600, hold_ms = 60 },  # -> home
+    { key = "BACK", at_ms = 9900, hold_ms = 60 },  # leave the app
+]
+expect = [
+    'menu: sel=3 "Network (4)"',
+    'menu: sel=3 "Node: Link"',
+    "node: start",
+    "app: start node",
+    "emu-node: open ch=1",
+    "node: open ch=1 single radio: node link owns Wi-Fi",
+    "node: discover done count=1 result=ok",
+    "node: select node=1",
+    "node: pmkid setup ch=6 dur=10",
+    "node: pmkid channel 7",
+    "node: pmkid duration 30",
+    "node: pmkid confirm ch=7 dur=30",
+    'dialog: open "Start PMKID capture?"',
+    "emu-node: tx type=17",
+    "emu-node: pmkid result findings=2",
+    "node: pmkid start node=1 ch=7 dur=30",
+    "node: pmkid tuned ch=7",
+    "emu-node: tx type=19",
+    "emu-node: pmkid done reason=stopped",
+    "node: pmkid stop requested",
+    "node: pmkid radio restored ch=1",
+    "node: pmkid done reason=stopped pmkid=1 hs=1 rx=1234 eapol=45 txerr=2 rxerr=3",
+    "node: pmkid saved findings=2",
+    "emu-node: close opens=1 closes=1 tx=",
+    "node: closed",
+    "app: stop node",
+]
+expect_re = []
+forbid = [ "02:41", "00:11:22", "44:55", "LabNet", "OpenLab", "WPA*", "task_wdt", "app: fault",
+           "Guru" ]

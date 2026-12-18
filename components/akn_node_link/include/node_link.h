@@ -23,6 +23,11 @@
  *   BLE_ADV_ACTIVE --duration elapsed--> BLE_ADV_STOP (auto BLE_ADV_STOP) --> IDLE
  *   BLE_ADV_ACTIVE --ble_adv_stop()--> BLE_ADV_STOP --> IDLE
  *   BLE_ADV_ACTIVE --(node 60 s auto-stop)--> IDLE(ok, auto-stop)
+ *   IDLE --pmkid_start()--> PMKID_START --ACK--> PMKID_RUNNING
+ *   PMKID_RUNNING --PMKID_RESULT chunks--> collect (<=16 findings, ordered)
+ *   PMKID_RUNNING --PMKID_DONE--> IDLE(ok/error, counters)
+ *   PMKID_RUNNING --pmkid_stop()--> PMKID_STOP --PMKID_DONE/ACK--> IDLE
+ *   PMKID_RUNNING --duration+margin elapsed--> IDLE(timeout)
  *   any state --stop()--> IDLE(aborted)  (local cancel, sends nothing)
  * Requests that expect one reply retry up to NODE_LINK_MAX_RETRIES times at
  * NODE_LINK_REPLY_TIMEOUT_MS with the same seq; deauth does not retry (the
@@ -71,6 +76,9 @@
 #define NODE_LINK_BLE_ADV_DEFAULT_INTERVAL_MS 250u
 #define NODE_LINK_BLE_ADV_DEFAULT_DURATION_S  10u
 #define NODE_LINK_DEAUTH_REASON_DEFAULT    7u
+#define NODE_LINK_PMKID_MAX_FINDINGS       NODE_PROTO_PMKID_MAX_FINDINGS
+#define NODE_LINK_PMKID_STOP_TIMEOUT_MS    2000u
+#define NODE_LINK_PMKID_TIMEOUT_MARGIN_MS  3000u
 
 /* Outbound frame callback: dst_mac NULL means broadcast, otherwise a
  * six-octet unicast destination. Returns AKN_OK when handed to the radio. */
@@ -91,6 +99,9 @@ typedef enum {
     NODE_LINK_STATE_BLE_ADV_START,
     NODE_LINK_STATE_BLE_ADV_ACTIVE,
     NODE_LINK_STATE_BLE_ADV_STOP,
+    NODE_LINK_STATE_PMKID_START,
+    NODE_LINK_STATE_PMKID_RUNNING,
+    NODE_LINK_STATE_PMKID_STOP,
 } node_link_state_t;
 
 typedef enum {
@@ -170,6 +181,35 @@ typedef struct {
 } node_link_beacon_cfg_t;
 
 typedef struct {
+    uint8_t channel;    /* 1..14 */
+    uint8_t duration_s; /* 5..60 */
+} node_link_pmkid_cfg_t;
+
+typedef struct {
+    uint8_t kind; /* node_pmkid_kind_t */
+    uint8_t bssid[6];
+    uint8_t ssid_len;
+    uint8_t ssid[NODE_PROTO_SSID_MAX];
+    uint16_t line_len;
+    char line[NODE_PROTO_PMKID_LINE_MAX + 1u]; /* NUL-terminated 22000 line */
+} node_link_pmkid_finding_t;
+
+typedef struct {
+    node_link_pmkid_finding_t findings[NODE_LINK_PMKID_MAX_FINDINGS];
+    uint8_t count;
+    /* Ordered chunk assembly state for the finding currently arriving. */
+    bool assembling;
+    uint8_t chunk_total;
+    uint8_t chunks_received;
+    uint16_t total_len;
+    uint16_t pos;
+    uint8_t kind;
+    uint8_t ssid_len;
+    uint8_t ssid[NODE_PROTO_SSID_MAX];
+    uint8_t bssid[6];
+} node_link_pmkid_t;
+
+typedef struct {
     uint8_t dst[6];
     bool has_dst;
     size_t len;
@@ -229,6 +269,14 @@ typedef struct {
     node_link_stop_reason_t ble_adv_stop_reason;
     bool ble_adv_auto_stopped;
 
+    /* PMKID / handshake capture (v2, AKN-0032). */
+    node_link_pmkid_t pmkid;
+    node_link_pmkid_cfg_t pmkid_cfg;
+    node_pmkid_done_t pmkid_done;
+    bool has_pmkid_done;
+    node_link_stop_reason_t pmkid_stop_reason;
+    bool pmkid_auto_stopped;
+
     /* Last single-reply results. */
     node_pong_t last_pong;
     bool has_pong;
@@ -272,6 +320,14 @@ akn_err_t node_link_ble_adv_start(node_link_t *l, uint64_t now_us, uint16_t node
                                   const node_link_ble_adv_cfg_t *cfg);
 akn_err_t node_link_ble_adv_stop(node_link_t *l, uint64_t now_us);
 akn_err_t node_link_validate_ble_adv(const node_link_ble_adv_cfg_t *cfg);
+
+/* v2 passive PMKID / handshake capture (AKN-0032): START ACK -> RUNNING with
+ * ordered PMKID_RESULT chunk assembly (<= 16 findings, missing/overlapping or
+ * mismatched chunks are an error), PMKID_DONE counters, user STOP. */
+akn_err_t node_link_pmkid_start(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                                const node_link_pmkid_cfg_t *cfg);
+akn_err_t node_link_pmkid_stop(node_link_t *l, uint64_t now_us);
+akn_err_t node_link_validate_pmkid(const node_link_pmkid_cfg_t *cfg);
 
 /* Pure config validation (also used by the app before confirmation). */
 akn_err_t node_link_validate_deauth(const node_link_deauth_cfg_t *cfg);

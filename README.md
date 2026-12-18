@@ -46,22 +46,24 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
 > port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
 > **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
-> ADR-0078):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
+> ADR-0078; AKN-0032, ADR-0079):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
 > radio); the pure node protocol (v2 adds BLE messages, old Wi-Fi frames stay v1-compatible),
 > the separate ESP32-C3 node firmware (`node/`, builds to `node/build/akn-node.bin`, NimBLE
 > observer+broadcaster only), its build script and policy check are delivered and
 > build-verified. The AKN main-side Node Link port (`components/akn_node_link`, the only
 > `esp_now_*` caller, unassociated `WIFI_MODE_STA`, single radio, nothing at boot) and the
 > **Node: Link** app (`apps/app_node`, Network 4th, 32 apps total: discovery, Ping, Status,
-> Scan APs, Deauth, Beacon spam, **BLE scan**, **BLE adv spam**) are host-verified and have
-> their radio-emulator scenarios. HIL-39 (two C3 boards + S3 over real ESP-NOW + C3 BLE) is
-> not run. See [docs/V2_PLAN.md](docs/V2_PLAN.md) and [docs/node-protocol.md](docs/node-protocol.md).
+> Scan APs, Deauth, Beacon spam, **BLE scan**, **BLE adv spam**, **PMKID capture** — passive
+> 802.11 RX with no deauth/trigger from the node, ordered 22000 fragment assembly and
+> `captures/node_pmkid_NNNN.22000` save) are host-verified; the emulator radio image builds
+> and the `v2-node-pmkid` scenario passes. HIL-39 (two C3 boards + S3 over real ESP-NOW + C3
+> BLE + PC hashcat) is not run. See [docs/V2_PLAN.md](docs/V2_PLAN.md) and [docs/node-protocol.md](docs/node-protocol.md).
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
 > **Verification labels:** `HOST_VERIFIED` = host tests pass (183/183, repository checks
-> 31/31); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
+> 31/31); `EMU` = emulator scenarios; run status is recorded in [docs/VALIDATION.md](docs/VALIDATION.md) (e.g. §3.25 `emu-v2-node-pmkid` PASS);
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
 > [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) on the kit (see
@@ -168,7 +170,7 @@ selection kept, and unavailable apps are dimmed.
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 | Net: ARP Spoof | Raw-L2 ARP spoofing/poisoning on an authorised lab network (V1.1, AKN-0022, ADR-0071): lab-authorisation warning, channel picker (survey AP or manual 1–14), victim/gateway IP+MAC and attacker MAC editors, poison-only (`POISON ONLY: traffic disrupted`) or `forward` mode (simple bounded victim→gateway rewrite with the attacker MAC), interval 0.5–5 s, duration 5–60 s, explicit confirmation naming targets/parameters and `authorised lab network only`, running counters (poison sent, RX, forwarded, remaining time, `BACK stops and restores`), 802.11 data + LLC/SNAP + ARP codecs and unassociated `WIFI_MODE_STA` raw TX/promiscuous RX port; stop/duration/exit sends restore frames with the real victim/gateway mappings (3 repeats each) and reports `restore: ok`/`err`; no stealth, no autorun, no IP/MAC in logs; formats in `docs/net-attack-format.md` |
-| Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077; BLE AKN-0031, ADR-0078): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop) / BLE scan (passive 3 s request, 6 s window, <=24 devices in chunks, list name/address/RSSI, detail via ble_adv parse: flags/name/UUID/manufacturer/service data/beacon) / BLE adv spam (mode ADV flood/UUID spam/Name spoof/iBeacon/Eddystone, channel all/37/38/39, 100/250/500/1000 ms, 5/10/30/60 s, confirm with "authorised lab only" and "node will auto-stop at 60 s", running elapsed, Stop; busy/not-running reported); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC/BLE address or name |
+| Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077; BLE AKN-0031, ADR-0078): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop) / BLE scan (passive 3 s request, 6 s window, <=24 devices in chunks, list name/address/RSSI, detail via ble_adv parse: flags/name/UUID/manufacturer/service data/beacon)  / BLE adv spam (mode ADV flood/UUID spam/Name spoof/iBeacon/Eddystone, channel all/37/38/39, 100/250/500/1000 ms, 5/10/30/60 s, confirm with "authorised lab only" and "node will auto-stop at 60 s", running elapsed, Stop; busy/not-running reported) / PMKID capture (AKN-0032, ADR-0079: passive channel 1-14 + 5-60 s setup, confirm "authorised lab only", "passive capture - no deauth from node", running found pmkid/hs + elapsed + "BACK stops", result list kind/SSID/BSSID + rx/eapol/error counters, Save .22000 -> captures/node_pmkid_NNNN.22000 with read-back, "cracking is a PC task (hashcat -m 22000)"; no deauth/trigger TX from node, no SSID/BSSID/key in logs); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC/BLE address or name |
 | Net: DNS/DHCP | Two lab tools in one app on the raw-L2 MITM position (V1.1, AKN-0023, ADR-0072; `Net: DNS/DHCP`): **DNS Spoof (MITM)** — lab warning, channel picker, victim/gateway IP+MAC and attacker MAC, domain→IPv4 rule list editor (1–8 exact case-insensitive rules, 60 s TTL), duration 5–60 s, explicit confirmation, ARP poison + forward run that answers matching victim UDP/53 A queries with a spoofed response from the gateway MAC and forwards unmatched traffic, counters (poison, RX, DNS answers/errors, forward, remaining time, `BACK stops and restores`), stop/duration/exit restores ARP mappings; **DHCP Starve** — lab warning, channel, rate 5–50 pps (200 ms bursts), duration 5–60 s, explicit confirmation, broadcast 802.11 DHCPDISCOVER flood with fresh locally-administered MACs from a 32-entry no-repeat ring, sent/unique-MAC/remaining counters, `BACK stops`; honest note that the DHCP pool may stay full briefly after stop; no rogue DHCP server, no stealth, no autorun, no IP/MAC/domain in logs; formats and limits in `docs/net-attack-format.md` |
 
 ### V1 feature delivery status (priority order)
@@ -245,6 +247,18 @@ and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §
   fire-and-forget exit message), host/UI/narrow tests, radio-emulator fake seam +
   `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 183/183, check.sh 31/31, prod/kit/
   emu-radio builds green, emulator scenario PASS; HIL-39 not run.
+- **AKN-0032 (done, HIL not run; emulator PASS):** protocol v2 types 17..20 (`PMKID_START`
+  channel 1-14 / duration 5-60 s passive; `PMKID_RESULT` ordered fragments: idx/total/
+  total_len <=1400/kind pmkid|hs/SSID/BSSID/line bytes, <=16 chunks; `PMKID_STOP`;
+  `PMKID_DONE` rx/eapol/pmkid/hs/tx/rx errors + stop reason), node promiscuous RX in
+  `node_radio.c` (MGMT+DATA+CTRL filter, bounded queue, symmetric close) and passive
+  `node_pmkid.c` using the pure `eapol_core`/`wpa22000` cores (no 802.11 TX; <=16 findings;
+  WPA3/protected skipped; busy with every other command), policy pinning EAPOL/promiscuous
+  calls and forbidding node TX, link ordered fragment assembly/stop/auto-stop/timeout,
+  Node: Link "PMKID capture" setup/confirm/running/result/Save `.22000`
+  (`node_pmkid_save.c`, atomic write + read-back), host/UI/narrow tests (node_proto 15,
+  node_link 12, ui_node 11, narrow 3, policy 25), emulator fake replies +
+  `test/emu/radio/v2-node-pmkid.toml` (PASS), ADR-0079. HIL-39 not run.
 - **AKN-0031 (done, HIL not run):** protocol **version 2** (backward compatible: Wi-Fi types
   1..12 stay v1; BLE types 13..16 `BLE_SCAN_REQ`/`BLE_SCAN_RESULT`/`BLE_ADV_START`/`BLE_ADV_STOP`
   carry version 2; decoder accepts 1..2 and rejects a v1 frame with a BLE type),
@@ -274,7 +288,9 @@ cihazla çalıştırma"*); PMF (802.11w) blocks deauth and is not bypassed; deau
 auto-stop ≤ 60 s; scan ≤ 32 APs, ≤ 6 per chunk; BLE second radio shares the C3's single 2.4
 GHz radio with Wi-Fi (Wi-Fi and BLE commands never run at the same time — the conflicting
 request gets `ERROR(BUSY)`); BLE scan is passive only (<=24 devices, 1-5 s), BLE adv is
-non-connectable/non-discoverable, 100-1000 ms, <=60 s auto-stop; there are only two C3 boards,
+non-connectable/non-discoverable, 100-1000 ms, <=60 s auto-stop; passive PMKID capture is
+<=60 s / <=16 findings, passive only (no deauth/trigger from node; WPA2 traffic needed;
+cracking is a PC task `hashcat -m 22000`); there are only two C3 boards,
 no SD card, no battery; purchases (PN532/PN7160, CC1101, microSD, battery, SDR) are out of V2
 scope.
 

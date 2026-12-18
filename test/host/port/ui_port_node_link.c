@@ -27,6 +27,9 @@ static size_t s_last_len;
 static uint8_t s_peer_count;
 static bool s_ble_busy;
 static bool s_ble_not_running;
+static bool s_pmkid_busy;
+static bool s_pmkid_not_running;
+static bool s_pmkid_complete_on_start;
 
 static akn_node_link_rx_t s_rxq[RXQ_LEN];
 static unsigned s_rx_head;
@@ -50,6 +53,9 @@ static void rx_push_frame(const uint8_t *frame, size_t len)
     memcpy(it->data, frame, len);
     s_rx_queued++;
 }
+
+static void push_pmkid_findings(uint16_t seq);
+static void push_pmkid_done(uint16_t seq, uint8_t reason);
 
 static void auto_reply(const node_frame_t *req)
 {
@@ -227,12 +233,100 @@ static void auto_reply(const node_frame_t *req)
             n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
             break;
         }
+        case NODE_MSG_PMKID_START: {
+            if (s_pmkid_busy) {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+            } else {
+                node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_PMKID_START,
+                                .status = (uint8_t)NODE_ERR_NONE};
+                n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+                if (n > 0u) {
+                    rx_push_frame(frame, n);
+                    n = 0u;
+                }
+                push_pmkid_findings(req->seq);
+                if (s_pmkid_complete_on_start) {
+                    push_pmkid_done(req->seq, (uint8_t)NODE_PMKID_DONE_COMPLETED);
+                }
+            }
+            break;
+        }
+        case NODE_MSG_PMKID_STOP: {
+            if (s_pmkid_not_running) {
+                node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_PMKID_STOP,
+                                .status = (uint8_t)NODE_ERR_NOT_RUNNING};
+                n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            } else {
+                n = 0u;
+                push_pmkid_done(req->seq, (uint8_t)NODE_PMKID_DONE_STOPPED);
+            }
+            break;
+        }
         default:
             break;
     }
     if (n > 0u) {
         rx_push_frame(frame, n);
     }
+}
+
+static void push_pmkid_chunks(uint16_t seq, uint8_t kind, const uint8_t *line, uint16_t line_len)
+{
+    static const uint8_t k_ssid[6] = {'L', 'a', 'b', 'N', 'e', 't'};
+    static const uint8_t k_bssid[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
+    size_t max_data = NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_PMKID_HDR_LEN - sizeof k_ssid;
+    uint8_t total = (uint8_t)((line_len + max_data - 1u) / max_data);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    for (uint8_t idx = 0u; idx < total; idx++) {
+        node_pmkid_result_t r;
+        memset(&r, 0, sizeof r);
+        r.chunk_idx = idx;
+        r.chunk_total = total;
+        r.total_len = line_len;
+        r.kind = kind;
+        r.ssid_len = sizeof k_ssid;
+        memcpy(r.ssid, k_ssid, sizeof k_ssid);
+        memcpy(r.bssid, k_bssid, 6u);
+        size_t off = (size_t)idx * max_data;
+        size_t n = (size_t)line_len - off;
+        if (n > max_data) {
+            n = max_data;
+        }
+        r.data_len = (uint8_t)n;
+        memcpy(r.data, line + off, n);
+        size_t flen = node_encode_pmkid_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, seq,
+                                               &r);
+        rx_push_frame(frame, flen);
+    }
+}
+
+static void push_pmkid_done(uint16_t seq, uint8_t reason)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_pmkid_done_t d = {.rx_frames = 1234u,
+                           .eapol_frames = 45u,
+                           .pmkid_count = 1u,
+                           .hs_count = 1u,
+                           .tx_err = 2u,
+                           .rx_err = 3u,
+                           .stop_reason = reason};
+    size_t n = node_encode_pmkid_done(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, seq, &d);
+    rx_push_frame(frame, n);
+}
+
+static void push_pmkid_findings(uint16_t seq)
+{
+    char line1[128];
+    char line2[400];
+    memset(line1, 'a', sizeof line1);
+    memcpy(line1, "WPA*01*", 7u);
+    memset(line2, 'b', sizeof line2);
+    memcpy(line2, "WPA*02*", 7u);
+    push_pmkid_chunks(seq, (uint8_t)NODE_PMKID_KIND_PMKID, (const uint8_t *)line1, 81u);
+    push_pmkid_chunks(seq, (uint8_t)NODE_PMKID_KIND_HS, (const uint8_t *)line2,
+                      (uint16_t)sizeof line2);
 }
 
 void ui_port_node_link_reset(void)
@@ -252,6 +346,9 @@ void ui_port_node_link_reset(void)
     s_peer_count = 0u;
     s_ble_busy = false;
     s_ble_not_running = false;
+    s_pmkid_busy = false;
+    s_pmkid_not_running = false;
+    s_pmkid_complete_on_start = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }
@@ -279,6 +376,21 @@ void ui_port_node_link_ble_busy(bool busy)
 void ui_port_node_link_ble_not_running(bool yes)
 {
     s_ble_not_running = yes;
+}
+
+void ui_port_node_link_pmkid_busy(bool busy)
+{
+    s_pmkid_busy = busy;
+}
+
+void ui_port_node_link_pmkid_not_running(bool yes)
+{
+    s_pmkid_not_running = yes;
+}
+
+void ui_port_node_link_pmkid_complete_on_start(bool yes)
+{
+    s_pmkid_complete_on_start = yes;
 }
 
 unsigned ui_port_node_link_opens(void)
@@ -358,6 +470,9 @@ void akn_node_link_close(void)
     s_peer_count = 0u;
     s_ble_busy = false;
     s_ble_not_running = false;
+    s_pmkid_busy = false;
+    s_pmkid_not_running = false;
+    s_pmkid_complete_on_start = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }

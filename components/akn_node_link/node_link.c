@@ -502,6 +502,17 @@ akn_err_t node_link_validate_ble_adv(const node_link_ble_adv_cfg_t *cfg)
     return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
 }
 
+akn_err_t node_link_validate_pmkid(const node_link_pmkid_cfg_t *cfg)
+{
+    if (cfg == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_pmkid_start_t req = {.channel = cfg->channel, .duration_s = cfg->duration_s};
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_pmkid_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 1u, 1u, &req);
+    return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
+}
+
 akn_err_t node_link_ble_scan(node_link_t *l, uint64_t now_us, uint16_t node_id, uint8_t duration_s)
 {
     if (l == NULL) {
@@ -602,6 +613,80 @@ akn_err_t node_link_ble_adv_stop(node_link_t *l, uint64_t now_us)
         return AKN_ERR_STATE;
     }
     return start_ble_adv_stop(l, now_us, NODE_LINK_STOP_USER);
+}
+
+/* ---- passive PMKID / handshake capture (AKN-0032) -------------------------------------- */
+
+akn_err_t node_link_pmkid_start(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                                const node_link_pmkid_cfg_t *cfg)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || node_link_validate_pmkid(cfg) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_pmkid_start_t req = {.channel = cfg->channel, .duration_s = cfg->duration_s};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_pmkid_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->pmkid_cfg = *cfg;
+    memset(&l->pmkid, 0, sizeof(l->pmkid));
+    l->has_pmkid_done = false;
+    memset(&l->pmkid_done, 0, sizeof(l->pmkid_done));
+    l->pmkid_stop_reason = NODE_LINK_STOP_NONE;
+    l->pmkid_auto_stopped = false;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_PMKID_START, NODE_LINK_REPLY_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    l->deadline_us = 0u;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+static akn_err_t start_pmkid_stop(node_link_t *l, uint64_t now_us,
+                                  node_link_stop_reason_t reason)
+{
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_pmkid_stop(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, l->target_node, seq);
+    if (n == 0u) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return AKN_ERR_INVALID_ARG;
+    }
+    l->seq = seq;
+    l->pmkid_stop_reason = reason;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_PMKID_STOP, NODE_LINK_PMKID_STOP_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_PMKID_STOP_TIMEOUT_MS);
+    l->deadline_us = l->attempt_deadline_us;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_pmkid_stop(node_link_t *l, uint64_t now_us)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (l->state != NODE_LINK_STATE_PMKID_RUNNING) {
+        return AKN_ERR_STATE;
+    }
+    return start_pmkid_stop(l, now_us, NODE_LINK_STOP_USER);
 }
 
 /* ---- inbound frames -------------------------------------------------------------------- */
@@ -729,6 +814,106 @@ static void handle_ble_scan_chunk(node_link_t *l, const node_frame_t *f, node_li
     l->attempt_deadline_us = 0u;
 }
 
+static void handle_pmkid_result(node_link_t *l, const node_frame_t *f, node_link_node_t *node,
+                                 uint64_t now_us)
+{
+    node_pmkid_result_t res;
+    if (node_decode_pmkid_result(f, &res) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (!l->pmkid.assembling) {
+        if (res.chunk_idx != 0u || l->pmkid.count >= NODE_LINK_PMKID_MAX_FINDINGS) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+        l->pmkid.assembling = true;
+        l->pmkid.chunk_total = res.chunk_total;
+        l->pmkid.chunks_received = 0u;
+        l->pmkid.total_len = res.total_len;
+        l->pmkid.pos = 0u;
+        l->pmkid.kind = res.kind;
+        l->pmkid.ssid_len = res.ssid_len;
+        if (res.ssid_len > 0u) {
+            memcpy(l->pmkid.ssid, res.ssid, (size_t)res.ssid_len);
+        }
+        memcpy(l->pmkid.bssid, res.bssid, 6u);
+        node_link_pmkid_finding_t *slot = &l->pmkid.findings[l->pmkid.count];
+        memset(slot, 0, sizeof(*slot));
+        slot->kind = res.kind;
+        memcpy(slot->bssid, res.bssid, 6u);
+        slot->ssid_len = res.ssid_len;
+        if (res.ssid_len > 0u) {
+            memcpy(slot->ssid, res.ssid, (size_t)res.ssid_len);
+        }
+    } else {
+        if (res.chunk_total != l->pmkid.chunk_total || res.total_len != l->pmkid.total_len ||
+            res.kind != l->pmkid.kind || res.ssid_len != l->pmkid.ssid_len ||
+            (res.ssid_len > 0u && memcmp(res.ssid, l->pmkid.ssid, (size_t)res.ssid_len) != 0) ||
+            memcmp(res.bssid, l->pmkid.bssid, 6u) != 0) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+        if (res.chunk_idx != l->pmkid.chunks_received) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+    }
+    if ((uint32_t)l->pmkid.pos + (uint32_t)res.data_len > (uint32_t)l->pmkid.total_len) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    node_link_pmkid_finding_t *slot = &l->pmkid.findings[l->pmkid.count];
+    memcpy(&slot->line[l->pmkid.pos], res.data, (size_t)res.data_len);
+    l->pmkid.pos = (uint16_t)(l->pmkid.pos + (uint16_t)res.data_len);
+    l->pmkid.chunks_received++;
+    l->retries_left = 0u;
+    l->attempt_deadline_us = 0u;
+    if (l->pmkid.chunks_received == l->pmkid.chunk_total) {
+        if (l->pmkid.pos != l->pmkid.total_len) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+        slot->line[l->pmkid.total_len] = '\0';
+        slot->line_len = l->pmkid.total_len;
+        l->pmkid.count++;
+        l->pmkid.assembling = false;
+        if (node != NULL) {
+            node->last_seen_us = now_us;
+        }
+    }
+}
+
+static void handle_pmkid_done(node_link_t *l, const node_frame_t *f, node_link_node_t *node,
+                              uint64_t now_us)
+{
+    node_pmkid_done_t done;
+    if (node_decode_pmkid_done(f, &done) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (l->pmkid.assembling) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    l->pmkid_done = done;
+    l->has_pmkid_done = true;
+    if (node != NULL) {
+        node->last_seen_us = now_us;
+    }
+    if (done.stop_reason == (uint8_t)NODE_PMKID_DONE_ERROR) {
+        l->last_err = AKN_ERR_IO;
+        finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+    } else if (done.stop_reason == (uint8_t)NODE_PMKID_DONE_STOPPED ||
+               done.stop_reason == (uint8_t)NODE_PMKID_DONE_ABORTED) {
+        finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_USER);
+    } else {
+        finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+    }
+}
+
 void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_t now_us,
                         const uint8_t *src_mac, int8_t rssi, bool has_rssi)
 {
@@ -753,6 +938,8 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
         case NODE_MSG_ACK:
         case NODE_MSG_ERROR:
         case NODE_MSG_BLE_SCAN_RESULT:
+        case NODE_MSG_PMKID_RESULT:
+        case NODE_MSG_PMKID_DONE:
             break;
         default:
             l->dropped++;
@@ -1005,6 +1192,84 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
             }
             return;
         }
+        case NODE_LINK_STATE_PMKID_START: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_PMKID_START) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status != (uint8_t)NODE_ERR_NONE) {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+                return;
+            }
+            l->done = NODE_LINK_DONE_NONE;
+            l->stop_reason = NODE_LINK_STOP_NONE;
+            l->last_err = AKN_OK;
+            l->node_error = (uint16_t)NODE_ERR_NONE;
+            l->state = NODE_LINK_STATE_PMKID_RUNNING;
+            l->op_start_us = now_us;
+            l->pending_len = 0u;
+            l->pending_has_dst = false;
+            l->attempt_deadline_us = 0u;
+            l->deadline_us =
+                now_us + ms_to_us((uint32_t)l->pmkid_cfg.duration_s * 1000u +
+                                  NODE_LINK_PMKID_TIMEOUT_MARGIN_MS);
+            return;
+        }
+        case NODE_LINK_STATE_PMKID_RUNNING:
+            if (f.type == NODE_MSG_PMKID_RESULT) {
+                handle_pmkid_result(l, &f, node, now_us);
+                return;
+            }
+            if (f.type == NODE_MSG_PMKID_DONE) {
+                handle_pmkid_done(l, &f, node, now_us);
+                return;
+            }
+            l->dropped++;
+            return;
+        case NODE_LINK_STATE_PMKID_STOP:
+            if (f.type == NODE_MSG_PMKID_DONE) {
+                handle_pmkid_done(l, &f, node, now_us);
+                return;
+            }
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_PMKID_STOP) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status == (uint8_t)NODE_ERR_NONE) {
+                node_link_stop_reason_t reason = l->pmkid_stop_reason;
+                if (reason == NODE_LINK_STOP_NONE) {
+                    reason = NODE_LINK_STOP_DONE;
+                }
+                finish(l, NODE_LINK_DONE_OK, reason);
+            } else if (ack.status == (uint8_t)NODE_ERR_NOT_RUNNING) {
+                l->pmkid_auto_stopped = true;
+                finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_AUTO_STOP);
+            } else {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+            }
+            return;
         case NODE_LINK_STATE_IDLE:
         case NODE_LINK_STATE_DISCOVER:
         case NODE_LINK_STATE_BEACON_ACTIVE:
@@ -1064,6 +1329,13 @@ void node_link_tick(node_link_t *l, uint64_t now_us)
         if (l->ble_adv_cfg.duration_s < NODE_LINK_BLE_ADV_MAX_DURATION_S &&
             now_us >= l->next_duration_us) {
             (void)start_ble_adv_stop(l, now_us, NODE_LINK_STOP_DURATION);
+        }
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_PMKID_RUNNING) {
+        if (now_us >= l->deadline_us) {
+            l->last_err = AKN_ERR_TIMEOUT;
+            finish(l, NODE_LINK_DONE_TIMEOUT, NODE_LINK_STOP_TIMEOUT);
         }
         return;
     }
@@ -1146,6 +1418,12 @@ const char *node_link_state_str(node_link_state_t state)
             return "ble adv active";
         case NODE_LINK_STATE_BLE_ADV_STOP:
             return "ble adv stop";
+        case NODE_LINK_STATE_PMKID_START:
+            return "pmkid start";
+        case NODE_LINK_STATE_PMKID_RUNNING:
+            return "pmkid running";
+        case NODE_LINK_STATE_PMKID_STOP:
+            return "pmkid stop";
     }
     return "unknown";
 }

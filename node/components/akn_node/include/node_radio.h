@@ -20,6 +20,8 @@
 #define NODE_RADIO_CHANNEL_MAX  14u
 #define NODE_RADIO_MAX_SCAN_APS 32u
 #define NODE_RADIO_SSID_MAX     32u
+#define NODE_RADIO_RX_FRAME_MAX 600u
+#define NODE_RADIO_PROMISC_QUEUE_LEN 8u
 
 typedef struct {
     uint8_t bssid[6];
@@ -33,8 +35,15 @@ typedef struct {
 typedef struct {
     uint32_t tx_ok;
     uint32_t tx_err;
+    uint32_t rx_dropped;
     uint8_t channel;
 } node_radio_stats_t;
+
+typedef struct {
+    uint16_t len;
+    int8_t rssi;
+    uint8_t data[NODE_RADIO_RX_FRAME_MAX];
+} node_radio_rx_frame_t;
 
 /* Bring the radio up in unassociated WIFI_MODE_STA and tune channel (1..14).
  * No frame is transmitted at boot; safe to call once. */
@@ -66,3 +75,15 @@ akn_err_t node_radio_scan(node_radio_ap_t *out, size_t max_aps, size_t *out_coun
 
 /* Copy the TX counters and current channel. */
 void node_radio_stats(node_radio_stats_t *out);
+
+/*
+ * Promiscuous 802.11 RX for passive capture (AKN-0032): only during an active
+ * command. Enables management+data+control filtering and a bounded RX queue
+ * serviced by the caller; stop disables promiscuous mode and clears the queue
+ * (symmetric). No frame is transmitted. Rejected/overflowed frames increment
+ * rx_dropped.
+ */
+akn_err_t node_radio_promisc_start(void);
+void node_radio_promisc_stop(void);
+bool node_radio_promisc_active(void);
+bool node_radio_promisc_poll(node_radio_rx_frame_t *out);

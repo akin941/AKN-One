@@ -576,6 +576,24 @@ command menu:
   the link's local 60 s limit), or an error such as `BLE adv busy` when the node's Wi-Fi
   operation owns the radio. Leaving the app on the running screen keeps the node advertising
   until its requested duration or the 60 s auto-stop.
+- **PMKID capture** (AKN-0032, passive) — command menu row `PMKID capture`. Setup rows:
+  Channel (1-14; the default is the strongest AP from the last Scan APs, or 6), Duration
+  (5/10/30/60 s), `Start capture`; the setup screen states `passive capture` / `no deauth from
+  node`. OK on Start opens a confirmation dialog (`ch ... dur ... s`, `authorised lab only`,
+  `passive capture - no deauth from node`, `exit: node keeps running`). After OK the node
+  acknowledges on its control channel, then the app switches the link to the capture channel;
+  the running screen shows channel/duration, elapsed seconds, live `found pmkid N hs M`,
+  `rx - eapol - (done)`, `BACK stops`, and `exit: node keeps running`. Press BACK/OK to send
+  `PMKID_STOP` (`Stopping capture...` -> `waiting for DONE`); the node also stops itself at the
+  requested duration. The result screen shows `found pmkid ... hs ...`, `rx ... eapol ...`,
+  the stop reason with `tx`/`rx` error counters, and the findings list (`PMKID`/`HS`, SSID,
+  BSSID; UP/DOWN scrolls). Press OK to write `captures/node_pmkid_NNNN.22000` through the
+  storage API (atomic write + read-back check) and show the saved path with the note
+  `cracking is a PC task (hashcat -m 22000)`. The capture is passive (no deauth/association
+  sent by the node); it needs real WPA2 4-way/PMKID traffic on the channel (WPA3/SAE,
+  protected frames are skipped), keeps at most 16 findings per run, and the node learns the
+  SSID from beacons/probe responses (SSID shows as `(hidden)` if never seen). SSID, BSSID and
+  key material never appear in console logs.
 
 **Single radio and fire-and-forget:** while the Node app is open the Node link owns the
 ESP32-S3 Wi-Fi radio, so no Wi-Fi survey/attack/STA app can run at the same time. On the
@@ -584,15 +602,18 @@ never run together: the C3 has one 2.4 GHz radio shared by Wi-Fi and BLE, so a r
 conflicts with the active operation is answered with `ERROR(BUSY)` (shown on screen as e.g.
 `BLE scan busy` / `BLE adv busy`; a Wi-Fi command requested while BLE adv is active gets the
 same busy error). Pressing
-BACK/OK on the running screen stops a beacon (`BEACON_STOP`) or aborts the local deauth wait.
-Leaving the app (long BACK) closes the port and shows/logs `exit: node keeps running; radio
-released`: the S3 radio is free immediately (e.g. for the Evil Twin app) while the C3 keeps
+BACK/OK on the running screen stops a beacon (`BEACON_STOP`), sends `PMKID_STOP` for a
+PMKID capture, or aborts the local deauth wait. PMKID capture also counts as busy on the C3:
+no other node command runs until it stops or expires. Leaving the app (long BACK) closes the
+port and shows/logs `exit: node keeps running; radio released`: the S3 radio is free immediately (e.g. for the Evil Twin app) while the C3 keeps
 sending the bounded deauth or beacon until its own duration/60 s auto-stop. The node's future
 commands need the app reopened (the link is not kept open in the background).
 
 **Limits / security:** ESP-NOW is plain/unencrypted with no session, key or replay window —
 isolated lab channel and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı
 cihazla çalıştırma"*). Console logs carry numbers and state labels only, never SSIDs, MACs or
-BLE device names/addresses. BLE scan is passive only and BLE adv is non-connectable; HIL-39
-covers the real two-board + BLE run (observe the node's advertisement/scan with a phone);
-it has not been run in this environment (HIL_OPEN).
+BLE device names/addresses. BLE scan is passive only, BLE adv is non-connectable and PMKID capture is passive only (no
+deauth/trigger from the node; cracking is a PC task with `hashcat -m 22000`). HIL-39 covers
+the real two-board + BLE + PMKID run (observe the node's advertisement/scan with a phone and
+verify a captured owned-WPA2 line with hashcat on a PC); it has not been run in this
+environment (HIL_OPEN).

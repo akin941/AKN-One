@@ -20,6 +20,10 @@ void ui_port_node_link_fail_send(akn_err_t err);
 void ui_port_node_link_set_silent(bool silent);
 void ui_port_node_link_ble_busy(bool busy);
 void ui_port_node_link_ble_not_running(bool yes);
+void ui_port_node_link_pmkid_busy(bool busy);
+void ui_port_node_link_pmkid_not_running(bool yes);
+/* Push PMKID_DONE(COMPLETED) right after the START result chunks. */
+void ui_port_node_link_pmkid_complete_on_start(bool yes);
 
 unsigned ui_port_node_link_opens(void);
 unsigned ui_port_node_link_closes(void);
