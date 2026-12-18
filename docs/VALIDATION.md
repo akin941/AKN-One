@@ -6,10 +6,10 @@
 > [PROJECT.md](../PROJECT.md), [TASKS.md](../TASKS.md), [V1_PLAN.md](V1_PLAN.md) and
 > [V1_USER_GUIDE.md](V1_USER_GUIDE.md). The **current physical checklist** is
 > [HIL_CHECKLIST.md](HIL_CHECKLIST.md); archived checklists under `docs/archive/legacy-bringup/`
-> are historical and not current requirements. The AKN-0001…0026 evidence matrix is §3.17.
+> are historical and not current requirements. The AKN-0001…0027 evidence matrix is §3.17.
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **177/177**, `scripts/check.sh` **30/30**,
+`HOST_VERIFIED` (host tests pass — current snapshot **179/179**, `scripts/check.sh` **30/30**,
 **31** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
 the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
@@ -1003,7 +1003,7 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 
 ### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0026
 
-**Snapshot:** host tests **177/177**, repository checks **30/30**, **31** apps (launcher
+**Snapshot:** host tests **179/179**, repository checks **30/30**, **31** apps (launcher
 registry), **41** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
 the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
 written or remapped (two-level category/app layout + V1 smoke) but **were not executed in this
@@ -1037,7 +1037,8 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0026 | Two-level launcher + priority ordering | ✅ `test_app_catalog` (category order, priority table, empty-category hiding), `test_ui_narrow_launcher`, updated launcher goldens/UI tests; 170/170 host | all emulator TOMLs remapped to category → app flow (not run here) | HIL_OPEN (launcher navigation on kit) |
 | AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 176/176 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
 | AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 177/177 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
-| AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
+| AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host at AKN-0024 | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
+| AKN-0027 | V1.1 WPS PIN core (pure WSC codec, checksum, split-PIN scanner, lockout/backoff; no crypto/on-air/UI) | ✅ `test_wps_core` (6 tests: TLV/IE/M1-M2 build+parse/M1-M8 validation), `test_wps_pin` (7 tests: checksum vectors, all 11,000 candidates, half transition, 30/60/90 s backoff, LOCKED, AP lockout, stop/resume/restart), radio policy/layer checks; 179/179 host | n/a (pure core; no radio seam) | HIL not applicable (no on-air code; AKN-0028 HIL-gated) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
@@ -1251,11 +1252,15 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   `akn_wifi_attack` fake substitution (only the streaming Wi-Fi receive transport is faked),
   so the beacon scenario runs the real component and is integration-only; the over-the-air
   gate is HIL.
-* **WPS split.** WPS PIN work is removed from AKN-0024 and tracked as PLANNED AKN-0027 (pure
-  WSC/EAPOL-WSC M1–M8 codec, PIN checksum, split iterator, lockout backoff, host vectors)
-  and AKN-0028 (auth/assoc + EAPOL-WSC on-air port) — ADR-0074; no WPS code is present.
+* **WPS split.** AKN-0027 (ADR-0075) delivers the pure host-verified WPS/WSC core:
+  `wps_core.c/h` (vendor IE/TLV codec, M1–M8 classification/validation, M1/M2 builders with
+  Encrypted Settings/Public Key as opaque blobs) and `wps_pin.c/h` (checksum, 10,000+1,000
+  split candidates, lockout/backoff scanner); no crypto, no EAPOL-Key framing, no radio/on-air
+  code and no UI; format and verify-marked constants in `docs/wps-format.md`. AKN-0028
+  (auth/assoc + EAPOL-WSC on-air port) remains PLANNED and HIL-gated; no WPS radio path is
+  present.
 * **HIL.** Real owned-device connection attempts/termination (`HIL-36`) and phone-visible
-  beacon variants (`HIL-37`) are **HIL_OPEN**. Host tests 177/177, firmware + kit +
+  beacon variants (`HIL-37`) are **HIL_OPEN**. Host tests 179/179, firmware + kit +
   emu-radio builds, `scripts/check.sh` 30/30. Docs: `ble-format.md`, `wifi-format.md`,
-  SECURITY_SCOPE §3.1/§3.3/§4.5/§7, V1_PLAN, V1_USER_GUIDE, README, ARCHITECTURE §10,
-  HIL_CHECKLIST, TASKS, ADR-0073/0074.
+  `wps-format.md`, SECURITY_SCOPE §3.1/§3.3/§4.5/§7, V1_PLAN, V1_USER_GUIDE, README,
+  ARCHITECTURE §10, HIL_CHECKLIST, TASKS, ADR-0073/0074/0075.

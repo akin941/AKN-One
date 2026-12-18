@@ -5890,3 +5890,60 @@ tasks.
 **Consequences.** WPS is not available in V1/V1.1 builds until AKN-0027/0028 are scheduled;
 SECURITY_SCOPE and the user guide keep it out of scope. AKN-0024 stays bounded and
 host-verifiable; the WPS radio/port work gets its own ADR when implemented.
+
+## ADR-0075 — Pure WPS/WSC PIN core; crypto and on-air port stay in AKN-0028
+
+**Status:** accepted (AKN-0027, V1.1). Builds on ADR-0074's split.
+
+**Context.** AKN-0027 is the pure host-testable half of WPS PIN brute force: WSC vendor IE and
+attribute TLV codec, M1–M8 classification/validation, M1/M2 skeleton builders, PIN checksum
+and split-PIN iterator, and the lockout/backoff state machine. It must be honest and verifiable
+without any radio, crypto stack or UI, while AKN-0028 will own auth/association, EAPOL-WSC
+transport, DH/AES/HMAC key derivation and the on-air exchange.
+
+**Decision.**
+1. **Two pure files in `components/akn_wifi_attack`.**
+   `wps_core.c/h`: WSC vendor IE (`DD len 00 50 F2 04 payload`, single IE ≤ 251 payload
+   octets; multi-IE fragmentation deferred to AKN-0028), big-endian attribute TLV constants,
+   atomic bounded encoder, bounds-checked parser (truncated rejection, unknown attributes kept
+   with id/len/offset, duplicate-ID flag), safe typed readers, Message Type table for
+   M1..M8/M2D/ACK/NACK/MSG/Done with required-attribute validation, and M1/M2(D) skeleton
+   builders. Encrypted Settings, Public Key, Credential and nonces are opaque raw blobs.
+   `wps_pin.c/h`: PIN checksum (weights 3,1,3,1,3,1,3; `12345670` valid, `12345671` invalid,
+   `00000000` valid with a separate `trivial` flag left to caller policy), 8-digit validation,
+   deterministic split-PIN candidates (FIRST 10,000 digits 1–4 with digits 5–7 `000`; SECOND
+   1,000 after `WPS_SEND_HALF_FOUND`), and a scanner `IDLE→ITERATE→BACKOFF→ITERATE/LOCKED` plus
+   `DONE/STOPPED/ERROR` driven by external `now_us` and a send callback. Defaults: 3 consecutive
+   failures, max 3 lockouts, 30 s × lockout_count backoff (parametric with bounds 1..10,
+   1..10, 1..3,600,000 ms); AP lockout latch; stop from every state; separate resume/restart;
+   attempted/sent/backoff/lockout/elapsed counters; no key material logged.
+2. **No crypto, no EAPOL-Key framing, no radio/on-air code, no UI** in AKN-0027. Pixie Dust is
+   out of scope; AKN-0028 remains PLANNED and HIL-gated, and must honour the scanner's
+   backoff/lockout policy and owned/authorised-AP confirmation.
+3. **Verify-marked constants.** Attribute IDs and Message Type values transcribed from the
+   task table/protocol memory are marked "doğrulanması gereken" in `docs/wps-format.md` (including
+   ACK/NACK/MSG/Done values and M3–M8 required sets); AKN-0028 must confirm against the WSC
+   specification and add real-capture vectors before transmitting.
+4. **Tests.** New host suites `test_wps_core` (TLV/IE/builders/classification) and `test_wps_pin`
+   (checksums, all 11,000 candidates, first/second half transition, timing, lockout, stop/resume/
+   restart, bad inputs), registered with the existing `akn_wifi_attack` wat foreach.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Include EAPOL-Key framing and DH/AES/HMAC in AKN-0027 | Explicitly split to AKN-0028 (ADR-0074); crypto needs the port's key lifecycle and cannot be honestly host-verified without the full exchange; AKN-0027 must stay pure and crypto-free. |
+| Auto-accept `00000000` | Checksum holds but it is a trivial PIN; exposing a separate `trivial` flag lets the caller/UI decide policy without silently rejecting a checksum-valid value. |
+| Fixed 30 s backoff without lockout counter | Ignores AP lockout behavior and makes the bounded policy untestable/unrealistic; `base × lockout_count` with max-lockout LOCKED and an AP-lockout latch matches the AC. |
+| Log PINs/nonces for debugging | SECURITY_SCOPE §2 and AKN-0027 AC: core logs no key material; only states/counters are held. |
+| Split into more than two files (`wps_tlv`, `wps_msg`, `wps_scan`) | Two cohesive pure units (codec + PIN/scanner) keep the host test seam simple and match the existing `portal_core`/`flood_ctrl` scale. |
+
+**Consequences.** AKN-0027 is host-verified as a pure core (179/179 host tests, firmware + kit
+builds, `scripts/check.sh` 30/30); no radio call, allowlist, layer, app or UI change. WPS still
+has **no on-air path** until AKN-0028; the survey continues to observe advertised WPS state
+only. Real WSC capture vectors, EAPOL framing, crypto and HIL remain AKN-0028.
+
+**Revisit trigger.** AKN-0028 confirms different attribute IDs/Message Type values or M3–M8
+attribute sets, needs multi-IE fragmentation or streaming parse for larger Encrypted Settings,
+or finds the backoff/lockout defaults incompatible with real AP lockout behavior; any change
+to crypto/key handling requires a new ADR.

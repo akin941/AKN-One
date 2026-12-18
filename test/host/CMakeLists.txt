@@ -784,8 +784,10 @@ set(WAT_SRC_portal_ctrl ${AKN_COMPONENTS}/akn_wifi_attack/portal_ctrl.c)
 set(WAT_SRC_trigger_ctrl ${AKN_COMPONENTS}/akn_wifi_attack/trigger_ctrl.c
     ${AKN_COMPONENTS}/akn_wifi_attack/deauth_ctrl.c
     ${AKN_COMPONENTS}/akn_wifi_attack/dot11_mgmt.c)
+set(WAT_SRC_wps_core ${AKN_COMPONENTS}/akn_wifi_attack/wps_core.c)
+set(WAT_SRC_wps_pin ${AKN_COMPONENTS}/akn_wifi_attack/wps_pin.c)
 foreach(wat_test dot11_mgmt deauth_ctrl flood_ctrl portal_core captive_dns_core portal_ctrl
-                  trigger_ctrl)
+                  trigger_ctrl wps_core wps_pin)
     add_executable(run_${wat_test}_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_${wat_test}.c
         ${WAT_SRC_${wat_test}})
     target_include_directories(run_${wat_test}_tests PRIVATE ${WAT_INCLUDES})

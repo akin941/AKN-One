@@ -40,13 +40,16 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > spoofing over that position and bounded DHCP starvation (`Net: DNS/DHCP`, AKN-0023,
 > ADR-0072; `docs/net-attack-format.md`) plus the V1.1 BLE connection flood and probe/beacon
 > variants (AKN-0024, ADR-0073; `BLE: Scanner/Spam` device detail `RIGHT: conn flood` and
-> `WiFi: Beacon/Probe` RSN-look/hidden/UTF8/probe-mix modes; WPS split to PLANNED
-> AKN-0027/0028, ADR-0074) are also delivered as host-verified cores/UI.
+> `WiFi: Beacon/Probe` RSN-look/hidden/UTF8/probe-mix modes) are also delivered as
+> host-verified cores/UI. The V1.1 WPS PIN core (AKN-0027, ADR-0075: pure WSC IE/TLV codec,
+> PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
+> host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
+> port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (177/177, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (179/179, repository checks
 > 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -219,6 +222,7 @@ recorded `BLOCKED` (no card) and there is **no battery** in V1.
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
 | [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
 | [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
+| [docs/wps-format.md](docs/wps-format.md) | WPS/WSC PIN core format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy; pure core only, no crypto/on-air (AKN-0027, ADR-0075; on-air AKN-0028 PLANNED) |
 
 ## Safety and scope
 
