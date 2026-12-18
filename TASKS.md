@@ -466,18 +466,19 @@ docs, `DECISIONS.md`, `TASKS.md`.
 **Tests.** HOST.
 **Out of scope.** On-air WPS port/driver (AKN-0028); Pixie Dust offline crypto; persistence of cracked PINs.
 
-### AKN-0028 — WPS on-air port (auth/assoc + EAPOL-WSC M1–M8 exchange over raw 802.11)
+### AKN-0028 — WPS on-air engine (pure crypto/DH/framing/state machine) + ESP-IDF port
 
-**Status.** PLANNED (split out of AKN-0024, ADR-0074)
-**Goal.** Deliver WPS over the air on top of the raw-L2 attack port: 802.11 auth/association to one explicit authorized AP and the EAPOL-WSC M1–M8 exchange using the AKN-0027 core, bounded and stoppable.
-**Files.** `wifi_attack`/`net_attack` raw 802.11 port extension (or dedicated port) for auth/assoc + EAPOL-WSC TX/RX; app UI; host tests for framing; HIL checklist; ADR/radio policy if new calls are needed.
+**Status.** HOST_VERIFIED (HIL not run; **engine + port only, no UI** — split by ADR-0081). `components/akn_wifi_attack` adds pure, ESP-IDF-free cores: `wps_crypto.c/h` (clean FIPS 180-4 SHA-256, RFC 2104 HMAC-SHA256, FIPS 197 AES-128 + CBC, WSC KDF, `AuthKey`/`KeyWrapKey`/`EMSK` via `DHKey = SHA-256(shared)`, `KDK = HMAC(DHKey, N1||MAC_E||N2)`, split-PIN PSK1/2, E-Hash/R-Hash, Authenticator/Key Wrap Auth first-8, Encrypted Settings encrypt with WPS `0x80 0x00…` padding and decrypt accepting WPS or PKCS#5 padding), `wps_dh.c/h` (RFC 3526 §2 1536-bit group 5, g=2, fixed-width 48-limb Montgomery modexp, 192-octet zero-padded public keys, private x in `[2,p-2]` with ≥1024 bits from the RNG callback, peer key validation), `wps_air_core.c/h` + `wps_air_sm.c` (802.11 open-system auth request/response parse, assoc request with SSID + rates 1/2/5.5/11 + 6/9/12/18/24/36/48/54 + WSC Request Type IE and assoc response parse, non-QoS data frames with LLC/SNAP 888e ToDS=1/FromDS=0 TX and FromDS=1 RX; EAPOL-Start, EAP-Response/Identity, EAP-Response Expanded 00:37:2A Simple Config 0x00000001 + opcode, EAP-Request parse, EAP-Failure/Success parse; WSC M1/M3/M5/M7 builders, M2/M4/M6/M8 + ACK/NACK/Done parsers, Encrypted Settings KWA verification, Credential parse/build; bounded attempt state machine IDLE→AUTH→ASSOC→EAPOL_START→IDENTITY→M1_SENT→M3_SENT→M5_SENT→M7_SENT→DONE/FAILED/STOPPED with 3 TX retries/step, 600 ms retry spacing, 5 s per-PIN-attempt deadline, stop from every state, counters, success-only PIN/SSID/PSK report, and `wps_air_scan_feedback()` mapping into the AKN-0027 scanner). `port/wps_air_port.c` + `include/akn_wps_air_port.h`: lazy unassociated `WIFI_MODE_STA` radio (RAM storage, no connect/config), promiscuous MGMT+DATA RX queue, raw TX via `esp_wifi_80211_tx` with ≥100 ms spacing, `esp_fill_random`/`esp_timer`, drives `wps_scan_t` (3 failures/30 s×lockout/max 3 lockouts, AP lockout latch) and returns lockout status; stop/close and natural terminal states disable promiscuous, stop and deinitialise the radio; nothing at boot; no PIN/SSID/PSK/key logging. Corrected AKN-0027 attribute IDs against the WSC reference (Enrollee Nonce 0x101A, Registrar Nonce 0x1039) and the M3–M8 required-attribute table. Host tests: `test_wps_crypto` (5 tests incl. FIPS/NIST/RFC KAT + Python-reference KDF/keys/PSK/E-Hash/Auth/KWA vectors), `test_wps_dh` (3 tests incl. RFC 3526 vectors + mutual shared secret + invalid scalars + keygen), `test_wps_air_core` (5 tests: frames/EAP/WSC/M2–M8/credential/rejects), `test_wps_air_sm` (8 tests: full M1–M8 fake-registrar exchange, split-PIN HALF_FOUND/wrong PIN, second-half wrong, NACK/AP-locked/EAP-Failure, timeout/retries/deadline/TX failure, stop/bad inputs, malformed frames, feedback + wps_pin backoff/second-phase integration); radio policy allowlists `wps_air_port.c` (`WIFI_MODE_STA` pin, pure WPS core free of every `esp_*` call) + 37 policy tests. Docs: `docs/wps-format.md` on-air section, SECURITY_SCOPE, ARCHITECTURE, README (bench-only until UI), HIL-38 steps, VALIDATION §3.27, ADR-0081. Verified: host 187/187, `scripts/check.sh` 31/31, prod + kit builds clean; emulator production 30/30 (unchanged UI). NOT run: HIL-38. UI, emulator scenario, HIL-38 and result storage are AKN-0034.
+**Goal.** Deliver the pure WPS on-air engine (crypto, DH, frames, bounded state machine) and its ESP-IDF radio port on top of AKN-0027, with host byte/KAT vectors and policy checks.
+**Files.** `components/akn_wifi_attack/{wps_crypto.c,wps_dh.c,wps_air_core.c,wps_air_sm.c,include/wps_crypto.h,include/wps_dh.h,include/wps_air_core.h,include/akn_wps_air_port.h,port/wps_air_port.c,CMakeLists.txt}`, `wps_core.{c,h}` corrections, `scripts/check_radio_policy.py`, `scripts/test_check_radio_policy.py`, `test/host/{test_wps_crypto.c,test_wps_dh.c,test_wps_air_core.c,test_wps_air_sm.c,test_wps_core.c,CMakeLists.txt}`, docs, ADR-0081.
 **Deps.** AKN-0022, AKN-0027.
 **AC.**
-1. Port performs auth/assoc and exchanges EAPOL-WSC M1–M8 with one explicit authorized AP over raw 802.11; host tests cover frame construction/parsing.
-2. Bounded duration/attempts with explicit confirmation, stop and radio cleanup; lockout backoff from AKN-0027 is honored.
-3. Honest UI/result reporting (registered vs failed vs locked out); logs contain no PIN/key material.
-**Tests.** HOST · HIL.
-**Out of scope.** Pixie Dust offline crypto; attacks against APs not explicitly authorized in the UI; WPS registrar/AP mode.
+1. Pure ESP-IDF-free engine: SHA-256/HMAC/AES-128-CBC KATs, DH group 5 mutual shared secret, KDF/keys/PSK/E-Hash/Authenticator/Key Wrap Auth/Encrypted Settings/Credential, 802.11 auth/assoc/non-QoS data + EAPOL/EAP + WSC M1–M8 round-trips and malformed/truncated rejection; host tests pass.
+2. Bounded attempt state machine with external `now_us`/TX/RNG callbacks: 3 TX retries per step, ≤5 s per PIN attempt, stop from any state, success-only PIN/SSID/PSK report, NACK/EAP-Failure/timeout/AP-locked outcomes fed back into `wps_pin` failure counters/backoff/lockout; host tests pass.
+3. Port is the only WPS `esp_wifi_*` caller, unassociated `WIFI_MODE_STA`, RAM storage, no connect/config, raw TX with ≥100 ms spacing, promiscuous RX filter, ≥100 ms wait, stops and cleans the radio, nothing at boot, logs state/counts only; radio policy + unit tests enforce it; firmware builds warning-free.
+4. Docs/ADR updated with corrected WSC IDs and open on-air verification notes.
+**Tests.** HOST.
+**Out of scope.** UI app, emulator scenario and HIL-38 execution (AKN-0034); Pixie Dust offline crypto; WPS registrar/AP mode; persistence of cracked PINs; attacks against APs not explicitly authorized by the operator.
 
 ---
 
@@ -555,6 +556,38 @@ CC1101, microSD card, battery, SDR) are out of V2 existing-hardware scope.
 **Files.** `sdkconfig.defaults`, `scripts/test_emu.py`, `scripts/test_emu_harness.py`, apps/components statics (`app_net_toolkit`, `app_node`, `app_ir`, `app_net_attack`, `app_net_dnsdhcp`, `akn_storage`, `akn_nfc`, `akn_subghz`, …), `test/emu/**` TOMLs, `test/emu/radio_image/**` fake seam, docs (VALIDATION, TESTING, DEVELOPMENT), ADR-0080.
 **AC.** 1) production scenarios pass (30/30); 2) host/check/build green; 3) real defects fixed in code, harness gaps fixed in harness, stale expectations updated with honest reasons; 4) ADR-0080 + VALIDATION record root causes and the exact pass count.
 **Tests.** EMU (production 30/30 PASS) · HOST 183/183 · CHECK 31/31 · BUILD prod/kit.
+
+---
+
+### AKN-0034 — WPS UI app (`WiFi: WPS PIN`) + emulator scenario + HIL-38 run (PLANNED)
+
+**Status.** PLANNED — split out of AKN-0028 by ADR-0081.
+**Goal.** Add the operator-facing WPS PIN app over the AKN-0028 pure engine + port: explicit owned-AP warning/confirmation naming the target SSID/BSSID and bounds, PIN-attempt status/counters, lockout/backoff honesty, immediate stop, success screen showing PIN/SSID/PSK with no key material in logs, plus a radio-image emulator scenario with a fake WPS port and HIL-38 execution.
+**Files.** `apps/app_wps_pin` (or WiFi app entry), main wiring/registry, host UI + narrow UI tests, fake `akn_wps_air_port` seam for `test/emu/radio_image`, `test/emu/radio/v11-wps-pin.toml`, docs, HIL-38.
+**Deps.** AKN-0028, AKN-0026, AKN-0033.
+**AC.** 1) Confirmation names target/bounds and states owned/authorised AP only; running screen shows scan phase/attempts/backoff/lockout counters and `BACK stops`; stop closes the radio. 2) Result screens distinguish registered vs failed vs AP-locked vs exhausted; PIN/SSID/PSK only on success; logs contain no PIN/key material. 3) Host UI 240×240 + narrow tests and emulator scenario pass (fake port); HIL-38 executed honestly or recorded open.
+**Tests.** HOST · UI · NARROW · EMU · HIL.
+**Out of scope.** Changes to the pure WPS engine/port semantics (AKN-0028), Pixie Dust, cracked-PIN persistence, AP/registrar mode.
+
+### AKN-0035 — Emulator image packages repair (radio/storage/lf/usb/fwupdate) (PLANNED)
+
+**Status.** PLANNED — follow-up to AKN-0033 (production 30/30 verified; other image packages touched only where read).
+**Goal.** Re-run and bring to truth the remaining esp-emu image packages (`--emu-radio`, `--emu-storage`, `--emu-lf`, `--emu-usb`, `--emu-fwupdate`): fix harness gaps/stale scenarios, add any missing fake seams, and record exact pass counts per package in VALIDATION with honest not-run items.
+**Files.** `test/emu/*_image/**`, `scripts/test_emu.py`/shards, `scripts/build.sh` image targets, docs/VALIDATION.md, ADR.
+**Deps.** AKN-0033.
+**AC.** 1) Each image package reports its exact scenario pass/fail count (or an honest documented gap); 2) real firmware defects exposed are fixed in code, stale baselines updated with reasons; 3) host/check/build/production emulator stay green.
+**Tests.** EMU (all packages) · HOST · CHECK · BUILD.
+**Out of scope.** New emulator features or RF fidelity; new image packages.
+
+### AKN-0036 — C3 node optional RC522/IR backup peripherals (V2.4) (PLANNED)
+
+**Status.** PLANNED — V2.4, spare RC522/IR modules only if later wired to the C3.
+**Goal.** Extend the ESP32-C3 helper-node firmware/protocol (v3) with optional backup NFC (RC522) read and IR capture/transmit commands using only the spare owned modules, bounded and single-radio/busy-aware with the existing Wi-Fi/BLE commands.
+**Files.** `node/components/akn_node/node_*.c`, `node/sdkconfig.defaults`, `components/akn_node_proto`, `components/akn_node_link`, `apps/app_node`, `scripts/check_node_policy.py` + tests, node firmware build, docs/V2_PLAN.md, ADR.
+**Deps.** AKN-0029, AKN-0030, AKN-0031, AKN-0032; spare RC522/IR wiring listed in V2_PLAN.
+**AC.** 1) Protocol stays backward compatible; new commands strictly bounded (counts, durations, payload sizes) with `ERROR(BUSY)` against conflicting radio commands. 2) Node policy pins new drivers to dedicated files; node build and host tests green; honest limit/purchase notes in V2_PLAN.
+**Tests.** HOST · NODE BUILD · HIL (written, not run).
+**Out of scope.** Purchased modules (PN532/PN7160, CC1101, microSD, battery, SDR); card emulation; IR learning databases beyond existing codecs.
 
 ---
 

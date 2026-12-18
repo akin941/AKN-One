@@ -78,6 +78,7 @@ NODE_LINK_PORT = NODE_LINK_DIR + "/port"
 NODE_LINK_PORT_FILE = NODE_LINK_PORT + "/node_link_port.c"
 ATTACK_STA_PORT = ATTACK_DIRS[0] + "/port/wifi_attack_port.c"
 ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
+WPS_AIR_PORT_FILE = ATTACK_DIRS[0] + "/port/wps_air_port.c"
 NET_ATTACK_PORT = "components/akn_net_attack/port"
 NET_ATTACK_PORT_FILE = NET_ATTACK_PORT + "/net_attack_port.c"
 
@@ -132,6 +133,25 @@ TX_CALLS = {
     "ble_hs_id_infer_auto": ATTACK_DIRS[1],
     "ble_hs_id_copy_addr": ATTACK_DIRS[1],
     "esp_bt_controller_get_status": ATTACK_DIRS[1],
+}
+
+# WPS on-air port (AKN-0028, ADR-0081): the raw-802.11 TX + promiscuous RX
+# Wi-Fi calls it shares with the existing attack ports; allowed only in
+# components/akn_wifi_attack/port/wps_air_port.c and pinned to WIFI_MODE_STA
+# (unassociated station). The pure WPS air core (including wps_crypto/wps_dh/
+# wps_air_core/wps_air_sm) carries no ESP-IDF header and no esp_* call at all.
+WPS_AIR_CALLS = {
+    "esp_wifi_init": WPS_AIR_PORT_FILE,
+    "esp_wifi_deinit": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_storage": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_mode": WPS_AIR_PORT_FILE,
+    "esp_wifi_start": WPS_AIR_PORT_FILE,
+    "esp_wifi_stop": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_channel": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_promiscuous": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_promiscuous_rx_cb": WPS_AIR_PORT_FILE,
+    "esp_wifi_set_promiscuous_filter": WPS_AIR_PORT_FILE,
+    "esp_wifi_80211_tx": WPS_AIR_PORT_FILE,
 }
 
 # Raw-L2 ARP attack port (AKN-0022, ADR-0071): the same raw-802.11 TX and
@@ -226,6 +246,10 @@ RADIO_CALL = re.compile(
     r"\b((?:esp_wifi|esp_now|esp_netif|esp_ping|ble_gap|ble_gattc|ble_gatts|ble_hs|esp_ble|esp_bt)_[A-Za-z0-9_]+)\s*\("
 )
 
+# Any esp_* call in a pure attack core (covers esp_timer/esp_random/esp_mac
+# too: the WPS air engine is pure and must stay free of ESP-IDF calls).
+ESP_ANY_CALL = re.compile(r"\b(esp_[A-Za-z0-9_]+)\s*\(")
+
 # Primitives that must never appear in a receive transport.
 RX_FORBIDDEN = re.compile(
     r"\b("
@@ -313,6 +337,12 @@ def check(root):
             for m in RADIO_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure attack core calls radio "
                                 f"API '{m.group(1)}' (radio calls belong in port/)")
+            radio_spans = {m.start() for m in RADIO_CALL.finditer(code)}
+            for m in ESP_ANY_CALL.finditer(code):
+                if m.start() in radio_spans:
+                    continue
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure attack core calls ESP "
+                                f"API '{m.group(1)}' (pure cores stay ESP-IDF-free)")
             if "dot11" in path.name or "beacon" in path.name:
                 for m in KEY_MATERIAL.finditer(code):
                     findings.append(f"{rel}:{line_of(code, m.start())}: frame builder names key "
@@ -347,9 +377,10 @@ def check(root):
             ok_sta = name in STA_CALLS and in_dir(rel, STA_CALLS[name])
             ok_net_attack = name in NET_ATTACK_CALLS and in_dir(rel, NET_ATTACK_CALLS[name])
             ok_node = name in NODE_LINK_CALLS and in_dir(rel, NODE_LINK_CALLS[name])
+            ok_wps = name in WPS_AIR_CALLS and rel == WPS_AIR_CALLS[name]
             ok_gatt = (in_dir(rel, GATT_PORT) and
                        (name in GATT_CALLS or is_gatt_call(name)))
-            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_node or ok_gatt:
+            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_node or ok_wps or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
@@ -410,7 +441,8 @@ def check(root):
                             f"WIFI_MODE_STA only (found {modes or 'none'})")
     for rel, want in ((ATTACK_STA_PORT, "WIFI_MODE_STA"),
                       (ATTACK_AP_PORT, "WIFI_MODE_AP"),
-                      (NET_ATTACK_PORT_FILE, "WIFI_MODE_STA")):
+                      (NET_ATTACK_PORT_FILE, "WIFI_MODE_STA"),
+                      (WPS_AIR_PORT_FILE, "WIFI_MODE_STA")):
         port = root / rel
         if not port.is_file():
             findings.append(f"{rel}: missing")

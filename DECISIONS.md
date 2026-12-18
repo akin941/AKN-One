@@ -6388,3 +6388,98 @@ updated), fixes the storage boot notification race and UI-stack receive-frame ov
 the radio fake DNS response count, updates production/radio/storage scenarios and the
 fwupdate test-image FAT layout, and adds this ADR plus TESTS/VALIDATION/TASKS/docs notes.
 Final verified results are recorded in `docs/VALIDATION.md` §3.26 and TASKS.md AKN-0033.
+
+---
+
+## ADR-0081 — WPS on-air engine: self-contained crypto, EAPOL/EAP framing, bounded attempt state machine, non-QoS raw data TX and NACK→wps_pin feedback
+
+**Status:** accepted (AKN-0028, V1.1). Builds on ADR-0074/0075 (WPS split and pure PIN core).
+
+**Context.** AKN-0027 delivered the pure WSC TLV codec, M1/M2 skeleton builders and the
+split-PIN scanner, explicitly leaving crypto, EAPOL/EAP framing and the radio port to
+AKN-0028. AKN-0028 was re-scoped (this ADR) to **engine + port only**: UI, emulator scenario
+and HIL-38 execution moved to AKN-0034 because a UI with no verified on-air path would
+misrepresent capability and inflate the task. The repo has no crypto library on the pure
+host build and `check_radio_policy.py` forbids ESP-IDF headers in pure attack cores, so the
+WPS crypto must be self-contained C11 and the radio isolated in one port.
+
+**Decisions.**
+
+1. **Clean, self-contained crypto primitives in `wps_crypto.c/h`.** FIPS 180-4 SHA-256,
+   RFC 2104 HMAC-SHA256, FIPS 197 AES-128 with CBC (zero IV), the WSC KDF (label
+   `"Wi-Fi Easy and Secure Key Derivation"`, 80 octets → AuthKey 32 / KeyWrapKey 16 / EMSK
+   32), and the WSC derivations. Following the WSC/hostap reference (not the loose task
+   summary), `DHKey = SHA-256(g^AB mod p)` over the 192-octet shared secret and
+   `KDK = HMAC-SHA256(DHKey, N1 || MAC_E || N2)`; the Authenticator and Key Wrap Authenticator
+   are the first 8 octets of HMAC over the previous message plus the current message prefix
+   *before* the Authenticator attribute (Key Wrap Auth covers the decrypted plaintext prefix
+   before the KWA attribute, keyed by KeyWrapKey). Encrypted Settings are AES-128-CBC with a
+   16-octet zero IV prefix and WPS `0x80 0x00…` padding; the decoder accepts WPS padding and
+   PKCS#5-style padding for interoperability. No heap, no logging.
+2. **DH group 5 in `wps_dh.c/h`.** RFC 3526 §2 1536-bit prime, g = 2, fixed 48 × 32-bit
+   limb Montgomery exponentiation (n0inv = 1 because p ≡ -1 mod 2^32), 192-octet big-endian
+   zero-padded public keys, peer and private scalars validated in `[2, p-2]`, and generated
+   private exponents from the caller's RNG retried until the top 1024 bits are non-zero
+   (RFC 3526 §1 rejects short exponents). No heap; host KATs against independent Python
+   vectors and mutual shared-secret equality.
+3. **Framing split into pure builders/parsers in `wps_air_core.c` + bounded state machine
+   in `wps_air_sm.c`.** 802.11 open-system auth request/response parse, association request
+   (SSID, supported rates 1/2/5.5/11 + 6/9/12/18, extended rates 24/36/48/54, fixed WSC
+   Request Type IE `DD 0E … 10 4A 00 01 10 10 3A 00 01 02`) and response parse; non-QoS data
+   frames with LLC/SNAP 0x888E; EAPOL-Start, EAP-Response/Identity, EAP-Response Expanded
+   (vendor 00:37:2A, type 0x00000001 Simple Config, opcode byte), EAP-Request parse and
+   EAP-Failure/Success parse; Enrollee M1/M3/M5/M7 builders and Registrar M2/M4/M6/M8 +
+   ACK/NACK/Done parsers with per-message required attributes; Credential parse/build and
+   Encrypted Settings KWA verification. The state machine is a single PIN attempt:
+   `IDLE → AUTH → ASSOC → EAPOL_START → IDENTITY → M1_SENT → M3_SENT → M5_SENT → M7_SENT →
+   DONE/FAILED/STOPPED`. All I/O is callbacks (`now_us`, TX, RNG); each step retransmits up
+   to 3 times at 600 ms spacing, each attempt has a hard 5 s deadline (per-PIN-attempt ≤ 5 s),
+   `stop()` works from every state and wipes key material, and the report exposes PIN/SSID/PSK
+   only on a successful M8 credential. Malformed/truncated frames are rejected and counted
+   without changing state. M7 includes optional SSID/Auth/Encr/Network Key in its encrypted
+   settings when `include_m7_settings` is set (protocol-correct default off).
+4. **NACK/EAP-Failure/timeout feed `wps_pin`.** `wps_air_scan_feedback()` maps SUCCESS →
+   `WPS_SEND_FOUND`, HALF_FOUND → `WPS_SEND_HALF_FOUND`, PIN_FAILED/TIMEOUT →
+   `WPS_SEND_FAILED` (failure counter/backoff/lockout in `wps_pin.c`), AP_LOCKED →
+   `WPS_SEND_FAILED` plus `ap_lockout = true` (port calls `wps_scan_ap_lockout`), ERROR/
+   STOPPED/NONE → `WPS_SEND_ERROR`. In the FIRST split-PIN phase an M4 whose R-Hash1 matches
+   the candidate PSK1 ends the attempt as HALF_FOUND and triggers EAP-Failure; a mismatching
+   R-Hash1/R-Hash2 or a WSC NACK (config error 15 → AP_LOCKED, otherwise PIN_FAILED) is a
+   failed attempt. The port drives `wps_scan_tick()` with a send callback that runs one
+   bounded attempt synchronously and returns the mapped result, so the existing 3 failures /
+   30 s × lockout / max 3 lockouts policy and AP-lockout latch are honored unchanged.
+5. **Non-QoS raw data TX rules and port ownership.** `port/wps_air_port.c` is the only new
+   `esp_wifi_*` caller: unassociated `WIFI_MODE_STA` (no `esp_wifi_connect`, no station
+   config), RAM storage, promiscuous RX filtered to MGMT+DATA on one channel, raw TX via
+   `esp_wifi_80211_tx` with ToDS=1/FromDS=0 non-QoS data frames and at least 100 ms between
+   frames, `esp_fill_random`/`esp_timer`, explicit `open/start/step/stop/close` with nothing
+   at boot and radio stop+deinit on stop/close/terminal states. Logs carry state/counters
+   only. `check_radio_policy.py` pins `wps_air_port.c` to `WIFI_MODE_STA`, allowlists the
+   shared call set, and rejects any `esp_*` call in pure attack cores.
+6. **Corrected AKN-0027 IDs.** The WSC reference confirms Enrollee Nonce `0x101A` and
+   Registrar Nonce `0x1039` (AKN-0027 had `0x1016`/`0x101A`), and protocol-correct M3–M8
+   required sets (M3 Registrar Nonce + E-Hash1/2; M4 Enrollee Nonce + R-Hash1/2 + Encrypted
+   Settings; M5/M7 Registrar Nonce + Encrypted Settings; M6/M8 Enrollee Nonce + Encrypted
+   Settings). `wps_core.{c,h}` and `test_wps_core.c` were corrected; values still need a
+   live-capture confirmation on the owner's AP (HIL-38, AKN-0034).
+7. **Scope split.** AKN-0028 is bench-only (engine + port); AKN-0034 owns the WPS UI app,
+   emulator fake seam/scenario and HIL-38; AKN-0035 owns the other emulator image package
+   repair; AKN-0036 holds the C3 spare RC522/IR V2.4 idea.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Use mbedTLS/ESP-IDF crypto in the pure engine | Violates the layer rule (pure cores must compile on the host without ESP-IDF) and gives no host-testable KATs without mirroring config; a small self-contained implementation is auditable and fast enough for 1536-bit DH on the S3. |
+| Copy hostap/reaver code | Reference is BSD but the repo requires clean independent implementations; only the protocol layout and test vectors are followed. |
+| Keep `KDK = HMAC(shared, …)` without SHA-256 | Contradicts WSC/hostap; real APs derive `DHKey = SHA-256(shared)` first, so the simplified form would never interoperate. |
+| PKCS#5-only or WPS-only padding | Real implementations differ; encrypt with WPS `0x80 0x00` padding, accept both on decrypt, and always verify Key Wrap Auth. |
+| Drive `wps_air` asynchronously and add failure setters to `wps_pin.c` | The scanner's send callback is synchronous by design; running one ≤5 s attempt inside the port's send callback keeps `wps_pin` unchanged and its backoff/lockout unit-tested. |
+| QoS data frames or FromDS frames for TX | ESP-IDF `esp_wifi_80211_tx` requires ToDS=1/FromDS=0 non-QoS data for an unassociated STA; QoS/4-address layouts are rejected by the parser and not built. |
+| Add the WPS UI in the same task | UI needs confirmation/result flows and an emulator seam that do not belong to the pure engine/port; separating them (AKN-0034) keeps this task verifiable host-side and honest about HIL. |
+
+**Consequences.** `akn_wifi_attack` gains three host-tested pure WPS modules and one target
+port; host suite 187/187, checks 31/31, prod/kit builds clean. On-air interoperability
+remains HIL_OPEN until AKN-0034 runs HIL-38 against the owner's AP with WPS PIN enabled
+(including the AP's lockout/3-error warning). The exact verified results are in
+`docs/VALIDATION.md` §3.27 and TASKS.md AKN-0028.

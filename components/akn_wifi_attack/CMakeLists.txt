@@ -4,9 +4,14 @@
 # portal_core.c / captive_dns_core.c / portal_ctrl.c: pure evil-twin portal,
 # captive DNS and AP controller cores (AKN-0008, ADR-0059) — host-tested.
 # wps_core.c / wps_pin.c: pure WSC/WPS codec + split-PIN checksum/scanner
-# (AKN-0027, ADR-0075) — host-tested; crypto and on-air port are AKN-0028.
+# (AKN-0027, ADR-0075) — host-tested.
+# wps_crypto.c / wps_dh.c / wps_air_core.c / wps_air_sm.c: pure WPS on-air
+# engine — SHA-256/HMAC/AES/KDF, DH group 5, framing and bounded state machine
+# (AKN-0028, ADR-0081) — host-tested.
 # port/wifi_attack_port.c: the esp_wifi port (transmit + channel + monitor) — target-only.
 # port/wifi_ap_port.c: the softAP + HTTP portal + DNS responder port — target-only.
+# port/wps_air_port.c: the WPS on-air radio port (raw TX + promiscuous RX,
+# wps_pin scanner driver) — target-only.
 idf_component_register(
     SRCS
         "dot11_mgmt.c"
@@ -18,8 +23,13 @@ idf_component_register(
         "trigger_ctrl.c"
         "wps_core.c"
         "wps_pin.c"
+        "wps_crypto.c"
+        "wps_dh.c"
+        "wps_air_core.c"
+        "wps_air_sm.c"
         "port/wifi_attack_port.c"
         "port/wifi_ap_port.c"
+        "port/wps_air_port.c"
     INCLUDE_DIRS
         "include"
     REQUIRES

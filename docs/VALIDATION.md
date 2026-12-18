@@ -1041,7 +1041,8 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 176/176 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
 | AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 177/177 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
 | AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host at AKN-0024 | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
-| AKN-0027 | V1.1 WPS PIN core (pure WSC codec, checksum, split-PIN scanner, lockout/backoff; no crypto/on-air/UI) | ✅ `test_wps_core` (6 tests: TLV/IE/M1-M2 build+parse/M1-M8 validation), `test_wps_pin` (7 tests: checksum vectors, all 11,000 candidates, half transition, 30/60/90 s backoff, LOCKED, AP lockout, stop/resume/restart), radio policy/layer checks; 179/179 host | n/a (pure core; no radio seam) | HIL not applicable (no on-air code; AKN-0028 HIL-gated) |
+| AKN-0027 | V1.1 WPS PIN core (pure WSC codec, checksum, split-PIN scanner, lockout/backoff; no crypto/on-air/UI) | ✅ `test_wps_core` (6 tests: TLV/IE/M1-M2 build+parse/M1-M8 validation), `test_wps_pin` (7 tests: checksum vectors, all 11,000 candidates, half transition, 30/60/90 s backoff, LOCKED, AP lockout, stop/resume/restart), radio policy/layer checks; 179/179 host | n/a (pure core; no radio seam) | HIL not applicable (no on-air code; on-air engine/port AKN-0028 §3.27, HIL in AKN-0034) |
+| AKN-0028 | V1.1 WPS on-air engine + ESP-IDF port (SHA-256/HMAC/AES/KDF/PSK/E-Hash, group-5 DH, 802.11/EAPOL/WSC M1–M8, bounded state machine, unassociated `WIFI_MODE_STA` port; no UI) | ✅ `test_wps_crypto` (5), `test_wps_dh` (3), `test_wps_air_core` (5), `test_wps_air_sm` (8) + corrected `test_wps_core`; 187/187 host; `check_radio_policy` + 37 unit tests; `scripts/check.sh` 31/31; prod + kit builds 0 warnings; emulator production 30/30 | n/a (port is target-only; fake registrar in host test; no emulator fake seam until AKN-0034) | **HIL_OPEN — HIL-38** (AKN-0034 UI + owned AP with WPS PIN enabled) |
 | AKN-0029 | V2.0 — V2 plan + ESP-NOW helper-node protocol v1 + separate ESP32-C3 node firmware/build/policy | ✅ `test_node_proto` (8 tests: CRC vector, frame bytes, all 12 message round-trips, scan/beacon/deauth bounds, chunk limits, corruption matrix, max frame), `test_check_node_policy` (14 tests), `check_layers` (akn_node_proto L1 pure); 180/180 host; node esp32c3 build green (`node/build/akn-node.bin`) | n/a (separate C3 firmware; not in S3 emulator images) | HIL_OPEN (HIL-39; main-side Node app is AKN-0030) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
@@ -1261,8 +1262,9 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   Encrypted Settings/Public Key as opaque blobs) and `wps_pin.c/h` (checksum, 10,000+1,000
   split candidates, lockout/backoff scanner); no crypto, no EAPOL-Key framing, no radio/on-air
   code and no UI; format and verify-marked constants in `docs/wps-format.md`. AKN-0028
-  (auth/assoc + EAPOL-WSC on-air port) remains PLANNED and HIL-gated; no WPS radio path is
-  present.
+  (ADR-0081) adds the pure on-air engine (crypto/DH/frames/state machine) + unassociated
+  `WIFI_MODE_STA` port, host-verified and bench-only with no UI/boot path; the UI and
+  HIL-38 are AKN-0034 (§3.27).
 * **HIL.** Real owned-device connection attempts/termination (`HIL-36`) and phone-visible
   beacon variants (`HIL-37`) are **HIL_OPEN**. Host tests 179/179, firmware + kit +
   emu-radio builds, `scripts/check.sh` 30/30. Docs: `ble-format.md`, `wifi-format.md`,
@@ -1354,7 +1356,7 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   for `Network (4)`. Integration evidence only: no RF/channel behavior is modelled.
 * **Builds/checks.** Production, kit and `--emu-radio` builds green; `scripts/check.sh`
   **31/31**; radio image contract check OK; ADR-0077. **HIL-39 not run** (needs two C3 boards
-  + S3 over real ESP-NOW). AKN-0028 (WPS on-air) remains PLANNED.
+  + S3 over real ESP-NOW). AKN-0028 (WPS on-air engine + port) is covered in §3.27.
 
 ---
 
@@ -1499,3 +1501,58 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   **183/183**; `scripts/check.sh` **31/31**; production and kit builds green. Other image packages
   (radio/storage/lf/usb/fwupdate) were not re-run in this pass — see TASKS AKN-0033 for the exact
   list of what remains.
+
+---
+
+### 3.27 V1.1 — WPS on-air engine (pure crypto/DH/framing/state machine) + ESP-IDF port (AKN-0028)
+
+AKN-0028 was re-scoped by ADR-0081 to engine + port only; the `WiFi: WPS PIN` UI, emulator
+scenario and HIL-38 execution moved to AKN-0034. No UI, app registry entry or boot path calls
+the port.
+
+* **Pure crypto/DH (`wps_crypto.c/h`, `wps_dh.c/h`; no ESP-IDF headers, no heap).** Clean
+  SHA-256/HMAC-SHA256/AES-128-CBC, WSC KDF/derive-keys (SHA-256(DH) → KDK → AuthKey/
+  KeyWrapKey/EMSK), PSK/E-Hash/R-Hash, Authenticator/Key Wrap Auth, Encrypted Settings
+  (zero IV, WPS 0x80 padding, PKCS#5 accepted on decrypt, KWA verified at the air layer);
+  RFC 3526 group-5 DH with fixed-width 48×32-bit Montgomery modexp, 192-octet zero-padded
+  keys, scalar validation and ≥1024-bit random exponent retry.
+* **Framing + state machine (`wps_air_core.c`, `wps_air_sm.c`).** 802.11 open auth, assoc
+  request/response, ToDS=1 data frames with LLC/SNAP, EAPOL/EAP-Expanded (vendor 00 37 2A,
+  Simple Config type 1), WSC M1/M3/M5/M7 builders and M2/M4/M6/M8/ACK/NACK/Done parsers,
+  Encrypted Settings decrypt + Credential parse. Bounded attempt FSM with external
+  `now_us`/`tx`/`rng` callbacks: 3 TX retries/step at 600 ms, hard 5 s per-PIN-attempt
+  deadline, stop from any active state with secret wipe, success-only PIN/SSID/PSK report,
+  split-PIN `HALF_FOUND` on verified R-Hash1, NACK/AP-locked/EAP-Failure → `PIN_FAILED`/
+  `AP_LOCKED`, and `wps_air_scan_feedback` mapping into `wps_pin`'s 3 failures / 30 s ×
+  lockout / max 3 lockouts policy. Truncated/oversized/duplicate/malformed TLVs rejected.
+  Corrected nonce IDs (`0x101A` Enrollee, `0x1039` Registrar, `0x1016/0x1017` E-SNonce1/2)
+  and protocol-correct M3–M8 required-attribute sets in `wps_core.c/h` (`docs/wps-format.md`).
+* **Port (`port/wps_air_port.c`; target-only L3).** Unassociated `WIFI_MODE_STA`, RAM
+  storage, promiscuous RX filtered to MGMT+DATA, raw TX via `esp_wifi_80211_tx` with ≥100 ms
+  spacing, `esp_fill_random`/`esp_timer`, `wps_pin` scanner integration, 3 failures/3
+  lockouts/30 s backoff and AP-lockout latch, terminal states and `stop()` close the radio,
+  nothing starts at boot, no PIN/key/SSID logs. Never calls `esp_wifi_connect`.
+* **Host tests.** `test_wps_crypto` (5: SHA/HMAC KATs, AES FIPS-197 + CBC NIST, KDF/PSK/
+  E-Hash/Auth/KWA independent-Python vectors, Encrypted Settings round-trip/wrong key/
+  truncation/PKCS#5), `test_wps_dh` (3: RFC 3526 vectors, zero padding, mutual shared,
+  invalid scalars/peer keys, RNG retry/failure), `test_wps_air_core` (5: auth/assoc/data/
+  EAP builders+parsers, M1/M3/M5/M7 round-trips with KWA/Authenticator, M2–M8 parser rejects,
+  Credential codec), `test_wps_air_sm` (8: full M1–M8 exchange with fake registrar, split-PIN
+  half/wrong halves, NACK/AP-locked/EAP-Failure, timeouts/retries/TX failure, stop/wipe/bad
+  inputs, malformed frames, feedback + `wps_pin` backoff/second phase + strings). Host
+  **187/187** (100% passed).
+* **Policy.** `scripts/check_radio_policy.py` allowlists `port/wps_air_port.c` (pinned to
+  `WIFI_MODE_STA`), rejects any `esp_*` call in pure attack cores, and `scripts/check.sh`
+  **31/31**; radio-policy unit tests **37/37**.
+* **Builds/emulator.** Production and `--kit` builds green with zero warnings; emulator
+  production suite **30/30 PASS** (`Emulator scenarios: 30 passed, 0 failed`), UI unchanged.
+* **HIL.** **HIL-38 not run** — blocked on the AKN-0034 UI; HIL row updated (owned AP with
+  WPS PIN enabled only; observe AP lockout/3-error warning; log check). Engine/port remain
+  bench-only code until then. `scripts/fmt.sh --check` could not be verified in this
+  environment (host has no clang-format; the container's formatter version differs from the
+  repo baseline and reports pre-existing files); files follow the 4-space/100-column style.
+* **Docs.** `docs/wps-format.md` on-air section + open-verification markers; `SECURITY_SCOPE`
+  §3.1/§4.5/§7; `ARCHITECTURE` §10 L3; `HIL_CHECKLIST` HIL-38; `V1_PLAN`, `V1_USER_GUIDE`,
+  `README`, `TASKS` (AKN-0028 HOST_VERIFIED; PLANNED AKN-0034 WPS UI/emulator/HIL-38,
+  AKN-0035 other emulator image packages repair, AKN-0036 C3 node backup RC522/IR V2.4),
+  `DECISIONS` ADR-0081.

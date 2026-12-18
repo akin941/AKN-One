@@ -797,6 +797,52 @@ foreach(wat_test dot11_mgmt deauth_ctrl flood_ctrl portal_core captive_dns_core 
     add_test(NAME akn_wat_${wat_test}_tests COMMAND run_${wat_test}_tests)
 endforeach()
 
+# AKN-0028 (ADR-0081): pure WPS on-air engine — crypto primitives, DH group 5,
+# frame codec and bounded state machine (host-only, no ESP-IDF).
+add_executable(run_wps_crypto_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_wps_crypto.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_crypto.c)
+target_include_directories(run_wps_crypto_tests PRIVATE ${WAT_INCLUDES})
+target_compile_options(run_wps_crypto_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_wps_crypto_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_wps_crypto_tests PRIVATE unity)
+add_test(NAME akn_wps_crypto_tests COMMAND run_wps_crypto_tests)
+
+add_executable(run_wps_dh_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_wps_dh.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_dh.c)
+target_include_directories(run_wps_dh_tests PRIVATE ${WAT_INCLUDES})
+target_compile_options(run_wps_dh_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_wps_dh_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_wps_dh_tests PRIVATE unity)
+add_test(NAME akn_wps_dh_tests COMMAND run_wps_dh_tests)
+
+add_executable(run_wps_air_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_wps_air_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_air_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_crypto.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_dh.c)
+target_include_directories(run_wps_air_core_tests PRIVATE ${WAT_INCLUDES})
+target_compile_options(run_wps_air_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_wps_air_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_wps_air_core_tests PRIVATE unity)
+add_test(NAME akn_wps_air_core_tests COMMAND run_wps_air_core_tests)
+
+add_executable(run_wps_air_sm_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_wps_air_sm.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_air_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_air_sm.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_core.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_crypto.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_dh.c
+    ${AKN_COMPONENTS}/akn_wifi_attack/wps_pin.c)
+target_include_directories(run_wps_air_sm_tests PRIVATE ${WAT_INCLUDES})
+target_compile_options(run_wps_air_sm_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_wps_air_sm_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_wps_air_sm_tests PRIVATE unity)
+add_test(NAME akn_wps_air_sm_tests COMMAND run_wps_air_sm_tests)
+
 # akn_wifi's pure EAPOL/PMKID parser and hashcat-22000 writer (AKN-0009,
 # ADR-0060) against spec-derived vectors; the parser's survey lookup links the
 # survey core it reads.

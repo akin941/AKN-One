@@ -1,30 +1,37 @@
-# WPS/WSC PIN core format — `akn_wifi_attack` (AKN-0027, ADR-0075)
+# WPS/WSC PIN core and on-air engine format — `akn_wifi_attack` (AKN-0027/0028, ADR-0075/0081)
 
-> **Status (AKN-0027):** pure host-verified core only. `wps_core.c/h` (WSC vendor IE,
+> **Status (AKN-0027 + AKN-0028):** host-verified pure cores + ESP-IDF port, **no UI yet**
+> (UI/emulator/HIL-38 moved to AKN-0034). AKN-0027 delivered `wps_core.c/h` (WSC vendor IE,
 > attribute TLV codec, M1–M8 classification/validation, M1/M2 skeleton builders) and
-> `wps_pin.c/h` (PIN checksum, split-PIN candidate space, lockout/backoff scanner) contain
-> **no crypto** (no Diffie-Hellman, AES or HMAC), **no EAPOL-Key transport framing** and
-> **no radio/on-air code**. The on-air port (auth/association, EAPOL-WSC M1–M8 exchange) is
-> **AKN-0028** (PLANNED). Pixie Dust offline crypto is out of scope.
+> `wps_pin.c/h` (PIN checksum, split-PIN candidate space, lockout/backoff scanner). AKN-0028
+> adds the pure on-air engine (`wps_crypto.c/h`, `wps_dh.c/h`, `wps_air_core.c/h`,
+> `wps_air_sm.c`) and the target-only radio port (`port/wps_air_port.c`,
+> `include/akn_wps_air_port.h`). No ESP-IDF header appears in the pure WPS/reference code and
+> no PIN/PSK/key material is logged anywhere. Pixie Dust offline crypto is out of scope.
+> **Verification status:** crypto/DH/framing/state machine are covered by host KATs and
+> in-test fake-registrar M1–M8 round-trips; on-air interoperability with a real AP and the
+> correct WSC constants against a live capture remain **doğrulanması açık** (HIL-38, AKN-0034).
 
 ## Security and authorisation policy
 
 - **WPS PIN brute force: only against an AP the operator owns or is explicitly authorised to
-  test.** The on-air port (AKN-0028) must add an explicit confirmation naming the target,
-  bounded duration/attempts and an immediate stop, and must honour this core's backoff and
-  lockout state machine.
+  test.** The on-air engine/port (AKN-0028) is bench-only; the operator confirmation naming
+  the target/bounds and the immediate stop UI belong to AKN-0034, and the port enforces the
+  engine's ≤5 s attempt bound, immediate stop and the scanner's backoff/lockout state
+  machine.
 - **Backoff/lockout policy is mandatory on air:** after N consecutive failures (default 3)
   the scanner enters BACKOFF for `base × lockout_count` (default 30 s, 60 s, 90 s); exceeding
   the maximum lockout count (default 3) enters LOCKED. An AP Setup Locked signal latches
   LOCKED through `wps_scan_ap_lockout()`.
 - **Pixie Dust is not implemented** (no offline DH/keyspace crypto).
 - **No key material in logs:** this core holds states, counters and candidate strings only;
-  none of it is logged. PINs, nonces, public keys and Encrypted Settings are opaque bytes;
-  the future port must keep them off console logs (AKN-0028 AC 3).
-- **No persistence of cracked PINs** in AKN-0027.
-- Encrypted Settings (`0x100F`), Credential (`0x100E`), Public Key (`0x1032`) and the nonces
-  are carried as **raw opaque blobs**; the core never derives, encrypts, decrypts or
-  authenticates them.
+  none of it is logged. PINs, nonces, public keys and Encrypted Settings stay off console
+  logs in the AKN-0028 port too (no key/SSID logging).
+- **No persistence of cracked PINs** in AKN-0027/AKN-0028.
+- In the AKN-0027 core, Encrypted Settings (`0x100F`), Credential (`0x100E`), Public Key
+  (`0x1032`) and the nonces are carried as **raw opaque blobs**; the core never derives,
+  encrypts, decrypts or authenticates them. In AKN-0028 the on-air engine handles them with
+  the crypto/DH described below.
 
 ## WSC vendor information element
 
@@ -65,23 +72,36 @@ builders precompute the total size so a failed build writes nothing.
 
 | ID | Name | Length / value | Notes |
 | --- | --- | --- | --- |
+| `0x1003` | Auth Type | 2 octets BE | inside Credential |
 | `0x1004` | Auth Type Flags | 2 octets BE | bit flags |
+| `0x1005` | Authenticator | 8 octets | first 8 of HMAC over prev + current prefix |
 | `0x1008` | Config Methods | 2 octets BE | bit flags |
-| `0x100E` | Credential | nested TLV | opaque to this core |
-| `0x100F` | Encrypted Settings | opaque blob (1..65535) | raw bytes, no crypto here |
+| `0x1009` | Config Error | 2 octets BE | NACK (15 = Setup Locked) |
+| `0x100E` | Credential | nested TLV | SSID/Network Key/Auth/Encr/MAC |
+| `0x100F` | Encrypted Settings | opaque blob (1..65535) | also Encryption Type inside Credential |
 | `0x1010` | Encryption Type Flags | 2 octets BE | bit flags |
 | `0x1012` | Device Password ID | 2 octets BE (helper: u8/u16) | e.g. PIN method |
-| `0x1016` | Enrollee Nonce | 16 octets | `wps_get_nonce()` |
-| `0x101A` | Registrar Nonce | 16 octets | `wps_get_nonce()` |
+| `0x1014` | E-Hash1 | 32 octets | HMAC(AuthKey, E-S1‖PSK1‖PK_E‖PK_R) |
+| `0x1015` | E-Hash2 | 32 octets | HMAC(AuthKey, E-S2‖PSK2‖PK_E‖PK_R) |
+| `0x1016` | E-SNonce1 | 16 octets | **corrected** (was mislabelled Enrollee Nonce) |
+| `0x1017` | E-SNonce2 | 16 octets | |
+| `0x101A` | Enrollee Nonce | 16 octets | **corrected** (was 0x1016); `wps_get_nonce()` |
+| `0x101E` | Key Wrap Authenticator | 8 octets | inside encrypted plaintext |
 | `0x1020` | MAC Address | 6 octets | `wps_get_mac()` |
 | `0x1021` | Manufacturer | text | |
 | `0x1022` | Message Type | 1 octet | classifies M1..M8/M2D/ACK/NACK/MSG/Done |
 | `0x1023` | Model Name | text | |
 | `0x1024` | Model Number | text | |
 | `0x1026` | Network Key Index | 1 octet | |
-| `0x1027` | Network Key | 8..64 octets | raw blob, no key derivation |
-| `0x1032` | Public Key | opaque DH public key (1..192) | 192-octet layout; no crypto here; **verify** |
+| `0x1027` | Network Key | 8..64 octets | credential passphrase |
+| `0x1032` | Public Key | 192-octet DH group 5 public key | zero-padded big-endian; **confirmed** |
+| `0x1039` | Registrar Nonce | 16 octets | **corrected** (was 0x101A); `wps_get_nonce()` |
 | `0x103A` | Request Type | 1 octet | **verify** |
+| `0x103C` | RF Bands | 1 octet | |
+| `0x103D` | R-Hash1 | 32 octets | HMAC(AuthKey, R-S1‖PSK1‖PK_E‖PK_R) |
+| `0x103E` | R-Hash2 | 32 octets | HMAC(AuthKey, R-S2‖PSK2‖PK_E‖PK_R) |
+| `0x103F` | R-SNonce1 | 16 octets | encrypted in M4 |
+| `0x1040` | R-SNonce2 | 16 octets | encrypted in M6 |
 | `0x1041` | Selected Registrar | 1 octet | **verify** |
 | `0x1042` | Serial Number | text | **verify** |
 | `0x1044` | WPS State | 1 octet | **verify** |
@@ -92,32 +112,33 @@ builders precompute the total size so a failed build writes nothing.
 | `0x1054` | Primary Device Type | 8 octets | **verify** |
 | `0x1057` | AP Setup Locked | 1 octet | **verify** |
 
-**Doğrulanması gereken (verify before AKN-0028 on-air use):** the attribute IDs marked
-`verify` above, the message-type values marked `verify` below, and the exact per-message
-required attribute matrix for M3–M7/M8 were transcribed from the task table and WSC protocol
-knowledge rather than re-derived from a normative WSC specification in this repository.
-AKN-0027 tests lock in the current table; AKN-0028 must confirm the values against the
-Wi-Fi Simple Config specification and add real-capture byte vectors before transmitting.
-The core itself does not break if a value changes — IDs are constants in one header and the
-message table is one `switch` in `wps_core.c`.
+**Doğrulanması açık / verify notes (AKN-0028):** the nonce IDs were corrected against the
+WSC/hostap reference in AKN-0028 (`0x101A` Enrollee Nonce, `0x1039` Registrar Nonce) and the
+M3–M8 sets were corrected accordingly; the remaining `verify`-marked IDs above and the on-air
+interoperability of the byte layouts (auth/assoc, EAPOL/EAP Expanded, M1–M8, padding, Key
+Wrap Auth) are derived from the BSD hostap/reaver reference and independent host tests, but
+**have not yet been confirmed against a live capture of a real AP**. HIL-38 (AKN-0034) must
+confirm them on the owner's AP and update this section if any value differs. The constants
+are centralised in `wps_core.h`/`wps_air_core.h`; the on-air parser tables live in
+`wps_air_core.c` and `wps_air_sm.c`.
 
 ### Message Type values
 
-| Value | Kind | Label | Required attributes in this core |
+| Value | Kind | Label | Required attributes (AKN-0028 protocol-correct) |
 | --- | --- | --- | --- |
-| `0x01` | M1 | `M1` | Version, Message Type, MAC Address (6), Enrollee Nonce (16), Public Key (1..192) |
-| `0x02` | M2 | `M2` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16), Public Key (1..192) |
+| `0x01` | M1 | `M1` | Version, Message Type, MAC Address (6), Enrollee Nonce (16), Public Key (192) |
+| `0x02` | M2 | `M2` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16), UUID-R (16), Public Key (192) (+ Authenticator in on-air parser) |
 | `0x03` | M2D | `M2D` | M2 + Encrypted Settings (non-empty) |
-| `0x04` | M3 | `M3` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16), Encrypted Settings |
-| `0x05` | M4 | `M4` | same as M3 (**verify**) |
-| `0x06` | M5 | `M5` | same as M3 (**verify**) |
-| `0x07` | M6 | `M6` | same as M3 (**verify**) |
-| `0x08` | M7 | `M7` | same as M3 (**verify**) |
-| `0x09` | M8 | `M8` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16) (**verify**) |
-| `0x0A` | ACK | `ACK` | Version, Message Type (**verify**) |
-| `0x0B` | NACK | `NACK` | Version, Message Type (**verify**) |
-| `0x0C` | MSG | `MSG` | Version, Message Type (**verify**) |
-| `0x0D` | Done | `Done` | Version, Message Type (**verify**) |
+| `0x04` | M3 | `M3` | Version, Message Type, Registrar Nonce (16), E-Hash1 (32), E-Hash2 (32) (+ Authenticator on air) |
+| `0x05` | M4 | `M4` | Version, Message Type, Enrollee Nonce (16), R-Hash1 (32), R-Hash2 (32), Encrypted Settings (+ Authenticator) |
+| `0x06` | M5 | `M5` | Version, Message Type, Registrar Nonce (16), Encrypted Settings (+ Authenticator) |
+| `0x07` | M6 | `M6` | Version, Message Type, Enrollee Nonce (16), Encrypted Settings (+ Authenticator) |
+| `0x08` | M7 | `M7` | Version, Message Type, Registrar Nonce (16), Encrypted Settings (+ Authenticator) |
+| `0x09` | M8 | `M8` | Version, Message Type, Enrollee Nonce (16), Encrypted Settings (+ Authenticator); Credential inside |
+| `0x0A` | ACK | `ACK` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16) |
+| `0x0B` | NACK | `NACK` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16), Config Error (2) |
+| `0x0C` | MSG | `MSG` | Version, Message Type |
+| `0x0D` | Done | `Done` | Version, Message Type, Enrollee Nonce (16), Registrar Nonce (16) |
 
 Unknown Message Type values return `AKN_ERR_NOT_SUPPORTED`; malformed TLVs, duplicate IDs,
 missing/mis-sized required attributes and versions other than `0x10`/`0x20` return
@@ -196,5 +217,131 @@ stopped is excluded), `backoff_until_us`. The found PIN is stored in `found_pin`
   first-10 ordering, first-half→second-half transition, exhaustion, backoff timing (30/60/90 s
   and parametric), LOCKED, AP lockout, stop/resume/restart, callback error and bad inputs.
 
-Status: **HOST_VERIFIED** (2 new host tests; no on-air code, no HIL applicable; AKN-0028 is
-HIL-gated).
+Status (AKN-0027): **HOST_VERIFIED** (pure core; on-air engine/port delivered by AKN-0028).
+
+## On-air engine (AKN-0028, ADR-0081)
+
+### Crypto and DH (`wps_crypto.c/h`, `wps_dh.c/h`)
+
+- **SHA-256 / HMAC-SHA256 / AES-128**: clean self-contained implementations (no ESP-IDF, no
+  heap); KATs in `test_wps_crypto.c`: FIPS 180-4 `"abc"`, RFC 4231 case 1, FIPS 197 AES-128
+  block, NIST SP 800-38A CBC block, multi-block CBC round-trip.
+- **WSC key schedule**: `DHKey = SHA-256(shared[192])`,
+  `KDK = HMAC-SHA256(DHKey, N1 || MAC_E || N2)`,
+  `KDF(KDK, "Wi-Fi Easy and Secure Key Derivation", 80) -> AuthKey(32) || KeyWrapKey(16) ||
+  EMSK(32)`; `PSK1 = HMAC(AuthKey, PIN[0..4))[0..16)`, `PSK2 = HMAC(AuthKey, PIN[4..8))[0..16)`;
+  `E-Hash/R-Hash = HMAC(AuthKey, SNonce(16) || PSK(16) || PK_E(192) || PK_R(192))`.
+  `Authenticator = HMAC(AuthKey, PreviousWscMsg || CurrentPrefixBeforeAuthAttr)[0..8]`;
+  `KeyWrapAuth = HMAC(KeyWrapKey, PlainBeforeKWA)[0..8]`.
+- **Encrypted Settings**: 16-octet zero IV prefix + AES-128-CBC(KeyWrapKey, IV=0, plaintext).
+  Encrypt uses WPS padding `0x80` then zero octets to the next 16-octet boundary (always at
+  least one octet); decrypt accepts WPS padding or PKCS#5-style repeated pad bytes, then
+  `wps_air_decrypt_settings()` verifies Key Wrap Auth over the plaintext prefix before the
+  KWA attribute. **Doğrulanması açık:** real-AP padding/attribute ordering against a live
+  capture (HIL-38).
+- **DH group 5**: RFC 3526 §2 1536-bit prime, g = 2, fixed-width 48 × 32-bit limb Montgomery
+  modexp; public key = 192-octet big-endian zero-padded; shared = `PK_peer^x mod p`; peer and
+  private scalar validation rejects `< 2`, `>= p-1`; generated private x is retried until in
+  range with ≤ 1024-bit minimum length (top 64 octets non-zero).
+
+### 802.11 / EAPOL/EAP / WSC frames (`wps_air_core.c`)
+
+- **Auth/Assoc**: open-system auth request (FC 0x00B0, algo 0, seq 1, status 0) and response
+  parse (status at body+4); association request FC 0x0000 with capability 0x0431, listen
+  interval 10, SSID IE, supported rates IE `01 08 82 84 8B 96 0C 12 18 24`, extended rates IE
+  `32 04 30 48 60 6C`, WSC Request Type IE `DD 0E 00 50 F2 04 10 4A 00 01 10 10 3A 00 01 02`;
+  assoc response parse (status at body+2).
+- **Data frames**: 802.11 data FC ToDS=1/FromDS=0 non-QoS (`08 01`) + LLC/SNAP
+  `AA AA 03 00 00 00 88 8E` for TX; RX accepts FromDS=1/ToDS=0 non-QoS (`08 02`) from the AP
+  only (addr1=STA, addr2/3=BSSID). Sequence control is supplied by the caller/port; the state
+  machine increments by `0x10` per frame.
+- **EAPOL/EAP**: EAPOL-Start (`01 01 00 00`); EAP-Response/Identity (code 2, type 1,
+  identity `AKN-One`); EAP-Response Expanded: 802.1X type 0 + EAP type 0xFE + vendor
+  `00 37 2A` + vendor type `00 00 00 01` (Simple Config) + opcode + WSC TLVs; EAP-Failure
+  builder; parser for EAP-Request/Identity, EAP-Request Expanded, EAP-Failure/Success.
+  Opcodes: Start=1, Msg=2, Ack=3, Nack=4, Done=5.
+- **M1** (Enrollee → Registrar): Version, MsgType M1, UUID-E, MAC, Enrollee Nonce, Public Key,
+  Auth/Encr/Conn flags, Config Methods, WPS State, Manufacturer/Model, Primary Device Type,
+  RF Bands, Assoc State, Device Password ID, Config Error.
+- **M3/M5/M7** (Enrollee → Registrar): M3 = Version, MsgType M3, Registrar Nonce, E-Hash1/2
+  (commits to E-SNonce1/2 generated by RNG), Authenticator. M5 = Version, MsgType M5, Registrar
+  Nonce, Encrypted Settings{E-SNonce1, KWA}, Authenticator. M7 = Version, MsgType M7, Registrar
+  Nonce, Encrypted Settings{E-SNonce2 [, optional SSID/Auth Type/Encr Type/Network Key when
+  `include_m7_settings`], KWA}, Authenticator. (Note: task summary mentioned Enrollee Nonce /
+  R-SNonce1 in M7; the protocol-correct message carries the Registrar Nonce and E-SNonce2.)
+- **M2/M4/M6/M8 + ACK/NACK/Done parsers**: M2 = both nonces, UUID-R, Public Key (192),
+  Authenticator, optional Encrypted Settings (M2D). M4 = Enrollee Nonce, R-Hash1/2, Encrypted
+  Settings, Authenticator. M6/M8 = Enrollee Nonce, Encrypted Settings, Authenticator. NACK =
+  nonces + Config Error (15 = Setup Locked). Credential parse extracts SSID, Network Key,
+  Auth Type, Encr Type, MAC Address; `wps_air_build_credential()` is used by tests/fake APs.
+  Truncated/mis-sized/duplicate/unknown TLVs are rejected.
+
+### Bounded attempt state machine (`wps_air_sm.c`)
+
+```
+IDLE -> AUTH -> ASSOC -> EAPOL_START -> IDENTITY -> M1_SENT -> M3_SENT -> M5_SENT -> M7_SENT -> DONE
+                                                                                        \-> FAILED (outcome/reason)
+any active state --stop()--> STOPPED (secrets wiped)
+```
+
+- Inputs are callbacks only: `now_us` at start/on_rx/tick, `tx(ctx, frame, len)`, `rng(ctx,
+  out, len)`. No clock, heap, I/O or logging in the pure code.
+- Each waiting step retransmits the same frame up to **3 retries** at **600 ms** spacing; a
+  hard **5 s per-PIN-attempt deadline** ends the attempt as TIMEOUT. TX callback failures are
+  counted and retried; exhausting retries with no successful TX yields ERROR/TX.
+- Outcomes: `SUCCESS`, `HALF_FOUND`, `PIN_FAILED` (reasons NACK / EAP_FAILURE / R_HASH_MISMATCH /
+  CONFIG_ERROR), `AP_LOCKED` (NACK Config Error 15), `TIMEOUT`, `ERROR` (RNG/CRYPTO/
+  AUTHENTICATOR/MALFORMED/STATUS/CREDENTIAL/TX), `STOPPED`. A WSC NACK triggers a best-effort
+  EAP-Failure; a wrong R-Hash1/R-Hash2 also ends as PIN_FAILED.
+- First-half split mode (`cfg.first_half_only`): on M4 with a matching R-Hash1 the attempt ends
+  `HALF_FOUND` (no M5 sent); a mismatch is `PIN_FAILED`. Full mode continues M5→M6→M7→M8 and
+  extracts Credentials from M8.
+- `wps_air_report()` returns state/outcome/reason/counters and **only on SUCCESS** copies
+  PIN (8-digit), SSID, PSK (Network Key), Auth/Encr type; failures leave those fields empty.
+- `wps_air_scan_feedback()` maps reports onto `wps_send_result_t` for `wps_pin.c`: SUCCESS →
+  FOUND; HALF_FOUND → HALF_FOUND (scanner moves to SECOND phase); PIN_FAILED/TIMEOUT → FAILED
+  (failure counter/backoff/lockout); AP_LOCKED → FAILED + `ap_lockout` flag (caller latches
+  `wps_scan_ap_lockout`); ERROR/STOPPED/NONE → ERROR. Thus NACK feeds the existing 3
+  failures / 30 s × lockout / max 3 lockouts policy.
+
+### Port (`port/wps_air_port.c`, `include/akn_wps_air_port.h`)
+
+- Target-only. `akn_wps_air_port_open(bssid, channel)` lazily initialises the radio in
+  unassociated `WIFI_MODE_STA` with RAM storage, never calls `esp_wifi_connect`/writes station
+  config, filters promiscuous RX to MGMT+DATA, sets the channel and enables promiscuous;
+  `close()` disables promiscuous, stops and deinitialises.
+- `start(cfg)` validates the SSID and `wps_scan_cfg_t` (all-zero → defaults) and arms
+  `wps_scan_t`. `step()` drives one scanner tick; `scan_send_cb` runs one `wps_air` attempt
+  (≤5 s, stop-aware) via `esp_timer_get_time`, `esp_fill_random`, raw TX
+  `esp_wifi_80211_tx(WIFI_IF_STA, frame, len, true)` with **≥100 ms** between frames, and
+  feeds RX frames from the bounded queue into `wps_air_on_rx`. Results go through
+  `wps_air_scan_feedback` + `wps_scan_ap_lockout`; `status()` reports scanner state/phase/
+  stop reason, `ap_locked`, counters and (FOUND only) PIN/SSID/PSK.
+- `stop()` is immediate: outside a step it marks STOPPED and closes the radio; during a step
+  the attempt loop aborts on the stop flag, calls `wps_air_stop`, marks STOPPED and closes the
+  radio before returning. Terminal states also close the radio. Nothing starts at boot.
+  Logs (if added later) carry state/counters only — no PIN/SSID/PSK/key material.
+- **Doğrulanması açık:** real on-air auth/assoc/EAPOL-WSC exchange, 100 ms pacing behaviour,
+  channel choice and AP lockout timing are HIL-only (HIL-38, AKN-0034). The engine is
+  bench-only until the AKN-0034 UI exists.
+
+### Host tests and verification (AKN-0028)
+
+- `test/host/test_wps_crypto.c` (5 tests): SHA-256/HMAC KATs, AES-128 FIPS-197 + CBC NIST
+  vector + alias round-trip, KDF/derive-keys/PSK/E-Hash/Auth/KWA vectors, Encrypted Settings
+  round-trip/wrong key/truncation/PKCS#5 accept.
+- `test/host/test_wps_dh.c` (3 tests): RFC 3526 group-5 public/shared vectors, zero padding,
+  mutual shared secret, invalid scalars/peer keys, RNG retry + failure.
+- `test/host/test_wps_air_core.c` (5 tests): auth/assoc/data/EAP builders + parsers, M1/M3/M5/
+  M7 round-trips with KWA/Authenticator verification, M2–M8 parser rejects, Credential codec.
+- `test/host/test_wps_air_sm.c` (8 tests): full M1–M8 exchange against an in-test fake
+  registrar, split-PIN HALF_FOUND/wrong first half, wrong second half, NACK/AP-locked/
+  EAP-Failure, timeout/retries/5 s deadline/TX failure, stop/wipe/bad inputs, malformed-frame
+  rejection, feedback mapping + `wps_pin` backoff/second-phase integration.
+- Corrected `test/host/test_wps_core.c` for the confirmed nonce IDs and M3–M8 sets.
+- Radio policy (`scripts/check_radio_policy.py` + 37 unit tests): `wps_air_port.c` pinned to
+  `WIFI_MODE_STA`; pure attack cores (including the WPS air engine) reject any `esp_*` call.
+
+Status (AKN-0028): **HOST_VERIFIED** (4 new host suites; 187/187 host; prod + kit builds
+clean; emulator production 30/30 untouched). **HIL_OPEN:** HIL-38 on a real owned AP is
+AKN-0034 (UI + emulator + HIL).

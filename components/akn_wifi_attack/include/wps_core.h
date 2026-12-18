@@ -46,8 +46,8 @@
 #define WPS_ATTR_REQUEST_TYPE          0x103Au /* 1 octet */
 #define WPS_ATTR_DEV_PASSWORD_ID       0x1012u /* 2 octets */
 #define WPS_ATTR_MAC_ADDRESS           0x1020u /* 6 octets */
-#define WPS_ATTR_ENROLLEE_NONCE        0x1016u /* 16 octets */
-#define WPS_ATTR_REGISTRAR_NONCE       0x101Au /* 16 octets */
+#define WPS_ATTR_ENROLLEE_NONCE        0x101Au /* 16 octets (confirmed, WSC) */
+#define WPS_ATTR_REGISTRAR_NONCE       0x1039u /* 16 octets (confirmed, WSC) */
 #define WPS_ATTR_PUBLIC_KEY            0x1032u /* opaque DH public key blob */
 #define WPS_ATTR_ENCRYPTED_SETTINGS    0x100Fu /* opaque encrypted blob */
 #define WPS_ATTR_CREDENTIAL            0x100Eu /* nested credential TLV */
@@ -67,6 +67,26 @@
 #define WPS_ATTR_AP_SETUP_LOCKED       0x1057u /* 1 octet */
 #define WPS_ATTR_SERIAL_NUMBER         0x1042u /* text */
 #define WPS_ATTR_WPS_STATE             0x1044u /* 1 octet */
+
+/* On-air attributes confirmed against the WSC reference (AKN-0028,
+ * ADR-0081) and used by wps_air_core.c. */
+#define WPS_ATTR_ASSOC_STATE           0x1002u /* 1 octet */
+#define WPS_ATTR_AUTH_TYPE             0x1003u /* 2 octets BE */
+#define WPS_ATTR_AUTHENTICATOR         0x1005u /* 8 octets */
+#define WPS_ATTR_CONFIG_ERROR          0x1009u /* 2 octets BE */
+#define WPS_ATTR_CONN_TYPE_FLAGS       0x100Du /* 1 octet */
+#define WPS_ATTR_ENCR_TYPE             0x100Fu /* 2 octets BE (inside Credential) */
+#define WPS_ATTR_E_HASH1               0x1014u /* 32 octets */
+#define WPS_ATTR_E_HASH2               0x1015u /* 32 octets */
+#define WPS_ATTR_E_SNONCE1             0x1016u /* 16 octets */
+#define WPS_ATTR_E_SNONCE2             0x1017u /* 16 octets */
+#define WPS_ATTR_KEY_WRAP_AUTH         0x101Eu /* 8 octets */
+#define WPS_ATTR_OS_VERSION            0x102Du /* 4 octets */
+#define WPS_ATTR_RF_BANDS              0x103Cu /* 1 octet */
+#define WPS_ATTR_R_HASH1               0x103Du /* 32 octets */
+#define WPS_ATTR_R_HASH2               0x103Eu /* 32 octets */
+#define WPS_ATTR_R_SNONCE1             0x103Fu /* 16 octets */
+#define WPS_ATTR_R_SNONCE2             0x1040u /* 16 octets */
 
 /* Fixed sizes from the WSC layout used by the helpers and validators. */
 #define WPS_NONCE_LEN          16u

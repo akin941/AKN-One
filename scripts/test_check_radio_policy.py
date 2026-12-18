@@ -37,6 +37,22 @@ void ap(void)
     (void)esp_wifi_set_mode(WIFI_MODE_AP);
 }
 """
+WPS_AIR_OK = """
+void wps(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA);
+    (void)esp_wifi_start();
+    (void)esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE);
+    (void)esp_wifi_set_promiscuous_filter(&filter);
+    (void)esp_wifi_set_promiscuous_rx_cb(cb);
+    (void)esp_wifi_set_promiscuous(true);
+    (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+    (void)esp_wifi_stop();
+    (void)esp_wifi_deinit();
+}
+"""
 WIFI_ATTACK_CORE_OK = """
 #include <stdint.h>
 size_t dot11_mgmt_build(void) { return 24u; }
@@ -102,6 +118,7 @@ class Tree:
         self.put("components/akn_ble_transport/ble_transport.c", BLE_OK)
         self.put("components/akn_wifi_attack/port/wifi_attack_port.c", WIFI_ATTACK_OK)
         self.put("components/akn_wifi_attack/port/wifi_ap_port.c", WIFI_AP_OK)
+        self.put("components/akn_wifi_attack/port/wps_air_port.c", WPS_AIR_OK)
         self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
         self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
         self.put("components/akn_net_attack/port/net_attack_port.c", NET_ATTACK_OK)
@@ -384,6 +401,30 @@ class CheckRadioPolicy(unittest.TestCase):
         found = self.t.findings()
         self.assertTrue(any("WIFI_MODE_STA" in f for f in found))
         self.assertTrue(any("WIFI_MODE_NULL only" in f for f in found))
+
+    def test_wps_air_port_allowed_calls_and_mode_pinned(self):
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_wifi_attack/port/wps_air_port.c",
+                   WPS_AIR_OK.replace("WIFI_MODE_STA", "WIFI_MODE_AP"))
+        found = self.t.findings()
+        self.assertTrue(any("wps_air_port.c" in f and "WIFI_MODE_STA only" in f
+                            for f in found))
+        (self.t.root / "components/akn_wifi_attack/port/wps_air_port.c").unlink()
+        self.assertTrue(any("wps_air_port.c: missing" in f
+                            for f in self.t.findings()))
+
+    def test_wps_air_pure_core_must_not_call_any_esp_api(self):
+        self.t.put("components/akn_wifi_attack/port/wps_air_port.c", WPS_AIR_OK)
+        self.t.put("components/akn_wifi_attack/wps_air_sm.c",
+                   "void f(void) { (void)esp_timer_get_time(); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("wps_air_sm.c" in f and "pure attack core calls ESP API" in f
+                            and "esp_timer_get_time" in f for f in found))
+        self.t.put("components/akn_wifi_attack/wps_air_sm.c",
+                   "void f(void) { esp_wifi_80211_tx(WIFI_IF_STA, b, n, true); }\n")
+        self.assertTrue(any("pure attack core calls radio API" in f for f in self.t.findings()))
+        (self.t.root / "components/akn_wifi_attack/wps_air_sm.c").unlink()
+        self.assertEqual(self.t.findings(), [])
 
     def test_active_ble_scan_refused(self):
         self.t.put("components/akn_ble_transport/ble_transport.c",

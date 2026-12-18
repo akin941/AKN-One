@@ -43,8 +43,10 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > `WiFi: Beacon/Probe` RSN-look/hidden/UTF8/probe-mix modes) are also delivered as
 > host-verified cores/UI. The V1.1 WPS PIN core (AKN-0027, ADR-0075: pure WSC IE/TLV codec,
 > PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
-> host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
-> port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
+> host-verified; AKN-0028 (ADR-0081) adds the host-verified pure on-air engine
+> (crypto/DH/frames/state machine) + unassociated `WIFI_MODE_STA` ESP-IDF port as
+> **bench-only code with no UI/boot path yet** — the `WiFi: WPS PIN` app, emulator scenario
+> and HIL-38 are PLANNED AKN-0034 (HIL-gated; owned/authorised AP only).
 > **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
 > ADR-0078; AKN-0032, ADR-0079):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
 > radio); the pure node protocol (v2 adds BLE messages, old Wi-Fi frames stay v1-compatible),
@@ -313,7 +315,7 @@ scope.
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
 | [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
 | [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
-| [docs/wps-format.md](docs/wps-format.md) | WPS/WSC PIN core format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy; pure core only, no crypto/on-air (AKN-0027, ADR-0075; on-air AKN-0028 PLANNED) |
+| [docs/wps-format.md](docs/wps-format.md) | WPS/WSC format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy (AKN-0027, ADR-0075); on-air engine (SHA-256/HMAC/AES, group-5 DH, 802.11/EAPOL-WSC frames, bounded state machine) + ESP-IDF port, host-verified bench-only (AKN-0028, ADR-0081; UI/HIL AKN-0034) |
 
 ## Safety and scope
 

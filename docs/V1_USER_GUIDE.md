@@ -101,9 +101,9 @@ These apply across features and are stated on the relevant screens:
   nested/hardnested key recovery also runs offline on a PC (`Nested/hardnested: PC only`).
 - **No user-facing WPS attack in V1/V1.1 AKN-0024/AKN-0027.** The survey only reports
   advertised WPS presence/state as an observation. AKN-0027 (ADR-0075; `docs/wps-format.md`)
-  delivers only the pure host-verified WSC/PIN/lockout core (no crypto, no radio, no UI); the
-  on-air WPS PIN port is PLANNED AKN-0028 (ADR-0074) and has no app or on-air path in this
-  release.
+  delivers the pure host-verified WSC/PIN/lockout core; AKN-0028 (ADR-0081) adds the
+  host-verified on-air engine + port as bench-only code with no UI or boot path; the
+  `WiFi: WPS PIN` app is PLANNED AKN-0034, so this release has no WPS attack screen.
 - **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
   need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071) and
   `Net: DNS/DHCP` (AKN-0023, ADR-0072; `docs/net-attack-format.md`) with lab warnings, explicit

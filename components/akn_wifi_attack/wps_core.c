@@ -391,6 +391,26 @@ const char *wps_attr_name(uint16_t id)
             return "Serial Number";
         case WPS_ATTR_WPS_STATE:
             return "WPS State";
+        case WPS_ATTR_E_HASH1:
+            return "E-Hash1";
+        case WPS_ATTR_E_HASH2:
+            return "E-Hash2";
+        case WPS_ATTR_E_SNONCE1:
+            return "E-SNonce1";
+        case WPS_ATTR_E_SNONCE2:
+            return "E-SNonce2";
+        case WPS_ATTR_R_HASH1:
+            return "R-Hash1";
+        case WPS_ATTR_R_HASH2:
+            return "R-Hash2";
+        case WPS_ATTR_R_SNONCE1:
+            return "R-SNonce1";
+        case WPS_ATTR_R_SNONCE2:
+            return "R-SNonce2";
+        case WPS_ATTR_AUTHENTICATOR:
+            return "Authenticator";
+        case WPS_ATTR_KEY_WRAP_AUTH:
+            return "Key Wrap Authenticator";
         default:
             return "unknown";
     }
@@ -450,18 +470,34 @@ bool wps_msg_valid(const uint8_t *payload, const wps_msg_t *msg)
                    attr_blob_ok(payload, &msg->attrs, WPS_ATTR_PUBLIC_KEY, WPS_PUBKEY_LEN) &&
                    attr_blob_ok(payload, &msg->attrs, WPS_ATTR_ENCRYPTED_SETTINGS, 0xFFFFu);
         case WPS_MSG_M3:
+            /* Enrollee -> Registrar: Registrar Nonce + E-Hash1/2. */
+            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_REGISTRAR_NONCE,
+                                  WPS_NONCE_LEN) &&
+                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_E_HASH1, 32u) &&
+                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_E_HASH2, 32u);
         case WPS_MSG_M4:
+            /* Registrar -> Enrollee: Enrollee Nonce + R-Hash1/2 + Encrypted Settings. */
+            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_ENROLLEE_NONCE,
+                                  WPS_NONCE_LEN) &&
+                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_R_HASH1, 32u) &&
+                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_R_HASH2, 32u) &&
+                   attr_blob_ok(payload, &msg->attrs, WPS_ATTR_ENCRYPTED_SETTINGS, 0xFFFFu);
         case WPS_MSG_M5:
-        case WPS_MSG_M6:
         case WPS_MSG_M7:
-            /* Exact M3..M7 attribute sets are marked verify in wps-format.md;
-             * the core enforces the nonce pair and Encrypted Settings. */
-            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_ENROLLEE_NONCE, WPS_NONCE_LEN) &&
-                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_REGISTRAR_NONCE, WPS_NONCE_LEN) &&
+            /* Enrollee -> Registrar: Registrar Nonce + Encrypted Settings. */
+            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_REGISTRAR_NONCE,
+                                  WPS_NONCE_LEN) &&
+                   attr_blob_ok(payload, &msg->attrs, WPS_ATTR_ENCRYPTED_SETTINGS, 0xFFFFu);
+        case WPS_MSG_M6:
+            /* Registrar -> Enrollee: Enrollee Nonce + Encrypted Settings. */
+            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_ENROLLEE_NONCE,
+                                  WPS_NONCE_LEN) &&
                    attr_blob_ok(payload, &msg->attrs, WPS_ATTR_ENCRYPTED_SETTINGS, 0xFFFFu);
         case WPS_MSG_M8:
-            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_ENROLLEE_NONCE, WPS_NONCE_LEN) &&
-                   attr_fixed_len(payload, &msg->attrs, WPS_ATTR_REGISTRAR_NONCE, WPS_NONCE_LEN);
+            /* Registrar -> Enrollee: Enrollee Nonce + Encrypted Settings (Credential inside). */
+            return attr_fixed_len(payload, &msg->attrs, WPS_ATTR_ENROLLEE_NONCE,
+                                  WPS_NONCE_LEN) &&
+                   attr_blob_ok(payload, &msg->attrs, WPS_ATTR_ENCRYPTED_SETTINGS, 0xFFFFu);
         case WPS_MSG_ACK:
         case WPS_MSG_NACK:
         case WPS_MSG_MSG:

@@ -91,15 +91,19 @@ shown on the device screen and written to the operator's own storage; console lo
 - V1.1 WPS PIN core (AKN-0027, ADR-0075): pure host-only WSC vendor IE/TLV codec, M1–M8
   classification/validation, M1/M2 skeleton builders, PIN checksum and split-PIN
   lockout/backoff scanner; **no crypto** (no DH/AES/HMAC/Pixie Dust), **no EAPOL-Key
-  framing**, **no radio/on-air code and no UI** are shipped by AKN-0027. The on-air port
-  (auth/assoc + EAPOL-WSC exchange) is PLANNED AKN-0028. When delivered it must target only
-  an explicitly authorised/owned AP, require explicit confirmation naming target/bounds, be
-  bounded and immediately stoppable, honour the core's backoff/lockout policy (default 3
-  failures, 30 s × lockout, max 3 lockouts, AP lockout latch) and emit no PIN/key material
-  (nonces, public keys, Encrypted Settings) to logs. Pixie Dust offline crypto and persistence
-  of cracked PINs stay out of scope.
-- WPS PIN brute force is **not** part of V1/V1.1 AKN-0024 and has no on-air path until
-  AKN-0028; the survey only observes advertised WPS presence/state (ADR-0074).
+  framing**, **no radio/on-air code and no UI** are shipped by AKN-0027. AKN-0028 (ADR-0081)
+  delivers the on-air **engine + ESP-IDF port only** (`wps_crypto`, `wps_dh`, `wps_air_core`,
+  `wps_air_sm`, `port/wps_air_port.c`; host-verified, bench-only, no UI yet): unassociated
+  `WIFI_MODE_STA`, auth/assoc + EAPOL-WSC M1–M8 exchange, ≤5 s per PIN attempt, 3 TX retries
+  per step, ≥100 ms raw-TX spacing, immediate stop closing the radio, and backoff/lockout
+  policy (default 3 failures, 30 s × lockout, max 3 lockouts, AP lockout latch). It targets
+  only an explicitly authorised/owned AP; **UI confirmation naming target/bounds, result
+  screens and the emulator scenario are AKN-0034**, and no app or boot path starts WPS.
+  No PIN/key material (PIN, PSK, nonces, public keys, Encrypted Settings, session keys) is
+  logged. Pixie Dust offline crypto and persistence of cracked PINs stay out of scope.
+- WPS PIN brute force is **not** part of V1/V1.1 AKN-0024; the operator-facing on-air path
+  arrives with the AKN-0034 UI over the AKN-0028 engine/port. Until then no app calls it;
+  the survey only observes advertised WPS presence/state (ADR-0074/0081).
 - Channel congestion via 802.11 frame flood only (not true RF jamming; see §3.5)
 WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a PC. No 5 GHz.
 
@@ -281,9 +285,11 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
 - **No WPS on-air attack in V1/V1.1 AKN-0024/AKN-0027:** the survey only observes advertised
   WPS presence/state (and RSN/WPA cipher/AKM/PMF/open/WEP as observations). AKN-0027
   (ADR-0075) delivers only the pure host-tested WSC codec, PIN checksum and split-PIN
-  lockout/backoff scanner (no crypto, no radio, no UI); on-air PIN brute force is PLANNED
-  AKN-0028 (ADR-0074) with owned-AP-only, confirmation, bounded/stop and backoff/lockout
-  requirements; Pixie Dust is out of scope.
+  lockout/backoff scanner (no crypto, no radio, no UI). AKN-0028 (ADR-0081) adds the
+  on-air engine + port (crypto/DH/frames/state machine/unassociated `WIFI_MODE_STA` port)
+  host-verified and bench-only; operator confirmation/UI is AKN-0034. Owned/authorized AP
+  only, bounded/stop, backoff/lockout and no PIN/key logs are enforced by the engine/port
+  and must be surfaced by the AKN-0034 UI; Pixie Dust is out of scope.
 - **No raw-L2 network attacks in V1:** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
   require raw 802.11 L2 and are V1.1; the Network Toolkit is bounded STA-only diagnostics
   (ping sweep, ARP table snapshot, TCP port scan, DNS A/AAAA/PTR, HTTP GET/HEAD, TLS inspection
@@ -336,9 +342,9 @@ No IMSI catching / Stingray, SMS interception, cellular jamming, satellite inter
 No MFRC522 card emulation or UID spoofing, no 5 GHz Wi-Fi, no BLE in-connection sniffing/
 eavesdropping, no BLE connection flood against non-owned/multiple targets (V1.1 tool is one
 explicit owned device, bounded as in §3.3), no true continuous 2.4 GHz RF jamming in V1
-(802.11 frame flood / channel congestion only, labelled as such), no on-air WPS PIN brute
-force in AKN-0027 (pure host-only codec/checksum/scanner core as in §3.1; the on-air port is
-PLANNED AKN-0028 and no radio path exists yet), no on-device WPA cracking or MIFARE
+(802.11 frame flood / channel congestion only, labelled as such), no WPS UI/app or boot-time
+on-air path in AKN-0028 (engine + port host-verified only, as in §3.1; the operator UI is
+AKN-0034), no on-device WPA cracking or MIFARE
 nested/hardnested recovery (PC only), no rogue
 DHCP server, no DNSSEC bypass, and no IPv6 NDP; ARP spoofing and DNS/DHCP attacks are bounded
 as in §3.2/§4.2,
@@ -396,7 +402,8 @@ privacy laws when capturing traffic or card data.
 BLE connection flood and probe/beacon variants (AKN-0024, delivered in `BLE: Scanner/Spam`
 and `WiFi: Beacon/Probe`; ADR-0073). WPS PIN brute force was split out of AKN-0024
 (ADR-0074): AKN-0027 delivers the pure host-verified PIN/WSC core with no crypto, radio or
-UI (ADR-0075; `docs/wps-format.md`), and the on-air port remains PLANNED AKN-0028.
+UI (ADR-0075; `docs/wps-format.md`); AKN-0028 (ADR-0081) adds the host-verified on-air
+engine + ESP-IDF port as bench-only code with no UI yet (AKN-0034).
 **V2 — Second Radio with Existing Hardware:** starts without purchases (ADR-0076,
 [V2_PLAN.md](V2_PLAN.md)): the two owned ESP32-C3 Super Mini boards carry the separate ESP-NOW
 helper-node firmware (`node/`, AKN-0029) — bounded active scan (≤32 APs), bounded deauth

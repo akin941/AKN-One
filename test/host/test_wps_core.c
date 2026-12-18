@@ -376,31 +376,82 @@ static void test_message_classification(void)
     TEST_ASSERT_EQUAL_STRING("WPS State", wps_attr_name(WPS_ATTR_WPS_STATE));
     TEST_ASSERT_EQUAL_STRING("unknown", wps_attr_name(0x1FFFu));
 
-    uint8_t buf[64];
+    uint8_t buf[256];
     wps_msg_t msg;
-    /* M3..M7 require the nonce pair and Encrypted Settings. */
-    static const uint8_t m_types[] = {0x04u, 0x05u, 0x06u, 0x07u};
-    static const wps_msg_kind_t m_kinds[] = {WPS_MSG_M3, WPS_MSG_M4, WPS_MSG_M5, WPS_MSG_M6};
+    /* Protocol-correct on-air attribute sets (AKN-0028 confirmed against the
+     * WSC reference): M3 has Registrar Nonce + E-Hash1/2; M4 has Enrollee
+     * Nonce + R-Hash1/2 + Encrypted Settings; M5/M7 have Registrar Nonce +
+     * Encrypted Settings; M6/M8 have Enrollee Nonce + Encrypted Settings. */
+    static const uint8_t m_types[] = {0x04u, 0x05u, 0x06u, 0x07u, 0x08u, 0x09u};
+    static const wps_msg_kind_t m_kinds[] = {WPS_MSG_M3, WPS_MSG_M4, WPS_MSG_M5,
+                                             WPS_MSG_M6, WPS_MSG_M7, WPS_MSG_M8};
+    uint8_t n16[WPS_NONCE_LEN];
+    uint8_t n32[32];
+    fill_pattern(n16, sizeof n16, 0x05u);
+    fill_pattern(n32, sizeof n32, 0x60u);
+    uint8_t blob[32];
+    fill_pattern(blob, sizeof blob, 0x90u);
     for (size_t i = 0u; i < sizeof m_types; i++) {
-        size_t n = make_msg(WPS_VERSION_1_0, m_types[i], true, true, buf, sizeof buf);
-        TEST_ASSERT_GREATER_THAN_UINT(0u, n);
-        TEST_ASSERT_EQUAL(AKN_OK, wps_msg_parse(buf, n, &msg));
+        wps_builder_t b;
+        TEST_ASSERT_TRUE(wps_builder_init(&b, buf, sizeof buf));
+        TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put_u8(&b, WPS_ATTR_VERSION, WPS_VERSION_1_0));
+        TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put_u8(&b, WPS_ATTR_MSG_TYPE, m_types[i]));
+        switch (m_types[i]) {
+            case 0x04u: /* M3 */
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_REGISTRAR_NONCE, n16,
+                                                      sizeof n16));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_E_HASH1, n32, sizeof n32));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_E_HASH2, n32, sizeof n32));
+                break;
+            case 0x05u: /* M4 */
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_ENROLLEE_NONCE, n16,
+                                                      sizeof n16));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_R_HASH1, n32, sizeof n32));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_R_HASH2, n32, sizeof n32));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_ENCRYPTED_SETTINGS, blob,
+                                                      sizeof blob));
+                break;
+            case 0x06u: /* M5 */
+            case 0x08u: /* M7 */
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_REGISTRAR_NONCE, n16,
+                                                      sizeof n16));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_ENCRYPTED_SETTINGS, blob,
+                                                      sizeof blob));
+                break;
+            case 0x07u: /* M6 */
+            case 0x09u: /* M8 */
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_ENROLLEE_NONCE, n16,
+                                                      sizeof n16));
+                TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b, WPS_ATTR_ENCRYPTED_SETTINGS, blob,
+                                                      sizeof blob));
+                break;
+            default:
+                TEST_FAIL_MESSAGE("unexpected type");
+                break;
+        }
+        TEST_ASSERT_EQUAL(AKN_OK, wps_msg_parse(buf, b.len, &msg));
         TEST_ASSERT_EQUAL_INT(m_kinds[i], msg.kind);
         TEST_ASSERT_EQUAL_UINT8(m_types[i], msg.msg_type);
         TEST_ASSERT_TRUE(wps_msg_valid(buf, &msg));
-        const uint8_t *view = NULL;
-        size_t view_len = 0u;
-        TEST_ASSERT_EQUAL(AKN_OK, wps_msg_get_encrypted_settings(buf, &msg, &view,
-                                                                 &view_len));
-        TEST_ASSERT_EQUAL_UINT(4u, view_len);
+        if (m_types[i] != 0x04u) {
+            const uint8_t *view = NULL;
+            size_t view_len = 0u;
+            TEST_ASSERT_EQUAL(AKN_OK, wps_msg_get_encrypted_settings(buf, &msg, &view,
+                                                                     &view_len));
+            TEST_ASSERT_EQUAL_UINT(sizeof blob, view_len);
+        }
     }
-    size_t n = make_msg(WPS_VERSION_2_0, 0x08u, true, true, buf, sizeof buf);
-    TEST_ASSERT_EQUAL(AKN_OK, wps_msg_parse(buf, n, &msg));
+    wps_builder_t b2;
+    TEST_ASSERT_TRUE(wps_builder_init(&b2, buf, sizeof buf));
+    TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put_u8(&b2, WPS_ATTR_VERSION, WPS_VERSION_2_0));
+    TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put_u8(&b2, WPS_ATTR_MSG_TYPE, 0x08u));
+    TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b2, WPS_ATTR_REGISTRAR_NONCE, n16, sizeof n16));
+    TEST_ASSERT_EQUAL(AKN_OK, wps_tlv_put(&b2, WPS_ATTR_ENCRYPTED_SETTINGS, blob,
+                                          sizeof blob));
+    TEST_ASSERT_EQUAL(AKN_OK, wps_msg_parse(buf, b2.len, &msg));
     TEST_ASSERT_EQUAL_INT(WPS_MSG_M7, msg.kind);
     TEST_ASSERT_EQUAL_HEX8(WPS_VERSION_2_0, msg.version);
-    n = make_msg(WPS_VERSION_1_0, 0x09u, true, false, buf, sizeof buf);
-    TEST_ASSERT_EQUAL(AKN_OK, wps_msg_parse(buf, n, &msg));
-    TEST_ASSERT_EQUAL_INT(WPS_MSG_M8, msg.kind);
+    size_t n = make_msg(WPS_VERSION_1_0, 0x09u, true, false, buf, sizeof buf);
     static const uint8_t simple_types[] = {0x0Au, 0x0Bu, 0x0Cu, 0x0Du};
     for (size_t i = 0u; i < sizeof simple_types; i++) {
         n = make_msg(WPS_VERSION_1_0, simple_types[i], false, false, buf, sizeof buf);
