@@ -2071,3 +2071,62 @@ target_link_libraries(run_ui_wps_tests PRIVATE unity)
 add_test(NAME akn_ui_wps_tests COMMAND run_ui_wps_tests)
 akn_narrow_ui_test(ui_narrow_wps run_ui_wps_tests)
 
+# AKN-0037 (ADR-0085): pure Web UI HTTP core (parser/route/auth/CSRF/lockout/
+# response/pages) and the bounded connection loop over an in-memory fake net.
+add_executable(run_web_http_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_web_http_core.c
+    ${AKN_COMPONENTS}/akn_webui/web_http_core.c
+)
+target_include_directories(run_web_http_core_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_web_http_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_web_http_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_web_http_core_tests PRIVATE unity)
+add_test(NAME akn_web_http_core_tests COMMAND run_web_http_core_tests)
+
+add_executable(run_web_server_core_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_web_server_core.c
+    ${AKN_COMPONENTS}/akn_webui/web_http_core.c
+    ${AKN_COMPONENTS}/akn_webui/web_server_core.c
+)
+target_include_directories(run_web_server_core_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_webui/include ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_web_server_core_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_web_server_core_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_web_server_core_tests PRIVATE unity)
+add_test(NAME akn_web_server_core_tests COMMAND run_web_server_core_tests)
+
+# The real Web: UI app on the host UI test port (AKN-0037, ADR-0085):
+# warning, running screen (SSID/password/address/clients/last request), tick
+# refresh, BACK stop, open failure safe message, exit and no password in logs.
+add_executable(run_ui_webui_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_webui/app_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_webui_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_webui/include
+    ${AKN_COMPONENTS}/akn_wifi/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_webui)
+target_compile_options(run_ui_webui_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_webui_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_webui_tests PRIVATE unity)
+add_test(NAME akn_ui_webui_tests COMMAND run_ui_webui_tests)
+add_executable(run_ui_narrow_webui_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_narrow_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_webui/app_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_webui.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_narrow.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_narrow_webui_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_webui/include
+    ${AKN_COMPONENTS}/akn_wifi/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_webui)
+target_compile_options(run_ui_narrow_webui_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_narrow_webui_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_narrow_webui_tests PRIVATE unity)
+add_test(NAME akn_ui_narrow_webui_tests COMMAND run_ui_narrow_webui_tests)
+

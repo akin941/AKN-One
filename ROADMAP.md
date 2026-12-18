@@ -120,10 +120,13 @@ reuse would make AKN ONE AGPL; Marauder is MIT and could be reused with attribut
 feature is ever ported). Items are split by whether they need hardware.
 
 **Software only (no purchase; candidate tasks after AKN-0036):**
-- **Web UI** (first candidate — AKN-0037): on-device HTTP server with a small dashboard on
-  the 240×240 device's own softAP (or STA join), auth token, status/diagnostics, capture
-  file download, bounded scan/status actions; single-radio rule stated in the UI (Web UI owns
-  the Wi-Fi radio while open; use the C3 node for TX work).
+- **Web UI** — **core applied in AKN-0037 (ADR-0085):** pure HTTP/1.1 core + lwIP TCP port +
+  WPA2-PSK softAP (`AKN-ONE`, 192.168.4.1:80, NVS 8-char passphrase shown on screen), single
+  password login with CSRF and 5-fail/60 s lockout, security headers, minimal status dashboard
+  (`Web: UI` app, Network 5th, 34 apps total); single-radio rule stated in the UI (Web UI owns
+  the Wi-Fi radio while open; use the C3 node for TX work). **Next — AKN-0038 (PLANNED):**
+  pages/actions, survey trigger, capture/log file listing and download, node status, live
+  updates.
 - **Serial CLI** over USB-Serial/JTAG (Marauder-style command list: scan, sniff, list, select,
   save/load, info, help) + text protocol for scripting/automation; complements the screen UI.
 - **PCAP capture** (small, bounded) stored in SPIFFS/USB-MSC export; beacon/deauth sniffer

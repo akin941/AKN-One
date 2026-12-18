@@ -141,7 +141,7 @@ expect = [
     'menu: sel=2 "Infrared (1)"',
     "app: start ir",
     "app: stop ir",
-    'menu: sel=3 "Network (4)"',
+    'menu: sel=3 "Network (5)"',
     "app: start nettool",
     "app: stop nettool",
     'menu: sel=4 "System (8)"',

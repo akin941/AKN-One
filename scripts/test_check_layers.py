@@ -29,6 +29,15 @@ class CheckLayers(unittest.TestCase):
         self.assertIsNotNone(deps)
         self.assertEqual(cl.check_component("akn_net_toolkit", deps), [])
 
+    def test_webui_is_classified_l3(self):
+        self.assertEqual(cl.layer_of("akn_webui"), 3)
+        deps = ["akn_board", "akn_log", "esp_wifi", "lwip", "freertos", "nvs_flash"]
+        self.assertEqual(cl.check_component("akn_webui", deps), [])
+        cmake = ROOT / "components" / "akn_webui" / "CMakeLists.txt"
+        deps = cl.parse_requires(cmake.read_text())
+        self.assertIsNotNone(deps)
+        self.assertEqual(cl.check_component("akn_webui", deps), [])
+
     def test_new_component_must_be_classified(self):
         self.assertIsNone(cl.layer_of("akn_unknown_future"))
         errors = cl.check_component("akn_unknown_future", [])

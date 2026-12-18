@@ -14,10 +14,11 @@ end_ms = 12000
 presses = [
     { key = "DOWN", at_ms = 500, hold_ms = 60 },
     { key = "DOWN", at_ms = 600, hold_ms = 60 },
-    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (4)
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (5)
     { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
-    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
-    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },  # Net: Toolkit -> Net: ARP Spoof
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Web: UI
     { key = "DOWN", at_ms = 1200, hold_ms = 60 }, # -> Node: Link
     { key = "OK", at_ms = 1300, hold_ms = 60 },   # launch
     { key = "OK", at_ms = 1500, hold_ms = 60 },   # warning -> open link
@@ -44,8 +45,8 @@ presses = [
     { key = "BACK", at_ms = 9900, hold_ms = 60 },  # leave the app
 ]
 expect = [
-    'menu: sel=3 "Network (4)"',
-    'menu: sel=3 "Node: Link"',
+    'menu: sel=3 "Network (5)"',
+    'menu: sel=4 "Node: Link"',
     "node: start",
     "app: start node",
     "emu-node: open ch=1",

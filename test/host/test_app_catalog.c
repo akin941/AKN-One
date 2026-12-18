@@ -126,6 +126,24 @@ void test_priority_order_inside_wifi_and_system_and_tools(void)
     TEST_ASSERT_EQUAL_PTR(&gpio, out[5]);
 }
 
+/* AKN-0037: Network priority is nettool, arpspoof, dnsdhcp, webui, node. */
+void test_network_priority_places_webui_before_node(void)
+{
+    static const akn_app_t node = APP("node", "Node: Link", "Network");
+    static const akn_app_t webui = APP("webui", "Web: UI", "Network");
+    static const akn_app_t dns = APP("dnsdhcp", "Net: DNS/DHCP", "Network");
+    static const akn_app_t arp = APP("arpspoof", "Net: ARP Spoof", "Network");
+    static const akn_app_t tool = APP("nettool", "Net: Toolkit", "Network");
+    const akn_app_t *const reg[] = {&node, &webui, &dns, &arp, &tool};
+    const akn_app_t *out[5];
+    TEST_ASSERT_EQUAL_size_t(5, app_catalog_sort(reg, 5, out, 5));
+    TEST_ASSERT_EQUAL_PTR(&tool, out[0]);
+    TEST_ASSERT_EQUAL_PTR(&arp, out[1]);
+    TEST_ASSERT_EQUAL_PTR(&dns, out[2]);
+    TEST_ASSERT_EQUAL_PTR(&webui, out[3]);
+    TEST_ASSERT_EQUAL_PTR(&node, out[4]);
+}
+
 /* AKN-0026: unknown ids follow the priority table, alphabetically by title. */
 void test_unknown_ids_follow_known_ones_alphabetically(void)
 {
@@ -322,6 +340,7 @@ int main(void)
     RUN_TEST(test_fixed_category_order_titles_sort_within);
     RUN_TEST(test_all_v1_categories_have_a_fixed_order);
     RUN_TEST(test_priority_order_inside_wifi_and_system_and_tools);
+    RUN_TEST(test_network_priority_places_webui_before_node);
     RUN_TEST(test_unknown_ids_follow_known_ones_alphabetically);
     RUN_TEST(test_developer_is_alphabetical);
     RUN_TEST(test_equal_keys_keep_registry_order);

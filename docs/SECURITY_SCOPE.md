@@ -179,6 +179,25 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   `port/net_attack_port.c` is the only radio caller; HIL-34/35 verify the victim DNS answer
   and pool/recovery behavior.
 
+- Web UI (AKN-0037, ADR-0085): a **local lab interface only** — the S3's own
+  WPA2-PSK softAP (`AKN-ONE`, 8-character unambiguous passphrase generated on first open,
+  stored in NVS, shown unmasked on the device screen, never logged) on `192.168.4.1/24` with
+  TCP/80 HTTP/1.1. No HTTPS/TLS, no STA join, no WAN exposure, no cloud or telemetry. The
+  same passphrase is the single web login password (no default or hard-coded credential).
+  Fixed routes only: `GET /` (dashboard after login), `GET /login`, `POST /login`; request
+  bounds 8 KB total, 16 headers, 1 KB body with 400/413/431 responses. Session cookie
+  `aknweb` is `HttpOnly; SameSite=Strict`; every POST requires a cookie-bound CSRF token
+  (403 on mismatch); 5 consecutive wrong passwords lock login for 60 s (`429` +
+  `Retry-After`). Every response carries `Cache-Control: no-store`, `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none';
+  style-src 'unsafe-inline'`. Pages are English and state `authorised lab only — local
+  network`; passwords, cookies, tokens and request bodies are never logged. Nothing starts
+  at boot; the app opens the AP only after the operator accepts the lab warning and BACK/app
+  exit closes the server, sockets and softAP. Single radio: while open the Web UI owns the S3
+  Wi-Fi radio (evil twin, deauth/beacon/PMKID/WPS, raw-L2 and STA ports cannot run
+  concurrently; BLE is unaffected); use the C3 node for TX work. Future pages/actions
+  (AKN-0038) must keep the same auth/CSRF, bounds, headers and local-only scope.
+
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
 - BLE scanner, advertisement inspection and RSSI proximity
 - BLE advertising spam, UUID/device-name spoofing, iBeacon/Eddystone broadcast
@@ -285,7 +304,8 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
 
 - **Single radio, 2.4 GHz only:** one ESP32-S3 radio is shared by Wi-Fi and BLE; Wi-Fi monitor/
   promiscuous, AP and STA roles are mutually exclusive and BLE scan cannot run while advertising
-  TX is active. The UI states the relevant limit on each tool (`single radio: STA only`,
+  TX is active. The Web UI softAP follows the same rule (`Web UI owns the Wi-Fi radio while
+  open`): no other Wi-Fi app/port runs concurrently; BLE is unaffected. The UI states the relevant limit on each tool (`single radio: STA only`,
   `single radio: no AP mode`, `single radio: AP only`, `TX while scanning is not possible`).
   There is no 5 GHz support. The V2 ESP32-C3 helper node likewise has **one 2.4 GHz radio**
   shared by Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster): Wi-Fi commands

@@ -42,7 +42,7 @@ presses = [
 expect = [
     'menu: sel=1 "Bluetooth (1)"',
     'menu: sel=2 "Infrared (1)"',
-    'menu: sel=3 "Network (4)"',
+    'menu: sel=3 "Network (5)"',
     "app: start nettool",
     "nettool: connected",
     "nettool: http start method=GET",

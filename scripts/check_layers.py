@@ -95,6 +95,9 @@ LAYERS = {
     # discovery and command state machines) + the L3 ESP-NOW port (only esp_now_*
     # caller in the main firmware, unassociated WIFI_MODE_STA, AKN-0030, ADR-0077).
     "akn_node_link": 3,
+    # L2 pure HTTP/1.1 core + bounded connection loop and the L3 WPA2-PSK softAP
+    # + lwIP TCP port for the Web UI (AKN-0037, ADR-0085).
+    "akn_webui": 3,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,

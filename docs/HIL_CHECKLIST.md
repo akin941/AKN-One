@@ -230,6 +230,17 @@ ESP-NOW sender speaking `docs/node-protocol.md`).
 
 ---
 
+## 10.2 Web UI (AKN-0037, ADR-0085)
+
+Own phone/laptop and the device's own softAP only, on the authorised lab bench. The Web UI
+serves plain HTTP over its WPA2-PSK AP; do not expose it to third-party networks.
+
+| ID | Check and steps | Expected result | Result | Notes |
+| --- | --- | --- | --- | --- |
+| HIL-40 | Flash the current S3 firmware; Launcher -> **Network** -> **Web: UI** (after Net: DNS/DHCP, before Node: Link). Accept the warning after reading `authorised lab only`, `Web UI owns the Wi-Fi radio while open` / `other Wi-Fi off`, `local network only`. On the running screen note the SSID `AKN-ONE`, the 8-character password in large unmasked text, and `http://192.168.4.1`; confirm `BACK stops`, `clients 0`, `last none`. On an owned phone/laptop join `AKN-ONE` with that WPA2-PSK password; open `http://192.168.4.1`: it redirects to `/login` showing `authorised lab only — local network` and one password field. Enter a wrong password 5 times: 1-4 show `Invalid password.` (401), the 5th locks login (429 / `Too many attempts. Try again later.`); retry during the lock and confirm refusal until 60 s pass. Enter the correct password: redirect to `/` dashboard with Firmware, Commit, Uptime, Free heap, Board and Node `—`; confirm no external scripts/assets; the device screen shows `clients 1` and last request status/age after a tick. Check the serial log: no password, cookie or CSRF token. Inspect `/` headers (browser devtools or curl from the same client) for `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`. Leave with BACK (server stops; phone loses `AKN-ONE`) and with app exit while running (port closes); reboot and confirm nothing starts at boot; reopen and confirm the same stored password is reused. Record the password only as `set/unchanged`, never in the notes. | Warning names lab-only + single-radio ownership; running screen shows SSID, unmasked 8-char password, `http://192.168.4.1`, clients and last request; phone/laptop associates with WPA2-PSK and receives the login page; wrong password x5 locks 60 s with 429/Retry-After and correct password works after expiry; dashboard shows firmware/commit/uptime/heap/board/node `—`; headers include no-store/nosniff/DENY/CSP; serial log has no password/cookie/token; BACK and app exit close AP/HTTP and release the radio; second open reuses the stored password; no boot-time AP. | [ ] Pass [ ] Fail [ ] Blocked | Phone/laptop OS/browser; password set/unchanged only; lock timing observation |
+
+---
+
 ## 11. Close-out and sign-off
 
 | Item | Status / note |

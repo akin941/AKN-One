@@ -26,7 +26,7 @@ static const char *const k_app_priority[] = {
     /* Bluetooth */ "ble",
     /* NFC/RFID */ "nfc", "lf",
     /* Infrared */ "ir",
-    /* Network */ "nettool", "arpspoof", "dnsdhcp", "node",
+    /* Network */ "nettool", "arpspoof", "dnsdhcp", "webui", "node",
     /* System */ "storage", "settings", "diagnostics", "modules", "hid", "fwupdate", "selftest",
     "about",
     /* Tools */ "crypto", "subghz", "uart", "i2c", "spi", "gpio",

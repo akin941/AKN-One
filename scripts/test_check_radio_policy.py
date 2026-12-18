@@ -57,6 +57,29 @@ WIFI_ATTACK_CORE_OK = """
 #include <stdint.h>
 size_t dot11_mgmt_build(void) { return 24u; }
 """
+WEBUI_OK = """
+static void webui(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_set_mode(WIFI_MODE_AP);
+    (void)esp_wifi_set_config(WIFI_IF_AP, &wc);
+    (void)esp_wifi_start();
+    (void)esp_wifi_ap_get_sta_list(&list);
+    (void)esp_netif_init();
+    (void)esp_netif_create_default_wifi_ap();
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    bind(s, &a, sizeof a);
+    listen(s, 4);
+    int c = accept(s, NULL, NULL);
+    recv(c, b, n, 0);
+    send(c, b, n, 0);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    (void)esp_wifi_stop();
+    (void)esp_wifi_deinit();
+    (void)esp_netif_destroy(nif);
+}
+"""
 NET_ATTACK_OK = """
 void f(void)
 {
@@ -123,6 +146,8 @@ class Tree:
         self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
         self.put("components/akn_net_attack/port/net_attack_port.c", NET_ATTACK_OK)
         self.put("components/akn_node_link/port/node_link_port.c", NODE_LINK_OK)
+        self.put("components/akn_webui/port/webui_port.c", WEBUI_OK)
+        self.put("components/akn_webui/web_http_core.c", "void core(void) {}\n")
 
     def put(self, rel, text):
         p = self.root / rel
@@ -463,6 +488,62 @@ class CheckRadioPolicy(unittest.TestCase):
     def test_missing_transport_reported(self):
         (self.t.root / "components/akn_ble_transport/ble_transport.c").unlink()
         self.assertTrue(any("ble_transport.c: missing" in f for f in self.t.findings()))
+
+    def test_webui_port_calls_allowed_and_mode_pinned(self):
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("components/akn_webui/port/webui_port.c",
+                   WEBUI_OK.replace("WIFI_MODE_AP", "WIFI_MODE_STA"))
+        found = self.t.findings()
+        self.assertTrue(any("webui_port.c: esp_wifi_set_mode must be WIFI_MODE_AP only" in f
+                            for f in found), found)
+        self.t.put("components/akn_webui/port/webui_port.c",
+                   WEBUI_OK.replace("WIFI_MODE_AP", "WIFI_MODE_NULL"))
+        self.assertTrue(any("webui_port.c" in f and "WIFI_MODE_AP only" in f
+                            for f in self.t.findings()))
+        (self.t.root / "components/akn_webui/port/webui_port.c").unlink()
+        self.assertTrue(any("components/akn_webui/port/webui_port.c: missing" in f
+                            for f in self.t.findings()))
+
+    def test_webui_calls_refused_outside_its_port(self):
+        self.t.put("apps/app_x/app.c",
+                   "void f(void) { (void)esp_netif_create_default_wifi_ap(); "
+                   "(void)esp_wifi_ap_get_sta_list(&l); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("esp_netif_create_default_wifi_ap" in f and
+                            "outside components/" in f for f in found), found)
+        self.assertTrue(any("esp_wifi_ap_get_sta_list" in f and
+                            "outside components/" in f for f in found), found)
+
+    def test_webui_pure_core_refuses_esp_lwip_nvs_and_socket_calls(self):
+        self.t.put("components/akn_webui/web_server_core.c",
+                   '#include "lwip/sockets.h"\n#include "nvs.h"\n'
+                   "void f(void) { int s = socket(AF_INET, SOCK_STREAM, 0); "
+                   "bind(s, &a, sizeof a); (void)esp_wifi_start(); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("pure webui core includes an ESP-IDF/lwIP/NVS header" in f
+                            for f in found), found)
+        self.assertTrue(any("pure webui core calls radio API 'esp_wifi_start'" in f
+                            for f in found), found)
+        self.assertTrue(any("pure webui core calls socket API 'socket'" in f
+                            for f in found), found)
+        # Member calls through the net-ops struct are not socket calls.
+        self.t.put("components/akn_webui/web_server_core.c", "void ok(void) {}\n")
+        self.t.put("components/akn_webui/web_http_core.c",
+                   "void f(void) { ops->accept(ops->ctx); ops->recv(ctx, fd, b, n); "
+                   "ops->send(ctx, fd, b, n); }\n")
+        self.assertEqual(self.t.findings(), [])
+
+    def test_socket_calls_refused_outside_allowed_ports(self):
+        self.t.put("apps/app_x/app.c",
+                   "void f(void) { int s = socket(AF_INET, SOCK_STREAM, 0); "
+                   "bind(s, &a, sizeof a); listen(s, 4); }\n")
+        found = self.t.findings()
+        self.assertTrue(any("socket call 'socket' outside the allowed network ports" in f
+                            for f in found), found)
+        self.assertTrue(any("socket call 'bind' outside the allowed network ports" in f
+                            for f in found), found)
+        self.assertTrue(any("socket call 'listen' outside the allowed network ports" in f
+                            for f in found), found)
 
     def test_main_exit_codes(self):
         self.assertEqual(crp.main(["--root", str(self.t.root)]), 0)

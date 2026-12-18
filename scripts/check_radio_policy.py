@@ -40,6 +40,15 @@ every transmit primitive in the tree. The policy is:
     `WIFI_MODE_STA` as an unassociated station interface (no connect). The
     component's pure core carries no ESP-IDF header and no radio call; every
     other component/app stays free of `esp_now_*`.
+  * The Web UI port (`components/akn_webui/port/webui_port.c`, AKN-0037, ADR-0085) is
+    the only place allowed to start that component's WPA2-PSK softAP: its shared Wi-Fi
+    start/config calls (`esp_wifi_init/deinit/set_storage/set_mode/start/stop/
+    set_config/ap_get_sta_list`, `esp_netif_init/create_default_wifi_ap/destroy`) are
+    allowlisted for that file alone and pinned to `WIFI_MODE_AP`. The component's pure
+    HTTP/server cores carry no ESP-IDF/lwIP/NVS header, no radio call and no socket call.
+    lwIP BSD socket calls (`socket/bind/listen/accept/recv/recvfrom/send/sendto/
+    setsockopt/getsockopt`) are allowed only in the net toolkit port, the evil-twin
+    AP port and the Web UI port; anywhere else they are findings.
   * The Network Toolkit station port (`components/akn_net_toolkit/port/`, AKN-0016,
     ADR-0065) is the only place allowed to call the station/connection primitives:
     `esp_wifi_connect`/`esp_wifi_disconnect`/`esp_wifi_scan_start`, the shared Wi-Fi start
@@ -79,6 +88,8 @@ NODE_LINK_PORT_FILE = NODE_LINK_PORT + "/node_link_port.c"
 ATTACK_STA_PORT = ATTACK_DIRS[0] + "/port/wifi_attack_port.c"
 ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
 WPS_AIR_PORT_FILE = ATTACK_DIRS[0] + "/port/wps_air_port.c"
+WEBUI_DIR = "components/akn_webui"
+WEBUI_PORT_FILE = WEBUI_DIR + "/port/webui_port.c"
 NET_ATTACK_PORT = "components/akn_net_attack/port"
 NET_ATTACK_PORT_FILE = NET_ATTACK_PORT + "/net_attack_port.c"
 
@@ -152,6 +163,23 @@ WPS_AIR_CALLS = {
     "esp_wifi_set_promiscuous_rx_cb": WPS_AIR_PORT_FILE,
     "esp_wifi_set_promiscuous_filter": WPS_AIR_PORT_FILE,
     "esp_wifi_80211_tx": WPS_AIR_PORT_FILE,
+}
+
+# Web UI softAP port (AKN-0037, ADR-0085): the shared Wi-Fi AP calls and the
+# AP netif calls, allowed only in components/akn_webui/port/webui_port.c and
+# pinned to WIFI_MODE_AP below. lwIP sockets are checked separately below.
+WEBUI_CALLS = {
+    "esp_wifi_init": WEBUI_PORT_FILE,
+    "esp_wifi_deinit": WEBUI_PORT_FILE,
+    "esp_wifi_set_storage": WEBUI_PORT_FILE,
+    "esp_wifi_set_mode": WEBUI_PORT_FILE,
+    "esp_wifi_start": WEBUI_PORT_FILE,
+    "esp_wifi_stop": WEBUI_PORT_FILE,
+    "esp_wifi_set_config": WEBUI_PORT_FILE,
+    "esp_wifi_ap_get_sta_list": WEBUI_PORT_FILE,
+    "esp_netif_init": WEBUI_PORT_FILE,
+    "esp_netif_create_default_wifi_ap": WEBUI_PORT_FILE,
+    "esp_netif_destroy": WEBUI_PORT_FILE,
 }
 
 # Raw-L2 ARP attack port (AKN-0022, ADR-0071): the same raw-802.11 TX and
@@ -270,6 +298,16 @@ TLS_CALL = re.compile(
     r"\b((?:mbedtls_(?:ssl|pk|x509|ctr_drbg|entropy)_[A-Za-z0-9_]+|psa_crypto_init))\s*\("
 )
 
+# lwIP BSD socket calls: only the three network ports may use them (AKN-0037).
+# Member calls (ops->accept(), cb->send()) are the pure cores' abstractions, not
+# the socket API; the global check looks for the server-socket primitives.
+SOCKET_CALL = re.compile(
+    r"(?<!->)(?<!\.)\b(socket|bind|listen|accept|recv|recvfrom|send|sendto|setsockopt|getsockopt)\s*\("
+)
+SOCKET_PRIMITIVE = re.compile(
+    r"(?<!->)(?<!\.)\b(socket|bind|listen|setsockopt|getsockopt|recvfrom|sendto)\s*\("
+)
+
 KEY_MATERIAL = re.compile(
     r"\b[A-Za-z0-9_]*(?:eapol|pmkid|wpa_psk|passphrase|password)[A-Za-z0-9_]*\b", re.IGNORECASE
 )
@@ -278,7 +316,7 @@ SEND_NAME = re.compile(r"\b(akn_(?:wifi|ble)_transport_[A-Za-z0-9_]*(?:tx|send|i
                        r"adv|beacon|write)[A-Za-z0-9_]*)\s*\(")
 
 COMMENT_OR_STRING = re.compile(
-    r"//[^\n]*|/\*.*?\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", re.DOTALL
+    r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.DOTALL
 )
 
 
@@ -314,6 +352,10 @@ def is_net_toolkit_core(rel):
 
 def is_node_link_core(rel):
     return in_dir(rel, NODE_LINK_DIR) and "/port/" not in rel
+
+
+def is_webui_core(rel):
+    return in_dir(rel, WEBUI_DIR) and "/port/" not in rel
 
 
 def check(root):
@@ -362,6 +404,16 @@ def check(root):
             for m in RADIO_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure node link core calls "
                                 f"radio API '{m.group(1)}' (calls belong in port/)")
+        if is_webui_core(rel):
+            for m in ESP_HEADER.finditer(raw):
+                findings.append(f"{rel}:{line_of(raw, m.start())}: pure webui core includes an "
+                                f"ESP-IDF/lwIP/NVS header")
+            for m in RADIO_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure webui core calls radio "
+                                f"API '{m.group(1)}' (calls belong in port/)")
+            for m in SOCKET_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure webui core calls socket "
+                                f"API '{m.group(1)}' (calls belong in port/)")
         if not in_dir(rel, NET_TOOLKIT_PORT):
             for m in TLS_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: TLS call '{m.group(1)}' "
@@ -378,9 +430,10 @@ def check(root):
             ok_net_attack = name in NET_ATTACK_CALLS and in_dir(rel, NET_ATTACK_CALLS[name])
             ok_node = name in NODE_LINK_CALLS and in_dir(rel, NODE_LINK_CALLS[name])
             ok_wps = name in WPS_AIR_CALLS and rel == WPS_AIR_CALLS[name]
+            ok_webui = name in WEBUI_CALLS and rel == WEBUI_CALLS[name]
             ok_gatt = (in_dir(rel, GATT_PORT) and
                        (name in GATT_CALLS or is_gatt_call(name)))
-            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_node or ok_wps or ok_gatt:
+            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_node or ok_wps or ok_webui or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
@@ -394,10 +447,20 @@ def check(root):
             elif name in NODE_LINK_CALLS:
                 findings.append(f"{where}: node link call '{name}' outside "
                                 f"{NODE_LINK_CALLS[name]}")
+            elif name in WEBUI_CALLS:
+                findings.append(f"{where}: webui call '{name}' outside {WEBUI_CALLS[name]}")
             elif name in GATT_CALLS or is_gatt_call(name):
                 findings.append(f"{where}: GATT client call '{name}' outside {GATT_PORT}")
             else:
                 findings.append(f"{where}: radio call '{name}' is not on the radio policy list")
+
+        socket_allowed = (rel == WEBUI_PORT_FILE or rel == ATTACK_AP_PORT or
+                          in_dir(rel, NET_TOOLKIT_PORT))
+        if not socket_allowed:
+            for m in SOCKET_PRIMITIVE.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: socket call '{m.group(1)}' "
+                                f"outside the allowed network ports ({WEBUI_PORT_FILE}, "
+                                f"{ATTACK_AP_PORT}, {NET_TOOLKIT_PORT})")
 
         if rel.startswith((WIFI_RX + "/include/", BLE_RX + "/include/")):
             for m in SEND_NAME.finditer(code):
@@ -442,7 +505,8 @@ def check(root):
     for rel, want in ((ATTACK_STA_PORT, "WIFI_MODE_STA"),
                       (ATTACK_AP_PORT, "WIFI_MODE_AP"),
                       (NET_ATTACK_PORT_FILE, "WIFI_MODE_STA"),
-                      (WPS_AIR_PORT_FILE, "WIFI_MODE_STA")):
+                      (WPS_AIR_PORT_FILE, "WIFI_MODE_STA"),
+                      (WEBUI_PORT_FILE, "WIFI_MODE_AP")):
         port = root / rel
         if not port.is_file():
             findings.append(f"{rel}: missing")
@@ -470,10 +534,11 @@ def main(argv=None):
           f"{len(STA_CALLS)} station calls in the net toolkit port only, "
           f"{len(NET_ATTACK_CALLS)} raw-L2 attack calls in the net attack port only, "
           f"{len(NODE_LINK_CALLS)} node link ESP-NOW/STA calls in the node link port only, "
+          f"{len(WEBUI_CALLS)} webui softAP/netif calls in the webui port only, "
           f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only; "
           f"modes: rx=WIFI_MODE_NULL, attack_tx=WIFI_MODE_STA, "
-          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA, net_attack=WIFI_MODE_STA, "
-          f"node_link=WIFI_MODE_STA).")
+          f"attack_ap=WIFI_MODE_AP, webui_ap=WIFI_MODE_AP, net=WIFI_MODE_STA, "
+          f"net_attack=WIFI_MODE_STA, node_link=WIFI_MODE_STA).")
     return 0
 
 

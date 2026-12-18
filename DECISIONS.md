@@ -6735,3 +6735,90 @@ emulator `v2-node-nfc-ir`, `v2-node-link`, `v2-node-pmkid` and `v2-node-link-ble
 production emulator 30/30. RC522 remains read-only (no card emulation); IR range/calibration
 and real tag/remote behavior are hardware-dependent and **HIL-39 NFC/IR steps are written but
 not run**. Exact results are in `docs/VALIDATION.md` §3.30 and `TASKS.md` AKN-0036.
+
+---
+
+## ADR-0085 — Web UI core: pure HTTP/1.1 core, bounded server loop, lwIP socket port, own WPA2-PSK softAP, session/CSRF/lockout auth and minimal dashboard
+
+**Status:** Accepted (AKN-0037).
+
+**Context.** ROADMAP's first software-only backlog item is an on-device Web UI on the
+device's own softAP (Bruce/Marauder lesson), while keeping AKN ONE's pure-core/thin-port
+layering, bounded request handling, explicit operator initiation, stop path and single-radio
+rule. AKN-0037 is the core only: login and a minimal status dashboard. Fixed pages/actions,
+file listing/download, node status and live updates are AKN-0038. The existing evil-twin
+port shows the softAP pattern (`WIFI_MODE_AP`, RAM storage, symmetric teardown, lazy open),
+but it uses `esp_http_server` and a captive DNS responder; the Web UI needs its own bounded
+HTTP core and socket loop, and the same radio cannot be shared with attack/STA ports.
+
+**Decision.**
+
+1. **Layering.** New L3 component `components/akn_webui`: pure, ESP-IDF/lwIP/socket-free
+   `web_http_core.c` (bounded parser, fixed route table, query/form decode, auth/session,
+   CSRF, lockout, response builder, HTML/JSON escaping, fixed English pages) and
+   `web_server_core.c` (4 client slots, 8 s per-connection deadline, request assembly over
+   an ops table, one shared response buffer). Target-only `port/webui_port.c` is the only
+   file that starts the Web UI softAP, configures the AP netif or calls lwIP BSD sockets.
+   Host tests cover the pure cores, the server loop over an in-memory bidirectional fake
+   network, and the app UI (wide + 240×240 narrow).
+2. **Limits.** Request ≤8192 bytes total, header block ≤8192 bytes, ≤16 headers, body
+   ≤1024 bytes, target ≤512 bytes; malformed → 400, oversized headers/too many headers →
+   431, oversized body/total → 413; `HTTP/1.1` only, `Transfer-Encoding` rejected, duplicate
+   conflicting `Content-Length` rejected; incomplete requests close at 8 s.
+3. **Auth.** SoftAP SSID `AKN-ONE`, channel 6, WPA2-PSK, max 4 stations, default ESP-IDF AP
+   netif 192.168.4.1/24 (its built-in DHCP server; no captive DNS). Passphrase: 8 chars
+   from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no I/O/0/1), generated on first open with
+   `esp_fill_random`, stored in NVS namespace `akn_webui` key `ap_pass` (RAM fallback when
+   NVS is unusable), shown unmasked on the device screen, never logged. The same passphrase
+   is the single web login password. `GET /login` issues an anonymous CSRF token in the
+   `_csrf` form field and `akncsrf` cookie; `POST /login` requires both (constant-time),
+   otherwise 403 without counting. Success generates a 128-bit hex `aknweb` session cookie
+   (`HttpOnly; SameSite=Strict`) and session CSRF, clears the anonymous token, and redirects
+   303 to `/`. Five consecutive wrong passwords lock login for 60 s (429 + `Retry-After`,
+   remaining seconds); expiry resets the counter. Password, cookie and token values are
+   never logged or echoed.
+4. **Responses and pages.** Every response has `Cache-Control: no-store`,
+   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+   `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` (inline CSS,
+   no JS, no external origins). Fixed routes: `GET /` (303 to `/login` or dashboard with
+   firmware, commit, uptime, free heap, board and node `—`), `GET /login`, `POST /login`;
+   404/405 (with `Allow`) pages. All pages are English with
+   `authorised lab only — local network`; dynamic status values are HTML-escaped.
+5. **Port and memory.** One server task (8192 B stack, core 0, 50 ms poll); 4 × 8 KB
+   request buffers and one 4 KB response buffer allocated at open, PSRAM preferred with
+   internal fallback, freed at close; accepted sockets non-blocking, send bounded by the 8 s
+   deadline. `akn_webui_close()` stops task/sockets, stops/deinits Wi-Fi, destroys the AP
+   netif and frees buffers; nothing starts at boot.
+6. **Radio ownership and policy.** The app calls `akn_wifi_stop()` before open; only one app
+   runs at a time and the Web UI softAP owns the S3 Wi-Fi radio while open (evil twin,
+   deauth/beacon/PMKID/WPS, raw-L2 and STA/Node ports cannot run concurrently; BLE is a
+   separate controller and unaffected). `scripts/check_radio_policy.py` adds `WEBUI_CALLS`
+   (Wi-Fi AP/netif calls) pinned to `webui_port.c` with `WIFI_MODE_AP`, a pure-core check
+   (no ESP/lwIP/NVS header, radio call or socket API) and a socket-primitive allowlist.
+   Also fixed the checker's comment/string stripper regex so C character literals
+   (`'\0'`) are blanked correctly.
+7. **Emulator.** esp-emu 1.5 exposes `user-net` (`--net=192.168.4.0/24`), but
+   `scripts/test_emu.py` does not pass or bridge host network access to the emulated
+   softAP/lwIP; AKN-0037 verifies with host tests (core, fake-network server loop, app UI,
+   narrow UI) plus production/kit/radio builds. An emulator scenario is deferred to
+   AKN-0038 if the harness exposes a host-net bridge.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Reuse `esp_http_server` (evil-twin port) | No control over the fixed pure-core limits/routes/security headers; task asks for a pure HTTP core plus a lwIP socket port with bounded concurrency/deadlines. |
+| A second, separate web password | Two secrets to manage/display; reusing the AP passphrase gives one screen-shown credential and no default password. |
+| CSRF token in JavaScript/localStorage | CSP forbids scripts by design; server-rendered hidden field + cookie works in every browser and stays host-testable. |
+| Store the passphrase as a typed `akn_settings` u8 | Settings are enumerated u8 values; a string NVS key in the component's own namespace avoids widening the settings contract. |
+| Open at boot or STA-join mode | No boot-time service (explicit initiation rule); STA join conflicts with the AP transport and is out of AKN-0037 scope (the Web UI owns the AP radio). |
+| HTTPS/TLS | No certificate provisioning/trust story on a local lab AP; WPA2-PSK protects the link, and the scope is an isolated lab network. |
+| Per-client FreeRTOS task | 4 × 8 KB request state and 4 stack tasks are unnecessary; a single polled slot loop bounds memory and enforces the 8 s deadline uniformly. |
+
+**Consequences.** 43 components and 34 apps; host suite 193/193 green (13 `web_http_core`,
+6 `web_server_core`, 5 `ui_webui`, 3 `ui_narrow_webui` plus updated catalog/launcher tests);
+`scripts/check.sh` 31/31 (434 script unit tests including new radio-policy/layer tests);
+production/kit/emu-radio builds 0 warnings; production emulator 30/30 PASS. HIL-40 is written
+and **not run**. AKN-0038 extends the same core with pages/actions/file download/live updates
+under the same auth/CSRF/limits/headers; `docs/webui.md` records architecture, routes, auth,
+emulator research and ecosystem notes.

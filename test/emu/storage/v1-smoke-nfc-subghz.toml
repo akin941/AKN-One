@@ -32,7 +32,7 @@ expect = [
     "app: start nfc",
     "app: stop nfc",
     'menu: sel=3 "Infrared (1)"',
-    'menu: sel=4 "Network (4)"',
+    'menu: sel=4 "Network (5)"',
     'menu: sel=5 "System (8)"',
     'menu: sel=6 "Tools (6)"',
     'menu: sel=1 "Sub-GHz"',

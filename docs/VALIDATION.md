@@ -1816,3 +1816,96 @@ written, not run. No new hardware purchased; spare owned RC522/IR parts only.**
   capture/replay 1–3 repeats, RC522 read-only, BUSY both directions and serial-log absence of
   UID/code remain to be checked on the bench. RC522 read-only/no emulation and IR range/
   calibration are documented honest limits, not claimed verified.
+
+---
+
+### 3.31 Web UI core — pure HTTP/1.1 core, bounded server loop, lwIP TCP port, softAP, login/CSRF/lockout and minimal dashboard (AKN-0037, ADR-0085)
+
+**Status: HOST_VERIFIED + UI/narrow UI + BUILD + production emulator 30/30 PASS; HIL-40
+written, not run (HIL_OPEN).**
+
+**What changed.**
+
+* **Pure HTTP core (`components/akn_webui/web_http_core.c/h`).** Bounded `HTTP/1.1`
+  request parser (request line + `GET`/`POST`/other, target ≤512, percent path decode,
+  query string, ≤16 headers, header block ≤8 KB, total ≤8 KB, body ≤1 KB, duplicate/
+  conflicting `Content-Length` and `Transfer-Encoding` rejected; malformed → 400, header
+  overflow/too many headers → 431, body/total overflow → 413, incomplete → wait until the
+  deadline). Fixed route table `GET /`, `GET /login`, `POST /login` with 404/405 (`Allow`).
+  Query and form decoding (`+` → space, `%XX`), cookie lookup, HTML and JSON escaping.
+  Auth: anonymous `akncsrf` cookie + hidden `_csrf` required on `POST /login` (403 without
+  counting), constant-time password/token compare, 128-bit hex `aknweb` session cookie
+  (`HttpOnly; SameSite=Strict`), 5 consecutive wrong passwords → 60 s lockout (`429` +
+  `Retry-After`, seconds remaining; lock expiry resets the counter). Response builder always
+  emits `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options:
+  DENY`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, plus
+  `Content-Type`/`Content-Length`/`Connection: close` and optional `Set-Cookie`/`Location`/
+  `Retry-After`/`Allow`. English login page, dashboard cards (Firmware, Commit, Uptime, Free
+  heap, Board, Node `—`), 404/405/error pages with `authorised lab only — local network`;
+  dynamic values HTML-escaped; password/cookie/token never echoed or logged.
+* **Pure server loop (`web_server_core.c/h`).** Net-ops table (accept/recv/send/close/
+  wait/now) with 4 client slots, 8 s per-connection deadline, 8 KB request buffer per slot,
+  shared response buffer, status provider; no socket/ESP-IDF call. Host-tested over an
+  in-memory bidirectional fake network (test writes request bytes, reads response bytes):
+  complete request, fragmented request across steps, 8 s timeout closing a partial request,
+  4-client cap with 5th pending until a slot frees, peer close/`close_all`, and an
+  end-to-end GET `/login` → CSRF cookie/form → bad-CSRF 403 → POST login → session cookie →
+  GET `/` dashboard with status cards and no password in the response.
+* **Port (`components/akn_webui/port/webui_port.c`).** The only Web UI file that starts
+  the softAP, configures the AP netif or calls lwIP BSD sockets. `akn_webui_open()`:
+  allocates 4 × 8 KB request buffers + 4 KB response buffer (PSRAM first, internal
+  fallback), loads or generates the 8-char unambiguous passphrase (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`)
+  in NVS namespace `akn_webui` key `ap_pass` (RAM fallback), starts `WIFI_MODE_AP`
+  WPA2-PSK softAP `AKN-ONE` ch 6 max 4 stations on the default AP netif (192.168.4.1/24
+  with ESP-IDF's default DHCP server; no DNS redirect), listens on TCP/80, runs one server
+  task (8192 B stack, core 0, 50 ms poll) with non-blocking accepts/recv and an 8 s send
+  deadline. Logs only `open ssid=… ap=…`, request count/status and `closed` — never the
+  password, cookies or tokens. `akn_webui_close()` stops the task, closes sockets, stops/
+  deinits Wi-Fi, destroys the AP netif and frees buffers; nothing starts at boot.
+* **App (`apps/app_webui`).** `id="webui"`, title `Web: UI`, Network 5th (priority
+  `nettool, arpspoof, dnsdhcp, webui, node`; 34 apps total), `caps_required = 0`. Warning
+  (`authorised lab only`, `Web UI owns the Wi-Fi radio while open`, `other Wi-Fi off`,
+  `local network only`); OK calls `akn_wifi_stop()` then opens the port; running screen
+  shows `AP up: AKN-ONE`, the password in large mono16 unmasked text, `http://192.168.4.1`,
+  `clients N`, `last <code> <age>s`/`last none`, `BACK stops`, footer `single radio: AP only`
+  / `local network only`; 500 ms tick refresh; BACK/OK stops server/tick and returns to the
+  warning screen; app exit closes everything; open failure shows safe `Web UI unavailable`
+  (`Wi-Fi radio not available`, `emulator/no radio: safe`, `BACK exits`). No password in
+  logs (asserted in UI tests).
+* **Radio policy / layers.** `scripts/check_radio_policy.py`: `WEBUI_CALLS` allowlist
+  (Wi-Fi AP + AP netif calls) pinned to `components/akn_webui/port/webui_port.c` with
+  `WIFI_MODE_AP`; pure-core check rejects ESP/lwIP/NVS headers, radio calls and socket API
+  calls; socket primitives (`socket/bind/listen/setsockopt/getsockopt/recvfrom/sendto`) are
+  allowed only in the net-toolkit port, the evil-twin AP port and the Web UI port; fixed
+  the comment/string stripper regex for C character literals (`'\0'`). `check_layers.py`
+  classifies `akn_webui` L3. Unit tests: radio policy 41 tests and layer tests updated
+  (434 script tests total, OK).
+* **Emulator research.** esp-emu 1.5 has `user-net` (`host::net_user`, hint
+  `net=192.168.4.0/24`), but the repo harness does not pass `--net` or bridge host TCP to
+  the emulated softAP/lwIP; host tests with the fake net stand in for AKN-0037 and an
+  emulator scenario is deferred to AKN-0038 if the harness gains a host-net bridge (recorded
+  in `docs/webui.md`). Offline production TOMLs updated for `Network (5)`, registry `n=34`
+  and Node row index 4 (radio node TOMLs updated too).
+
+**Verification (this environment).**
+
+* Host (Docker `akn-host-tools:latest`, `scripts/test_host.sh`): `100% tests passed, 0 tests
+  failed out of 193` (`ctest` 193; new suites: `akn_web_http_core_tests` 13,
+  `akn_web_server_core_tests` 6, `akn_ui_webui_tests` 5, `akn_ui_narrow_webui_tests` 3,
+  updated `test_app_catalog`/`test_ui_narrow_launcher` for `Web: UI`/`Network (5)`/34 apps).
+* `scripts/check.sh`: `31 passed, 0 failed`; script unit tests `Ran 434 tests ... OK`.
+* Builds: `idf.py build merge-bin` (production), kit defaults (`build/kit`), and
+  `test/emu/radio_image` (`build/emu-radio`) all complete with **0 warnings** (`-Werror`).
+* Production emulator: **30/30 PASS** in 6 batches (5+6+6+6+6+1 scenarios; chunk logs show
+  `Emulator scenarios: N passed, 0 failed`; `emu-v1-smoke-core` 337 s, `v07-selftest-prod`
+  92 s, `v02-no-card` 76 s, rest 9–88 s). No production scenario opens Web: UI; the menu-row
+  / registry baseline updates keep all 30 green.
+* Radio image regression after the Network row update: `test_emu.py --image radio`
+  `v2-node-pmkid` **PASS** (50 s) with the new `Network (5)` / Node row 4 navigation.
+* `scripts/fmt.sh --check`: **not verifiable** on this host (no clang-format; container
+  version differs from repo baseline — pre-existing). New files follow 4-space / 100-column
+  style.
+* **HIL:** **HIL-40 not run** — no physical phone/device radio in this environment. Phone
+  join `AKN-ONE` WPA2-PSK, `http://192.168.4.1` → login → dashboard, wrong-password
+  ×5/60 s lockout, headers, unmasked password on screen, serial-log secret absence, BACK/app
+  exit close and stored-password reuse remain to be checked on the bench.

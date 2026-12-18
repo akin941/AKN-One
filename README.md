@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 delivered as HOST_VERIFIED; physical HIL is open.** Reusable infrastructure and
-> the V1 apps exist: 42 reusable components and 33 apps (UI, display, input, event bus, storage, settings, log,
+> the V1 apps exist: 43 reusable components and 34 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -52,6 +52,12 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > `captures/wps_result_NNNN.txt`, no PIN/PSK/SSID/BSSID in logs), the radio-image fake WPS
 > port and the `v2-wps-pin` emulator scenario (PASS). HIL-38 on an owned AP is not yet run
 > (HIL_OPEN).
+> AKN-0037 (ADR-0085) adds the **Web UI core**: `components/akn_webui` (pure HTTP/1.1 core
+> + bounded server loop + WPA2-PSK softAP/lwIP TCP port, 192.168.4.1:80, NVS 8-char passphrase,
+> single-password login with CSRF and 5-fail/60 s lockout, security headers) and the
+> **`Web: UI`** app (Network 5th, 34 apps total; lab warning, unmasked password on screen,
+> clients/last request, BACK stop). Fixed pages/actions, file download and live updates are
+> AKN-0038 (PLANNED); HIL-40 not run.
 > **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
 > ADR-0078; AKN-0032, ADR-0079; AKN-0036, ADR-0084):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
 > radio); the pure node protocol (v3 adds optional NFC/IR messages, old Wi-Fi/BLE/PMKID frames stay backward-compatible),
@@ -59,7 +65,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > observer+broadcaster only), its build script and policy check are delivered and
 > build-verified. The AKN main-side Node Link port (`components/akn_node_link`, the only
 > `esp_now_*` caller, unassociated `WIFI_MODE_STA`, single radio, nothing at boot) and the
-> **Node: Link** app (`apps/app_node`, Network 4th, 33 apps total: discovery, Ping, Status,
+> **Node: Link** app (`apps/app_node`, Network 5th, 34 apps total: discovery, Ping, Status,
 > Scan APs, Deauth, Beacon spam, **BLE scan**, **BLE adv spam**, **PMKID capture** — passive
 > 802.11 RX with no deauth/trigger from the node, ordered 22000 fragment assembly and
 > `captures/node_pmkid_NNNN.22000` save, plus optional **NFC read**, **IR capture** and
@@ -130,7 +136,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Applications
 
-### Apps (32 in the launcher)
+### Apps (34 in the launcher)
 
 The launcher groups apps under fixed categories in this order: **WiFi, Bluetooth,
 NFC/RFID, Infrared, Network, System, Tools, Developer**. Test/example apps (App Test,
@@ -141,7 +147,7 @@ those categories in that fixed order with the number of available apps (`WiFi (6
 `System (8)`), hiding a category whose apps are all unavailable. OK opens the selected
 category's app list in priority order (WiFi: Deauth, Beacon/Probe, Evil Twin,
 PMKID/Handshake, WiFi: Survey, WPS: PIN; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP,
-Node: Link; System: Storage,
+Web: UI, Node: Link; System: Storage,
 Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About; Tools:
 Crypto, Sub-GHz, UART, I2C, SPI, GPIO; Developer alphabetical); OK launches, BACK returns with the category and app
 selection kept, and unavailable apps are dimmed.
@@ -179,6 +185,7 @@ selection kept, and unavailable apps are dimmed.
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 | Net: ARP Spoof | Raw-L2 ARP spoofing/poisoning on an authorised lab network (V1.1, AKN-0022, ADR-0071): lab-authorisation warning, channel picker (survey AP or manual 1–14), victim/gateway IP+MAC and attacker MAC editors, poison-only (`POISON ONLY: traffic disrupted`) or `forward` mode (simple bounded victim→gateway rewrite with the attacker MAC), interval 0.5–5 s, duration 5–60 s, explicit confirmation naming targets/parameters and `authorised lab network only`, running counters (poison sent, RX, forwarded, remaining time, `BACK stops and restores`), 802.11 data + LLC/SNAP + ARP codecs and unassociated `WIFI_MODE_STA` raw TX/promiscuous RX port; stop/duration/exit sends restore frames with the real victim/gateway mappings (3 repeats each) and reports `restore: ok`/`err`; no stealth, no autorun, no IP/MAC in logs; formats in `docs/net-attack-format.md` |
+| Web: UI | Local Web UI core on the device's own WPA2-PSK softAP (AKN-0037, ADR-0085): lab warning `authorised lab only` + `Web UI owns the Wi-Fi radio while open`; OK opens `AKN-ONE` on 192.168.4.1/24 (default DHCP server, TCP/80) with an 8-character unambiguous passphrase generated once and stored in NVS (shown large and unmasked on screen, never logged); `http://192.168.4.1` serves an English login page (`GET/POST /login`, same passphrase) and a minimal dashboard (`GET /`): firmware, commit, uptime, free heap, board, node `—`, plus `authorised lab only — local network`; session cookie `HttpOnly; SameSite=Strict`, CSRF token required on POST, 5 wrong passwords lock for 60 s (429 + Retry-After), bounded request/header/body limits (400/413/431), `no-store`/`nosniff`/`DENY`/CSP headers; running screen shows SSID/password/URL/clients/last status (`BACK stops`), BACK closes server+softAP, app exit closes everything, safe `Web UI unavailable` screen without radio; single radio (evil twin/deauth/STA ports cannot run with it; BLE unaffected); pages/actions/file download/live updates are AKN-0038 |
 | Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077; BLE AKN-0031, ADR-0078): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop) / BLE scan (passive 3 s request, 6 s window, <=24 devices in chunks, list name/address/RSSI, detail via ble_adv parse: flags/name/UUID/manufacturer/service data/beacon)  / BLE adv spam (mode ADV flood/UUID spam/Name spoof/iBeacon/Eddystone, channel all/37/38/39, 100/250/500/1000 ms, 5/10/30/60 s, confirm with "authorised lab only" and "node will auto-stop at 60 s", running elapsed, Stop; busy/not-running reported) / PMKID capture (AKN-0032, ADR-0079: passive channel 1-14 + 5-60 s setup, confirm "authorised lab only", "passive capture - no deauth from node", running found pmkid/hs + elapsed + "BACK stops", result list kind/SSID/BSSID + rx/eapol/error counters, Save .22000 -> captures/node_pmkid_NNNN.22000 with read-back, "cracking is a PC task (hashcat -m 22000)"; no deauth/trigger TX from node, no SSID/BSSID/key in logs) / NFC read (AKN-0036, ADR-0084: optional C3 RC522, timeout 2 s, result UID/ATQA/SAK/type or `no tag`/timeout; UID shown on screen only) / IR capture (optional C3 RMT, 2 s, result protocol + address/command bits/flags/raw count, `no signal`; RAW for unknown) / IR send (last captured code, repeats 1-3, confirmation `authorised lab only` + `own devices only`, ACK/BUSY result; IR address/command never logged); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC/BLE address or name, no UID/IR code |
 | Net: DNS/DHCP | Two lab tools in one app on the raw-L2 MITM position (V1.1, AKN-0023, ADR-0072; `Net: DNS/DHCP`): **DNS Spoof (MITM)** — lab warning, channel picker, victim/gateway IP+MAC and attacker MAC, domain→IPv4 rule list editor (1–8 exact case-insensitive rules, 60 s TTL), duration 5–60 s, explicit confirmation, ARP poison + forward run that answers matching victim UDP/53 A queries with a spoofed response from the gateway MAC and forwards unmatched traffic, counters (poison, RX, DNS answers/errors, forward, remaining time, `BACK stops and restores`), stop/duration/exit restores ARP mappings; **DHCP Starve** — lab warning, channel, rate 5–50 pps (200 ms bursts), duration 5–60 s, explicit confirmation, broadcast 802.11 DHCPDISCOVER flood with fresh locally-administered MACs from a 32-entry no-repeat ring, sent/unique-MAC/remaining counters, `BACK stops`; honest note that the DHCP pool may stay full briefly after stop; no rogue DHCP server, no stealth, no autorun, no IP/MAC/domain in logs; formats and limits in `docs/net-attack-format.md` |
 
@@ -257,7 +264,7 @@ and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §
   `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 189/189 (current tree), check.sh 31/31, prod/kit/
   emu-radio builds green, emulator scenario PASS; HIL-39 not run.
 - **AKN-0034 (done, HIL-38 not run; emulator PASS):** `apps/app_wps` (`WiFi: WPS PIN`, WiFi
-  category 6th row; 33 apps total): approved owned-AP warning → survey WPS target or manual
+  category 6th row; 34 apps total): approved owned-AP warning → survey WPS target or manual
   BSSID/channel → split-PIN (10,000+1,000, masked `first half found`) or checksum-validated
   single PIN → `Start WPS PIN?` confirmation naming target/bounds → running screen (stage
   auth/assoc/EAP/M1–M8, attempts, split progress, failures/lockouts/backoff countdown,
@@ -335,6 +342,7 @@ scope.
 | [docs/SECURITY_SCOPE.md](docs/SECURITY_SCOPE.md) | Authorised-use policy, boundaries, unsupported capabilities |
 | [docs/ble-format.md](docs/ble-format.md) | BLE advertising payload layouts (iBeacon, Eddystone), scanner parsed fields, spam modes/TX policy limits, GATT explorer UUID/property/state formats and connection flood limits/port seam (AKN-0010/0011/0012/0024, ADR-0053/0061/0062/0073) |
 | [docs/wifi-format.md](docs/wifi-format.md) | Wi-Fi survey log format and beacon/probe variant IE layouts (hidden/32-byte/UTF-8 SSID, RSN-IE look, mixed probe) (AKN-0024, ADR-0073) |
+| [docs/webui.md](docs/webui.md) | Web UI core (AKN-0037, ADR-0085): pure HTTP/1.1 core + bounded server loop + WPA2-PSK softAP/lwIP port, routes, auth/CSRF/lockout, security headers, single-radio rule, emulator note and ecosystem note |
 | [docs/wps-format.md](docs/wps-format.md) | WPS/WSC format: vendor IE/TLV attributes (with verify notes), M1–M8 classification, PIN checksum, split-PIN space and lockout/backoff policy (AKN-0027, ADR-0075); on-air engine (SHA-256/HMAC/AES, group-5 DH, 802.11/EAPOL-WSC frames, bounded state machine) + ESP-IDF port (AKN-0028, ADR-0081); `WiFi: WPS PIN` UI flow, result record `akn-wps-result 1` and fake-port emulator seam (AKN-0034, ADR-0082; HIL-38 not run) |
 
 ## Safety and scope

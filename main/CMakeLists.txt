@@ -63,6 +63,7 @@ idf_component_register(
         akn_power
         akn_settings
         akn_storage
+        akn_webui
         akn_subghz
         akn_ble
         akn_ble_attack
