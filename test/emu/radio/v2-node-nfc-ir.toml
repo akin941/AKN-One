@@ -1,0 +1,119 @@
+# AKN-0036 on the radio test image: Node: Link optional C3 backup peripherals
+# (v3 protocol) with the fake ESP-NOW port
+# (test/emu/radio_image/components/akn_node_link). The fake answers NFC_REQ
+# with one NFC_RESULT (7-byte UID, NTAG215), IR_CAPTURE_REQ with one NEC
+# IR_CAPTURE_RESULT and IR_SEND_REQ with ACK on the first send and
+# ERROR(BUSY) on the second. The scenario opens the app, discovers node 1,
+# runs NFC read, IR capture, IR send and a second IR send that gets BUSY, then
+# exits. Integration evidence only: no ESP-NOW frame is on the air and no real
+# RC522/IR hardware is touched; real tag/remote behavior is HIL-39. No UID,
+# ATQA/SAK or IR address/command reaches the console log.
+name = "emu-v2-node-nfc-ir"
+image = "radio"
+end_ms = 16000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (4)
+    { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 }, # -> Node: Link
+    { key = "OK", at_ms = 1300, hold_ms = 60 },   # launch
+    { key = "OK", at_ms = 1500, hold_ms = 60 },   # warning -> open link
+    { key = "OK", at_ms = 1800, hold_ms = 60 },   # Discover nodes (3 s window)
+    { key = "DOWN", at_ms = 5300, hold_ms = 60 }, # Discover -> node 1
+    { key = "OK", at_ms = 5500, hold_ms = 60 },   # select node -> command menu
+    # NFC read (command index 8): 8x DOWN then OK.
+    { key = "DOWN", at_ms = 5700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 5900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 6400, hold_ms = 60 },
+    { key = "OK", at_ms = 6600, hold_ms = 60 },    # NFC read
+    { key = "OK", at_ms = 7400, hold_ms = 60 },    # result -> command menu
+    # IR capture (index 9): 9x DOWN then OK.
+    { key = "DOWN", at_ms = 7600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 7900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8400, hold_ms = 60 },
+    { key = "OK", at_ms = 8600, hold_ms = 60 },    # IR capture
+    { key = "OK", at_ms = 9400, hold_ms = 60 },    # result -> command menu
+    # IR send (index 10): 10x DOWN, OK setup, DOWN to Send code, OK dialog,
+    # OK confirm -> ACK -> result -> menu.
+    { key = "DOWN", at_ms = 9600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10500, hold_ms = 60 },
+    { key = "OK", at_ms = 10700, hold_ms = 60 },   # IR send setup
+    { key = "DOWN", at_ms = 10900, hold_ms = 60 }, # Send code
+    { key = "OK", at_ms = 11100, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 11300, hold_ms = 60 },   # confirm -> start
+    { key = "OK", at_ms = 12100, hold_ms = 60 },   # result -> command menu
+    # Second IR send: the fake answers ERROR(BUSY).
+    { key = "DOWN", at_ms = 12300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 12900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 13200, hold_ms = 60 },
+    { key = "OK", at_ms = 13400, hold_ms = 60 },   # IR send setup
+    { key = "DOWN", at_ms = 13600, hold_ms = 60 }, # Send code
+    { key = "OK", at_ms = 13800, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 14000, hold_ms = 60 },   # confirm -> start
+    { key = "OK", at_ms = 14800, hold_ms = 60 },   # result -> command menu
+    { key = "BACK", at_ms = 15100, hold_ms = 60 }, # -> home
+    { key = "BACK", at_ms = 15400, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=3 "Network (4)"',
+    'menu: sel=3 "Node: Link"',
+    "node: start",
+    "app: start node",
+    "emu-node: open ch=1",
+    "node: open ch=1 single radio: node link owns Wi-Fi",
+    "node: discover done count=1 result=ok",
+    "node: select node=1",
+    "emu-node: tx type=21",
+    "emu-node: nfc result found=1 type=2",
+    "node: nfc start node=1 timeout=2",
+    "node: nfc done found=1 type=2",
+    "emu-node: tx type=23",
+    "emu-node: ir result proto=1 raw=68",
+    "node: ir capture start node=1 dur=2",
+    "node: ir capture done proto=NEC raw=68",
+    "node: ir send setup proto=NEC repeats=1",
+    "node: ir send confirm proto=NEC repeats=1",
+    'dialog: open "Send IR code?"',
+    "emu-node: tx type=25",
+    "emu-node: ir send ack=ok",
+    "node: ir send start node=1 proto=NEC repeats=1",
+    "node: ir send done proto=NEC repeats=1 result=ok",
+    "emu-node: tx type=25",
+    "emu-node: ir send ack=busy",
+    "node: ir send start node=1 proto=NEC repeats=1",
+    "node: ir send done result=error",
+    "emu-node: close opens=1 closes=1 tx=",
+    "node: closed",
+    "app: stop node",
+]
+expect_re = []
+forbid = [ "04:11", "0x0044", "0x0010", "addr=0x", "cmd=0x", "task_wdt", "app: fault" ]

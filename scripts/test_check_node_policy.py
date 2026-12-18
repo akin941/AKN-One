@@ -48,8 +48,35 @@ void link(void)
     (void)esp_now_send(addr, data, len);
 }
 """
+NFC_OK = """
+void nfc(void)
+{
+    rc522_bind(&d, &io);
+    (void)rc522_detect(&d, &v);
+    (void)rc522_activate(&d, &found, &tag);
+    (void)spi_bus_initialize(SPI2_HOST, &bus, 0);
+    (void)spi_bus_add_device(SPI2_HOST, &dev, &h);
+    (void)spi_device_polling_transmit(h, &t);
+    (void)gpio_config(&cfg);
+    (void)gpio_set_level(GPIO_NUM_3, 1);
+}
+"""
+IR_OK = """
+void ir(void)
+{
+    (void)ir_decode(&t, &f);
+    (void)ir_encode(&f, &t, &c);
+    (void)ir_tx_check(&s, 1, &p);
+    (void)ir_symbols_to_timings(w, 1, &t);
+    (void)ir_timings_to_symbols(&t, w, 8, &n);
+    (void)rmt_new_rx_channel(&rx_cfg, &rx);
+    (void)rmt_new_tx_channel(&tx_cfg, &tx);
+    (void)rmt_receive(rx, buf, sizeof buf, &cfg);
+    (void)rmt_transmit(tx, enc, buf, len, &cfg);
+}
+"""
 CMAKE_OK = """
-set(PURE_SRCS eapol_core.c wpa22000.c)
+set(PURE_SRCS eapol_core.c wpa22000.c rc522.c nfc_ident.c ir_codec.c ir_nec.c ir_rc5.c ir_rc6.c ir_sirc.c ir_symbols.c ir_tx_guard.c)
 if(NOT IDF_TARGET STREQUAL "esp32c3")
     message(FATAL_ERROR "esp32c3 only")
 endif()
@@ -101,6 +128,9 @@ class Tree:
         self.put("node/components/akn_node/node_cmd.c", "int cmd(void) { return 0; }\\n")
         self.put("node/components/akn_node/node_ble.c", BLE_OK)
         self.put("node/components/akn_node/node_pmkid.c", PMKID_OK)
+        self.put("node/components/akn_node/node_nfc.c", NFC_OK)
+        self.put("node/components/akn_node/node_ir.c", IR_OK)
+        self.put("node/components/akn_node/include/node_pins.h", "#pragma once\n")
         self.put("node/components/akn_node/CMakeLists.txt", CMAKE_OK)
         self.put("node/sdkconfig.defaults", SDKCONFIG_OK)
         self.put("node/CMakeLists.txt", CMAKE_OK)
@@ -317,6 +347,80 @@ void bad(void)
         f = self.tree.findings()
         self.assertTrue(any("missing pure source eapol_core.c" in x for x in f), f)
         self.assertTrue(any("missing pure source wpa22000.c" in x for x in f), f)
+
+    def test_nfc_and_ir_files_required(self):
+        self.tree.base()
+        (self.tree.root / "node/components/akn_node/node_nfc.c").unlink()
+        (self.tree.root / "node/components/akn_node/node_ir.c").unlink()
+        (self.tree.root / "node/components/akn_node/include/node_pins.h").unlink()
+        f = self.tree.findings()
+        self.assertTrue(any("node_nfc.c: missing" in x for x in f), f)
+        self.assertTrue(any("node_ir.c: missing" in x for x in f), f)
+        self.assertTrue(any("node_pins.h: missing" in x for x in f), f)
+
+    def test_spi_call_outside_nfc_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void f(void) { (void)spi_bus_initialize(SPI2_HOST, &b, 0); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "SPI call" in x and "node_nfc.c" in x
+                            for x in f), f)
+
+    def test_rmt_call_outside_ir_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void f(void) { (void)rmt_transmit(tx, e, b, n, &c); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "RMT call" in x and "node_ir.c" in x
+                            for x in f), f)
+
+    def test_gpio_call_outside_nfc_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void g(void) { (void)gpio_set_level(0, 1); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "GPIO call" in x and "node_nfc.c" in x
+                            for x in f), f)
+
+    def test_nfc_and_ir_never_call_the_radio(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_nfc.c",
+                      NFC_OK + "void bad(void) { (void)esp_wifi_start(); (void)esp_now_send(a, b, 0); }\n")
+        self.tree.put("node/components/akn_node/node_ir.c",
+                      IR_OK + "void bad(void) { (void)ble_gap_adv_stop(); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_nfc.c" in x and "esp_wifi_start" in x for x in f), f)
+        self.assertTrue(any("node_nfc.c" in x and "esp_now_send" in x for x in f), f)
+        self.assertTrue(any("node_ir.c" in x and "ble_gap_adv_stop" in x for x in f), f)
+
+    def test_nfc_requires_pure_rc522_driver(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_nfc.c",
+                      "void f(void) { (void)spi_bus_initialize(SPI2_HOST, &b, 0); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing rc522_bind" in x for x in f), f)
+        self.assertTrue(any("missing rc522_detect" in x for x in f), f)
+        self.assertTrue(any("missing rc522_activate" in x for x in f), f)
+
+    def test_ir_requires_rmt_channels_and_pure_codec(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_ir.c", "int x(void) { return 0; }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing RMT RX/TX channel setup" in x for x in f), f)
+        self.assertTrue(any("missing pure IR codec call" in x for x in f), f)
+
+    def test_node_cmake_requires_pure_nfc_ir_sources(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/CMakeLists.txt",
+                      "set(PURE_SRCS eapol_core.c wpa22000.c)\n"
+                      'if(NOT IDF_TARGET STREQUAL "esp32c3")\n'
+                      '    message(FATAL_ERROR "esp32c3 only")\n'
+                      "endif()\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing pure source rc522.c" in x for x in f), f)
+        self.assertTrue(any("missing pure source nfc_ident.c" in x for x in f), f)
+        self.assertTrue(any("missing pure source ir_codec.c" in x for x in f), f)
+        self.assertTrue(any("missing pure source ir_tx_guard.c" in x for x in f), f)
 
     def test_real_tree_passes(self):
         root = Path(__file__).resolve().parent.parent

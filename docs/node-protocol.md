@@ -1,17 +1,18 @@
-# AKN Node Protocol v1/v2 (ESP-NOW helper node)
+# AKN Node Protocol v1/v2/v3 (ESP-NOW helper node)
 
 AKN-0029, ADR-0076 (v1 Wi-Fi); AKN-0031, ADR-0078 (v2 BLE second radio); AKN-0032,
-ADR-0079 (v2 passive PMKID/handshake capture). Pure implementation:
+ADR-0079 (v2 passive PMKID/handshake capture); AKN-0036, ADR-0084 (v3 optional RC522
+NFC read + IR capture/transmit). Pure implementation:
 `components/akn_node_proto/node_proto.c` + `include/node_proto.h` (no ESP-IDF headers;
 host-tested in `test/host/test_node_proto.c`). Node firmware: `node/` (ESP32-C3, target
 `esp32c3`). The AKN main-side Node Link that speaks this protocol is AKN-0030
 (`components/akn_node_link`, `Node: Link` app).
 
-Version 2 is backward compatible: the original Wi-Fi types 1..12 still go on the wire with
-version **1** (byte-for-byte the v1 frame), and the BLE types 13..16 plus the passive PMKID
-types 17..20 carry version **2**.
-The decoder accepts both versions and rejects a frame whose version is below the minimum for
-its type (e.g. a v1 frame with a BLE type, or a version 0/3 frame).
+Version 3 is backward compatible: the original Wi-Fi types 1..12 still go on the wire with
+version **1** (byte-for-byte the v1 frame), the BLE types 13..16 plus the passive PMKID types
+17..20 carry version **2**, and the optional NFC/IR helper types 21..25 carry version **3**.
+The decoder accepts versions 1..3 and rejects a frame whose version is below the minimum for
+its type (a v1 frame with a BLE type, a v2 frame with an NFC type, or a version 0/4 frame).
 
 > **Security note — ESP-NOW is unencrypted.** This protocol has no session, no key, no
 > authentication and no replay window; any device on the control channel that knows this
@@ -29,8 +30,8 @@ ESP-NOW payload maximum is 250 octets (the IDF limit), so the whole frame is ≤
 | Octet | Size | Field | Notes |
 | --- | --- | --- | --- |
 | 0..3 | 4 | magic | `"AKN2"` = `41 4B 4E 32` |
-| 4 | 1 | version | `0x01` for types 1..12; `0x02` for types 13..20 (`type_min_version`) |
-| 5 | 1 | type | `node_msg_type_t`, 1..20; other values are refused |
+| 4 | 1 | version | `0x01` for types 1..12; `0x02` for types 13..20; `0x03` for types 21..25 (`type_min_version`) |
+| 5 | 1 | type | `node_msg_type_t`, 1..25; other values are refused |
 | 6 | 1 | flags | `NODE_PROTO_FLAG_NONE = 0x00`, `NODE_PROTO_FLAG_REPLY = 0x01` (informational) |
 | 7..8 | 2 | node_id | `0` = any node (broadcast target for a command); otherwise the target node id (node default is 1) |
 | 9..10 | 2 | seq | request/response correlation, echoed in the reply |
@@ -46,8 +47,8 @@ Constants: `NODE_PROTO_HDR_LEN = 13`, `NODE_PROTO_CRC_LEN = 2`, `NODE_PROTO_MAX_
 
 **Decode rules (strict):**
 - `NULL` pointer, length < 15 or > 250 → `AKN_ERR_INVALID_ARG`;
-- wrong magic, version outside 1..2, or version below the type's minimum (v1 frame with a
-  BLE type) → `AKN_ERR_INVALID_ARG`;
+- wrong magic, version outside 1..3, or version below the type's minimum (v1 frame with a
+  BLE/PMKID/NFC/IR type, v2 frame with an NFC/IR type) → `AKN_ERR_INVALID_ARG`;
 - `length` does not match `in_len - 15` (truncated or trailing bytes) or `length > 235` →
   `AKN_ERR_INVALID_ARG`;
 - unknown `type` → `AKN_ERR_NOT_SUPPORTED` (checked before CRC and version);
@@ -86,6 +87,11 @@ DEAUTH_DONE, ACK, ERROR) is ignored.
 | 18 | `PMKID_RESULT` | node → main | `chunk_idx` u8, `chunk_total` u8, `total_len` u16, `kind` u8, `ssid_len` u8, `ssid`, `bssid` 6, line bytes (v2) |
 | 19 | `PMKID_STOP` | main → node | empty (v2) |
 | 20 | `PMKID_DONE` | node → main | `rx_frames` u32, `eapol_frames` u32, `pmkid_count` u8, `hs_count` u8, `tx_err` u32, `rx_err` u32, `stop_reason` u8 (v2) |
+| 21 | `NFC_REQ` | main → node | `timeout_s` u8 (1..5 s) (v3) |
+| 22 | `NFC_RESULT` | node → main | `chunk_idx` u8, `chunk_total` u8 (1..4), `total_len` u16 (6..16), `data_len` u8, chunk bytes of the tag record (`found`, `uid_len`+UID, ATQA u16, SAK u8, card type code) (v3) |
+| 23 | `IR_CAPTURE_REQ` | main → node | `duration_s` u8 (2..10 s) (v3) |
+| 24 | `IR_CAPTURE_RESULT` | node → main | `protocol` u8, `flags` u8, `addr_bits` u8, `cmd_bits` u8, `address` u16, `command` u16, `raw_count` u16, `line_len` u8, summary line bytes (v3) |
+| 25 | `IR_SEND_REQ` | main → node | `protocol` u8 (1..7), `flags` u8 (bit0 toggle), `address` u16, `command` u16, `repeats` u8 (1..3) (v3) |
 
 Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The node sets
 `node_id` to its own id in replies.
@@ -97,7 +103,7 @@ Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The no
 | 0 | `NODE_ERR_NONE` | no error |
 | 1 | `NODE_ERR_BAD_FRAME` | frame could not be decoded |
 | 2 | `NODE_ERR_INVALID_ARG` | request payload failed validation |
-| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon/BLE adv/PMKID capture, or Wi-Fi vs BLE single-radio conflict) is running |
+| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon/BLE adv/PMKID capture/NFC read/IR capture or send, or Wi-Fi vs BLE single-radio conflict) is running |
 | 4 | `NODE_ERR_RADIO` | radio/scan/configuration failure |
 | 5 | `NODE_ERR_UNSUPPORTED` | message type not supported |
 | 6 | `NODE_ERR_NOT_RUNNING` | `BEACON_STOP` / `BLE_ADV_STOP` / `PMKID_STOP` when nothing is running |
@@ -302,6 +308,93 @@ its control channel. When no capture is active it replies
 `PMKID_START` is acknowledged on the control channel by `ACK(PMKID_START, NONE)` before the
 node tunes; result chunks and the duration-expiry `PMKID_DONE` echo the `PMKID_START` `seq`.
 
+### NFC_REQ (1 octet) / NFC_RESULT (5 + chunk bytes)
+
+`NFC_REQ`: `timeout_s` u8 (1..5 s). The node polls the optional RC522 (WUPA, anticollision,
+SELECT over the cascade levels) until a tag answers or `timeout_s` elapses; the RF field is
+off between reads. The answer is one tag record sent in `chunk_total` (1..4) ordered
+`NFC_RESULT` chunks (the 16-byte record fits one chunk in practice; the main side still
+reassembles chunks strictly in order and accepts at most `NODE_LINK_NFC_MAX_RECORDS = 1`
+record per read).
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `chunk_idx` u8 (0-based) |
+| 1 | 1 | `chunk_total` u8 (1..4) |
+| 2 | 2 | `total_len` u16 — record length `6 + uid_len` (6..16) |
+| 4 | 1 | `data_len` u8 (1..230; total payload ≤ 235) |
+| 5 | `data_len` | that chunk's bytes of the tag record |
+
+Tag record (`node_nfc_tag_t`, 6..16 octets):
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `found` u8 — 0 = no tag before the timeout, 1 = a tag answered |
+| 1 | 1 | `uid_len` u8 (0..10; 0 when `found = 0`) |
+| 2 | `uid_len` | `uid` bytes (4, 7 or 10 bytes for ISO14443A) |
+| 2+`uid_len` | 2 | `atqa` u16 — SENS_RES, big-endian as in `nfc_tag_t` |
+| 4+`uid_len` | 1 | `sak` u8 — SEL_RES |
+| 5+`uid_len` | 1 | `type` u8 — `node_nfc_type_t` (0 unknown, 1 NTAG213, 2 NTAG215, 3 NTAG216, 4 Ultralight, 5 Type 2, 6 Classic Mini, 7 Classic 1K, 8 Classic 4K, 9 ISO-DEP) |
+
+Bounds: `chunk_total` 1..4, `chunk_idx < chunk_total`, `total_len` 6..16,
+`chunk_total <= total_len`, `chunk_idx + data_len <= total_len`, exact payload length; the
+record decoder requires `len == 6 + uid_len`, `uid_len <= 10`, `type <= 9` and an all-zero
+ATQA/SAK/type with `uid_len = 0` when `found = 0`. The node answers `ERROR(INVALID_ARG)` for
+a bad request, `ERROR(RADIO)` when the SPI bus or the RC522 does not answer, and
+`ERROR(BUSY)` while another node operation is active.
+
+### IR_CAPTURE_REQ (1 octet) / IR_CAPTURE_RESULT (11 + line bytes)
+
+`IR_CAPTURE_REQ`: `duration_s` u8 (2..10 s). The node listens on its RMT RX channel for one
+frame up to `duration_s` and decodes it with the existing pure NEC/NECX/RC5/RC6/SIRC12/15/20
+decoders (raw timings at most `IR_MAX_DURATIONS = 256`).
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `protocol` u8 — 0 RAW, 1 NEC, 2 NECX, 3 RC5, 4 RC6, 5 SIRC12, 6 SIRC15, 7 SIRC20 |
+| 1 | 1 | `flags` u8 — bit 0 `repeat`, bit 1 `toggle`, other bits 0 |
+| 2 | 1 | `addr_bits` u8 (0..16) |
+| 3 | 1 | `cmd_bits` u8 (0..16) |
+| 4 | 2 | `address` u16 (must fit in `addr_bits`) |
+| 6 | 2 | `command` u16 (must fit in `cmd_bits`) |
+| 8 | 2 | `raw_count` u16 (0..256; bounded raw pulse count) |
+| 10 | 1 | `line_len` u8 (0..64) |
+| 11 | `line_len` | printable ASCII summary generated by the node (e.g. `NEC addr=0x0010 cmd=0x12`, `RAW n=68` or `no signal`); informational |
+
+When nothing is received the node replies with `protocol = RAW`, `raw_count = 0`, line
+`no signal`. Bounds: protocol 0..7, flags only bits 0..1, `addr_bits/cmd_bits <= 16`, fields
+fit their bit widths, `raw_count <= 256`, `line_len <= 64`, line bytes 0x20..0x7E, exact
+payload length ≤ 235. The node answers `ERROR(INVALID_ARG)` for bad bounds, `ERROR(RADIO)` on
+an RMT failure and `ERROR(BUSY)` while another node operation is active.
+
+### IR_SEND_REQ (7 octets)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `protocol` u8 — 1..7 (NEC, NECX, RC5, RC6, SIRC12/15/20; RAW has no timings to send) |
+| 1 | 1 | `flags` u8 — bit 0 `toggle` (RC5/RC6), other bits 0 |
+| 2 | 2 | `address` u16 — must fit the protocol width (NEC 8, NECX 16, RC5 5, RC6 8, SIRC12 5, SIRC15 8, SIRC20 13) |
+| 4 | 2 | `command` u16 — must fit the protocol width (8 for NEC/NECX/RC6, 7 for RC5/SIRC) |
+| 6 | 1 | `repeats` u8 — total frames sent, 1..3 |
+
+The node encodes the frame with the existing pure `ir_encode` and checks it through the pure
+tx gate (`ir_tx_check`: 1..3 frames, ≤ 1 s of signal together, 30–60 kHz carrier; the gate
+receives `repeats - 1` extra frames), then transmits on RMT. It replies
+`ACK(IR_SEND_REQ, NONE)` on success, `ERROR(INVALID_ARG)` for a rejected frame/timing,
+`ERROR(BUSY)` while another node operation is active, or `ERROR(RADIO)` on an RMT failure.
+
+**NFC/IR concurrency decision (v3).** NFC (SPI2) and IR (RMT) share neither the 2.4 GHz radio
+nor each other's bus, but the C3 node command loop is single-threaded and a bounded NFC read
+(up to 5 s) or IR capture (up to 10 s) blocks it, which would starve the tick-driven deauth/
+beacon/BLE/PKMID timers and ESP-NOW receive path. The node therefore **serialises** NFC/IR
+with the radio commands: `NFC_REQ`, `IR_CAPTURE_REQ` and `IR_SEND_REQ` get `ERROR(BUSY)` while
+any operation (scan/deauth/beacon/BLE adv/PMKID) is active, and radio commands are
+unreachable while a blocking NFC/IR command runs (the same single-command rule as the
+blocking scans). No data cache or channel change is involved; boot initialises no peripheral
+(SPI/RMT are opened lazily on the first command). There are no STOP messages for NFC/IR: the
+operation is bounded by the request (NFC timeout 1..5 s, IR capture duration 2..10 s, IR send
+≤ 1 s of signal).
+
 ### ACK (2 octets) / ERROR (2 octets)
 
 `ACK`: `acked_type` u8 (a valid command type), `status` u8 (`node_err_code_t`).
@@ -337,6 +430,12 @@ node tunes; result chunks and the duration-expiry `PMKID_DONE` echo the `PMKID_S
 | PMKID max findings / chunks / line | 16 / 16 / 1400 octets |
 | PMKID chunk line bytes | ≤ 235 − 12 − SSID length (≤ 191 with a 32-byte SSID) |
 | PMKID RX queue / frame | 8 frames / 600 octets per frame, promiscuous MGMT+DATA+CTRL |
+| NFC timeout | 1..5 s (node polls until a tag answers or the timeout elapses) |
+| NFC UID / record / chunks | ≤ 10 bytes / 6..16 bytes / 1..4 chunks, ≤ 1 record per read |
+| NFC type code | 0..9 (matches `nfc_tech_t`) |
+| IR capture duration / raw count | 2..10 s / ≤ 256 durations |
+| IR line / flags / bits | ≤ 64 printable ASCII / bits 0..1 / `addr_bits`,`cmd_bits` ≤ 16 |
+| IR send protocol / repeats | 1..7 / 1..3 total frames, ≤ 1 s of signal, 30..60 kHz |
 | ESP-NOW peer | broadcast (`FF:FF:FF:FF:FF:FF`), channel 0 = current Wi-Fi channel |
 
 ---
@@ -379,6 +478,15 @@ is refused with `ERROR(BUSY)` if any operation is already active. The BLE host (
 observer + broadcaster roles only, central/peripheral disabled) is initialised lazily on the
 first BLE command; no BLE transmission happens at boot.
 
+**v3 optional peripherals (AKN-0036).** NFC/IR do not use the 2.4 GHz radio and do not
+change the control channel. Because the command loop is single-threaded they are serialised
+with the radio operations as described in §3: the node answers `ERROR(BUSY)` on either side
+of the conflict, and the main side never expects concurrent NFC/IR + radio work (the Node app
+shows the BUSY error as a normal result). The main-side Node Link switches to the capture
+channel only for PMKID; NFC/IR leave its radio on the control channel. Boot opens neither
+SPI nor RMT; each is brought up lazily on the first command and the RC522 field is switched
+off after every read.
+
 ---
 
 ## 6. Node firmware error handling
@@ -400,6 +508,10 @@ first BLE command; no BLE transmission happens at boot.
 | PMKID_STOP with no capture active | `ACK(PMKID_STOP, NOT_RUNNING)` |
 | Promiscuous start / channel tune failure | `ERROR(RADIO)` or `PMKID_DONE(ERROR)` |
 | Passive capture: any 802.11 TX from `node_pmkid.c` | forbidden by `check_node_policy.py` |
+| Invalid NFC_REQ / IR_CAPTURE_REQ / IR_SEND_REQ fields | `ERROR(INVALID_ARG)` |
+| NFC_REQ / IR_CAPTURE_REQ / IR_SEND_REQ while any node operation is active | `ERROR(BUSY)` |
+| RC522 / SPI or RMT channel failure during NFC/IR | `ERROR(RADIO)` |
+| IR send rejected by the pure tx gate | `ERROR(INVALID_ARG)` |
 
 ---
 
@@ -423,6 +535,23 @@ first BLE command; no BLE transmission happens at boot.
   `ble_gap_*` / `ble_hs_*` / `nimble_port_*`
   inside `node_ble.c` only, forbids central/connect/peripheral/GATT calls, requires passive
   scan (`passive = 1`) and non-connectable advertising, and pins `sdkconfig.defaults`
-  (`CONFIG_BT_ENABLED=y`, NimBLE observer + broadcaster, central/peripheral off).
+  (`CONFIG_BT_ENABLED=y`, NimBLE observer + broadcaster, central/peripheral off). AKN-0036
+  (ADR-0084) also pins SPI bus/device + GPIO calls to `node_nfc.c` (which must call the pure
+  `rc522_bind`/`rc522_detect`/`rc522_activate`), RMT calls to `node_ir.c` (which must create
+  RMT RX/TX channels and call the pure IR codec/tx gate), requires
+  `node/components/akn_node/include/node_pins.h`, forbids SPI/GPIO/RMT calls and peripheral
+  driver headers elsewhere (and radio/NimBLE calls in the two files via the existing rules),
+  and requires the pure `rc522.c`/`nfc_ident.c`/`ir_codec.c` (and protocol codec/tx-guard)
+  sources in the node CMake.
+- Node host verification: `test/host/test_node_proto.c` covers NFC_REQ/NFC_RESULT chunking and
+  bounds, IR_CAPTURE_REQ/RESULT and IR_SEND_REQ bounds, version 3 compatibility (v2+v3 frames
+  refused for v3 types, v1..v3 accepted for older types, version 0/4 refused, unknown type 26
+  refused); `test/host/test_node_link.c` covers NFC chunk assembly/no-tag/errors/timeout/BUSY,
+  IR capture/send/ACK/BUSY/ERROR/timeout and stop-from-state. The Node app host UI tests
+  (`test/host/test_ui_node.c`, `test/host/test_ui_narrow_node.c`) cover NFC read, IR capture,
+  IR send (repeats 1..3, confirmation, BUSY) and no UID/address/command in logs. Emulator:
+  `test/emu/radio/v2-node-nfc-ir.toml` on the radio image (fake seam, canned NFC/IR replies +
+  BUSY on the second IR send).
 - Policy: `scripts/check_node_policy.py` and `scripts/test_check_node_policy.py`.
-- HIL: `docs/HIL_CHECKLIST.md` HIL-39 (not run in AKN-0029).
+- HIL: `docs/HIL_CHECKLIST.md` HIL-39 (not run in AKN-0029; NFC/IR steps written in AKN-0036,
+  not run).

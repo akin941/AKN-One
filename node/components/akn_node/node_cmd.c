@@ -28,6 +28,8 @@
 #include "akn_err.h"
 #include "node_espnow.h"
 #include "node_ble.h"
+#include "node_ir.h"
+#include "node_nfc.h"
 #include "node_pmkid.h"
 #include "node_proto.h"
 #include "node_radio.h"
@@ -446,6 +448,106 @@ static void handle_pmkid_stop(const node_frame_t *f, uint64_t now_us)
     (void)node_pmkid_stop(now_us, f->seq);
 }
 
+static bool radio_op_active(void)
+{
+    return s_deauth_active || s_beacon_active || node_ble_adv_active() || node_pmkid_active();
+}
+
+static void send_nfc_result(const node_frame_t *f, const node_nfc_tag_t *tag)
+{
+    uint8_t rec[NODE_PROTO_NFC_RECORD_MAX];
+    size_t rec_len = node_nfc_record_encode(tag, rec);
+    if (rec_len == 0u) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    uint8_t total = (uint8_t)((rec_len + NODE_PROTO_NFC_CHUNK_DATA_MAX - 1u) /
+                              NODE_PROTO_NFC_CHUNK_DATA_MAX);
+    if (total == 0u) {
+        total = 1u;
+    }
+    for (uint8_t idx = 0u; idx < total; idx++) {
+        node_nfc_result_t res;
+        memset(&res, 0, sizeof res);
+        res.chunk_idx = idx;
+        res.chunk_total = total;
+        res.total_len = (uint16_t)rec_len;
+        size_t off = (size_t)idx * NODE_PROTO_NFC_CHUNK_DATA_MAX;
+        size_t n = rec_len - off;
+        if (n > NODE_PROTO_NFC_CHUNK_DATA_MAX) {
+            n = NODE_PROTO_NFC_CHUNK_DATA_MAX;
+        }
+        res.data_len = (uint8_t)n;
+        memcpy(res.data, &rec[off], n);
+        uint8_t frame[NODE_PROTO_MAX_FRAME];
+        size_t flen = node_encode_nfc_result(frame, sizeof(frame), NODE_PROTO_FLAG_REPLY,
+                                             s_node_id, f->seq, &res);
+        send_buf(frame, flen);
+    }
+}
+
+static void handle_nfc_req(const node_frame_t *f)
+{
+    node_nfc_req_t req;
+    if (node_decode_nfc_req(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (radio_op_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    node_nfc_tag_t tag;
+    akn_err_t err = node_nfc_read(req.timeout_s, &tag);
+    if (err != AKN_OK) {
+        send_error(f->seq, err == AKN_ERR_INVALID_ARG ? NODE_ERR_INVALID_ARG : NODE_ERR_RADIO);
+        return;
+    }
+    send_nfc_result(f, &tag);
+}
+
+static void handle_ir_capture_req(const node_frame_t *f)
+{
+    node_ir_capture_req_t req;
+    if (node_decode_ir_capture_req(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (radio_op_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    node_ir_capture_result_t res;
+    akn_err_t err = node_ir_capture(req.duration_s, &res);
+    if (err != AKN_OK) {
+        send_error(f->seq, err == AKN_ERR_INVALID_ARG ? NODE_ERR_INVALID_ARG : NODE_ERR_RADIO);
+        return;
+    }
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_ir_capture_result(frame, sizeof(frame), NODE_PROTO_FLAG_REPLY,
+                                             s_node_id, f->seq, &res);
+    send_buf(frame, n);
+}
+
+static void handle_ir_send_req(const node_frame_t *f)
+{
+    node_ir_send_req_t req;
+    if (node_decode_ir_send_req(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (radio_op_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    akn_err_t err = node_ir_send(&req);
+    if (err != AKN_OK) {
+        send_error(f->seq, err == AKN_ERR_INVALID_ARG ? NODE_ERR_INVALID_ARG : NODE_ERR_RADIO);
+        return;
+    }
+    send_ack(f->seq, (uint8_t)NODE_MSG_IR_SEND_REQ, (uint8_t)NODE_ERR_NONE);
+}
+
 void node_cmd_init(uint8_t node_id)
 {
     s_node_id = node_id;
@@ -459,6 +561,8 @@ void node_cmd_init(uint8_t node_id)
     memset(&s_beacon, 0, sizeof(s_beacon));
     node_ble_init();
     node_pmkid_init();
+    node_nfc_init();
+    node_ir_init();
 }
 
 void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
@@ -507,6 +611,15 @@ void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
         case NODE_MSG_PMKID_STOP:
             handle_pmkid_stop(&f, now_us);
             break;
+        case NODE_MSG_NFC_REQ:
+            handle_nfc_req(&f);
+            break;
+        case NODE_MSG_IR_CAPTURE_REQ:
+            handle_ir_capture_req(&f);
+            break;
+        case NODE_MSG_IR_SEND_REQ:
+            handle_ir_send_req(&f);
+            break;
         case NODE_MSG_PONG:
         case NODE_MSG_STATUS:
         case NODE_MSG_SCAN_RESULT:
@@ -516,6 +629,8 @@ void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
         case NODE_MSG_BLE_SCAN_RESULT:
         case NODE_MSG_PMKID_RESULT:
         case NODE_MSG_PMKID_DONE:
+        case NODE_MSG_NFC_RESULT:
+        case NODE_MSG_IR_CAPTURE_RESULT:
         default:
             /* Replies/acks are not commands for the node; ignore silently. */
             break;

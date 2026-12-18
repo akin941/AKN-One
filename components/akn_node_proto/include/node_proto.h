@@ -7,8 +7,9 @@
  * Frame layout (big-endian multi-byte fields, ESP-NOW payload <= 250 octets):
  *   octet  0..3   magic   "AKN2" (41 4B 4E 32)
  *   octet  4      version 1 for the original Wi-Fi message types (1..12),
- *                 2 for the BLE message types (13..16); the decoder accepts
- *                 both versions and refuses a version older than the type's
+ *                 2 for the BLE/PMKID message types (13..20), 3 for the
+ *                 optional NFC/IR types (21..25); the decoder accepts
+ *                 versions 1..3 and refuses a version older than the type's
  *   octet  5      type    node_msg_type_t (unknown types are refused)
  *   octet  6      flags   NODE_FLAG_* (informational)
  *   octet  7..8   node_id 0 = broadcast/any node, else the target node id
@@ -43,6 +44,17 @@
  *   PMKID_STOP    empty
  *   PMKID_DONE    rx_frames u32, eapol_frames u32, pmkid_count u8, hs_count u8,
  *                 tx_err u32, rx_err u32, stop_reason u8
+ *   NFC_REQ       timeout_s u8 (1..5 s)
+ *   NFC_RESULT    chunk_idx u8, chunk_total u8 (1..4), total_len u16 (6..16),
+ *                 data_len u8, chunk bytes of the tag record: found u8,
+ *                 uid_len u8 (0..10), uid[uid_len], atqa u16, sak u8,
+ *                 type u8 (node_nfc_type_t)
+ *   IR_CAPTURE_REQ duration_s u8 (2..10 s)
+ *   IR_CAPTURE_RESULT protocol u8, flags u8 (repeat/toggle), addr_bits u8,
+ *                 cmd_bits u8, address u16, command u16, raw_count u16
+ *                 (0..256), line_len u8, line[line_len] (printable summary)
+ *   IR_SEND_REQ   protocol u8 (1..7), flags u8 (bit0 toggle), address u16,
+ *                 command u16, repeats u8 (1..3)
  *   ACK           acked_type u8, status u8 (node_err_code_t)
  *   ERROR         code u16 (node_err_code_t)
  *
@@ -62,8 +74,9 @@
 #define NODE_PROTO_MAGIC_1                0x4Bu /* 'K' */
 #define NODE_PROTO_MAGIC_2                0x4Eu /* 'N' */
 #define NODE_PROTO_MAGIC_3                0x32u /* '2' */
-#define NODE_PROTO_VERSION                0x02u /* current protocol version */
+#define NODE_PROTO_VERSION                0x03u /* current protocol version */
 #define NODE_PROTO_VERSION_V1             0x01u /* original 12 Wi-Fi types */
+#define NODE_PROTO_VERSION_V2             0x02u /* BLE + PMKID types 13..20 */
 #define NODE_PROTO_VERSION_MIN            NODE_PROTO_VERSION_V1
 
 /* ESP-NOW payload maximum (IDF esp_now max is 250 octets). */
@@ -118,6 +131,41 @@
 #define NODE_PROTO_PMKID_HDR_LEN         12u   /* fixed result header without SSID */
 #define NODE_PROTO_PMKID_CHUNK_DATA_MAX  (NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_PMKID_HDR_LEN)
 
+/* Optional C3 backup peripherals: RC522 NFC read + IR capture/transmit
+ * (AKN-0036, ADR-0084). Neither uses the 2.4 GHz radio; the node serialises
+ * them with radio commands because the command loop is single-threaded. */
+#define NODE_PROTO_NFC_UID_MAX            10u
+#define NODE_PROTO_NFC_MIN_TIMEOUT_S      1u
+#define NODE_PROTO_NFC_MAX_TIMEOUT_S      5u
+#define NODE_PROTO_NFC_MAX_CHUNKS         4u
+#define NODE_PROTO_NFC_RECORD_HDR_LEN     6u
+#define NODE_PROTO_NFC_RECORD_MAX         (NODE_PROTO_NFC_RECORD_HDR_LEN + NODE_PROTO_NFC_UID_MAX)
+#define NODE_PROTO_NFC_CHUNK_HDR_LEN      5u
+#define NODE_PROTO_NFC_CHUNK_DATA_MAX     (NODE_PROTO_MAX_PAYLOAD - NODE_PROTO_NFC_CHUNK_HDR_LEN)
+
+#define NODE_PROTO_IR_PROTO_RAW           0u
+#define NODE_PROTO_IR_PROTO_NEC           1u
+#define NODE_PROTO_IR_PROTO_NECX          2u
+#define NODE_PROTO_IR_PROTO_RC5           3u
+#define NODE_PROTO_IR_PROTO_RC6           4u
+#define NODE_PROTO_IR_PROTO_SIRC12        5u
+#define NODE_PROTO_IR_PROTO_SIRC15        6u
+#define NODE_PROTO_IR_PROTO_SIRC20        7u
+#define NODE_PROTO_IR_PROTO_MAX           NODE_PROTO_IR_PROTO_SIRC20
+#define NODE_PROTO_IR_MIN_DURATION_S      2u
+#define NODE_PROTO_IR_MAX_DURATION_S      10u
+#define NODE_PROTO_IR_FLAG_REPEAT         0x01u
+#define NODE_PROTO_IR_FLAG_TOGGLE         0x02u
+#define NODE_PROTO_IR_FLAG_MASK           0x03u
+#define NODE_PROTO_IR_SEND_FLAG_TOGGLE    0x01u
+#define NODE_PROTO_IR_SEND_FLAG_MASK      0x01u
+#define NODE_PROTO_IR_RAW_COUNT_MAX       256u /* IR_MAX_DURATIONS */
+#define NODE_PROTO_IR_LINE_MAX            64u
+#define NODE_PROTO_IR_HDR_LEN             11u
+#define NODE_PROTO_IR_SEND_LEN            7u
+#define NODE_PROTO_IR_MIN_REPEATS         1u
+#define NODE_PROTO_IR_MAX_REPEATS         3u
+
 /* Scan record flags. */
 #define NODE_SCAN_FLAG_PRIVACY            0x01u
 #define NODE_SCAN_FLAG_MASK               0x01u
@@ -145,7 +193,28 @@ typedef enum {
     NODE_MSG_PMKID_RESULT = 18,
     NODE_MSG_PMKID_STOP = 19,
     NODE_MSG_PMKID_DONE = 20,
+    /* Version 3 (AKN-0036, ADR-0084): optional RC522 NFC read + IR on the C3. */
+    NODE_MSG_NFC_REQ = 21,
+    NODE_MSG_NFC_RESULT = 22,
+    NODE_MSG_IR_CAPTURE_REQ = 23,
+    NODE_MSG_IR_CAPTURE_RESULT = 24,
+    NODE_MSG_IR_SEND_REQ = 25,
 } node_msg_type_t;
+
+/* Card type code in NFC_RESULT (numerically equal to nfc_tech_t, so the pure
+ * nfc_ident() result maps without a table). */
+typedef enum {
+    NODE_NFC_TYPE_UNKNOWN = 0,
+    NODE_NFC_TYPE_NTAG213 = 1,
+    NODE_NFC_TYPE_NTAG215 = 2,
+    NODE_NFC_TYPE_NTAG216 = 3,
+    NODE_NFC_TYPE_ULTRALIGHT = 4,
+    NODE_NFC_TYPE_TYPE2 = 5,
+    NODE_NFC_TYPE_CLASSIC_MINI = 6,
+    NODE_NFC_TYPE_CLASSIC_1K = 7,
+    NODE_NFC_TYPE_CLASSIC_4K = 8,
+    NODE_NFC_TYPE_ISO_DEP = 9,
+} node_nfc_type_t;
 
 /* BLE advertising modes (wire values match the BLE spam presets). */
 typedef enum {
@@ -309,6 +378,51 @@ typedef struct {
     uint8_t stop_reason; /* node_pmkid_done_reason_t */
 } node_pmkid_done_t;
 
+typedef struct {
+    uint8_t timeout_s; /* 1..5 */
+} node_nfc_req_t;
+
+typedef struct {
+    uint8_t found; /* 0 no tag, 1 a tag answered */
+    uint8_t uid_len;
+    uint8_t uid[NODE_PROTO_NFC_UID_MAX];
+    uint16_t atqa; /* SENS_RES, MSB first as in nfc_tag_t */
+    uint8_t sak;
+    uint8_t type; /* node_nfc_type_t */
+} node_nfc_tag_t;
+
+typedef struct {
+    uint8_t chunk_idx;   /* 0-based */
+    uint8_t chunk_total; /* 1..4 */
+    uint16_t total_len;  /* tag record length, 6..16 */
+    uint8_t data_len;
+    uint8_t data[NODE_PROTO_NFC_CHUNK_DATA_MAX];
+} node_nfc_result_t;
+
+typedef struct {
+    uint8_t duration_s; /* 2..10 */
+} node_ir_capture_req_t;
+
+typedef struct {
+    uint8_t protocol;  /* node_ir_protocol_t */
+    uint8_t flags;     /* NODE_PROTO_IR_FLAG_REPEAT | TOGGLE */
+    uint8_t addr_bits;
+    uint8_t cmd_bits;
+    uint16_t address;
+    uint16_t command;
+    uint16_t raw_count; /* 0..256 */
+    uint8_t line_len;
+    uint8_t line[NODE_PROTO_IR_LINE_MAX]; /* printable summary, not NUL-terminated */
+} node_ir_capture_result_t;
+
+typedef struct {
+    uint8_t protocol; /* 1..7 (a known protocol; raw has no timings to send) */
+    uint8_t flags;    /* bit0 toggle */
+    uint16_t address;
+    uint16_t command;
+    uint8_t repeats; /* total frames, 1..3 */
+} node_ir_send_req_t;
+
 /* CRC16-CCITT (poly 0x1021, init 0xFFFF) over data[0..len-1]; "123456789" = 0x29B1. */
 uint16_t node_crc16_ccitt(const uint8_t *data, size_t len);
 
@@ -373,6 +487,22 @@ size_t node_encode_pmkid_result(uint8_t *out, size_t cap, uint8_t flags, uint16_
                                 uint16_t seq, const node_pmkid_result_t *msg);
 size_t node_encode_pmkid_done(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
                               uint16_t seq, const node_pmkid_done_t *msg);
+size_t node_encode_nfc_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                           const node_nfc_req_t *msg);
+size_t node_encode_nfc_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq, const node_nfc_result_t *msg);
+size_t node_encode_ir_capture_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                  uint16_t seq, const node_ir_capture_req_t *msg);
+size_t node_encode_ir_capture_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                     uint16_t seq, const node_ir_capture_result_t *msg);
+size_t node_encode_ir_send_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_ir_send_req_t *msg);
+
+/* NFC tag record (the reassembled NFC_RESULT bytes): found, uid_len, uid,
+ * atqa (big-endian), sak, type. encode returns the record length (6..16) or
+ * 0 when the tag is invalid. */
+size_t node_nfc_record_encode(const node_nfc_tag_t *tag, uint8_t out[NODE_PROTO_NFC_RECORD_MAX]);
+akn_err_t node_nfc_record_decode(const uint8_t *data, size_t len, node_nfc_tag_t *out);
 
 /* Typed decoders over an already validated frame: AKN_ERR_INVALID_ARG when the
  * type does not match or the payload length/content is out of bounds. */
@@ -390,6 +520,12 @@ akn_err_t node_decode_ble_adv_start(const node_frame_t *f, node_ble_adv_start_t 
 akn_err_t node_decode_pmkid_start(const node_frame_t *f, node_pmkid_start_t *out);
 akn_err_t node_decode_pmkid_result(const node_frame_t *f, node_pmkid_result_t *out);
 akn_err_t node_decode_pmkid_done(const node_frame_t *f, node_pmkid_done_t *out);
+akn_err_t node_decode_nfc_req(const node_frame_t *f, node_nfc_req_t *out);
+akn_err_t node_decode_nfc_result(const node_frame_t *f, node_nfc_result_t *out);
+akn_err_t node_decode_ir_capture_req(const node_frame_t *f, node_ir_capture_req_t *out);
+akn_err_t node_decode_ir_capture_result(const node_frame_t *f, node_ir_capture_result_t *out);
+akn_err_t node_decode_ir_send_req(const node_frame_t *f, node_ir_send_req_t *out);
 
 /* Static labels, never NULL. */
 const char *node_msg_type_str(uint8_t type);
+const char *node_nfc_type_str(uint8_t type);

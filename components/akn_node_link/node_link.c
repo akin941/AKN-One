@@ -513,6 +513,131 @@ akn_err_t node_link_validate_pmkid(const node_link_pmkid_cfg_t *cfg)
     return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
 }
 
+/* ---- optional C3 RC522/NFC + IR (v3, AKN-0036) ----------------------------------------- */
+
+akn_err_t node_link_validate_ir_send(const node_link_ir_send_cfg_t *cfg)
+{
+    if (cfg == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ir_send_req_t req = {.protocol = cfg->protocol, .flags = cfg->flags,
+                              .address = cfg->address, .command = cfg->command,
+                              .repeats = cfg->repeats};
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_ir_send_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 1u, 1u, &req);
+    return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
+}
+
+akn_err_t node_link_nfc_read(node_link_t *l, uint64_t now_us, uint16_t node_id, uint8_t timeout_s)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || timeout_s < NODE_PROTO_NFC_MIN_TIMEOUT_S ||
+        timeout_s > NODE_PROTO_NFC_MAX_TIMEOUT_S) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_nfc_req_t req = {.timeout_s = timeout_s};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_nfc_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    memset(&l->nfc_tag, 0, sizeof(l->nfc_tag));
+    l->has_nfc_tag = false;
+    l->nfc_assembling = false;
+    l->nfc_chunk_total = 0u;
+    l->nfc_chunks_received = 0u;
+    l->nfc_total_len = 0u;
+    l->nfc_pos = 0u;
+    l->nfc_records = 0u;
+    memset(l->nfc_record, 0, sizeof(l->nfc_record));
+    l->op_start_us = now_us;
+    uint32_t timeout_ms = (uint32_t)timeout_s * 1000u + NODE_LINK_NFC_TIMEOUT_MARGIN_MS;
+    arm_request(l, NODE_LINK_STATE_NFC, timeout_ms, 0u);
+    l->attempt_deadline_us = 0u;
+    l->deadline_us = now_us + ms_to_us(timeout_ms);
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_ir_capture(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                               uint8_t duration_s)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || duration_s < NODE_PROTO_IR_MIN_DURATION_S ||
+        duration_s > NODE_PROTO_IR_MAX_DURATION_S) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ir_capture_req_t req = {.duration_s = duration_s};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_ir_capture_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id,
+                                          seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    memset(&l->ir_capture, 0, sizeof(l->ir_capture));
+    l->has_ir_capture = false;
+    l->op_start_us = now_us;
+    uint32_t timeout_ms = (uint32_t)duration_s * 1000u + NODE_LINK_IR_CAPTURE_TIMEOUT_MARGIN_MS;
+    arm_request(l, NODE_LINK_STATE_IR_CAPTURE, timeout_ms, 0u);
+    l->attempt_deadline_us = 0u;
+    l->deadline_us = now_us + ms_to_us(timeout_ms);
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_ir_send(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                            const node_link_ir_send_cfg_t *cfg)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || node_link_validate_ir_send(cfg) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ir_send_req_t req = {.protocol = cfg->protocol, .flags = cfg->flags,
+                              .address = cfg->address, .command = cfg->command,
+                              .repeats = cfg->repeats};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_ir_send_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->ir_send_cfg = *cfg;
+    l->ir_sent = false;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_IR_SEND, NODE_LINK_IR_SEND_TIMEOUT_MS, 0u);
+    l->attempt_deadline_us = 0u;
+    l->deadline_us = now_us + ms_to_us(NODE_LINK_IR_SEND_TIMEOUT_MS);
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
 akn_err_t node_link_ble_scan(node_link_t *l, uint64_t now_us, uint16_t node_id, uint8_t duration_s)
 {
     if (l == NULL) {
@@ -914,6 +1039,78 @@ static void handle_pmkid_done(node_link_t *l, const node_frame_t *f, node_link_n
     }
 }
 
+static void handle_nfc_result(node_link_t *l, const node_frame_t *f, node_link_node_t *node,
+                              uint64_t now_us)
+{
+    node_nfc_result_t res;
+    if (node_decode_nfc_result(f, &res) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (!l->nfc_assembling) {
+        if (res.chunk_idx != 0u || l->nfc_records >= NODE_LINK_NFC_MAX_RECORDS) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+        l->nfc_assembling = true;
+        l->nfc_chunk_total = res.chunk_total;
+        l->nfc_chunks_received = 0u;
+        l->nfc_total_len = res.total_len;
+        l->nfc_pos = 0u;
+    } else {
+        if (res.chunk_total != l->nfc_chunk_total || res.total_len != l->nfc_total_len ||
+            res.chunk_idx != l->nfc_chunks_received) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+    }
+    if (res.chunk_total != l->nfc_chunk_total || res.total_len != l->nfc_total_len) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if ((uint32_t)l->nfc_pos + (uint32_t)res.data_len > (uint32_t)l->nfc_total_len) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    memcpy(&l->nfc_record[l->nfc_pos], res.data, (size_t)res.data_len);
+    l->nfc_pos = (uint16_t)(l->nfc_pos + (uint16_t)res.data_len);
+    l->nfc_chunks_received++;
+    l->retries_left = 0u;
+    l->attempt_deadline_us = 0u;
+    if (l->nfc_chunks_received == l->nfc_chunk_total) {
+        if (l->nfc_pos != l->nfc_total_len ||
+            node_nfc_record_decode(l->nfc_record, l->nfc_total_len, &l->nfc_tag) != AKN_OK) {
+            finish_local_error(l, AKN_ERR_INVALID_ARG);
+            return;
+        }
+        l->has_nfc_tag = true;
+        l->nfc_records++;
+        l->nfc_assembling = false;
+        if (node != NULL) {
+            node->last_seen_us = now_us;
+        }
+        finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+    }
+}
+
+static void handle_ir_capture_result(node_link_t *l, const node_frame_t *f,
+                                     node_link_node_t *node, uint64_t now_us)
+{
+    node_ir_capture_result_t res;
+    if (node_decode_ir_capture_result(f, &res) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    l->ir_capture = res;
+    l->has_ir_capture = true;
+    if (node != NULL) {
+        node->last_seen_us = now_us;
+    }
+    finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+}
+
 void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_t now_us,
                         const uint8_t *src_mac, int8_t rssi, bool has_rssi)
 {
@@ -940,6 +1137,8 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
         case NODE_MSG_BLE_SCAN_RESULT:
         case NODE_MSG_PMKID_RESULT:
         case NODE_MSG_PMKID_DONE:
+        case NODE_MSG_NFC_RESULT:
+        case NODE_MSG_IR_CAPTURE_RESULT:
             break;
         default:
             l->dropped++;
@@ -1270,6 +1469,47 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
                 finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
             }
             return;
+        case NODE_LINK_STATE_NFC:
+            if (f.type != NODE_MSG_NFC_RESULT) {
+                l->dropped++;
+                return;
+            }
+            handle_nfc_result(l, &f, node, now_us);
+            return;
+        case NODE_LINK_STATE_IR_CAPTURE:
+            if (f.type != NODE_MSG_IR_CAPTURE_RESULT) {
+                l->dropped++;
+                return;
+            }
+            handle_ir_capture_result(l, &f, node, now_us);
+            return;
+        case NODE_LINK_STATE_IR_SEND: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack_ir;
+            if (node_decode_ack(&f, &ack_ir) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack_ir.acked_type != (uint8_t)NODE_MSG_IR_SEND_REQ) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack_ir.status != (uint8_t)NODE_ERR_NONE) {
+                l->node_error = ack_ir.status;
+                l->last_err = node_link_error_to_err(ack_ir.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+                return;
+            }
+            l->ir_sent = true;
+            if (node != NULL) {
+                node->last_seen_us = now_us;
+            }
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+            return;
+        }
         case NODE_LINK_STATE_IDLE:
         case NODE_LINK_STATE_DISCOVER:
         case NODE_LINK_STATE_BEACON_ACTIVE:
@@ -1424,6 +1664,12 @@ const char *node_link_state_str(node_link_state_t state)
             return "pmkid running";
         case NODE_LINK_STATE_PMKID_STOP:
             return "pmkid stop";
+        case NODE_LINK_STATE_NFC:
+            return "nfc";
+        case NODE_LINK_STATE_IR_CAPTURE:
+            return "ir capture";
+        case NODE_LINK_STATE_IR_SEND:
+            return "ir send";
     }
     return "unknown";
 }

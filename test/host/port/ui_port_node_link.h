@@ -24,6 +24,11 @@ void ui_port_node_link_pmkid_busy(bool busy);
 void ui_port_node_link_pmkid_not_running(bool yes);
 /* Push PMKID_DONE(COMPLETED) right after the START result chunks. */
 void ui_port_node_link_pmkid_complete_on_start(bool yes);
+/* Optional C3 NFC/IR fakes (AKN-0036): BUSY on NFC/IR commands, NFC no tag,
+ * IR capture with no signal. */
+void ui_port_node_link_ext_busy(bool busy);
+void ui_port_node_link_nfc_no_tag(bool no_tag);
+void ui_port_node_link_ir_capture_empty(bool empty);
 
 unsigned ui_port_node_link_opens(void);
 unsigned ui_port_node_link_closes(void);

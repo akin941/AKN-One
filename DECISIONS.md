@@ -6652,3 +6652,86 @@ difference (root 64 vs fresh image defaults 32, VALIDATION §3.16/§3.28) remain
 a component/partition change; `scripts/fmt.sh --check` remains unverifiable on this host
 (no clang-format). Exact per-image figures and logs are in `docs/VALIDATION.md` §3.29 and
 `TASKS.md` AKN-0035.
+
+---
+
+## ADR-0084 — Optional C3 RC522 NFC read and IR capture/transmit over protocol v3
+
+**Status:** Accepted (AKN-0036, V2.4).
+
+**Context.** The ESP32-C3 helper node used only its 2.4 GHz radio (Wi-Fi/ESP-NOW, BLE,
+passive PMKID). The owner has a spare RC522 and the V1-class IR receiver/LED/BC337 parts;
+V2.4 may wire them to the C3 **without any purchase**. The C3 Super Mini has few clean GPIOs
+(2/8/9 strapping, 18/19 USB, 20/21 UART0, 11–17 absent; 0,1,3,4,5,6,7,10 free). The node
+command loop is single-threaded, and the existing protocol v2 has no NFC/IR messages. The app
+must stay lab-only, bounded, and must not log the UID or IR address/command.
+
+**Decision.**
+
+1. **Protocol v3, backward compatible.** `NODE_PROTO_VERSION = 0x03`; types 1..12 stay wire
+   version 1, types 13..20 stay version 2, and five new types 21..25 carry version 3:
+   `NFC_REQ` (`timeout_s` 1..5 s), `NFC_RESULT` (ordered chunks ≤4 of one tag record: `found`,
+   `uid_len`+UID ≤10, ATQA u16, SAK, card type code 0..9 matching `nfc_tech_t`),
+   `IR_CAPTURE_REQ` (`duration_s` 2..10 s), `IR_CAPTURE_RESULT` (protocol 0 RAW/1..7
+   NEC/NECX/RC5/RC6/SIRC12/15/20, repeat/toggle flags, address/command bit widths + values,
+   raw pulse count ≤256, printable summary line ≤64 bytes) and `IR_SEND_REQ` (protocol,
+   toggle flag, address/command, repeats 1..3), answered by `ACK`/`ERROR`. Decoder accepts
+   versions 1..3 and enforces each type's minimum; all lengths/fields are strictly bounded and
+   the CRC16-CCITT frame is unchanged.
+2. **Dedicated node files + pin source.** `node/components/akn_node/node_nfc.c` is the only
+   SPI bus/device + GPIO caller (SPI2 4 MHz, RC522 RST/CS, lazy open) and reuses the pure
+   `components/akn_nfc/rc522.c` + `nfc_ident.c` unchanged; `node_ir.c` is the only RMT caller
+   (RX capture 2..10 s with the pure IR codecs/symbol helpers, TX 1..3 frames through the pure
+   `ir_tx_guard`) and reuses the pure `components/akn_ir` codec/timing/symbol/tx-guard
+   sources unchanged. Pin numbers live only in `node/include/node_pins.h` (RC522 SCK 4, MOSI
+   6, MISO 5, CS 7, RST 3; IR RX 1, TX 0; GPIO10 free), documented in HARDWARE §4.1. Nothing
+   is initialised at boot: SPI/RMT open lazily on the first command and the RC522 field is
+   switched off after every read. `node_cmd.c` validates bounds and maps RC522/SPI/RMT
+   failures to `ERROR(RADIO)` and bad fields to `ERROR(INVALID_ARG)`.
+3. **Serialisation instead of concurrency.** NFC (SPI) and IR (RMT) do not share the 2.4 GHz
+   radio, but the node loop is single-threaded: a blocking NFC read (≤5 s) or IR capture
+   (≤10 s) would starve the deauth/beacon/BLE/PMKID tick timers and ESP-NOW receive path.
+   NFC/IR requests therefore get `ERROR(BUSY)` while any radio operation is active, and radio
+   commands cannot run during a blocking NFC/IR command. No STOP messages exist because each
+   operation is bounded by its request (IR send ≤1 s of signal); boot starts no peripheral.
+4. **Policy pins the drivers.** `scripts/check_node_policy.py` pins SPI/GPIO calls and their
+   `driver/` headers to `node_nfc.c` (which must call `rc522_bind`/`rc522_detect`/
+   `rc522_activate`) and RMT calls/headers to `node_ir.c` (which must create RMT RX/TX channels
+   and call the pure IR codec/tx gate), requires `node_pins.h` and the pure NFC/IR sources in
+   the node CMake, and keeps the existing radio/NimBLE rules (no `esp_wifi`/`esp_now`/
+   `ble_gap` calls outside their files — including in the new files). `scripts/test_check_node_policy.py`
+   adds unit tests for each rule.
+5. **Main-side link and app.** `components/akn_node_link` gains `NFC`, `IR_CAPTURE` and
+   `IR_SEND` states: strict ordered NFC chunk assembly (≤1 record, timeout+margin window,
+   no-tag as `DONE_OK`, duplicate/out-of-order/header/record errors), bounded IR capture
+   result decode, and IR send ACK/ERROR/BUSY verification; no retries. The **Node: Link**
+   command menu (now 11 rows) adds **NFC read** (2 s timeout; result UID/ATQA/SAK/type or
+   `no tag`/timeout; **IR capture** (2 s; protocol + address/command + bit widths + flags + raw
+   count or `no signal`, RAW for unknown), and **IR send** (setup repeats 1..3 over the last
+   decodable captured code, confirmation dialog `Send IR code?` with `authorised lab only` /
+   `own devices only`, ACK result). **UID and IR address/command are shown on screen only and
+   never written to console logs** (logs carry counts/type code/protocol name/repeats; the
+   node logs no UID/code either). The `v2-node-pmkid.toml` navigation was updated for the
+   three new rows.
+6. **Emulator seam and scenario.** The radio image's `node_link_port_fake.c` answers
+   `NFC_REQ` (one NTAG215 record), `IR_CAPTURE_REQ` (NEC 0x10/0x12, raw 68) and `IR_SEND_REQ`
+   (ACK first, `ERROR(BUSY)` second). `test/emu/radio/v2-node-nfc-ir.toml` covers NFC read,
+   IR capture, IR send, a second send shown as BUSY, and forbids UID/ATQA/IR address/command
+   in the serial log. Host UI tests (320×240 + narrow 240×240) cover the new flows and logs.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Spawn a FreeRTOS worker task so NFC/IR can run while deauth/beacon/PMKID ticks run | Adds cross-task ESP-NOW send/state locking and a second failure path for a small spare-peripheral feature; the node already serialises blocking scans, so documented `ERROR(BUSY)` is simpler and honest. |
+| Carry full raw IR timings in `IR_CAPTURE_RESULT` | 256 durations exceed the 235-octet payload many times over; the bounded count + decoded fields + summary line is enough for the owned-remote replay flow, and unknown remotes are honestly RAW. |
+| Add a new IR codec (Samsung32) beyond the existing pure cores | The repository codecs are NEC/NECX/RC5/RC6/SIRC/RAW; TASKS puts IR databases beyond existing codecs out of scope. |
+| Use GPIO18/19 or 20/21 on the C3 to fit more | Gives up USB or the UART log console; seven clean pins suffice and GPIO10 stays free. |
+| Log the UID/IR address for convenience | Violates the SECURITY_SCOPE rule: identifiers are screen-only; logs carry counts/type/protocol only. |
+
+**Consequences.** Host suite 189/189 green (new protocol v3, link and UI/narrow tests); check
+31/31 (node policy unit tests 33); node build, production/kit/emu-radio builds 0 warnings;
+emulator `v2-node-nfc-ir`, `v2-node-link`, `v2-node-pmkid` and `v2-node-link-ble` PASS;
+production emulator 30/30. RC522 remains read-only (no card emulation); IR range/calibration
+and real tag/remote behavior are hardware-dependent and **HIL-39 NFC/IR steps are written but
+not run**. Exact results are in `docs/VALIDATION.md` §3.30 and `TASKS.md` AKN-0036.

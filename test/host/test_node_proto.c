@@ -420,7 +420,7 @@ static void test_frame_decode_rejects_corruption(void)
     copy[0] = 0x42u;
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(copy, n, &f));
     memcpy(copy, frame, n);
-    copy[4] = 0x03u;
+    copy[4] = 0x04u;
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(copy, n, &f));
     memcpy(copy, frame, n);
     copy[5] = 0x7Fu;
@@ -513,7 +513,7 @@ static void test_encode_capacity_and_empty_requests(void)
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_ERROR));
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_BLE_ADV_STOP));
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_PMKID_DONE));
-    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_PMKID_DONE + 1u));
+    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_IR_SEND_REQ + 1u));
 }
 
 static void fill_ble_dev(node_ble_device_t *d, uint8_t seed, uint8_t adv_len)
@@ -536,10 +536,10 @@ static void test_ble_scan_req_roundtrip_and_bounds(void)
     node_ble_scan_req_t in = {.duration_s = 3u};
     size_t n = node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 77u, &in);
     TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 1u + NODE_PROTO_CRC_LEN, (uint32_t)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_SCAN_REQ, f.type);
-    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION_V2, f.version);
     node_ble_scan_req_t out = {0};
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_req(&f, &out));
     TEST_ASSERT_EQUAL_UINT8(3u, out.duration_s);
@@ -583,7 +583,7 @@ static void test_ble_scan_result_roundtrip_chunks_and_bounds(void)
                                            &in);
     TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 3u + (9u + 5u) + (9u + 31u) + NODE_PROTO_CRC_LEN,
                              (uint32_t)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     node_ble_scan_result_t out;
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_result(&f, &out));
@@ -688,7 +688,7 @@ static void test_ble_adv_start_roundtrip_and_bounds(void)
     };
     size_t n = node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 5u, &in);
     TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 5u + NODE_PROTO_CRC_LEN, (uint32_t)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     node_ble_adv_start_t out;
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_adv_start(&f, &out));
@@ -767,7 +767,7 @@ static void test_pmkid_start_stop_bounds(void)
     node_pmkid_start_t st = {.channel = 6u, .duration_s = 15u};
     size_t n = node_encode_pmkid_start(frame, sizeof frame, NODE_PROTO_FLAG_NONE, 1u, 9u, &st);
     TEST_ASSERT_GREATER_THAN(0, (int)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_START, f.type);
     node_pmkid_start_t st_out;
@@ -796,7 +796,7 @@ static void test_pmkid_start_stop_bounds(void)
 
     n = node_encode_pmkid_stop(frame, sizeof frame, 0u, 1u, 4u);
     TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + NODE_PROTO_CRC_LEN, (uint32_t)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_STOP, f.type);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
@@ -962,7 +962,7 @@ static void test_pmkid_done_and_ack_bounds(void)
                               .stop_reason = (uint8_t)NODE_PMKID_DONE_STOPPED};
     size_t n = node_encode_pmkid_done(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 11u, &done);
     TEST_ASSERT_GREATER_THAN(0, (int)n);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PMKID_DONE, f.type);
     node_pmkid_done_t out;
@@ -1026,18 +1026,18 @@ static void test_protocol_version_compatibility(void)
     /* A v1 frame carrying a BLE type is refused. */
     node_ble_scan_req_t req = {.duration_s = 2u};
     n = node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 3u, &req);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     set_version_and_crc(frame, n, NODE_PROTO_VERSION_V1);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
-    /* Versions 0 and 3 are refused for any type. */
+    /* Versions 0 and 4 are refused for any type; version 3 is accepted. */
     n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
     set_version_and_crc(frame, n, 0x00u);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
-    set_version_and_crc(frame, n, 0x03u);
+    set_version_and_crc(frame, n, 0x04u);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
-    /* Unknown type 17 is NOT_SUPPORTED, with the CRC still checked first. */
+    /* Unknown type 26 is NOT_SUPPORTED, with the CRC still checked first. */
     n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
-    frame[5] = (uint8_t)(NODE_MSG_PMKID_DONE + 1u);
+    frame[5] = (uint8_t)(NODE_MSG_IR_SEND_REQ + 1u);
     uint16_t crc = node_crc16_ccitt(frame, n - NODE_PROTO_CRC_LEN);
     frame[n - 2u] = (uint8_t)(crc >> 8);
     frame[n - 1u] = (uint8_t)(crc & 0xFFu);
@@ -1045,15 +1045,316 @@ static void test_protocol_version_compatibility(void)
     /* PMKID messages are version 2 and refused with a v1 version byte. */
     node_pmkid_start_t pst = {.channel = 1u, .duration_s = 5u};
     n = node_encode_pmkid_start(frame, sizeof(frame), 0u, 1u, 3u, &pst);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     set_version_and_crc(frame, n, NODE_PROTO_VERSION_V1);
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
     /* BLE_ADV_STOP is version 2, empty payload, truncation refused. */
     n = node_encode_ble_adv_stop(frame, sizeof(frame), 0u, 1u, 8u);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V2, frame[4]);
     TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + NODE_PROTO_CRC_LEN, (uint32_t)n);
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+}
+
+static void test_nfc_req_result_chunks_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    /* NFC_REQ 1..5 s, wire version 3. */
+    node_nfc_req_t req = {.timeout_s = 3u};
+    size_t n = node_encode_nfc_req(frame, sizeof frame, 0u, 1u, 7u, &req);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 1u + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_MSG_NFC_REQ, frame[5]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_nfc_req_t req_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_nfc_req(&f, &req_out));
+    TEST_ASSERT_EQUAL_UINT8(3u, req_out.timeout_s);
+    req.timeout_s = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_req(frame, sizeof frame, 0u, 1u, 1u, &req));
+    req.timeout_s = 6u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_req(frame, sizeof frame, 0u, 1u, 1u, &req));
+    req.timeout_s = 5u;
+    n = node_encode_nfc_req(frame, sizeof frame, 0u, 1u, 1u, &req);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_nfc_req(&f, &req_out));
+    /* A v2 frame carrying NFC_REQ is refused. */
+    set_version_and_crc(frame, n, NODE_PROTO_VERSION_V2);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
+
+    /* Record round-trip (7-byte UID, NTAG215 -> type code 2). */
+    node_nfc_tag_t tag;
+    memset(&tag, 0, sizeof tag);
+    tag.found = 1u;
+    tag.uid_len = 7u;
+    static const uint8_t uid[7] = {0x04u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
+    memcpy(tag.uid, uid, 7u);
+    tag.atqa = 0x0044u;
+    tag.sak = 0x00u;
+    tag.type = (uint8_t)NODE_NFC_TYPE_NTAG215;
+    uint8_t rec[NODE_PROTO_NFC_RECORD_MAX];
+    size_t rec_len = node_nfc_record_encode(&tag, rec);
+    TEST_ASSERT_EQUAL_UINT32(13u, (uint32_t)rec_len);
+    node_nfc_tag_t tag_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_nfc_record_decode(rec, rec_len, &tag_out));
+    TEST_ASSERT_EQUAL_UINT8(1u, tag_out.found);
+    TEST_ASSERT_EQUAL_UINT8(7u, tag_out.uid_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(uid, tag_out.uid, 7u);
+    TEST_ASSERT_EQUAL_HEX16(0x0044u, tag_out.atqa);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, tag_out.sak);
+    TEST_ASSERT_EQUAL_UINT8(NODE_NFC_TYPE_NTAG215, tag_out.type);
+    TEST_ASSERT_EQUAL_STRING("NTAG215", node_nfc_type_str(tag_out.type));
+
+    /* No-tag record is the 6-byte all-zero header. */
+    node_nfc_tag_t none;
+    memset(&none, 0, sizeof none);
+    rec_len = node_nfc_record_encode(&none, rec);
+    TEST_ASSERT_EQUAL_UINT32(6u, (uint32_t)rec_len);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_nfc_record_decode(rec, rec_len, &tag_out));
+    TEST_ASSERT_EQUAL_UINT8(0u, tag_out.found);
+    TEST_ASSERT_EQUAL_UINT8(0u, tag_out.uid_len);
+    /* Bad records: found 0 with UID, uid_len 11, wrong length, type 10. */
+    uint8_t bad[11];
+    memset(bad, 0, sizeof bad);
+    bad[1] = 1u;
+    bad[2] = 0xAAu;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_nfc_record_decode(bad, 7u, &tag_out));
+    memset(bad, 0, sizeof bad);
+    bad[0] = 1u;
+    bad[1] = 11u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_nfc_record_decode(bad, 11u, &tag_out));
+    bad[1] = 4u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_nfc_record_decode(bad, 9u, &tag_out));
+    node_nfc_tag_t bad_tag = tag;
+    bad_tag.type = 10u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_nfc_record_encode(&bad_tag, rec));
+    rec_len = node_nfc_record_encode(&tag, rec);
+
+    /* NFC_RESULT round-trip in two chunks (split record) and decode. */
+    node_nfc_result_t r0;
+    memset(&r0, 0, sizeof r0);
+    r0.chunk_idx = 0u;
+    r0.chunk_total = 2u;
+    r0.total_len = (uint16_t)rec_len;
+    r0.data_len = 5u;
+    memcpy(r0.data, rec, 5u);
+    n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 9u, &r0);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_nfc_result_t r0_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_nfc_result(&f, &r0_out));
+    TEST_ASSERT_EQUAL_UINT8(0u, r0_out.chunk_idx);
+    TEST_ASSERT_EQUAL_UINT8(2u, r0_out.chunk_total);
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)rec_len, r0_out.total_len);
+    TEST_ASSERT_EQUAL_UINT8(5u, r0_out.data_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(rec, r0_out.data, 5u);
+
+    node_nfc_result_t r1 = r0;
+    r1.chunk_idx = 1u;
+    r1.data_len = (uint8_t)(rec_len - 5u);
+    memcpy(r1.data, rec + 5u, r1.data_len);
+    n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 9u, &r1);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_nfc_result(&f, &r0_out));
+    TEST_ASSERT_EQUAL_UINT8(1u, r0_out.chunk_idx);
+    TEST_ASSERT_EQUAL_UINT8(8u, r0_out.data_len);
+
+    /* Strict bounds: chunk_total 0/5, idx >= total, total_len 5/17,
+     * data_len 0 or past total_len, chunk_total > total_len. */
+    node_nfc_result_t badr = r0;
+    badr.chunk_total = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.chunk_total = 5u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.chunk_idx = 2u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.total_len = 5u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.total_len = 17u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.data_len = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    badr = r0;
+    badr.data_len = 10u; /* 0 + 10 > total_len 6 */
+    badr.total_len = 6u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_nfc_result(frame, sizeof frame, 0u, 1u, 1u, &badr));
+    /* Truncated / mutated frames are refused. */
+    n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 1u, &r0);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+    n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 1u, &r0);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    f.payload[4] = 4u; /* data_len no longer matches payload length */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_nfc_result(&f, &r0_out));
+}
+
+static void test_ir_capture_and_send_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    /* IR_CAPTURE_REQ 2..10 s. */
+    node_ir_capture_req_t creq = {.duration_s = 2u};
+    size_t n = node_encode_ir_capture_req(frame, sizeof frame, 0u, 1u, 4u, &creq);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 1u + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_MSG_IR_CAPTURE_REQ, frame[5]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ir_capture_req_t creq_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_capture_req(&f, &creq_out));
+    TEST_ASSERT_EQUAL_UINT8(2u, creq_out.duration_s);
+    creq.duration_s = 1u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_capture_req(frame, sizeof frame, 0u, 1u, 1u, &creq));
+    creq.duration_s = 11u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_capture_req(frame, sizeof frame, 0u, 1u, 1u, &creq));
+    creq.duration_s = 10u;
+    n = node_encode_ir_capture_req(frame, sizeof frame, 0u, 1u, 1u, &creq);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_capture_req(&f, &creq_out));
+    set_version_and_crc(frame, n, NODE_PROTO_VERSION_V2);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
+
+    /* IR_CAPTURE_RESULT round-trip: NEC addr 0x10 cmd 0x12, repeat flag,
+     * raw_count 68, line "NEC addr=0x0010 cmd=0x012". */
+    node_ir_capture_result_t res;
+    memset(&res, 0, sizeof res);
+    res.protocol = NODE_PROTO_IR_PROTO_NEC;
+    res.flags = NODE_PROTO_IR_FLAG_REPEAT;
+    res.addr_bits = 8u;
+    res.cmd_bits = 8u;
+    res.address = 0x10u;
+    res.command = 0x12u;
+    res.raw_count = 68u;
+    static const char line[] = "NEC addr=0x0010 cmd=0x012";
+    res.line_len = (uint8_t)(sizeof line - 1u);
+    memcpy(res.line, line, res.line_len);
+    n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 5u, &res);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ir_capture_result_t res_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_capture_result(&f, &res_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_PROTO_NEC, res_out.protocol);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_FLAG_REPEAT, res_out.flags);
+    TEST_ASSERT_EQUAL_UINT8(8u, res_out.addr_bits);
+    TEST_ASSERT_EQUAL_UINT8(8u, res_out.cmd_bits);
+    TEST_ASSERT_EQUAL_UINT16(0x10u, res_out.address);
+    TEST_ASSERT_EQUAL_UINT16(0x12u, res_out.command);
+    TEST_ASSERT_EQUAL_UINT16(68u, res_out.raw_count);
+    TEST_ASSERT_EQUAL_UINT8(res.line_len, res_out.line_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(line, res_out.line, res.line_len);
+
+    /* Raw/no-signal result: protocol 0, raw_count 0, empty line. */
+    node_ir_capture_result_t raw;
+    memset(&raw, 0, sizeof raw);
+    n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 5u, &raw);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + NODE_PROTO_IR_HDR_LEN + NODE_PROTO_CRC_LEN,
+                             (uint32_t)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_capture_result(&f, &res_out));
+    TEST_ASSERT_EQUAL_UINT8(0u, res_out.protocol);
+    TEST_ASSERT_EQUAL_UINT16(0u, res_out.raw_count);
+
+    /* Bounds: bad protocol, bad flags, field wider than bits, raw_count 257,
+     * line_len 65, non-printable line, wrong payload length. */
+    node_ir_capture_result_t bad = res;
+    bad.protocol = 8u;
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.flags = 0x04u;
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.address = 0x100u; /* 9 bits > addr_bits 8 */
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.command = 0x100u;
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.raw_count = (uint16_t)(NODE_PROTO_IR_RAW_COUNT_MAX + 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.line_len = (uint8_t)(NODE_PROTO_IR_LINE_MAX + 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    bad = res;
+    bad.line[0] = 0x07u;
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             node_encode_ir_capture_result(frame, sizeof frame, 0u, 1u, 1u, &bad));
+    n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 1u, &res);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+    n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 1u, &res);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    f.payload[10] = (uint8_t)(f.payload[10] + 1u); /* line_len past payload */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_decode_ir_capture_result(&f, &res_out));
+
+    /* IR_SEND_REQ round-trip + protocol width checks + repeats 1..3. */
+    node_ir_send_req_t sreq = {.protocol = NODE_PROTO_IR_PROTO_NEC,
+                               .flags = 0u,
+                               .address = 0x10u,
+                               .command = 0x12u,
+                               .repeats = 2u};
+    n = node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 6u, &sreq);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 7u + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_MSG_IR_SEND_REQ, frame[5]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ir_send_req_t sreq_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_send_req(&f, &sreq_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_PROTO_NEC, sreq_out.protocol);
+    TEST_ASSERT_EQUAL_UINT8(0u, sreq_out.flags);
+    TEST_ASSERT_EQUAL_UINT16(0x10u, sreq_out.address);
+    TEST_ASSERT_EQUAL_UINT16(0x12u, sreq_out.command);
+    TEST_ASSERT_EQUAL_UINT8(2u, sreq_out.repeats);
+    /* SIRC20 has a 13-bit address; RC5 5-bit address / 7-bit command. */
+    sreq.protocol = NODE_PROTO_IR_PROTO_SIRC20;
+    sreq.address = 0x1FFFu;
+    sreq.command = 0x7Fu;
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u,
+                                                             &sreq));
+    sreq.address = 0x2000u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.protocol = NODE_PROTO_IR_PROTO_RC5;
+    sreq.address = 0x1Fu;
+    sreq.command = 0x7Fu;
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u,
+                                                             &sreq));
+    sreq.address = 0x20u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.protocol = NODE_PROTO_IR_PROTO_NEC;
+    sreq.address = 0x10u;
+    sreq.command = 0x12u;
+    sreq.repeats = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.repeats = 4u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.repeats = 3u;
+    sreq.protocol = NODE_PROTO_IR_PROTO_RAW;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.protocol = NODE_PROTO_IR_PROTO_NEC;
+    sreq.flags = 0x02u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq));
+    sreq.flags = NODE_PROTO_IR_SEND_FLAG_TOGGLE;
+    n = node_encode_ir_send_req(frame, sizeof frame, 0u, 1u, 1u, &sreq);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_send_req(&f, &sreq_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_SEND_FLAG_TOGGLE, sreq_out.flags);
+    /* ACK can acknowledge the new command type. */
+    node_ack_t ack = {.acked_type = NODE_MSG_IR_SEND_REQ, .status = NODE_ERR_BUSY};
+    n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 2u, &ack);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ack_t ack_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ack(&f, &ack_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_IR_SEND_REQ, ack_out.acked_type);
 }
 
 int main(void)
@@ -1074,5 +1375,7 @@ int main(void)
     RUN_TEST(test_pmkid_result_chunks_and_bounds);
     RUN_TEST(test_pmkid_done_and_ack_bounds);
     RUN_TEST(test_protocol_version_compatibility);
+    RUN_TEST(test_nfc_req_result_chunks_and_bounds);
+    RUN_TEST(test_ir_capture_and_send_bounds);
     return UNITY_END();
 }

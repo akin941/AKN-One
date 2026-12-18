@@ -954,7 +954,7 @@ static void test_ble_scan_chunks_window_and_errors(void)
     TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
     node_frame_t f = decode_sent(0u);
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_SCAN_REQ, f.type);
-    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION_V2, f.version);
     TEST_ASSERT_EQUAL_UINT16(1u, f.node_id);
     node_ble_scan_req_t req;
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_req(&f, &req));
@@ -1119,6 +1119,265 @@ static void test_ble_adv_start_stop_autostop_and_errors(void)
     TEST_ASSERT_EQUAL_STRING("ble adv active", node_link_state_str(NODE_LINK_STATE_BLE_ADV_ACTIVE));
 }
 
+static size_t make_nfc_chunk(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                             uint8_t idx, uint8_t total, uint16_t total_len, const uint8_t *data,
+                             uint8_t data_len)
+{
+    node_nfc_result_t r;
+    memset(&r, 0, sizeof r);
+    r.chunk_idx = idx;
+    r.chunk_total = total;
+    r.total_len = total_len;
+    r.data_len = data_len;
+    memcpy(r.data, data, data_len);
+    return node_encode_nfc_result(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &r);
+}
+
+static size_t make_ir_capture_result(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                                     const node_ir_capture_result_t *res)
+{
+    return node_encode_ir_capture_result(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, res);
+}
+
+static void test_nfc_read_chunks_no_tag_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_nfc_read(&s_link, 0u, 1u, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_nfc_read(&s_link, 0u, 1u, 6u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_nfc_read(&s_link, 0u, 0u, 2u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_NFC_REQ, f.type);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, f.version);
+    node_nfc_req_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_nfc_req(&f, &req));
+    TEST_ASSERT_EQUAL_UINT8(2u, req.timeout_s);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_ping(&s_link, 0u, 1u));
+    TEST_ASSERT_EQUAL_STRING("nfc", node_link_state_str(s_link.state));
+
+    /* A 7-byte UID record split across two chunks (strict in-order assembly). */
+    node_nfc_tag_t tag;
+    memset(&tag, 0, sizeof tag);
+    tag.found = 1u;
+    tag.uid_len = 7u;
+    static const uint8_t uid[7] = {0x04u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
+    memcpy(tag.uid, uid, 7u);
+    tag.atqa = 0x0044u;
+    tag.sak = 0x00u;
+    tag.type = (uint8_t)NODE_NFC_TYPE_NTAG215;
+    uint8_t rec[NODE_PROTO_NFC_RECORD_MAX];
+    size_t rec_len = node_nfc_record_encode(&tag, rec);
+    TEST_ASSERT_EQUAL_UINT32(13u, (uint32_t)rec_len);
+    size_t n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, (uint16_t)rec_len, rec,
+                              5u);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.nfc_chunks_received);
+    /* Wrong next index (duplicate 0) is an error. */
+    push_frame(frame, n, k_node1, -40, true, 110000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, s_link.last_err);
+
+    /* Fresh read: chunks 0 then 1 complete the tag. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 3u));
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, (uint16_t)rec_len, rec, 5u);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 1u, 2u, (uint16_t)rec_len, rec + 5u,
+                       (uint8_t)(rec_len - 5u));
+    push_frame(frame, n, k_node1, -40, true, 200000u);
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_nfc_tag);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.nfc_tag.found);
+    TEST_ASSERT_EQUAL_UINT8(7u, s_link.nfc_tag.uid_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(uid, s_link.nfc_tag.uid, 7u);
+    TEST_ASSERT_EQUAL_HEX16(0x0044u, s_link.nfc_tag.atqa);
+    TEST_ASSERT_EQUAL_UINT8(0x00u, s_link.nfc_tag.sak);
+    TEST_ASSERT_EQUAL_UINT8(NODE_NFC_TYPE_NTAG215, s_link.nfc_tag.type);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.nfc_records);
+
+    /* No-tag reply: DONE_OK with found = 0. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 1u));
+    node_nfc_tag_t none;
+    memset(&none, 0, sizeof none);
+    rec_len = node_nfc_record_encode(&none, rec);
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 1u, (uint16_t)rec_len, rec,
+                       (uint8_t)rec_len);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_nfc_tag);
+    TEST_ASSERT_EQUAL_UINT8(0u, s_link.nfc_tag.found);
+
+    /* Header mismatch between chunks is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, (uint16_t)rec_len, rec, 5u);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 1u, 2u, (uint16_t)rec_len + 1u, rec,
+                       4u);
+    push_frame(frame, n, k_node1, -40, true, 110000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* A mutilated record (found 0 with a UID) is refused after reassembly. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    uint8_t bad_rec[6] = {0x00u, 0x01u, 0xAAu, 0x00u, 0x00u, 0x00u};
+    n = make_nfc_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 1u, 7u, bad_rec, 6u);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* ERROR(BUSY) maps to AKN_ERR_BUSY; timeout uses request + margin. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 5u));
+    n = make_error(frame, sizeof frame, 1u, s_link.seq, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, s_link.last_err);
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    node_link_tick(&s_link, 2999999u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    node_link_tick(&s_link, 3000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+}
+
+static void test_ir_capture_and_send_flow(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+
+    /* Send config validation. */
+    node_link_ir_send_cfg_t cfg = {.protocol = NODE_PROTO_IR_PROTO_NEC,
+                                   .flags = 0u,
+                                   .address = 0x10u,
+                                   .command = 0x12u,
+                                   .repeats = 1u};
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_validate_ir_send(&cfg));
+    node_link_ir_send_cfg_t bad = cfg;
+    bad.protocol = NODE_PROTO_IR_PROTO_RAW;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ir_send(&bad));
+    bad = cfg;
+    bad.repeats = 0u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ir_send(&bad));
+    bad = cfg;
+    bad.repeats = 4u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ir_send(&bad));
+    bad = cfg;
+    bad.address = 0x100u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ir_send(&bad));
+    bad = cfg;
+    bad.flags = 0x02u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ir_send(&bad));
+
+    /* Capture bounds and round-trip. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ir_capture(&s_link, 0u, 1u, 1u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ir_capture(&s_link, 0u, 1u, 11u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ir_capture(&s_link, 0u, 0u, 3u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_capture(&s_link, 0u, 1u, 2u));
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_IR_CAPTURE_REQ, f.type);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, f.version);
+    node_ir_capture_req_t creq;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_capture_req(&f, &creq));
+    TEST_ASSERT_EQUAL_UINT8(2u, creq.duration_s);
+    TEST_ASSERT_EQUAL_STRING("ir capture", node_link_state_str(s_link.state));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_ir_capture(&s_link, 0u, 1u, 2u));
+
+    node_ir_capture_result_t res;
+    memset(&res, 0, sizeof res);
+    res.protocol = NODE_PROTO_IR_PROTO_NEC;
+    res.flags = 0u;
+    res.addr_bits = 8u;
+    res.cmd_bits = 8u;
+    res.address = 0x10u;
+    res.command = 0x12u;
+    res.raw_count = 68u;
+    static const char line[] = "NEC addr=0x0010 cmd=0x012";
+    res.line_len = (uint8_t)(sizeof line - 1u);
+    memcpy(res.line, line, res.line_len);
+    size_t n = make_ir_capture_result(frame, sizeof frame, 1u, s_link.seq, &res);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_ir_capture);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_PROTO_NEC, s_link.ir_capture.protocol);
+    TEST_ASSERT_EQUAL_UINT16(0x10u, s_link.ir_capture.address);
+    TEST_ASSERT_EQUAL_UINT16(0x12u, s_link.ir_capture.command);
+    TEST_ASSERT_EQUAL_UINT16(68u, s_link.ir_capture.raw_count);
+    TEST_ASSERT_EQUAL_UINT8(res.line_len, s_link.ir_capture.line_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(line, s_link.ir_capture.line, res.line_len);
+
+    /* Capture timeout: duration 10 s + 1.5 s margin. */
+    reset();
+    cfg.repeats = 2u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_capture(&s_link, 0u, 1u, 10u));
+    node_link_tick(&s_link, 11499999u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    node_link_tick(&s_link, 11500000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+
+    /* IR send: OK ACK, BUSY status, ERROR frame, timeout. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ir_send(&s_link, 0u, 1u, &bad));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ir_send(&s_link, 0u, 0u, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_send(&s_link, 0u, 1u, &cfg));
+    f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_IR_SEND_REQ, f.type);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, f.version);
+    node_ir_send_req_t sreq;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ir_send_req(&f, &sreq));
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_IR_PROTO_NEC, sreq.protocol);
+    TEST_ASSERT_EQUAL_UINT16(0x10u, sreq.address);
+    TEST_ASSERT_EQUAL_UINT16(0x12u, sreq.command);
+    TEST_ASSERT_EQUAL_UINT8(2u, sreq.repeats);
+    TEST_ASSERT_EQUAL_STRING("ir send", node_link_state_str(s_link.state));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_IR_SEND_REQ, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.ir_sent);
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_send(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_IR_SEND_REQ, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, s_link.last_err);
+    TEST_ASSERT_FALSE(s_link.ir_sent);
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_send(&s_link, 0u, 1u, &cfg));
+    n = make_error(frame, sizeof frame, 1u, s_link.seq, NODE_ERR_RADIO);
+    push_frame(frame, n, k_node1, -40, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_IO, s_link.last_err);
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ir_send(&s_link, 0u, 1u, &cfg));
+    node_link_tick(&s_link, NODE_LINK_IR_SEND_TIMEOUT_MS * 1000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+
+    /* Local stop from NFC / IR states. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_nfc_read(&s_link, 0u, 1u, 2u));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 1000u));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ABORTED, s_link.done);
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1134,5 +1393,7 @@ int main(void)
     RUN_TEST(test_ble_adv_start_stop_autostop_and_errors);
     RUN_TEST(test_pmkid_start_results_done_and_validation);
     RUN_TEST(test_pmkid_stop_errors_and_limits);
+    RUN_TEST(test_nfc_read_chunks_no_tag_and_bounds);
+    RUN_TEST(test_ir_capture_and_send_flow);
     return UNITY_END();
 }

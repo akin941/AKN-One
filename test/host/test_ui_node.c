@@ -352,8 +352,9 @@ static void test_ble_adv_duration_stop_and_auto_stop_60s(void)
     publish_tick(34200000u); /* STOP ACK */
     TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=duration auto=0"));
     press(AKN_KEY_OK);  /* back to command menu, selection reset to Ping */
-    press(AKN_KEY_UP);  /* wrap to PMKID capture */
-    press(AKN_KEY_UP);  /* wrap to BLE adv spam */
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_UP); /* wrap through NFC/IR/PMKID to BLE adv spam */
+    }
 
     /* Duration 60 s: the node's own 60 s limit ends it, no STOP frame. */
     press(AKN_KEY_OK); /* setup */
@@ -422,8 +423,10 @@ static void test_ble_adv_busy_and_presumed_stopped(void)
 
 static void pmkid_open_setup(void)
 {
-    /* Command menu -> PMKID capture (last row). */
-    press(AKN_KEY_UP); /* wrap to PMKID capture */
+    /* Command menu -> PMKID capture (now row 7 of 11; 4x UP wraps there). */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_UP);
+    }
     press(AKN_KEY_OK);
 }
 
@@ -518,6 +521,109 @@ static void test_pmkid_complete_on_start_save_numbering_and_busy(void)
     assert_no_identifiers();
 }
 
+static void menu_select(size_t index)
+{
+    for (size_t i = 0u; i < index; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+}
+
+static void test_nfc_and_ir_commands_and_logs(void)
+{
+    begin();
+    open_and_discover();
+
+    /* NFC read: tag found; UID/ATQA/SAK/type on screen, never in logs. */
+    menu_select(8u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: nfc start node=1 timeout=2"));
+    publish_tick(3100000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: nfc done found=1 type=2"));
+    press(AKN_KEY_OK); /* result -> menu */
+
+    /* IR capture: NEC code, stored as the last captured code. */
+    menu_select(9u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir capture start node=1 dur=2"));
+    publish_tick(3200000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir capture done proto=NEC raw=68"));
+    press(AKN_KEY_OK);
+
+    /* IR send: repeats 1..2, confirm dialog, ACK. */
+    menu_select(10u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send setup proto=NEC repeats=1"));
+    press(AKN_KEY_RIGHT); /* repeats 2 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send repeats 2"));
+    press(AKN_KEY_DOWN); /* Send code */
+    press(AKN_KEY_OK);   /* confirm dialog */
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Send IR code?\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send confirm proto=NEC repeats=2"));
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send start node=1 proto=NEC repeats=2"));
+    publish_tick(3300000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send done proto=NEC repeats=2 result=ok"));
+    press(AKN_KEY_OK);
+
+    /* Node busy -> ERROR(BUSY) mapped to the result screen. */
+    ui_port_node_link_ext_busy(true);
+    menu_select(10u);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(3400000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send done result=error"));
+    press(AKN_KEY_OK);
+
+    /* NFC no tag and IR no signal are honest results. */
+    ui_port_node_link_ext_busy(false);
+    ui_port_node_link_nfc_no_tag(true);
+    menu_select(8u);
+    publish_tick(3500000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: nfc done found=0 no_tag=1"));
+    press(AKN_KEY_OK);
+    ui_port_node_link_nfc_no_tag(false);
+    ui_port_node_link_ir_capture_empty(true);
+    menu_select(9u);
+    publish_tick(3600000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir capture done proto=RAW raw=0"));
+    press(AKN_KEY_OK);
+    ui_port_node_link_ir_capture_empty(false);
+
+    /* Timeout (node silent): NFC read finishes with timeout. */
+    ui_port_node_link_set_silent(true);
+    menu_select(8u);
+    publish_tick(3700000u);
+    publish_tick(7000000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: nfc done result=timeout"));
+    press(AKN_KEY_OK);
+    ui_port_node_link_set_silent(false);
+
+    /* No UID, address or command in the console log. */
+    for (size_t i = 0u; i < ui_port_log_count(); i++) {
+        const char *line = ui_port_log_line(i);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "04:11"), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "0x0044"), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "addr="), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "cmd="), line);
+    }
+    press(AKN_KEY_BACK); /* menu -> home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+    assert_no_identifiers();
+}
+
+static void test_ir_send_without_capture_is_refused(void)
+{
+    begin();
+    open_and_discover();
+    menu_select(10u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ir send refused: no capture"));
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"No IR code\""));
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -532,5 +638,7 @@ int main(void)
     RUN_TEST(test_ble_adv_busy_and_presumed_stopped);
     RUN_TEST(test_pmkid_setup_confirm_stop_result_and_save);
     RUN_TEST(test_pmkid_complete_on_start_save_numbering_and_busy);
+    RUN_TEST(test_nfc_and_ir_commands_and_logs);
+    RUN_TEST(test_ir_send_without_capture_is_refused);
     return UNITY_END();
 }

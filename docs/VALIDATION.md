@@ -1746,3 +1746,73 @@ scenes PASS; one real firmware regression fixed; no HIL in scope.**
   were updated in `docs/DEVELOPMENT.md` (§7, §10) and `docs/measurements.md`; ADR-0083
   records the decisions. No HIL was in scope and no hardware was used.
 
+
+---
+
+### 3.30 V2.4 — C3 optional RC522 NFC read + IR capture/transmit over protocol v3 (AKN-0036)
+
+**Status: HOST_VERIFIED + NODE BUILD + EMU_VERIFIED (radio scenario); HIL-39 NFC/IR steps
+written, not run. No new hardware purchased; spare owned RC522/IR parts only.**
+
+**What changed.**
+
+* Protocol v3 (`components/akn_node_proto`): `NODE_PROTO_VERSION = 0x03`; types 1..12 stay
+  wire v1, 13..20 stay v2, new types 21..25 (`NFC_REQ`, `NFC_RESULT`, `IR_CAPTURE_REQ`,
+  `IR_CAPTURE_RESULT`, `IR_SEND_REQ`) carry v3. Strict bounds: NFC timeout 1..5 s, UID ≤10,
+  record 6..16 bytes, chunks 1..4, type 0..9; IR capture 2..10 s, flags bits 0..1,
+  addr/cmd bits ≤16 and fit, raw_count ≤256, line ≤64 printable ASCII; IR send protocol 1..7,
+  toggle flag, protocol bit widths, repeats 1..3. No-tag record validation; version 0/4 and
+  unknown type 26 refused.
+* C3 node firmware: `node_nfc.c` (only SPI/GPIO caller; pure `rc522.c` + `nfc_ident.c`,
+  SPI2 4 MHz, lazy open, field off after each read, read-only UID/ATQA/SAK/type), `node_ir.c`
+  (only RMT caller; pure `akn_ir` codecs/symbols/tx guard, lazy RX/TX channels, 2..10 s
+  capture, NEC/NECX/RC5/RC6/SIRC decode or RAW count, 1..3-frame transmit),
+  `node/include/node_pins.h` (single pin source), `node_cmd.c` integration with bounded
+  `ERROR(INVALID_ARG)`/`ERROR(RADIO)`/`ERROR(BUSY)` and boot-time state reset only (no
+  SPI/RMT/GPIO init at boot), node CMake shared pure sources/requires, `sdkconfig.defaults`
+  SPI/RMT notes. Concurrency decision: NFC/IR serialised with radio commands (`ERROR(BUSY)`)
+  because the single command loop would starve radio ticks — documented in node-protocol §3/§5
+  and V2_PLAN §9.
+* Policy: `check_node_policy.py` pins SPI bus/device + GPIO calls (and `driver/spi_master.h`/
+  `driver/gpio.h`) to `node_nfc.c` and RMT calls (`driver/rmt_*.h`) to `node_ir.c`, requires
+  the pure RC522/IR calls and sources in the CMake, requires `node_pins.h`, and keeps the
+  radio/NimBLE rules (no `esp_wifi`/`esp_now`/`ble_gap` in the new files). Unit tests grow to
+  33 (all green).
+* Main side: `components/akn_node_link` adds `NFC` (strict ordered chunks, ≤1 record, no-tag
+  `DONE_OK`), `IR_CAPTURE` and `IR_SEND` states + validation + error mapping; `apps/app_node`
+  command menu (11 rows) adds **NFC read**, **IR capture**, **IR send** (repeats 1..3,
+  confirmation with `authorised lab only`/`own devices only`, BUSY result). UID and IR
+  address/command are screen-only, never logged.
+* Emulator: radio fake seam answers NFC/IR (NFC NTAG215 record, NEC 0x10/0x12 raw 68, first IR
+  send ACK, second BUSY); new `test/emu/radio/v2-node-nfc-ir.toml`; `v2-node-pmkid.toml`
+  navigation updated for the 3 new menu rows.
+* Docs: `node-protocol.md` v3 layouts/limits/busy decision, `HARDWARE.md` §4.1 wiring +
+  pin table + unusable pins + 3.3 V/BC337/100–330 Ω/common GND notes, `V2_PLAN.md` §9 + V2.4
+  row + honest limits (RC522 read-only, IR range/calibration, tight C3 pin budget),
+  `SECURITY_SCOPE.md` (UID/code never logged; NFC/IR serialised), `HIL_CHECKLIST.md` HIL-39
+  NFC/IR steps (not run), `ARCHITECTURE.md`, `README.md`, ADR-0084, `TASKS.md` AKN-0036.
+
+**Verification (this environment).**
+
+* Host (Docker `akn-host-tools:latest`, `scripts/test_host.sh`): `100% tests passed, 0 tests
+  failed out of 189` (54.19 s). New/changed host tests: `test_node_proto.c` (NFC/IR round-
+  trips, chunk/truncation/bounds, v3 compatibility), `test_node_link.c` (NFC chunk assembly/
+  no-tag/errors/timeout/BUSY, IR capture/send/ACK/BUSY/ERROR/timeout, stop), `test_ui_node.c`
+  and `test_ui_narrow_node.c` (NFC read, IR capture, IR send setup/confirm/result/BUSY/no
+  code, no UID/address/command in logs, 240×240 pixel assertions).
+* `scripts/check.sh`: `31 passed, 0 failed` (429 script unit tests; node policy OK).
+* Builds: `scripts/build_node.sh --docker` (ESP32-C3) complete, 0 warnings, `node/build/akn-node.bin`
+  built; `scripts/build.sh --docker`, `--kit`, `--emu-radio` complete, 0 warnings (`-Werror`).
+* Emulator radio image: `v2-node-nfc-ir` **PASS** (82 s); regressions `v2-node-link` **PASS**
+  (79 s), `v2-node-pmkid` **PASS** (51 s), `v2-node-link-ble` **PASS** (71 s).
+* Emulator production image: **30/30 PASS** in 6 sequential batches (4+5+6+5+5+5 scenarios;
+  `v1-smoke-core` 326 s, `v02-no-card` 90 s, `v07-selftest-prod` 84 s, rest 10–77 s). No
+  production scenario touches Node: Link; all pass unchanged on the rebuilt image.
+* `scripts/fmt.sh --check`: **not verifiable** on this host (no clang-format; container
+  version differs from repo baseline — pre-existing). Changed files follow 4-space /
+  100-column style.
+* **HIL:** **HIL-39 NFC/IR steps not run** — no physical C3/RC522/IR hardware in this
+  environment. Wiring (HARDWARE §4.1), owned tag UID/ATQA/SAK/type comparison, owned remote
+  capture/replay 1–3 repeats, RC522 read-only, BUSY both directions and serial-log absence of
+  UID/code remain to be checked on the bench. RC522 read-only/no emulation and IR range/
+  calibration are documented honest limits, not claimed verified.

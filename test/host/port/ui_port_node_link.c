@@ -30,6 +30,9 @@ static bool s_ble_not_running;
 static bool s_pmkid_busy;
 static bool s_pmkid_not_running;
 static bool s_pmkid_complete_on_start;
+static bool s_ext_busy;
+static bool s_nfc_no_tag;
+static bool s_ir_empty;
 
 static akn_node_link_rx_t s_rxq[RXQ_LEN];
 static unsigned s_rx_head;
@@ -264,6 +267,79 @@ static void auto_reply(const node_frame_t *req)
             }
             break;
         }
+        case NODE_MSG_NFC_REQ: {
+            if (s_ext_busy) {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+                break;
+            }
+            node_nfc_tag_t tag;
+            memset(&tag, 0, sizeof tag);
+            if (!s_nfc_no_tag) {
+                tag.found = 1u;
+                tag.uid_len = 7u;
+                static const uint8_t uid[7] = {0x04u, 0x11u, 0x22u, 0x33u,
+                                               0x44u, 0x55u, 0x66u};
+                memcpy(tag.uid, uid, 7u);
+                tag.atqa = 0x0044u;
+                tag.sak = 0x00u;
+                tag.type = (uint8_t)NODE_NFC_TYPE_NTAG215;
+            }
+            uint8_t rec[NODE_PROTO_NFC_RECORD_MAX];
+            size_t rec_len = node_nfc_record_encode(&tag, rec);
+            node_nfc_result_t r;
+            memset(&r, 0, sizeof r);
+            r.chunk_idx = 0u;
+            r.chunk_total = 1u;
+            r.total_len = (uint16_t)rec_len;
+            r.data_len = (uint8_t)rec_len;
+            memcpy(r.data, rec, rec_len);
+            n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                       &r);
+            break;
+        }
+        case NODE_MSG_IR_CAPTURE_REQ: {
+            if (s_ext_busy) {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+                break;
+            }
+            node_ir_capture_result_t r;
+            memset(&r, 0, sizeof r);
+            if (s_ir_empty) {
+                r.protocol = NODE_PROTO_IR_PROTO_RAW;
+                r.line_len = 9u;
+                memcpy(r.line, "no signal", 9u);
+            } else {
+                r.protocol = NODE_PROTO_IR_PROTO_NEC;
+                r.flags = 0u;
+                r.addr_bits = 8u;
+                r.cmd_bits = 8u;
+                r.address = 0x10u;
+                r.command = 0x12u;
+                r.raw_count = 68u;
+                static const char line[] = "NEC addr=0x0010 cmd=0x012";
+                r.line_len = (uint8_t)(sizeof line - 1u);
+                memcpy(r.line, line, r.line_len);
+            }
+            n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u,
+                                              req->seq, &r);
+            break;
+        }
+        case NODE_MSG_IR_SEND_REQ: {
+            if (s_ext_busy) {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+            } else {
+                node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_IR_SEND_REQ,
+                                .status = (uint8_t)NODE_ERR_NONE};
+                n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            }
+            break;
+        }
         default:
             break;
     }
@@ -349,6 +425,9 @@ void ui_port_node_link_reset(void)
     s_pmkid_busy = false;
     s_pmkid_not_running = false;
     s_pmkid_complete_on_start = false;
+    s_ext_busy = false;
+    s_nfc_no_tag = false;
+    s_ir_empty = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }
@@ -391,6 +470,21 @@ void ui_port_node_link_pmkid_not_running(bool yes)
 void ui_port_node_link_pmkid_complete_on_start(bool yes)
 {
     s_pmkid_complete_on_start = yes;
+}
+
+void ui_port_node_link_ext_busy(bool busy)
+{
+    s_ext_busy = busy;
+}
+
+void ui_port_node_link_nfc_no_tag(bool no_tag)
+{
+    s_nfc_no_tag = no_tag;
+}
+
+void ui_port_node_link_ir_capture_empty(bool empty)
+{
+    s_ir_empty = empty;
 }
 
 unsigned ui_port_node_link_opens(void)
@@ -473,6 +567,9 @@ void akn_node_link_close(void)
     s_pmkid_busy = false;
     s_pmkid_not_running = false;
     s_pmkid_complete_on_start = false;
+    s_ext_busy = false;
+    s_nfc_no_tag = false;
+    s_ir_empty = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }

@@ -378,7 +378,9 @@ static void test_narrow_node_pmkid_screens(void)
     publish_tick(3000000u);
     press(AKN_KEY_DOWN); /* node 1 */
     press(AKN_KEY_OK);   /* command menu */
-    press(AKN_KEY_UP);   /* wrap to PMKID capture */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_UP); /* wrap through NFC/IR to PMKID capture (row 7) */
+    }
 
     ui_port_narrow_assert_inside("cmd_pmkid", true);
     assert_line("cmd_pmkid", 132, "PMKID capture", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
@@ -433,11 +435,96 @@ static void test_narrow_node_pmkid_screens(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
 }
 
+static void test_narrow_node_nfc_ir_screens(void)
+{
+    begin();
+    press(AKN_KEY_OK); /* open */
+    press(AKN_KEY_OK); /* discover */
+    publish_tick(1000000u);
+    publish_tick(2000000u);
+    publish_tick(3000000u);
+    press(AKN_KEY_DOWN); /* node 1 */
+    press(AKN_KEY_OK);   /* command menu */
+    for (int i = 0; i < 8; i++) {
+        press(AKN_KEY_DOWN); /* wrap through the 11 rows to NFC read */
+    }
+    ui_port_narrow_assert_inside("cmd_nfc", true);
+    assert_line("cmd_nfc", 132, "PMKID capture", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd_nfc", 146, "NFC read", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("cmd_nfc", 160, "IR capture", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd_nfc", 174, "IR send", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd_nfc", 228, "OK run  BACK nodes", AKN_THEME_FG, AKN_THEME_BG);
+
+    press(AKN_KEY_OK); /* NFC read */
+    ui_port_narrow_assert_inside("nfc_run", true);
+    assert_line("nfc_run", 20, "NFC node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("nfc_run", 34, "waiting for tag...", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("nfc_run", 46, "timeout 2 s", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3100000u);
+    ui_port_narrow_assert_inside("nfc_res", true);
+    assert_line("nfc_res", 20, "NFC node 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("nfc_res", 32, "UID 04:11:22:33:44:55:66", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("nfc_res", 44, "ATQA 0x0044 SAK 0x00", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("nfc_res", 56, "type NTAG215", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("nfc_res", 68, "OK/BACK: menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_OK); /* result -> command menu (Ping) */
+    press(AKN_KEY_DOWN); /* IR capture (index 9) */
+    for (int i = 0; i < 8; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* IR capture */
+    ui_port_narrow_assert_inside("ir_cap_run", true);
+    assert_line("ir_cap_run", 20, "IR capture node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ir_cap_run", 34, "listening 2 s...", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_cap_run", 46, "point remote at node", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3200000u);
+    ui_port_narrow_assert_inside("ir_cap_res", true);
+    assert_line("ir_cap_res", 20, "IR capture node 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("ir_cap_res", 32, "NEC addr=0x0010 cmd=0x12", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_cap_res", 44, "bits 8/8 r=0 t=0", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_cap_res", 56, "raw 68", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_cap_res", 68, "OK/BACK: menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_OK); /* menu */
+    for (int i = 0; i < 10; i++) {
+        press(AKN_KEY_DOWN); /* IR send (index 10) */
+    }
+    press(AKN_KEY_OK); /* IR send setup */
+    ui_port_narrow_assert_inside("ir_send_setup", true);
+    assert_line("ir_send_setup", 20, "IR send node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ir_send_setup", 34, "proto NEC", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_send_setup", 46, "addr 0x0010 cmd 0x12", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_send_setup", 60, "Repeats: 1", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("ir_send_setup", 74, "Send code", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_send_setup", 228, "OK run  BACK menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_DOWN); /* Send code */
+    press(AKN_KEY_OK);   /* confirm dialog */
+    ui_port_narrow_assert_inside("ir_send_dialog", false);
+    ui_port_narrow_assert_dialog(
+        "ir_send_dialog", "Send IR code?",
+        "proto NEC addr=0x0010 cmd=0x12\nrepeats=1\nauthorised lab only\nown devices only",
+        "OK: confirm  BACK: cancel");
+    press(AKN_KEY_OK); /* confirm */
+    ui_port_narrow_assert_inside("ir_send_run", true);
+    assert_line("ir_send_run", 20, "IR send node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ir_send_run", 34, "proto NEC repeats 1", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_send_run", 46, "waiting for ACK", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3300000u);
+    ui_port_narrow_assert_inside("ir_send_res", true);
+    assert_line("ir_send_res", 20, "IR sent node 1", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("ir_send_res", 32, "proto NEC repeats 1", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ir_send_res", 44, "OK/BACK: menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK); /* menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_narrow_node_screens);
     RUN_TEST(test_narrow_node_ble_screens);
     RUN_TEST(test_narrow_node_pmkid_screens);
+    RUN_TEST(test_narrow_node_nfc_ir_screens);
     return UNITY_END();
 }

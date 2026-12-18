@@ -106,11 +106,172 @@ static bool ble_device_valid(const node_ble_device_t *d)
            d->adv_len <= NODE_PROTO_BLE_ADV_DATA_MAX;
 }
 
-/* Minimum wire version for a type: v1 for the original Wi-Fi types, v2 for BLE. */
+/* Minimum wire version for a type: v1 Wi-Fi, v2 BLE/PMKID, v3 NFC/IR. */
 static uint8_t type_min_version(uint8_t type)
 {
-    return type >= (uint8_t)NODE_MSG_BLE_SCAN_REQ ? (uint8_t)NODE_PROTO_VERSION
-                                                  : (uint8_t)NODE_PROTO_VERSION_V1;
+    if (type <= (uint8_t)NODE_MSG_ERROR) {
+        return (uint8_t)NODE_PROTO_VERSION_V1;
+    }
+    if (type <= (uint8_t)NODE_MSG_PMKID_DONE) {
+        return (uint8_t)NODE_PROTO_VERSION_V2;
+    }
+    return (uint8_t)NODE_PROTO_VERSION;
+}
+
+static bool nfc_req_valid(const node_nfc_req_t *m)
+{
+    return m != NULL && m->timeout_s >= NODE_PROTO_NFC_MIN_TIMEOUT_S &&
+           m->timeout_s <= NODE_PROTO_NFC_MAX_TIMEOUT_S;
+}
+
+static bool nfc_type_valid(uint8_t type)
+{
+    return type <= (uint8_t)NODE_NFC_TYPE_ISO_DEP;
+}
+
+static bool nfc_result_valid(const node_nfc_result_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->chunk_total < 1u || m->chunk_total > NODE_PROTO_NFC_MAX_CHUNKS ||
+        m->chunk_idx >= m->chunk_total) {
+        return false;
+    }
+    if (m->total_len < NODE_PROTO_NFC_RECORD_HDR_LEN ||
+        m->total_len > NODE_PROTO_NFC_RECORD_MAX) {
+        return false;
+    }
+    if (m->data_len < 1u || m->data_len > NODE_PROTO_NFC_CHUNK_DATA_MAX) {
+        return false;
+    }
+    if (m->chunk_total > m->total_len) {
+        return false;
+    }
+    if ((uint32_t)m->chunk_idx + (uint32_t)m->data_len > (uint32_t)m->total_len) {
+        return false;
+    }
+    if (NODE_PROTO_NFC_CHUNK_HDR_LEN + (size_t)m->data_len > NODE_PROTO_MAX_PAYLOAD) {
+        return false;
+    }
+    return true;
+}
+
+static bool ir_protocol_valid(uint8_t protocol)
+{
+    return protocol <= (uint8_t)NODE_PROTO_IR_PROTO_MAX;
+}
+
+static bool ir_field_fits(uint16_t value, uint8_t bits)
+{
+    if (bits == 0u) {
+        return value == 0u;
+    }
+    if (bits >= 16u) {
+        return true;
+    }
+    return (uint32_t)value < ((uint32_t)1u << bits);
+}
+
+/* bit widths of the supported protocol codes: address / command. */
+static void ir_protocol_bits(uint8_t protocol, uint8_t *addr_bits, uint8_t *cmd_bits)
+{
+    switch (protocol) {
+        case NODE_PROTO_IR_PROTO_NEC:
+            *addr_bits = 8u;
+            *cmd_bits = 8u;
+            break;
+        case NODE_PROTO_IR_PROTO_NECX:
+            *addr_bits = 16u;
+            *cmd_bits = 8u;
+            break;
+        case NODE_PROTO_IR_PROTO_RC5:
+            *addr_bits = 5u;
+            *cmd_bits = 7u;
+            break;
+        case NODE_PROTO_IR_PROTO_RC6:
+            *addr_bits = 8u;
+            *cmd_bits = 8u;
+            break;
+        case NODE_PROTO_IR_PROTO_SIRC12:
+            *addr_bits = 5u;
+            *cmd_bits = 7u;
+            break;
+        case NODE_PROTO_IR_PROTO_SIRC15:
+            *addr_bits = 8u;
+            *cmd_bits = 7u;
+            break;
+        case NODE_PROTO_IR_PROTO_SIRC20:
+            *addr_bits = 13u;
+            *cmd_bits = 7u;
+            break;
+        default:
+            *addr_bits = 0u;
+            *cmd_bits = 0u;
+            break;
+    }
+}
+
+static bool ir_capture_req_valid(const node_ir_capture_req_t *m)
+{
+    return m != NULL && m->duration_s >= NODE_PROTO_IR_MIN_DURATION_S &&
+           m->duration_s <= NODE_PROTO_IR_MAX_DURATION_S;
+}
+
+static bool ir_capture_result_valid(const node_ir_capture_result_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (!ir_protocol_valid(m->protocol) ||
+        (m->flags & (uint8_t)~NODE_PROTO_IR_FLAG_MASK) != 0u) {
+        return false;
+    }
+    if (m->addr_bits > 16u || m->cmd_bits > 16u) {
+        return false;
+    }
+    if (!ir_field_fits(m->address, m->addr_bits) || !ir_field_fits(m->command, m->cmd_bits)) {
+        return false;
+    }
+    if (m->raw_count > NODE_PROTO_IR_RAW_COUNT_MAX) {
+        return false;
+    }
+    if (m->line_len > NODE_PROTO_IR_LINE_MAX) {
+        return false;
+    }
+    for (size_t i = 0u; i < (size_t)m->line_len; i++) {
+        if (m->line[i] < 0x20u || m->line[i] > 0x7Eu) {
+            return false;
+        }
+    }
+    if (NODE_PROTO_IR_HDR_LEN + (size_t)m->line_len > NODE_PROTO_MAX_PAYLOAD) {
+        return false;
+    }
+    return true;
+}
+
+static bool ir_send_req_valid(const node_ir_send_req_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->protocol < (uint8_t)NODE_PROTO_IR_PROTO_NEC ||
+        m->protocol > (uint8_t)NODE_PROTO_IR_PROTO_MAX) {
+        return false;
+    }
+    if ((m->flags & (uint8_t)~NODE_PROTO_IR_SEND_FLAG_MASK) != 0u) {
+        return false;
+    }
+    uint8_t addr_bits = 0u;
+    uint8_t cmd_bits = 0u;
+    ir_protocol_bits(m->protocol, &addr_bits, &cmd_bits);
+    if (!ir_field_fits(m->address, addr_bits) || !ir_field_fits(m->command, cmd_bits)) {
+        return false;
+    }
+    if (m->repeats < NODE_PROTO_IR_MIN_REPEATS || m->repeats > NODE_PROTO_IR_MAX_REPEATS) {
+        return false;
+    }
+    return true;
 }
 
 static bool deauth_req_valid(const node_deauth_req_t *m)
@@ -254,7 +415,7 @@ uint16_t node_crc16_ccitt(const uint8_t *data, size_t len)
 
 bool node_msg_type_valid(uint8_t type)
 {
-    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_PMKID_DONE;
+    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_IR_SEND_REQ;
 }
 
 size_t node_frame_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, uint16_t node_id,
@@ -947,6 +1108,257 @@ akn_err_t node_decode_pmkid_done(const node_frame_t *f, node_pmkid_done_t *out)
     return AKN_OK;
 }
 
+size_t node_encode_nfc_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                           const node_nfc_req_t *msg)
+{
+    if (!nfc_req_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[1] = {msg->timeout_s};
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_NFC_REQ, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_nfc_req(const node_frame_t *f, node_nfc_req_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_NFC_REQ ||
+        f->payload_len != 1u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_nfc_req_t m = {.timeout_s = f->payload[0]};
+    if (!nfc_req_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
+size_t node_nfc_record_encode(const node_nfc_tag_t *tag, uint8_t out[NODE_PROTO_NFC_RECORD_MAX])
+{
+    if (tag == NULL || out == NULL || tag->found > 1u ||
+        tag->uid_len > NODE_PROTO_NFC_UID_MAX || !nfc_type_valid(tag->type)) {
+        return 0u;
+    }
+    if (tag->found == 0u && (tag->uid_len != 0u || tag->atqa != 0u || tag->sak != 0u ||
+                             tag->type != 0u)) {
+        return 0u;
+    }
+    size_t len = NODE_PROTO_NFC_RECORD_HDR_LEN + (size_t)tag->uid_len;
+    out[0] = tag->found;
+    out[1] = tag->uid_len;
+    if (tag->uid_len > 0u) {
+        memcpy(&out[2], tag->uid, (size_t)tag->uid_len);
+    }
+    put_u16(&out[2u + tag->uid_len], tag->atqa);
+    out[4u + tag->uid_len] = tag->sak;
+    out[5u + tag->uid_len] = tag->type;
+    return len;
+}
+
+akn_err_t node_nfc_record_decode(const uint8_t *data, size_t len, node_nfc_tag_t *out)
+{
+    if (data == NULL || out == NULL || len < NODE_PROTO_NFC_RECORD_HDR_LEN ||
+        len > NODE_PROTO_NFC_RECORD_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_nfc_tag_t m;
+    memset(&m, 0, sizeof(m));
+    m.found = data[0];
+    m.uid_len = data[1];
+    if (m.found > 1u || m.uid_len > NODE_PROTO_NFC_UID_MAX ||
+        len != NODE_PROTO_NFC_RECORD_HDR_LEN + (size_t)m.uid_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (m.uid_len > 0u) {
+        memcpy(m.uid, &data[2], (size_t)m.uid_len);
+    }
+    m.atqa = get_u16(&data[2u + m.uid_len]);
+    m.sak = data[4u + m.uid_len];
+    m.type = data[5u + m.uid_len];
+    if (!nfc_type_valid(m.type)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (m.found == 0u && (m.uid_len != 0u || m.atqa != 0u || m.sak != 0u || m.type != 0u)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
+size_t node_encode_nfc_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq, const node_nfc_result_t *msg)
+{
+    if (!nfc_result_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->chunk_idx;
+    p[1] = msg->chunk_total;
+    put_u16(&p[2], msg->total_len);
+    p[4] = msg->data_len;
+    memcpy(&p[5], msg->data, (size_t)msg->data_len);
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_NFC_RESULT, flags, node_id, seq, p,
+                             5u + (size_t)msg->data_len);
+}
+
+akn_err_t node_decode_nfc_result(const node_frame_t *f, node_nfc_result_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_NFC_RESULT ||
+        f->payload_len < NODE_PROTO_NFC_CHUNK_HDR_LEN + 1u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->chunk_idx = f->payload[0];
+    out->chunk_total = f->payload[1];
+    out->total_len = get_u16(&f->payload[2]);
+    uint8_t data_len = f->payload[4];
+    if (NODE_PROTO_NFC_CHUNK_HDR_LEN + (size_t)data_len != (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->data_len = data_len;
+    memcpy(out->data, &f->payload[5], (size_t)data_len);
+    if (!nfc_result_valid(out)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_ir_capture_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                  uint16_t seq, const node_ir_capture_req_t *msg)
+{
+    if (!ir_capture_req_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[1] = {msg->duration_s};
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_IR_CAPTURE_REQ, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_ir_capture_req(const node_frame_t *f, node_ir_capture_req_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_IR_CAPTURE_REQ ||
+        f->payload_len != 1u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ir_capture_req_t m = {.duration_s = f->payload[0]};
+    if (!ir_capture_req_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
+size_t node_encode_ir_capture_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                     uint16_t seq, const node_ir_capture_result_t *msg)
+{
+    if (!ir_capture_result_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->protocol;
+    p[1] = msg->flags;
+    p[2] = msg->addr_bits;
+    p[3] = msg->cmd_bits;
+    put_u16(&p[4], msg->address);
+    put_u16(&p[6], msg->command);
+    put_u16(&p[8], msg->raw_count);
+    p[10] = msg->line_len;
+    if (msg->line_len > 0u) {
+        memcpy(&p[NODE_PROTO_IR_HDR_LEN], msg->line, (size_t)msg->line_len);
+    }
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_IR_CAPTURE_RESULT, flags, node_id, seq, p,
+                             NODE_PROTO_IR_HDR_LEN + (size_t)msg->line_len);
+}
+
+akn_err_t node_decode_ir_capture_result(const node_frame_t *f, node_ir_capture_result_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_IR_CAPTURE_RESULT ||
+        f->payload_len < NODE_PROTO_IR_HDR_LEN) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->protocol = f->payload[0];
+    out->flags = f->payload[1];
+    out->addr_bits = f->payload[2];
+    out->cmd_bits = f->payload[3];
+    out->address = get_u16(&f->payload[4]);
+    out->command = get_u16(&f->payload[6]);
+    out->raw_count = get_u16(&f->payload[8]);
+    out->line_len = f->payload[10];
+    if ((size_t)NODE_PROTO_IR_HDR_LEN + (size_t)out->line_len != (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (out->line_len > 0u) {
+        memcpy(out->line, &f->payload[NODE_PROTO_IR_HDR_LEN], (size_t)out->line_len);
+    }
+    if (!ir_capture_result_valid(out)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_ir_send_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_ir_send_req_t *msg)
+{
+    if (!ir_send_req_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_IR_SEND_LEN];
+    p[0] = msg->protocol;
+    p[1] = msg->flags;
+    put_u16(&p[2], msg->address);
+    put_u16(&p[4], msg->command);
+    p[6] = msg->repeats;
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_IR_SEND_REQ, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_ir_send_req(const node_frame_t *f, node_ir_send_req_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_IR_SEND_REQ ||
+        f->payload_len != NODE_PROTO_IR_SEND_LEN) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ir_send_req_t m = {
+        .protocol = f->payload[0],
+        .flags = f->payload[1],
+        .address = get_u16(&f->payload[2]),
+        .command = get_u16(&f->payload[4]),
+        .repeats = f->payload[6],
+    };
+    if (!ir_send_req_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
+const char *node_nfc_type_str(uint8_t type)
+{
+    switch (type) {
+        case NODE_NFC_TYPE_NTAG213:
+            return "NTAG213";
+        case NODE_NFC_TYPE_NTAG215:
+            return "NTAG215";
+        case NODE_NFC_TYPE_NTAG216:
+            return "NTAG216";
+        case NODE_NFC_TYPE_ULTRALIGHT:
+            return "Ultralight";
+        case NODE_NFC_TYPE_TYPE2:
+            return "Type 2";
+        case NODE_NFC_TYPE_CLASSIC_MINI:
+            return "Classic Mini";
+        case NODE_NFC_TYPE_CLASSIC_1K:
+            return "Classic 1K";
+        case NODE_NFC_TYPE_CLASSIC_4K:
+            return "Classic 4K";
+        case NODE_NFC_TYPE_ISO_DEP:
+            return "ISO-DEP";
+        default:
+            return "unknown";
+    }
+}
+
 const char *node_msg_type_str(uint8_t type)
 {
     switch (type) {
@@ -990,6 +1402,16 @@ const char *node_msg_type_str(uint8_t type)
             return "pmkid_stop";
         case NODE_MSG_PMKID_DONE:
             return "pmkid_done";
+        case NODE_MSG_NFC_REQ:
+            return "nfc_req";
+        case NODE_MSG_NFC_RESULT:
+            return "nfc_result";
+        case NODE_MSG_IR_CAPTURE_REQ:
+            return "ir_capture_req";
+        case NODE_MSG_IR_CAPTURE_RESULT:
+            return "ir_capture_result";
+        case NODE_MSG_IR_SEND_REQ:
+            return "ir_send_req";
         default:
             return "unknown";
     }

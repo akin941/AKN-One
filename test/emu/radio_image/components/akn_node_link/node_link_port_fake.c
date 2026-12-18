@@ -5,8 +5,11 @@
  * with PONG, STATUS_REQ with STATUS, SCAN_REQ with two SCAN_RESULT chunks,
  * DEAUTH_REQ with DEAUTH_DONE, BEACON_START/STOP with ACK, BLE_SCAN_REQ with
  * two BLE_SCAN_RESULT chunks, BLE_ADV_START/STOP with ACK and PMKID_START/STOP
- * with ACK + two findings in PMKID_RESULT chunks / PMKID_DONE. Prints numeric
- * emulator evidence lines only (no SSID/MAC/BLE name or address). Integration evidence only: no
+ * with ACK + two findings in PMKID_RESULT chunks / PMKID_DONE, NFC_REQ with one
+ * NFC_RESULT tag (NTAG215, type 2), IR_CAPTURE_REQ with one NEC IR_CAPTURE_RESULT
+ * and IR_SEND_REQ with ACK on the first send and ERROR(BUSY) afterwards (the
+ * busy rule). Prints numeric emulator evidence lines only (no SSID/MAC/BLE name
+ * or address, no UID/IR address/command). Integration evidence only: no
  * frame is on the air and no RF/channel behavior is modelled; real ESP-NOW is
  * HIL-39. Radio test image only.
  */
@@ -25,6 +28,7 @@ static unsigned s_opens;
 static unsigned s_closes;
 static unsigned s_tx_count;
 static unsigned s_tx_errors;
+static unsigned s_ir_send_count;
 static uint8_t s_peer_count;
 
 static akn_node_link_rx_t s_rxq[RXQ_LEN];
@@ -273,6 +277,65 @@ static void auto_reply(const node_frame_t *req)
             printf("emu-node: pmkid done reason=stopped\n");
             break;
         }
+        case NODE_MSG_NFC_REQ: {
+            node_nfc_tag_t tag;
+            memset(&tag, 0, sizeof tag);
+            tag.found = 1u;
+            tag.uid_len = 7u;
+            static const uint8_t uid[7] = {0x04u, 0x11u, 0x22u, 0x33u, 0x44u,
+                                           0x55u, 0x66u};
+            memcpy(tag.uid, uid, 7u);
+            tag.atqa = 0x0044u;
+            tag.sak = 0x00u;
+            tag.type = (uint8_t)NODE_NFC_TYPE_NTAG215;
+            uint8_t rec[NODE_PROTO_NFC_RECORD_MAX];
+            size_t rec_len = node_nfc_record_encode(&tag, rec);
+            node_nfc_result_t r;
+            memset(&r, 0, sizeof r);
+            r.chunk_idx = 0u;
+            r.chunk_total = 1u;
+            r.total_len = (uint16_t)rec_len;
+            r.data_len = (uint8_t)rec_len;
+            memcpy(r.data, rec, rec_len);
+            n = node_encode_nfc_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                       &r);
+            printf("emu-node: nfc result found=%u type=%u\n", (unsigned)tag.found,
+                   (unsigned)tag.type);
+            break;
+        }
+        case NODE_MSG_IR_CAPTURE_REQ: {
+            node_ir_capture_result_t r;
+            memset(&r, 0, sizeof r);
+            r.protocol = NODE_PROTO_IR_PROTO_NEC;
+            r.addr_bits = 8u;
+            r.cmd_bits = 8u;
+            r.address = 0x10u;
+            r.command = 0x12u;
+            r.raw_count = 68u;
+            static const char line[] = "NEC addr=0x0010 cmd=0x012";
+            r.line_len = (uint8_t)(sizeof line - 1u);
+            memcpy(r.line, line, r.line_len);
+            n = node_encode_ir_capture_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u,
+                                              req->seq, &r);
+            printf("emu-node: ir result proto=%u raw=%u\n", (unsigned)r.protocol,
+                   (unsigned)r.raw_count);
+            break;
+        }
+        case NODE_MSG_IR_SEND_REQ: {
+            if (s_ir_send_count == 0u) {
+                node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_IR_SEND_REQ,
+                                .status = (uint8_t)NODE_ERR_NONE};
+                n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+                printf("emu-node: ir send ack=ok\n");
+            } else {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+                printf("emu-node: ir send ack=busy\n");
+            }
+            s_ir_send_count++;
+            break;
+        }
         default:
             break;
     }
@@ -293,6 +356,7 @@ akn_err_t akn_node_link_open(uint8_t channel)
         s_peer_count = 1u;
         s_tx_count = 0u;
         s_tx_errors = 0u;
+        s_ir_send_count = 0u;
         s_rx_head = 0u;
         s_rx_queued = 0u;
         printf("emu-node: open ch=%u\n", (unsigned)channel);

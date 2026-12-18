@@ -24,13 +24,18 @@ presses = [
     { key = "OK", at_ms = 1800, hold_ms = 60 },   # Discover nodes (3 s window)
     { key = "DOWN", at_ms = 5300, hold_ms = 60 }, # Discover -> node 1
     { key = "OK", at_ms = 5500, hold_ms = 60 },   # select node -> command menu
-    { key = "UP", at_ms = 5700, hold_ms = 60 },   # wrap to PMKID capture
-    { key = "OK", at_ms = 5900, hold_ms = 60 },   # PMKID setup
-    { key = "RIGHT", at_ms = 6100, hold_ms = 60 }, # channel 6 -> 7
-    { key = "DOWN", at_ms = 6200, hold_ms = 60 },
-    { key = "RIGHT", at_ms = 6300, hold_ms = 60 }, # duration 10 -> 30 s
-    { key = "DOWN", at_ms = 6400, hold_ms = 60 },  # Start capture
-    { key = "OK", at_ms = 6600, hold_ms = 60 },    # confirm dialog
+    # Command menu has 11 rows (NFC/IR appended after PMKID); 4x UP wraps
+    # from Ping (0) to PMKID capture (7).
+    { key = "UP", at_ms = 5600, hold_ms = 60 },
+    { key = "UP", at_ms = 5700, hold_ms = 60 },
+    { key = "UP", at_ms = 5800, hold_ms = 60 },
+    { key = "UP", at_ms = 5900, hold_ms = 60 },   # -> PMKID capture
+    { key = "OK", at_ms = 6050, hold_ms = 60 },   # PMKID setup
+    { key = "RIGHT", at_ms = 6200, hold_ms = 60 }, # channel 6 -> 7
+    { key = "DOWN", at_ms = 6300, hold_ms = 60 },
+    { key = "RIGHT", at_ms = 6400, hold_ms = 60 }, # duration 10 -> 30 s
+    { key = "DOWN", at_ms = 6500, hold_ms = 60 },  # Start capture
+    { key = "OK", at_ms = 6650, hold_ms = 60 },    # confirm dialog
     { key = "OK", at_ms = 6900, hold_ms = 60 },    # confirm -> start
     { key = "BACK", at_ms = 7900, hold_ms = 60 },  # stop capture
     { key = "OK", at_ms = 8600, hold_ms = 60 },    # result -> save .22000

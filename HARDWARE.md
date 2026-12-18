@@ -161,11 +161,14 @@ and are never offered.
 
 ### 4.1 V2 ESP32-C3 Super Mini helper node (wiring and power notes)
 
-The node firmware (`node/`, AKN-0029, ADR-0076) configures **no GPIO** — it only uses the
-on-board 2.4 GHz radio. The notes below are for powering, flashing and logging the C3 board on
+The node firmware (`node/`, AKN-0029, ADR-0076; optional RC522/IR AKN-0036, ADR-0084)
+configures **no GPIO at boot** (SPI/RMT open lazily on the first NFC/IR command). The optional
+backup peripherals use seven free C3 pins; their numbers live only in
+`node/components/akn_node/include/node_pins.h` (the node is a separate target and does not
+include `akn_board`). The notes below are for powering, flashing and logging the C3 board on
 the bench (HIL-39). Exact pad silkscreen differs between Super Mini clones: read the board
-before wiring; the pin-map rule (§7) applies to AKN firmware GPIO definitions, not to these
-bench wiring notes.
+before wiring; the pin-map rule (§7) applies to AKN main-firmware GPIO definitions, not to
+these bench wiring notes.
 
 | Part | Connection | Notes |
 | --- | --- | --- |
@@ -174,7 +177,29 @@ bench wiring notes.
 | C3 3V3 pad | 3.3 V output/input of the board's regulator | Use only with a regulated 3.3 V source; the HW-131 5 V rail goes to **5 V**, never to 3V3 |
 | CP2102 USB-UART | CP2102 TX → C3 U0RXD, CP2102 RX → C3 U0TXD, GND → GND | **3.3 V TTL only**; cross-connect TX/RX; 3.3 V from CP2102 only if the board is not otherwise powered; do not use CP2102 and USB-C serial at the same time |
 | Flashing (USB-C) | `esptool.py --chip esp32c3 -p <port> -b 460800 write_flash @node/build/flash_args` | From `node/build`; hold BOOT + tap RESET if the board does not enter download mode. Serial log usually 115200 baud |
-| RC522 / IR on C3 (future) | Not wired here | Optional later phase (V2.3); check the C3 Super Mini free-pin budget before adding SPI/IR parts; 3.3 V only |
+| RC522 (C3, optional, AKN-0036) | 3.3 V supply (board 3V3 pad, **never 5 V**); SCK 4, MOSI 6, MISO 5, CS/SDA 7, RST 3; common **GND** | Read-only identification (UID/ATQA/SAK, no card emulation). 4 MHz SPI2, 3.3 V logic only; MFRC522 modules are **3.3 V-only** — a 5 V supply damages the chip or level-shifts its SPI lines above the C3's 3.3 V pins. Verify the module's VCC silkscreen and use the 3V3 pad |
+| IR receiver module (C3, optional, AKN-0036) | RX output → C3 GPIO 1; VCC to 3V3 (**not 5 V**), GND common | 38 kHz demodulating receiver (same class as the V1 module); 3.3 V logic; the existing Flying Fish obstacle sensors are **not** IR remote receivers |
+| IR LED + BC337-40 (C3, optional, AKN-0036) | C3 GPIO 0 → 100–330 Ω base resistor → BC337-40 base; collector → IR LED cathode via 100–330 Ω current-limiting resistor; emitter/return → GND; LED anode → 3.3 V | Active-high RMT TX, 38 kHz carrier; external driver is assumed (do not drive the LED directly from the GPIO). Common **GND** with the C3 and the receiver; verify current/range on the bench (calibration note in V2_PLAN §9) |
+
+**C3 Super Mini pin selection (AKN-0036).** Chosen from the clean free pins 0, 1, 3, 4, 5, 6,
+7, 10 (seven used, GPIO10 left free):
+
+| Signal | C3 GPIO | Notes |
+| --- | --- | --- |
+| RC522 SCK / MOSI / MISO | 4 / 6 / 5 | SPI2 at 4 MHz, mode 0, 3.3 V only |
+| RC522 CS (SDA/SS) | 7 | Chip select (GPIO7) |
+| RC522 RST | 3 | Active-low reset, held high to run |
+| IR RX | 1 | RMT RX from the 38 kHz receiver module |
+| IR TX | 0 | RMT TX through the BC337-40 driver |
+| Free | 10 | Spare clean GPIO |
+
+**Pins that must not be used on the C3 Super Mini:** GPIO2, GPIO8, GPIO9 are strapping/boot
+pins (GPIO9 is usually the BOOT button, GPIO8 often carries the onboard LED and samples a
+boot strap); GPIO18/19 are native USB D−/D+ (flashing/log console — only reusable if USB is
+given up); GPIO20/21 are UART0 RX/TX (the CP2102 console — only reusable if the UART log is
+given up); GPIO11–17 are not present on the ESP32-C3. The chosen pins avoid all of these.
+Alternatives within the same clean set are noted in V2_PLAN §9 (any assignment must be
+changed in `node_pins.h` and this document together).
 
 **Power honesty:** the C3 node is USB/HW-131 powered; there is no battery in V2. The S3 and
 the C3 board do not need a shared supply for RF — only the common ground is required when the
@@ -218,3 +243,7 @@ Every GPIO number used by firmware lives in the board component (board kit file 
 siblings). Applications, drivers and tests refer to signals through the board API, never to raw
 numbers. `scripts/check_pins.py` cross-checks simulator files against the board source. Any pin
 change requires updating the board source, HARDWARE.md and the bring-up checklist together.
+**Separate-target exception:** the ESP32-C3 node firmware (`node/`) is its own ESP-IDF project
+and does not include `akn_board`; its optional RC522/IR pin numbers live in one node-side
+header, `node/components/akn_node/include/node_pins.h`, used only by `node_nfc.c` (SPI/GPIO)
+and `node_ir.c` (RMT), and pinned by `scripts/check_node_policy.py`.

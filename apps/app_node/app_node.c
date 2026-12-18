@@ -60,6 +60,10 @@
 #define PMKID_CHANNEL_DEFAULT   6u
 #define PMKID_DURATION_SEL_DEFAULT 1u /* 10 s */
 #define PMKID_VISIBLE_FINDINGS  3u
+#define NFC_TIMEOUT_S_DEFAULT   2u
+#define IR_CAPTURE_DURATION_S_DEFAULT 2u
+#define IR_REPEATS_DEFAULT      1u
+#define CMD_COUNT               11u
 #define ALPHA_SSID "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 #define ALPHA_MAC  "0123456789abcdef:"
 
@@ -79,6 +83,7 @@ typedef enum {
     MODE_PMKID_SETUP,
     MODE_PMKID_RESULT,
     MODE_PMKID_SAVED,
+    MODE_IR_SEND_SETUP,
     MODE_EDIT,
 } app_mode_t;
 
@@ -93,6 +98,9 @@ typedef enum {
     OP_BLE_SCAN,
     OP_BLE_ADV,
     OP_PMKID,
+    OP_NFC,
+    OP_IR_CAPTURE,
+    OP_IR_SEND,
 } op_kind_t;
 
 typedef enum {
@@ -129,6 +137,12 @@ typedef enum {
     ROW_P_START,
     ROW_P_COUNT,
 } pmkid_row_t;
+
+typedef enum {
+    ROW_S_REPEATS = 0,
+    ROW_S_START,
+    ROW_S_COUNT,
+} ir_send_row_t;
 
 typedef enum {
     EDIT_NONE = 0,
@@ -200,6 +214,11 @@ static bool s_pmkid_tuned;
 static size_t s_pmkid_top;
 static EXT_RAM_BSS_ATTR char s_pmkid_saved_path[NODE_PMKID_SAVE_PATH_MAX];
 static uint32_t s_pmkid_saved_count;
+static node_ir_capture_result_t s_last_ir_capture;
+static bool s_has_ir_capture;
+static size_t s_ir_repeat_sel;
+static node_link_ir_send_cfg_t s_pending_ir_send;
+static node_link_ir_send_cfg_t s_last_ir_send_cfg;
 
 static char s_edit_buf[EDIT_SSID_MAX + 1u];
 static uint8_t s_edit_len;
@@ -699,9 +718,49 @@ static void pmkid_counts(uint8_t *pmkid_n, uint8_t *hs_n);
 
 /* ---- command menu ------------------------------------------------------------------------ */
 
-static const char *const k_cmd_labels[8] = {"Ping",         "Status",   "Scan APs",
-                                            "Deauth",       "Beacon spam", "BLE scan",
-                                            "BLE adv spam", "PMKID capture"};
+static const char *const k_cmd_labels[CMD_COUNT] = {
+    "Ping",         "Status",    "Scan APs",     "Deauth",
+    "Beacon spam",  "BLE scan",  "BLE adv spam", "PMKID capture",
+    "NFC read",     "IR capture", "IR send"};
+
+static const char *ir_proto_label(uint8_t protocol)
+{
+    switch (protocol) {
+        case NODE_PROTO_IR_PROTO_NEC:
+            return "NEC";
+        case NODE_PROTO_IR_PROTO_NECX:
+            return "NECX";
+        case NODE_PROTO_IR_PROTO_RC5:
+            return "RC5";
+        case NODE_PROTO_IR_PROTO_RC6:
+            return "RC6";
+        case NODE_PROTO_IR_PROTO_SIRC12:
+            return "SIRC12";
+        case NODE_PROTO_IR_PROTO_SIRC15:
+            return "SIRC15";
+        case NODE_PROTO_IR_PROTO_SIRC20:
+            return "SIRC20";
+        default:
+            return "RAW";
+    }
+}
+
+static void nfc_uid_text(const node_nfc_tag_t *tag, char *out, size_t n)
+{
+    size_t pos = 0u;
+    out[0] = '\0';
+    for (size_t i = 0u; i < (size_t)tag->uid_len && pos + 4u < n; i++) {
+        if (i > 0u) {
+            out[pos++] = ':';
+        }
+        int w = snprintf(&out[pos], n - pos, "%02x", (unsigned)tag->uid[i]);
+        if (w < 0) {
+            break;
+        }
+        pos += (size_t)w;
+    }
+    out[pos < n ? pos : n - 1u] = '\0';
+}
 
 static void cmd_render(gfx_surface_t *s)
 {
@@ -718,7 +777,7 @@ static void cmd_render(gfx_surface_t *s)
     }
     draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
     y = (int16_t)(y + 14);
-    for (size_t i = 0u; i < 8u; i++) {
+    for (size_t i = 0u; i < CMD_COUNT; i++) {
         bool sel = i == s_cmd_sel;
         draw_line(s, y, k_cmd_labels[i], sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
                   sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
@@ -852,6 +911,30 @@ static void running_render(gfx_surface_t *s)
                       AKN_THEME_BG);
             return;
         }
+        case OP_NFC:
+            (void)snprintf(title, sizeof title, "NFC node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for tag...", AKN_THEME_FG, AKN_THEME_BG);
+            (void)snprintf(line, sizeof line, "timeout %u s", (unsigned)NFC_TIMEOUT_S_DEFAULT);
+            draw_line(s, (int16_t)(y + 26), line, AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_IR_CAPTURE:
+            (void)snprintf(title, sizeof title, "IR capture node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            (void)snprintf(line, sizeof line, "listening %u s...",
+                           (unsigned)IR_CAPTURE_DURATION_S_DEFAULT);
+            draw_line(s, (int16_t)(y + 14), line, AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 26), "point remote at node", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_IR_SEND:
+            (void)snprintf(title, sizeof title, "IR send node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            (void)snprintf(line, sizeof line, "proto %s repeats %u",
+                           ir_proto_label(s_last_ir_send_cfg.protocol),
+                           (unsigned)s_last_ir_send_cfg.repeats);
+            draw_line(s, (int16_t)(y + 14), line, AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 26), "waiting for ACK", AKN_THEME_FG, AKN_THEME_BG);
+            break;
         case OP_DISCOVER:
         case OP_NONE:
             return;
@@ -1309,6 +1392,35 @@ static void pmkid_saved_render(gfx_surface_t *s)
               AKN_THEME_BG);
 }
 
+static void ir_send_setup_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    (void)snprintf(line, sizeof line, "IR send node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    const node_ir_capture_result_t *cap = &s_last_ir_capture;
+    (void)snprintf(line, sizeof line, "proto %s", ir_proto_label(cap->protocol));
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "addr 0x%04X cmd 0x%02X", (unsigned)cap->address,
+                   (unsigned)cap->command);
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    bool sel = s_setup_row == ROW_S_REPEATS;
+    (void)snprintf(line, sizeof line, "Repeats: %u", (unsigned)(s_ir_repeat_sel + 1u));
+    draw_line(s, y, line, sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+              sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    sel = s_setup_row == ROW_S_START;
+    draw_line(s, y, "Send code", sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+              sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK run  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
 /* ---- app render -------------------------------------------------------------------------- */
 
 static void app_render(akn_screen_t *self, gfx_surface_t *s)
@@ -1360,6 +1472,9 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
         case MODE_PMKID_SAVED:
             pmkid_saved_render(s);
             break;
+        case MODE_IR_SEND_SETUP:
+            ir_send_setup_render(s);
+            break;
         case MODE_EDIT:
             editor_render(s);
             break;
@@ -1403,6 +1518,12 @@ static const char *op_name(op_kind_t op)
             return "ble adv";
         case OP_PMKID:
             return "pmkid";
+        case OP_NFC:
+            return "nfc";
+        case OP_IR_CAPTURE:
+            return "ir capture";
+        case OP_IR_SEND:
+            return "ir send";
         case OP_NONE:
             break;
     }
@@ -1601,6 +1722,83 @@ static void dispatch_done(uint64_t now_us)
                 AKN_LOGI("node", "ble adv done result=%s", node_link_done_str(done));
             }
             s_mode = MODE_RESULT;
+            break;
+        case OP_NFC:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok && s_link.has_nfc_tag) {
+                const node_nfc_tag_t *tag = &s_link.nfc_tag;
+                res_add("NFC node %u", (unsigned)s_node_id);
+                if (tag->found) {
+                    char uid[48];
+                    nfc_uid_text(tag, uid, sizeof uid);
+                    res_add("UID %s", uid);
+                    res_add("ATQA 0x%04X SAK 0x%02X", (unsigned)tag->atqa, (unsigned)tag->sak);
+                    res_add("type %s", node_nfc_type_str(tag->type));
+                    AKN_LOGI("node", "nfc done found=1 type=%u",
+                             (unsigned)tag->type);
+                } else {
+                    res_add("no tag");
+                    AKN_LOGI("node", "nfc done found=0 no_tag=1");
+                }
+                res_add("OK/BACK: menu");
+            } else {
+                res_add("NFC %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "nfc done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            invalidate_all();
+            break;
+        case OP_IR_CAPTURE:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok && s_link.has_ir_capture) {
+                const node_ir_capture_result_t *cap = &s_link.ir_capture;
+                s_last_ir_capture = *cap;
+                s_has_ir_capture = true;
+                res_add("IR capture node %u", (unsigned)s_node_id);
+                if (cap->protocol == NODE_PROTO_IR_PROTO_RAW) {
+                    if (cap->raw_count == 0u) {
+                        res_add("no signal");
+                    } else {
+                        res_add("RAW raw=%u", (unsigned)cap->raw_count);
+                    }
+                } else {
+                    res_add("%s addr=0x%04X cmd=0x%02X", ir_proto_label(cap->protocol),
+                            (unsigned)cap->address, (unsigned)cap->command);
+                    res_add("bits %u/%u r=%u t=%u", (unsigned)cap->addr_bits,
+                            (unsigned)cap->cmd_bits,
+                            (cap->flags & NODE_PROTO_IR_FLAG_REPEAT) != 0u ? 1u : 0u,
+                            (cap->flags & NODE_PROTO_IR_FLAG_TOGGLE) != 0u ? 1u : 0u);
+                    res_add("raw %u", (unsigned)cap->raw_count);
+                }
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ir capture done proto=%s raw=%u",
+                         ir_proto_label(cap->protocol), (unsigned)cap->raw_count);
+            } else {
+                res_add("IR capture %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ir capture done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            invalidate_all();
+            break;
+        case OP_IR_SEND:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok) {
+                res_add("IR sent node %u", (unsigned)s_node_id);
+                res_add("proto %s repeats %u", ir_proto_label(s_last_ir_send_cfg.protocol),
+                        (unsigned)s_last_ir_send_cfg.repeats);
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ir send done proto=%s repeats=%u result=ok",
+                         ir_proto_label(s_last_ir_send_cfg.protocol),
+                         (unsigned)s_last_ir_send_cfg.repeats);
+            } else {
+                res_add("IR send %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ir send done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            invalidate_all();
             break;
         case OP_NONE:
             break;
@@ -2031,6 +2229,139 @@ static void pmkid_save_action(void)
     akn_buzzer_click();
 }
 
+/* ---- optional NFC / IR commands (AKN-0036) ---------------------------------------------- */
+
+static void start_nfc_read(void)
+{
+    akn_err_t err =
+        node_link_nfc_read(&s_link, akn_hal_now_us(), s_node_id, NFC_TIMEOUT_S_DEFAULT);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "nfc refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_NFC;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "nfc start node=%u timeout=%u", (unsigned)s_node_id,
+             (unsigned)NFC_TIMEOUT_S_DEFAULT);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void start_ir_capture(void)
+{
+    akn_err_t err = node_link_ir_capture(&s_link, akn_hal_now_us(), s_node_id,
+                                          IR_CAPTURE_DURATION_S_DEFAULT);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "ir capture refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_IR_CAPTURE;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "ir capture start node=%u dur=%u", (unsigned)s_node_id,
+             (unsigned)IR_CAPTURE_DURATION_S_DEFAULT);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static bool build_ir_send_cfg(node_link_ir_send_cfg_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->protocol = s_last_ir_capture.protocol;
+    cfg->flags = (s_last_ir_capture.flags & NODE_PROTO_IR_FLAG_TOGGLE) != 0u
+                     ? (uint8_t)NODE_PROTO_IR_SEND_FLAG_TOGGLE
+                     : 0u;
+    cfg->address = s_last_ir_capture.address;
+    cfg->command = s_last_ir_capture.command;
+    cfg->repeats = (uint8_t)(s_ir_repeat_sel + 1u);
+    return node_link_validate_ir_send(cfg) == AKN_OK;
+}
+
+static void ir_send_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("node", "ir send cancelled");
+        return;
+    }
+    akn_err_t err = node_link_ir_send(&s_link, akn_hal_now_us(), s_node_id, &s_pending_ir_send);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "ir send start failed: %s", akn_err_str(err));
+        alert_error("IR send error", "start failed", err);
+        return;
+    }
+    s_last_ir_send_cfg = s_pending_ir_send;
+    s_op = OP_IR_SEND;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "ir send start node=%u proto=%s repeats=%u", (unsigned)s_node_id,
+             ir_proto_label(s_last_ir_send_cfg.protocol),
+             (unsigned)s_last_ir_send_cfg.repeats);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void ask_ir_send(void)
+{
+    node_link_ir_send_cfg_t cfg;
+    if (!build_ir_send_cfg(&cfg)) {
+        AKN_LOGW("node", "ir send refused: invalid setup");
+        alert("Invalid setup", "IR code is not sendable.");
+        return;
+    }
+    s_pending_ir_send = cfg;
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "proto %s addr=0x%04X cmd=0x%02X\nrepeats=%u\n"
+                   "authorised lab only\nown devices only",
+                   ir_proto_label(cfg.protocol), (unsigned)cfg.address, (unsigned)cfg.command,
+                   (unsigned)cfg.repeats);
+    AKN_LOGI("node", "ir send confirm proto=%s repeats=%u", ir_proto_label(cfg.protocol),
+             (unsigned)cfg.repeats);
+    (void)akn_ui_dialog_confirm("Send IR code?", msg, ir_send_confirmed, NULL);
+}
+
+static void open_ir_send_setup(void)
+{
+    if (!s_has_ir_capture) {
+        AKN_LOGI("node", "ir send refused: no capture");
+        alert("No IR code", "Run IR capture first.");
+        return;
+    }
+    if (s_last_ir_capture.protocol == NODE_PROTO_IR_PROTO_RAW ||
+        s_last_ir_capture.raw_count == 0u) {
+        AKN_LOGI("node", "ir send refused: raw capture");
+        alert("No IR code", "Capture a decodable IR code first.");
+        return;
+    }
+    s_ir_repeat_sel = IR_REPEATS_DEFAULT - 1u;
+    s_setup_row = 0u;
+    s_mode = MODE_IR_SEND_SETUP;
+    AKN_LOGI("node", "ir send setup proto=%s repeats=%u",
+             ir_proto_label(s_last_ir_capture.protocol), (unsigned)IR_REPEATS_DEFAULT);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void activate_ir_send_row(void)
+{
+    switch (s_setup_row) {
+        case ROW_S_REPEATS: {
+            size_t n = NODE_PROTO_IR_MAX_REPEATS;
+            s_ir_repeat_sel = (s_ir_repeat_sel + 1u) % n;
+            AKN_LOGI("node", "ir send repeats %u", (unsigned)(s_ir_repeat_sel + 1u));
+            invalidate_all();
+            akn_buzzer_click();
+            return;
+        }
+        case ROW_S_START:
+            ask_ir_send();
+            return;
+        case ROW_S_COUNT:
+            return;
+    }
+}
+
 /* ---- input handling ---------------------------------------------------------------------- */
 
 static void open_link(void)
@@ -2374,8 +2705,8 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
             return true;
         case MODE_CMD:
             if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
-                size_t step = key == AKN_KEY_DOWN ? 1u : 7u;
-                s_cmd_sel = (s_cmd_sel + step) % 8u;
+                size_t step = key == AKN_KEY_DOWN ? 1u : CMD_COUNT - 1u;
+                s_cmd_sel = (s_cmd_sel + step) % CMD_COUNT;
                 invalidate_all();
                 akn_buzzer_click();
             } else if (short_press && key == AKN_KEY_OK) {
@@ -2419,6 +2750,15 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                                  (unsigned)k_pmkid_durations_s[s_pmkid_dur_sel]);
                         invalidate_all();
                         akn_buzzer_click();
+                        break;
+                    case 8u:
+                        start_nfc_read();
+                        break;
+                    case 9u:
+                        start_ir_capture();
+                        break;
+                    case 10u:
+                        open_ir_send_setup();
                         break;
                     default:
                         break;
@@ -2600,6 +2940,34 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                 invalidate_all();
             }
             return true;
+        case MODE_IR_SEND_SETUP:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : ROW_S_COUNT - 1u;
+                s_setup_row = (s_setup_row + step) % ROW_S_COUNT;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+                if (s_setup_row == ROW_S_REPEATS) {
+                    s_ir_repeat_sel =
+                        key == AKN_KEY_RIGHT
+                            ? (s_ir_repeat_sel + 1u) % NODE_PROTO_IR_MAX_REPEATS
+                            : (s_ir_repeat_sel + NODE_PROTO_IR_MAX_REPEATS - 1u) %
+                                  NODE_PROTO_IR_MAX_REPEATS;
+                    AKN_LOGI("node", "ir send repeats %u",
+                             (unsigned)(s_ir_repeat_sel + 1u));
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                activate_ir_send_row();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
         case MODE_EDIT:
             return edit_event(e);
     }
@@ -2658,6 +3026,11 @@ static akn_err_t app_on_start(void **state)
     s_pmkid_top = 0u;
     s_pmkid_saved_path[0] = '\0';
     s_pmkid_saved_count = 0u;
+    memset(&s_last_ir_capture, 0, sizeof s_last_ir_capture);
+    s_has_ir_capture = false;
+    s_ir_repeat_sel = IR_REPEATS_DEFAULT - 1u;
+    memset(&s_pending_ir_send, 0, sizeof s_pending_ir_send);
+    memset(&s_last_ir_send_cfg, 0, sizeof s_last_ir_send_cfg);
     s_edit_field = EDIT_NONE;
     s_edit_len = 0u;
     s_edit_cursor = 0u;

@@ -28,8 +28,8 @@ build verified; real two-board + phone BLE behavior remains HIL-39.
 | ESP32-C3 Super Mini #2 | Spare: second node, BLE helper later, or bench replacement | Same board; not flashed by AKN-0029 |
 | HW-131 USB power board | 5 V USB power distribution for bench setups | **Power only** — not a battery, not storage. Boards stay USB powered; common GND. C3 Super Mini is 3.3 V logic, powered from 5 V (USB-C / 5 V pad) or 3.3 V pad — never feed 5 V to a 3.3 V pin |
 | CP2102 USB-UART adapter | Flash and serial log the node (3.3 V TTL) | **3.3 V TTL only**; C3 Super Mini also exposes native USB-C serial/JTAG. Use one at a time |
-| Spare RC522 (SPI) | Optional future: NFC read on a C3 node | Not in node firmware v1; C3 Super Mini has few free GPIOs — verify pin budget before wiring |
-| IR receiver + IR LED / BC337-40 | Optional future: IR capture/transmit on a C3 node | Not in node firmware v1; 38 kHz receiver + LED driver as in V1 |
+| Spare RC522 (SPI) | Optional V2.4: NFC read on a C3 node (AKN-0036) | **Read-only identification** (UID/ATQA/SAK/type); **no card emulation** (RC522 cannot emulate). Wired to free C3 pins per HARDWARE §4.1; 3.3 V only |
+| IR receiver + IR LED / BC337-40 | Optional V2.4: IR capture/transmit on a C3 node (AKN-0036) | 38 kHz receiver + LED driver as in V1; captures NEC/NECX/RC5/RC6/SIRC12/15/20 (or RAW count), sends 1–3 repeats; range/calibration not guaranteed |
 
 ### How the two radios work together
 
@@ -74,8 +74,8 @@ port that drives this is AKN-0030; the **Node** app and its radio-policy allowli
   100–1000 ms; duration 5–60 s, node auto-stop at 60 s). The C3's single 2.4 GHz radio is
   shared by Wi-Fi and BLE, so Wi-Fi and BLE commands never run together; the conflicting
   request gets `ERROR(BUSY)`.
-- **Optional RC522 / IR** on a C3 in a later phase (pin budget and wiring documented in
-  HARDWARE.md before use).
+- **Optional RC522 / IR** on a C3: delivered in AKN-0036 (protocol v3; read-only NFC
+  identification + IR capture/send; wiring and C3 pin budget in HARDWARE §4.1).
 - **Bench power and flashing**: HW-131 USB power for two boards; CP2102 (3.3 V) or the board's
   USB-C for flashing/logs.
 
@@ -104,6 +104,7 @@ checklist.
 | V2.1 | **AKN-0030** | AKN main-side **Node Link** port (`components/akn_node_link`: pure core + the only `esp_now_*` port, radio-policy allowlist + `WIFI_MODE_STA` pin) + **Node** app (`Node: Link`): discovery/ping, status, scan chunk assembly, deauth, beacon start/stop, results; host/UI/emulator tests; ADR-0077 | delivered, HOST_VERIFIED + EMU scenario; HIL-39 not run |
 | V2.2 | **AKN-0031** | C3 **BLE second radio** over protocol v2 (NimBLE observer + broadcaster only: passive scan 1–5 s, non-connectable adv spam 100–1000 ms / ≤60 s auto-stop, single-radio Wi-Fi↔BLE `ERROR(BUSY)`), main-side link BLE scan chunk assembly + BLE adv start/stop/auto-stop/busy, Node: Link **BLE scan** (list/detail via `ble_adv`) and **BLE adv spam** (setup/confirm/running/Stop), policy + host/UI/narrow tests, emulator seam + `v2-node-link-ble.toml`; ADR-0078 | delivered, HOST_VERIFIED + node build; emulator scenario written; HIL-39 not run |
 | V2.3 | **AKN-0032** | C3 passive PMKID/4-way handshake capture over protocol v2 (busy PMKID_START/STOP, fragmented PMKID_RESULT, PMKID_DONE counters, promiscuous RX only in `node_radio.c`, pure `eapol_core`/`wpa22000` in `node_pmkid.c`, no deauth/trigger TX) + main link chunk assembly/state machine + Node: Link **PMKID capture** (setup/confirm/running/result list/Save `.22000`) + policy/host/UI/narrow/emulator tests; ADR-0079 | delivered, HOST_VERIFIED + node/emu builds; emulator `v2-node-pmkid.toml` PASS; HIL-39 not run |
+| V2.4 | **AKN-0036** | C3 optional backup peripherals over protocol **v3** (backward compatible): RC522 read-only NFC (`NFC_REQ/NFC_RESULT`, UID/ATQA/SAK/type chunks, no tag), IR capture (`IR_CAPTURE_REQ/RESULT`, pure NEC/NECX/RC5/RC6/SIRC codecs + bounded raw count) and IR send (`IR_SEND_REQ`, 1–3 repeats, pure tx gate, ACK/ERROR); SPI/GPIO only in `node_nfc.c`, RMT only in `node_ir.c`, lazy init/no boot GPIO; busy with radio commands (`ERROR(BUSY)`); main link states + Node: Link **NFC read / IR capture / IR send** (UID on screen, never logged); policy + host/UI/narrow tests, emulator `v2-node-nfc-ir.toml`; ADR-0084 | delivered, HOST_VERIFIED + node build + radio emulator scenario; HIL-39 not run |
 | Purchase phases | separate ADRs | PN532/PN7160, CC1101, microSD, battery, SDR — each with its own ADR, SECURITY_SCOPE review and HIL | out of scope |
 
 ---
@@ -330,3 +331,53 @@ channel; WPA3/SAE, PMF-protected and encrypted frames are skipped; SSID is learn
 beacons/probe responses (0 if unseen); ≤16 findings per run, ≤60 s, ≤32-byte SSID, lines
 ≤1400 bytes. Cracking is a PC task (`hashcat -m 22000`), never on the device. ESP-NOW remains
 plain/unencrypted — owned lab devices only.
+
+---
+
+## 9. Optional C3 RC522 (NFC read) and IR capture/transmit (AKN-0036, ADR-0084)
+
+Protocol **v3** adds five message types (21..25) and keeps every v1/v2 type byte-identical:
+`NFC_REQ` (`timeout_s` 1..5 s) / `NFC_RESULT` (ordered chunks of one tag record: `found`,
+UID length + UID, ATQA u16, SAK, card type code), `IR_CAPTURE_REQ` (`duration_s` 2..10 s) /
+`IR_CAPTURE_RESULT` (protocol code 0 RAW or 1..7 NEC/NECX/RC5/RC6/SIRC12/15/20, repeat/toggle
+flags, address/command bit widths + values, bounded raw pulse count ≤256, printable summary
+line), and `IR_SEND_REQ` (protocol, toggle flag, address/command, repeats 1..3) answered by
+`ACK`/`ERROR`. Full layouts and bounds are in [docs/node-protocol.md](node-protocol.md).
+
+**Node side.** `node_nfc.c` is the only SPI/GPIO caller and reuses the pure `rc522.c` +
+`nfc_ident.c` cores from `components/akn_nfc` unchanged; `node_ir.c` is the only RMT caller
+and reuses the pure `ir_codec`/protocol codecs/`ir_symbols`/`ir_tx_guard` from
+`components/akn_ir` unchanged. SPI2 (4 MHz) and RMT (1 MHz, 64-symbol blocks) are opened
+lazily on the first command — **no boot init and no GPIO set at boot**; the RC522 field is
+switched off after every read and the RMT RX channel disabled after every capture. Pin numbers
+live only in `node_pins.h` (HARDWARE §4.1). `node_cmd.c` validates bounds, answers
+`ERROR(INVALID_ARG)`/`ERROR(RADIO)` and reports **`ERROR(BUSY)`** while any other node
+operation is active. **Concurrency decision:** NFC/IR do not share the 2.4 GHz radio, but the
+command loop is single-threaded and a blocking NFC read (≤5 s) or IR capture (≤10 s) would
+starve the deauth/beacon/BLE/PKMD tick timers and ESP-NOW RX; v3 therefore serialises NFC/IR
+with radio commands (BUSY on conflict) rather than running them concurrently.
+`scripts/check_node_policy.py` pins SPI/GPIO to `node_nfc.c`, RMT to `node_ir.c`, requires the
+pure NFC/IR sources in the node CMake and keeps radio/NimBLE calls out of both files.
+
+**Main side.** `components/akn_node_link` adds `NFC` (strict ordered chunk assembly, ≤1
+record, 5 s + margin window, no-tag as `DONE_OK` with `found=0`, duplicate/out-of-order/header
+mismatch/record errors), `IR_CAPTURE` (bounded `IR_CAPTURE_RESULT` decode) and `IR_SEND` (ACK
+verification, BUSY/ERROR mapping) states. The **Node: Link** command menu gains **NFC read**
+(result: UID, ATQA/SAK, card type, or `no tag`/timeout), **IR capture** (result: protocol +
+address/command, bit widths, flags, raw count; `no signal` when empty) and **IR send**
+(setup for repeats 1..3 over the last captured decodable code, confirmation dialog with
+`authorised lab only` and `own devices only`, ACK result). The UID and IR address/command are
+shown on screen only; console logs carry counts/type/protocol/repeats, never the UID or code.
+
+**Honest limits.** (1) **RC522 is read-only identification** — UID/ATQA/SAK/type only; the
+RC522 cannot emulate cards, and card emulation/NDEF/MIFARE tools stay on the S3 main board.
+(2) **IR capture/transmit is decoder- and hardware-dependent**: only the existing codecs
+(NEC/NECX/RC5/RC6/SIRC12/15/20) decode, other remotes show RAW with a bounded pulse count;
+receiver sensitivity, LED drive current/resistor choice (100–330 Ω base + 100–330 Ω LED
+series with BC337-40) and usable range depend on the real parts and must be calibrated on the
+bench; no IR protocol database beyond the existing codecs. (3) **C3 pin budget** is tight:
+seven clean pins are used (4,5,6,7,3 + 1,0), GPIO10 remains free; GPIO2/8/9 are
+strapping/boot, 18/19 USB, 20/21 UART0 and 11..17 absent — do not rewire without updating
+`node_pins.h`, HARDWARE §4.1 and the node build. (4) **No concurrent NFC/IR + radio** (BUSY,
+see above). (5) **HIL-39 NFC/IR steps are written and not run** — host/emulator evidence is
+not physical verification; no new hardware was purchased (spare owned RC522/IR parts only).

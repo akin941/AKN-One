@@ -26,6 +26,11 @@ This script locks the node down instead:
     node_radio.c (management+data+control filter, symmetric enable/disable);
     eapol_core/wpa22000 calls live only in node_pmkid.c and it never sends
     802.11 frames (no deauth/beacon/tx) - the capture is passive.
+  * Optional backup peripherals (AKN-0036, ADR-0084): SPI bus/device calls and
+    GPIO calls live only in node_nfc.c; RMT calls live only in node_ir.c; both
+    files are required and the pure rc522/nfc_ident and ir_codec families are
+    compiled into the node unchanged; neither file calls the radio (the
+    esp_wifi/esp_now/NimBLE rules above still apply to every node source).
   * The pure protocol component `components/akn_node_proto` stays pure: no ESP-IDF
     header and no radio call.
   * node/CMakeLists.txt enforces the target (IDF_TARGET must be esp32c3).
@@ -44,6 +49,9 @@ RADIO_FILE = "node/components/akn_node/node_radio.c"
 ESPNOW_FILE = "node/components/akn_node/node_espnow.c"
 BLE_FILE = "node/components/akn_node/node_ble.c"
 PMKID_FILE = "node/components/akn_node/node_pmkid.c"
+NFC_FILE = "node/components/akn_node/node_nfc.c"
+IR_FILE = "node/components/akn_node/node_ir.c"
+PINS_FILE = "node/components/akn_node/include/node_pins.h"
 NODE_COMPONENT_CMAKE = "node/components/akn_node/CMakeLists.txt"
 SDKCONFIG_FILE = "node/sdkconfig.defaults"
 NODE_CMAKE = "node/CMakeLists.txt"
@@ -64,6 +72,13 @@ EAPOL_CALL = re.compile(r"\b(eapol_parse_frame|eapol_handshake_[a-z0-9_]+|eapol_
                         r"wpa22000_format_[a-z0-9_]+)\b")
 PMKID_FORBIDDEN_TX = re.compile(r"\b(node_radio_send_deauth|node_radio_send_beacon|"
                                 r"node_radio_tx_frame)\b")
+SPI_CALL = re.compile(r"\b(spi_bus_[a-z0-9_]+|spi_device_[a-z0-9_]+)\b")
+GPIO_CALL = re.compile(r"\b(gpio_config|gpio_set_level|gpio_get_level)\b")
+RMT_CALL = re.compile(r"\b(rmt_[a-z0-9_]+)\b")
+PERIPH_DRIVER_HEADER = re.compile(r'#\s*include\s*[<"]driver/(spi_master|gpio|rmt_[a-z0-9_]+)\.h[>"]')
+RC522_CALL = re.compile(r"\b(rc522_bind|rc522_detect|rc522_activate|rc522_field)\b")
+IR_CODEC_CALL = re.compile(r"\b(ir_decode|ir_encode|ir_symbols_to_timings|ir_timings_to_symbols|"
+                           r"ir_tx_check)\b")
 
 
 def strip(text):
@@ -182,6 +197,55 @@ def check(root):
                 findings.append(f"{rel}:{line_of(code, m.start())}: EAPOL/22000 call "
                                 f"'{m.group(1)}' outside {PMKID_FILE}")
 
+    # Optional backup peripherals (AKN-0036, ADR-0084): SPI/GPIO only in
+    # node_nfc.c, RMT only in node_ir.c, neither reaches the radio.
+    for path in node_sources(root):
+        if path.suffix == ".h":
+            continue
+        rel = path.relative_to(root).as_posix()
+        code = strip(path.read_text(encoding="utf-8"))
+        for m in SPI_CALL.finditer(code):
+            if rel != NFC_FILE:
+                findings.append(f"{rel}:{line_of(code, m.start())}: SPI call '{m.group(1)}' "
+                                f"outside {NFC_FILE}")
+        for m in GPIO_CALL.finditer(code):
+            if rel not in (NFC_FILE, IR_FILE):
+                findings.append(f"{rel}:{line_of(code, m.start())}: GPIO call '{m.group(1)}' "
+                                f"outside {NFC_FILE}/{IR_FILE}")
+        for m in RMT_CALL.finditer(code):
+            if rel != IR_FILE:
+                findings.append(f"{rel}:{line_of(code, m.start())}: RMT call '{m.group(1)}' "
+                                f"outside {IR_FILE}")
+        for m in PERIPH_DRIVER_HEADER.finditer(code):
+            hdr = m.group(1)
+            allowed = (rel == NFC_FILE and hdr in ("spi_master", "gpio")) or (
+                rel == IR_FILE and hdr.startswith("rmt_"))
+            if not allowed:
+                findings.append(f"{rel}:{line_of(code, m.start())}: peripheral driver header "
+                                f"'{hdr}' outside {NFC_FILE}/{IR_FILE}")
+
+    nfc = root / NFC_FILE
+    if not nfc.is_file():
+        findings.append(f"{NFC_FILE}: missing")
+    else:
+        code = strip(nfc.read_text(encoding="utf-8"))
+        for call in ("rc522_bind", "rc522_detect", "rc522_activate"):
+            if call not in code:
+                findings.append(f"{NFC_FILE}: missing {call} (pure RC522 driver)")
+    ir = root / IR_FILE
+    if not ir.is_file():
+        findings.append(f"{IR_FILE}: missing")
+    else:
+        code = strip(ir.read_text(encoding="utf-8"))
+        if "rmt_new_rx_channel" not in code or "rmt_new_tx_channel" not in code:
+            findings.append(f"{IR_FILE}: missing RMT RX/TX channel setup "
+                            f"(rmt_new_rx_channel/rmt_new_tx_channel)")
+        if not IR_CODEC_CALL.search(code):
+            findings.append(f"{IR_FILE}: missing pure IR codec call "
+                            f"(ir_decode/ir_encode/ir_tx_check)")
+    if not (root / PINS_FILE).is_file():
+        findings.append(f"{PINS_FILE}: missing (node-side pin definitions)")
+
     if not ble.is_file():
         findings.append(f"{BLE_FILE}: missing")
     else:
@@ -247,7 +311,9 @@ def check(root):
         findings.append(f"{NODE_COMPONENT_CMAKE}: missing")
     else:
         text = node_cmake.read_text(encoding="utf-8")
-        for src in ("eapol_core.c", "wpa22000.c"):
+        for src in ("eapol_core.c", "wpa22000.c", "rc522.c", "nfc_ident.c", "ir_codec.c",
+                    "ir_nec.c", "ir_rc5.c", "ir_rc6.c", "ir_sirc.c", "ir_symbols.c",
+                    "ir_tx_guard.c"):
             if src not in text:
                 findings.append(f"{NODE_COMPONENT_CMAKE}: missing pure source {src}")
 
@@ -278,7 +344,7 @@ def main(argv=None):
           "esp_wifi_set_mode=WIFI_MODE_STA only, no esp_wifi_connect, no IP stack, "
           "akn_node_proto pure, BLE observer+broadcaster only, promiscuous "
           "MGMT|DATA|CTRL RX in node_radio.c only, passive PMKID in node_pmkid.c, "
-          "esp32c3 guard).")
+          "SPI/GPIO only in node_nfc.c, RMT only in node_ir.c, esp32c3 guard).")
     return 0
 
 

@@ -246,6 +246,16 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
 - **MFRC522 cannot emulate a card**; emulation is V2 (PN532/PN7160). No UID changing or
   spoofing is implemented; the RC522 driver only authenticates and reads/writes blocks. The
   UI states `No card emulation (MFRC522)` on the tag and MIFARE screens.
+- **V2.4 helper-node RC522 read / IR capture-send (AKN-0036, ADR-0084):** the optional C3
+  RC522 path is **read-only identification** (UID, ATQA, SAK, inferred type, no tag) and
+  cannot emulate, write or change a card. The optional C3 IR path captures the owned remote's
+  code with the existing codecs and replays it only after an explicit `Send IR code?`
+  confirmation stating `authorised lab only` / `own devices only`, with 1–3 repeats through
+  the existing pure tx gate (≤ 1 s signal, 30–60 kHz). **UID, ATQA/SAK and IR address/command
+  are shown on the device screen only and are never written to console logs** (logs carry
+  counts/type code/protocol name/repeats); the node side logs no UID/code either. NFC/IR
+  commands are serialised with the radio commands (`ERROR(BUSY)`) on the lab-only,
+  plain-ESP-NOW control channel.
 
 ### 3.5 RF Interference and "Jamming" (Bounded)
 The ESP32-S3 is a Wi-Fi/BLE transceiver, not an SDR or spectrum analyser. It emits valid
@@ -279,10 +289,11 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
   `single radio: no AP mode`, `single radio: AP only`, `TX while scanning is not possible`).
   There is no 5 GHz support. The V2 ESP32-C3 helper node likewise has **one 2.4 GHz radio**
   shared by Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster): Wi-Fi commands
-  (scan/deauth/beacon), BLE commands (BLE scan/BLE adv) and passive PMKID capture are
-  mutually exclusive and the conflicting request gets `ERROR(BUSY)`; BLE scan is passive,
-  BLE adv is non-connectable with a 60 s auto-stop, and PMKID capture is passive only (no
-  deauth/trigger TX; cracking is a PC task).
+  (scan/deauth/beacon), BLE commands (BLE scan/BLE adv), passive PMKID capture and the
+  optional NFC/IR commands are serialised and the conflicting request gets `ERROR(BUSY)`;
+  BLE scan is passive, BLE adv is non-connectable with a 60 s auto-stop, PMKID capture is
+  passive only (no deauth/trigger TX; cracking is a PC task), and NFC is read-only while IR
+  replay is own-device-only with explicit confirmation and no logged UID/code.
 - **No microSD card and no battery in V1:** storage is the internal-flash wear-levelled FAT
   `storage` partition with USB MSC export via the native USB port (armed only from the Storage
   app, never at boot); SD card is a future optional medium when a card is owned and is **not
@@ -425,7 +436,9 @@ Link (`components/akn_node_link`, the only `esp_now_*` caller, unassociated `WIF
 lazy open on explicit app action, symmetric close, nothing at boot) and the **Node: Link**
 app (discovery, Ping, Status, Scan APs, Deauth, Beacon spam with explicit confirmation and
 bounded durations; single radio: while the app is open the link owns the S3 Wi-Fi radio and
-exit releases it while the node finishes its own bound). ESP-NOW is plain/unencrypted with no
+exit releases it while the node finishes its own bound). AKN-0036 (ADR-0084) adds protocol v3
+optional C3 RC522 read-only NFC and IR capture/send with the same Node: Link confirmation
+rules, busy serialisation and screen-only UID/code (never logged). ESP-NOW is plain/unencrypted with no
 session, key or replay window: isolated lab channel and owned devices only; PMF blocks deauth
 and is not bypassed; the node link shares the control channel with operations (channel
 save/restore). Logs carry numbers/state labels, never SSID/MAC.

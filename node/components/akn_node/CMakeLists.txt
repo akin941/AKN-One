@@ -20,7 +20,18 @@ set(AKN_NODE_SHARED_PURE
     "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/wpa22000.c"
     "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/survey.c"
     "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/dot11_frame.c"
-    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/sec_audit.c")
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/sec_audit.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_nfc/rc522.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_nfc/nfc_ident.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_codec.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_nec.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_rc5.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_rc6.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_sirc.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_biphase.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_timing.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_symbols.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/ir_tx_guard.c")
 
 idf_component_register(
     SRCS
@@ -30,12 +41,18 @@ idf_component_register(
         "node_cmd.c"
         "node_ble.c"
         "node_pmkid.c"
+        "node_nfc.c"
+        "node_ir.c"
         ${AKN_NODE_SHARED_PURE}
     INCLUDE_DIRS
         "include"
         "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi_attack/include"
         "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ble_attack/include"
         "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_wifi/include"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_nfc"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_nfc/include"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../components/akn_ir/include"
     REQUIRES
         akn_node_proto
         akn_err
@@ -46,6 +63,9 @@ idf_component_register(
         bt
     PRIV_REQUIRES
         freertos
+        esp_driver_spi
+        esp_driver_gpio
+        esp_driver_rmt
 )
 
 # Same strict warnings as the AKN main firmware (cmake/akn_flags.cmake). -Wundef

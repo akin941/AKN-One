@@ -28,6 +28,9 @@
  *   PMKID_RUNNING --PMKID_DONE--> IDLE(ok/error, counters)
  *   PMKID_RUNNING --pmkid_stop()--> PMKID_STOP --PMKID_DONE/ACK--> IDLE
  *   PMKID_RUNNING --duration+margin elapsed--> IDLE(timeout)
+ *   IDLE --nfc_read()--> NFC --NFC_RESULT chunks (<=1 record)--> IDLE(ok, tag)
+ *   IDLE --ir_capture()--> IR_CAPTURE --IR_CAPTURE_RESULT--> IDLE(ok, capture)
+ *   IDLE --ir_send()--> IR_SEND --ACK(IR_SEND_REQ,NONE)--> IDLE(ok)
  *   any state --stop()--> IDLE(aborted)  (local cancel, sends nothing)
  * Requests that expect one reply retry up to NODE_LINK_MAX_RETRIES times at
  * NODE_LINK_REPLY_TIMEOUT_MS with the same seq; deauth does not retry (the
@@ -79,6 +82,13 @@
 #define NODE_LINK_PMKID_MAX_FINDINGS       NODE_PROTO_PMKID_MAX_FINDINGS
 #define NODE_LINK_PMKID_STOP_TIMEOUT_MS    2000u
 #define NODE_LINK_PMKID_TIMEOUT_MARGIN_MS  3000u
+#define NODE_LINK_NFC_MAX_RECORDS          1u
+#define NODE_LINK_NFC_WINDOW_MS            5000u
+#define NODE_LINK_NFC_TIMEOUT_MARGIN_MS    1000u
+#define NODE_LINK_IR_CAPTURE_WINDOW_MS     10000u
+#define NODE_LINK_IR_CAPTURE_TIMEOUT_MARGIN_MS 1500u
+#define NODE_LINK_IR_SEND_TIMEOUT_MS       2000u
+#define NODE_LINK_IR_CAPTURE_DEFAULT_DURATION_S 2u
 
 /* Outbound frame callback: dst_mac NULL means broadcast, otherwise a
  * six-octet unicast destination. Returns AKN_OK when handed to the radio. */
@@ -102,6 +112,9 @@ typedef enum {
     NODE_LINK_STATE_PMKID_START,
     NODE_LINK_STATE_PMKID_RUNNING,
     NODE_LINK_STATE_PMKID_STOP,
+    NODE_LINK_STATE_NFC,
+    NODE_LINK_STATE_IR_CAPTURE,
+    NODE_LINK_STATE_IR_SEND,
 } node_link_state_t;
 
 typedef enum {
@@ -210,6 +223,22 @@ typedef struct {
 } node_link_pmkid_t;
 
 typedef struct {
+    uint8_t protocol; /* node_ir_protocol_t */
+    uint8_t flags;    /* NODE_PROTO_IR_SEND_FLAG_TOGGLE */
+    uint16_t address;
+    uint16_t command;
+    uint8_t repeats; /* total frames, 1..3 */
+} node_link_ir_send_cfg_t;
+
+typedef struct {
+    uint8_t timeout_s; /* 1..5 */
+} node_link_nfc_cfg_t;
+
+typedef struct {
+    uint8_t duration_s; /* 2..10 */
+} node_link_ir_capture_cfg_t;
+
+typedef struct {
     uint8_t dst[6];
     bool has_dst;
     size_t len;
@@ -277,6 +306,21 @@ typedef struct {
     node_link_stop_reason_t pmkid_stop_reason;
     bool pmkid_auto_stopped;
 
+    /* Optional C3 backup peripherals (v3, AKN-0036). */
+    node_nfc_tag_t nfc_tag;
+    bool has_nfc_tag;
+    bool nfc_assembling;
+    uint8_t nfc_chunk_total;
+    uint8_t nfc_chunks_received;
+    uint16_t nfc_total_len;
+    uint16_t nfc_pos;
+    uint8_t nfc_record[NODE_PROTO_NFC_RECORD_MAX];
+    uint8_t nfc_records;
+    node_ir_capture_result_t ir_capture;
+    bool has_ir_capture;
+    node_link_ir_send_cfg_t ir_send_cfg;
+    bool ir_sent;
+
     /* Last single-reply results. */
     node_pong_t last_pong;
     bool has_pong;
@@ -328,6 +372,18 @@ akn_err_t node_link_pmkid_start(node_link_t *l, uint64_t now_us, uint16_t node_i
                                 const node_link_pmkid_cfg_t *cfg);
 akn_err_t node_link_pmkid_stop(node_link_t *l, uint64_t now_us);
 akn_err_t node_link_validate_pmkid(const node_link_pmkid_cfg_t *cfg);
+
+/* v3 optional C3 RC522/NFC read and IR capture/send (AKN-0036): one bounded
+ * request each, no retry; NFC_RESULT chunks are assembled strictly in order
+ * (<= 1 record, 5 s window + margin), a no-tag result is DONE_OK with
+ * nfc_tag.found = 0, IR_CAPTURE_RESULT carries the decoded protocol/flags/
+ * address/command/raw count/line, IR_SEND_REQ is acknowledged with ACK. */
+akn_err_t node_link_nfc_read(node_link_t *l, uint64_t now_us, uint16_t node_id, uint8_t timeout_s);
+akn_err_t node_link_ir_capture(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                               uint8_t duration_s);
+akn_err_t node_link_ir_send(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                            const node_link_ir_send_cfg_t *cfg);
+akn_err_t node_link_validate_ir_send(const node_link_ir_send_cfg_t *cfg);
 
 /* Pure config validation (also used by the app before confirmation). */
 akn_err_t node_link_validate_deauth(const node_link_deauth_cfg_t *cfg);
