@@ -188,8 +188,29 @@ bounded victim→gateway forwarding, counters and external `now_us` + TX callbac
 implements the lab warning → channel → setup → confirmation → poison/forward run → stop →
 restore result flow with `docs/net-attack-format.md`; no stealth, no autorun, no IP/MAC in
 logs. A fake port seam + `test/emu/radio/v11-arp-spoof.toml` exist for the radio test image
-(not executed here); physical poisoning/restoration is HIL-33. DNS spoofing and DHCP
-starvation remain AKN-0023; IPv6 NDP is out of scope.
+(not executed here); physical poisoning/restoration is HIL-33.
+
+**Status (AKN-0023, HOST_VERIFIED, HIL not run).** The same component adds pure `net_ip_udp.c`
+(IPv4 header checksum + UDP zero/verify/computed pseudo-header checksum), `net_dns_spoof.c`
+(uncompressed query parser with bounds, exact case-insensitive rules up to 8 domain→IPv4 A
+records, response builder with same ID / QR=1 / AA=1 / RD copied / RA=0 / RCODE=0 / original
+question / TTL 60, no answer on mismatch, and a wrapper controller over ARP poison/forward
+that answers matching victim UDP/53 A queries from the gateway MAC while forwarding
+everything else) and `net_dhcp_flood.c` (DHCPDISCOVER builder with broadcast flags, magic
+cookie, options 53/55/optional 12/60/50, broadcast 802.11/IP/UDP frame, xorshift32
+locally-administered MAC generator with a 32-entry no-repeat ring, bounded 5–50 pps /
+100–1000 ms bursts / ≤60 s controller with external `now_us`, TX callback, stop and
+counters). The single `Net: DNS/DHCP` app (`id = dnsdhcp`, title `Net: DNS/DHCP`, Network
+category, priority after `arpspoof`) offers a tool menu with `DNS Spoof (MITM)` (warning →
+channel → victim/gateway/attacker setup + rules editor + duration → confirmation → ARP
+poison/forward/spoof run → stop → ARP restore result) and `DHCP Starve` (warning → channel →
+rate/duration → confirmation → broadcast DHCPDISCOVER flood → stop), with honest labels `no
+rogue DHCP server offered`, `pool may stay full after stop` and `wait or restart lab DHCP`.
+Host tests: `test_net_dns_dhcp`, `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp` (176/176 host);
+the radio fake seam stages a canned `example.test` DNS query and classifies ARP/DNS/DHCP TX;
+`test/emu/radio/v11-dns-dhcp.toml` is written (not executed here). Physical DNS victim
+answers and DHCP pool drain/recovery are HIL-34/35. Rogue DHCP, DNSSEC bypass, stealth and
+IPv6 NDP remain out of scope.
 
 ### 3.7 UI integration (AKN-0020)
 
@@ -681,7 +702,7 @@ Status labels per feature: `PLANNED`, `IMPLEMENTED`, `HOST_VERIFIED`, `SIM_VERIF
 | --- | --- | --- |
 | ESP32-S3 promiscuous RX truncation / memory pressure | Capture/parser incompleteness or RAM exhaustion | Full-frame buffer with documented cap and truncation flags; PSRAM/chunked paths; host tests for limits |
 | Single radio (Wi-Fi/BLE, monitor/AP/STA exclusive) | Features cannot run simultaneously | Central radio arbiter; UI states limits; V2 ESP-NOW helper nodes for dual-radio scenarios |
-| No raw L2 in lwIP | ARP/DNS/DHCP poisoning blocked | V1.1 raw 802.11 L2 engine delivered for ARP (AKN-0022, pure cores + audited TX port); DNS/DHCP (AKN-0023) still pending |
+| No raw L2 in lwIP | ARP/DNS/DHCP poisoning blocked | V1.1 raw 802.11 L2 engine delivered for ARP (AKN-0022), DNS spoof and bounded DHCP starvation (AKN-0023): pure cores + audited TX/RX port |
 | MFRC522 read-only driver / Crypto1 complexity | NFC feature delay or incorrect auth | Dedicated host vectors and incremental driver task; hardware cannot emulate cards (documented) |
 | No microSD card in inventory | File/capture capacity limited | Internal flash storage partition + USB MSC export; SD abstraction ready for later card |
 | BLE/radio API behavior in ESP-IDF v6.1 | TX timing/error differences | Thin port with fake seam in emulator; HIL with phone scanner; bounded retries/errors |
@@ -720,10 +741,11 @@ V1 is successful when, with **existing hardware**:
 - 5 GHz Wi-Fi; true radiotap monitor (promiscuous RX up to 2346 octets, truncated frames flagged)
 - WPA3/802.11w PMF bypass (PMF blocks deauth; no SAE capture)
 - WPS PIN brute force / WPS attack (V1.1; V1 survey only observes advertised WPS state)
-- Raw-L2 network attacks: ARP spoofing/poisoning is delivered as V1.1 AKN-0022 within
-  SECURITY_SCOPE §3.2/§4.2 limits (authorised lab, explicit confirmation, no stealth, no
-  autorun, 0.5–5 s interval, ≤60 s duration, restore on stop/exit); DNS spoofing and DHCP
-  starvation remain V1.1 (AKN-0023); IPv6 NDP is out of scope
+- Raw-L2 network attacks: ARP spoofing/poisoning (V1.1 AKN-0022) and DNS spoofing + bounded
+  DHCP starvation (V1.1 AKN-0023) are delivered within SECURITY_SCOPE §3.2/§4.2 limits
+  (authorised lab, explicit confirmation, no stealth, no autorun, ≤60 s duration, ARP restore
+  on stop/exit, DNS exact A rules only, no rogue DHCP server, no DNSSEC bypass); IPv6 NDP is
+  out of scope
 - On-device WPA cracking (offline hash export only for PC hashcat -m 22000) and on-device MIFARE
   nested/hardnested key recovery (PC only, from captured data)
 - Single radio cannot run two Wi-Fi roles (AP/monitor/STA) or BLE scan + TX simultaneously

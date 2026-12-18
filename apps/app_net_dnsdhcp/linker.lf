@@ -1,0 +1,8 @@
+# The Net: DNS/DHCP app's survey snapshot (channel picker) lives in PSRAM:
+# the snapshot carries the full AP/security table from akn_wifi (ADR-0056),
+# too large for internal BSS. Host tests ignore this fragment.
+[mapping:app_net_dnsdhcp_extram]
+archive: libapp_net_dnsdhcp.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        app_net_dnsdhcp:s_survey (extram_bss)

@@ -64,7 +64,7 @@ expect = [
     "modules: detail Why: blank",
     "modules: detail State: No ID",
     "app: stop modules",
-    'menu: sel=4 "Network (2)"',
+    'menu: sel=4 "Network (3)"',
     'menu: sel=3 "Infrared (1)"',
     'menu: sel=2 "NFC/RFID (1)"',
     "app: start nfc",

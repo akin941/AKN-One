@@ -10,7 +10,7 @@
 #include "arp_tick.h"
 
 #define MAX_FRAMES 64
-#define FRAME_CAP  256
+#define FRAME_CAP  512
 #define RXQ_LEN    8
 
 static bool s_open;
@@ -281,6 +281,19 @@ akn_err_t arp_tick_start(void)
 }
 
 void arp_tick_stop(void)
+{
+    s_tick_running = false;
+}
+
+/* ---- dnsdhcp_tick stubs ------------------------------------------------------------------ */
+
+akn_err_t dnsdhcp_tick_start(void)
+{
+    s_tick_running = true;
+    return AKN_OK;
+}
+
+void dnsdhcp_tick_stop(void)
 {
     s_tick_running = false;
 }

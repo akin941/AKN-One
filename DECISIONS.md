@@ -5703,3 +5703,92 @@ network recovery) was not run; the emulator scenario was written but not execute
 different injection mode — new ADR), restore frames are insufficient for a lab gateway,
 forwarding needs return-path/sequence handling, or AKN-0023 adds DNS/DHCP codecs to the same
 raw-L2 port.
+
+---
+
+## ADR-0072 — DNS spoofing + bounded DHCP starvation over the raw-L2 attack port
+
+**Status:** accepted (AKN-0023 AC 1–3, V1.1). Builds on ADR-0071's raw-L2 port/ARP
+controller and ADR-0069's unassociated `WIFI_MODE_STA` TX precondition.
+
+**Context.** AKN-0023 requires DNS spoofing over the raw-L2 MITM position (matching query
+IDs and returning configured A records, host vectors) and bounded DHCP starvation with
+randomized MACs at a bounded rate where stop ends traffic and the network recovers honestly.
+`akn_net_toolkit` is also L3, so `akn_net_attack` may not require its DNS codec
+(`check_layers.py` has no same-layer edge); the receive transports, existing ports and the
+radio policy must stay unchanged; the pure cores must stay host-testable with no ESP-IDF
+headers; every run needs explicit warning/setup/confirmation, duration limits and a stop path.
+
+**Decision.**
+1. **Pure cores in `akn_net_attack` (L3, no new component/dependency).**
+   `net_ip_udp.c` implements the 20-octet IPv4 header builder/parser (ones-complement header
+   checksum) and 8-octet UDP datagram builder/parser (checksum 0 accepted on receive;
+   pseudo-header checksum computed on transmit). `net_dns_spoof.c` parses one uncompressed
+   DNS question (ID, RD, QNAME, QTYPE/QCLASS, question end; compression pointer/reserved
+   bits refused in the question), matches up to 8 exact case-insensitive rules
+   (`domain → IPv4`, no wildcard/suffix) and builds an A response with the same ID, QR=1,
+   AA=1, RD copied, RA=0, RCODE=0, the original question bytes and one answer (pointer
+   `C0 0C`, type A, class IN, TTL 60, 4-byte IPv4); unmatched or non-A/non-IN queries
+   produce no packet. `net_dns_ctrl_*` wraps `net_arp_ctrl_*` (mode `forward` required):
+   matching victim→gateway UDP/53 A queries get a FromDS frame (`addr1=victim`,
+   `addr2=addr3=gateway MAC`) carrying UDP 53→victim sport and IPv4 gateway→victim with
+   computed checksums, are not forwarded, and advance `dns_queries`/`dns_answers`; every
+   other frame goes through `net_arp_ctrl_forward`; stop/duration/exit restores ARP.
+   `net_dhcp_flood.c` builds BOOTP DHCPDISCOVER (op=1, htype=1, hlen=6, random xid,
+   broadcast flags 0x8000, chaddr=MAC, magic cookie `63 82 53 63`, options 53=1, 55 parameter
+   list, optional 12/60/50, end, padded to 300), wraps it in a broadcast 802.11 data frame
+   (ToDS=0, addr1/3 broadcast, addr2=MAC, LLC/SNAP 0x0800, IPv4 0.0.0.0→255.255.255.255,
+   UDP 68→67), generates xorshift32 locally-administered MACs with a 32-entry no-repeat
+   ring, and runs a bounded controller (5–50 pps, 100–1000 ms bursts with fractional carry,
+   ≤60 s duration, external `now_us`, TX callback, stop/timeout/error, counters).
+2. **Radio port and layers.** `port/net_attack_port.c` is unchanged and remains the only
+   radio caller (`WIFI_MODE_STA`, raw TX, promiscuous RX queue); DNS spoof uses the existing
+   RX queue and DHCP reuses the TX path, so `check_radio_policy.py`'s allowlist is unchanged
+   and `check_layers.py` keeps `akn_net_attack` at L3 without any sideways dependency.
+3. **One app, two tools.** `apps/app_net_dnsdhcp` (`id = dnsdhcp`, title `Net: DNS/DHCP`,
+   category `Network`, `caps_required = 0`, catalog priority after `arpspoof`; Network
+   becomes `Network (3)` and the registry has 31 apps) opens a tool menu: `DNS Spoof (MITM)`
+   (lab warning → channel picker → victim/gateway IP+MAC, attacker MAC, rules text editor
+   `domain=ipv4;...`, duration 5–60 s → explicit confirmation naming targets/parameters and
+   `authorised lab network only` → ARP poison/forward/spoof run with poison/RX/DNS/forward
+   counters and `BACK stops and restores` → result with `restore: ok`/`err`) or
+   `DHCP Starve` (lab warning, `no rogue DHCP server offered` → channel → rate 5/50 pps
+   presets and duration → confirmation → broadcast DHCPDISCOVER run with sent/unique-MAC
+   counters and `BACK stops` → result with the honest `pool may stay full after stop` /
+   `wait or restart lab DHCP` note). Logs carry counts, channel and state labels only —
+   never IP, MAC or domain.
+4. **Tests and emulator.** New host suites `test_net_dns_dhcp` (IPv4/UDP vectors, DNS
+   query/response/rules/frame/controller, DHCP fields/MAC uniqueness/rate/duration/stop),
+   `test_ui_dnsdhcp` and `test_ui_narrow_dnsdhcp` (240×240); launcher tests updated to
+   `Network (3)`/31 apps. The radio-image `akn_net_attack` fake seam (same seventh
+   substitution) stages a canned `example.test` UDP/53 query for RX and classifies ARP/DNS/
+   DHCP TX on close; new `test/emu/radio/v11-dns-dhcp.toml` drives both tools (written, not
+   executed here). Existing emulator TOMLs asserting the Network count were updated to
+   `Network (3)`.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Require `akn_net_toolkit`'s `net_dns_codec` from `akn_net_attack` | Both are L3; `check_layers.py` forbids unlisted sideways dependencies. The toolkit's parser handles responses for the STA client, not uncompressed query→A-answer spoofing. |
+| Reuse `captive_dns_core` in `akn_wifi_attack` | Same-layer sideways dependency and portal semantics (TTL 0 redirect); a small pure spoof core in `akn_net_attack` keeps the layer boundary and test vectors explicit. |
+| Separate DNS and DHCP apps | TASKS.md asks for two tools and the task brief specifies one app with a tool menu; one app shares channel/warning/radio lifecycle and keeps the Network category compact. |
+| Forward matched DNS queries too | Would send the query to the real resolver and may race the spoofed answer; matched A queries are answered locally, everything unmatched keeps normal forwarding. |
+| Answer all query types / wildcard or suffix rules | AC limits answers to configured A records; exact case-insensitive matching avoids surprising interception and is deterministic for host vectors. |
+| Rogue DHCP server / DHCP OFFER | Explicitly out of scope in TASKS.md AC and SECURITY_SCOPE; the tool only floods DHCPDISCOVER. |
+| Fixed MAC or unlimited rate | Defeats starvation separation and violates the bounded-rate AC; xorshift + local-admin bit + 32-entry ring and 5–50 pps/≤60 s bounds make behavior deterministic and testable. |
+| Claim instant DHCP pool recovery on stop | Stop ends traffic immediately, but the router's existing leases may keep the pool occupied; the UI and docs state `pool may stay full after stop` instead of overclaiming. |
+| Log IP/MAC/domain for debugging | SECURITY_SCOPE §2; UI tests assert none of them reach the console log. |
+
+**Consequences.** AKN-0023's pure cores, app and tests are host-verified (176/176 host
+tests, firmware + kit builds, `scripts/check.sh` 30/30); the `Net: DNS/DHCP` app adds a
+31st launcher entry and the Network count becomes `Network (3)`. No receive transport,
+existing port, radio-policy allowlist or layer classification changed; the raw-L2 port's
+DNS/DHCP reuse is integration-only in the emulator (no RF), and real on-air DNS answers,
+ARP restore and DHCP pool drain/recovery remain HIL-34/35 (not run). Rogue DHCP server,
+DNSSEC bypass, stealth and IPv6 NDP stay explicitly out of scope.
+
+**Revisit trigger.** HIL-34/35 shows the AP drops unassociated spoofed DHCP frames, the
+victim rejects the spoofed DNS response (for example DNSSEC/EDNS dependencies), DHCP pool
+recovery needs a resume/rate control, or DNS spoofing needs CNAME/AAAA or return-path
+forwarding (new ADR).

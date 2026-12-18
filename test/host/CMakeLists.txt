@@ -1524,6 +1524,26 @@ target_link_options(run_net_attack_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_CO
 target_link_libraries(run_net_attack_tests PRIVATE unity)
 add_test(NAME akn_net_attack_tests COMMAND run_net_attack_tests)
 
+# akn_net_attack pure IPv4/UDP, DNS-spoof and DHCP-starvation cores (AKN-0023,
+# ADR-0072): header checksums, DNS query/response vectors and rules, ARP-spoof
+# wrapper controller, DHCPDISCOVER fields, MAC uniqueness, rate/duration/stop.
+add_executable(run_net_dns_dhcp_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_net_dns_dhcp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_l2.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_arp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_ip_udp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_dns_spoof.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_dhcp_flood.c
+    ${AKN_COMPONENTS}/akn_err/akn_err.c
+)
+target_include_directories(run_net_dns_dhcp_tests PRIVATE ${NET_ATTACK_INCLUDES}
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_net_dns_dhcp_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_net_dns_dhcp_tests PRIVATE ${OUR_SANITIZER_FLAGS}
+    ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_net_dns_dhcp_tests PRIVATE unity)
+add_test(NAME akn_net_dns_dhcp_tests COMMAND run_net_dns_dhcp_tests)
+
 # The real Network Toolkit app on the host UI test port (AKN-0016): the fake
 # lwIP/esp_wifi port drives connect/errors/ping/ARP/TCP/DNS/subnet and the
 # in-memory card holds the saved report.
@@ -1683,6 +1703,42 @@ target_link_options(run_ui_arp_spoof_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_
 target_link_libraries(run_ui_arp_spoof_tests PRIVATE unity)
 add_test(NAME akn_ui_arp_spoof_tests COMMAND run_ui_arp_spoof_tests)
 akn_narrow_ui_test(ui_narrow_arp_spoof run_ui_arp_spoof_tests)
+
+# The real Net: DNS/DHCP app (AKN-0023, ADR-0072): tool menu, warnings,
+# channel picker, DNS setup/rules editor/confirm/run/spoof/restore, DHCP
+# setup/confirm/run/stop, open/TX errors and no IP/MAC/domain in logs.
+set(NET_DNSDHCP_UI_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_dnsdhcp/app_net_dnsdhcp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_l2.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_arp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_ip_udp.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_dns_spoof.c
+    ${AKN_COMPONENTS}/akn_net_attack/net_dhcp_flood.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_wifi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_net_attack.c
+    ${AKN_COMPONENTS}/akn_wifi/dot11_frame.c
+    ${AKN_COMPONENTS}/akn_wifi/sec_audit.c
+    ${AKN_COMPONENTS}/akn_wifi/survey.c
+    ${UI_PORT_SOURCES}
+)
+set(NET_DNSDHCP_UI_INCLUDES
+    ${NET_ATTACK_INCLUDES}
+    ${AKN_COMPONENTS}/akn_wifi/include
+    ${AKN_COMPONENTS}/akn_ble/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_attack
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_net_dnsdhcp
+)
+add_executable(run_ui_dnsdhcp_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_dnsdhcp.c
+    ${NET_DNSDHCP_UI_SOURCES}
+)
+target_include_directories(run_ui_dnsdhcp_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${NET_DNSDHCP_UI_INCLUDES})
+target_compile_options(run_ui_dnsdhcp_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_dnsdhcp_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_dnsdhcp_tests PRIVATE unity)
+add_test(NAME akn_ui_dnsdhcp_tests COMMAND run_ui_dnsdhcp_tests)
+akn_narrow_ui_test(ui_narrow_dnsdhcp run_ui_dnsdhcp_tests)
 
 # The real Wi-Fi Beacon/Probe app on the 240x240 panel (AKN-0007, ADR-0058):
 # mode/preset-SSID/channel/rate/duration setup, honest frame-level label,

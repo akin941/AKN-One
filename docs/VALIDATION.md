@@ -9,8 +9,8 @@
 > are historical and not current requirements. The AKN-0001…0026 evidence matrix is §3.17.
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **173/173**, `scripts/check.sh` **30/30**,
-**30** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
+`HOST_VERIFIED` (host tests pass — current snapshot **176/176**, `scripts/check.sh` **30/30**,
+**31** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
 the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
 re-claimed here), and `HIL_OPEN` (physical hardware check not yet run; execute
@@ -1003,8 +1003,8 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 
 ### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0026
 
-**Snapshot:** host tests **170/170**, repository checks **30/30**, **29** apps (launcher
-registry), **40** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
+**Snapshot:** host tests **176/176**, repository checks **30/30**, **31** apps (launcher
+registry), **41** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
 the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
 written or remapped (two-level category/app layout + V1 smoke) but **were not executed in this
 environment** — `EMU` below means written/remapped, not a fresh pass; earlier recorded runs
@@ -1035,7 +1035,8 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0018 | Feature 11 — System / Files / Crypto | ✅ `test_storage_files_core`, `test_crypto_core`, `test_sysmon_view`, UI suites | storage `v02-file-manager`, `v01-system-crypto` (not run here) | HIL_OPEN (HIL-23/26/27/28/29) |
 | AKN-0021 | V1 documentation and HIL checklist review (this task) | ✅ DOC review: relative links checked, counts/labels aligned; host 169/169 and check 30/30 re-verified | n/a (docs) | HIL_OPEN (checklist delivered, not executed) |
 | AKN-0026 | Two-level launcher + priority ordering | ✅ `test_app_catalog` (category order, priority table, empty-category hiding), `test_ui_narrow_launcher`, updated launcher goldens/UI tests; 170/170 host | all emulator TOMLs remapped to category → app flow (not run here) | HIL_OPEN (launcher navigation on kit) |
-| AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 173/173 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
+| AKN-0022 | V1.1 raw L2 frame engine + ARP spoofing/poisoning | ✅ `test_net_attack` (802.11 data frame/LLC/SNAP/QoS/HT vectors, ARP codec, poison/restore/forward/counters), `test_ui_arp_spoof`, `test_ui_narrow_arp_spoof`, radio policy/layer tests; 176/176 host | radio fake seam + `v11-arp-spoof` (written, not run here) | HIL_OPEN (HIL-33) |
+| AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 176/176 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
@@ -1159,3 +1160,49 @@ scripts/test_emu.sh --image radio                  # every test/emu/radio/*.toml
 
 Optional, only with free Wokwi quota: `WOKWI_CLI_TOKEN=… scripts/test_wokwi.sh`, or
 the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
+
+---
+
+### 3.20 V1.1 — DNS spoofing and bounded DHCP starvation (AKN-0023)
+
+**Status: HOST_VERIFIED; emulator scenario written (not run here); HIL_OPEN.**
+
+* **Pure cores (`components/akn_net_attack`).** `net_ip_udp.c` adds the IPv4 header
+  builder/parser (ones-complement header checksum, fragment field exposed) and UDP
+  datagram builder/parser (checksum computed with the IPv4 pseudo header; 0 accepted on
+  receive). `net_dns_spoof.c` parses uncompressed one-question DNS queries (ID, RD, QNAME,
+  QTYPE/QCLASS, question end, bounds, no compression pointer in the question), matches up
+  to 8 exact case-insensitive domain→IPv4 A rules (no wildcard/suffix), builds responses
+  with the same ID, QR=1, AA=1, RD copied, RA=0, RCODE=0, the original question section and
+  one A answer at TTL 60, returns no packet for unmatched/non-A queries, and provides
+  `net_dns_ctrl_*` wrapping the ARP poison/restore/forward controller so matching
+  victim→gateway UDP/53 A queries receive a FromDS spoofed answer from the gateway MAC
+  while everything else is forwarded. `net_dhcp_flood.c` builds BOOTP DHCPDISCOVER payloads
+  (broadcast flags, magic cookie, options 53/55 and optional 12/60/50, padded to 300) and
+  broadcast 802.11/IPv4/UDP 68→67 frames, generates xorshift32 locally-administered MACs
+  with a 32-entry no-repeat ring, and runs a bounded controller (5–50 pps, 100–1000 ms
+  bursts with exact fractional carry, ≤60 s duration, external `now_us`, TX callback,
+  stop/timeout/error and counters). Host tests: `test_net_dns_dhcp` (11 tests).
+* **App (`apps/app_net_dnsdhcp`, id `dnsdhcp`, title `Net: DNS/DHCP`, category
+  `Network`).** Tool menu with `DNS Spoof (MITM)` and `DHCP Starve`; separate
+  `authorised lab network only` warnings; channel picker; DNS setup with victim/gateway
+  IP+MAC, attacker MAC, rule text editor (`domain=ipv4;...`), duration, explicit
+  confirmation, ARP poison/forward/spoof run and result with ARP restore (`restore: ok`/
+  `err`); DHCP setup with rate and duration, confirmation, broadcast DHCPDISCOVER run,
+  stop and result with the honest `pool may stay full after stop` / `wait or restart lab
+  DHCP` note. Logs carry counts/channel/state only (no IP/MAC/domain). `app_catalog`
+  priority adds `dnsdhcp` after `arpspoof`; launcher tests expect `Network (3)` and 31
+  apps. `test_ui_dnsdhcp` and `test_ui_narrow_dnsdhcp` cover the flows and the 240×240
+  screens.
+* **Emulator.** The existing radio-image `akn_net_attack` fake seam now stages a canned
+  `example.test` victim→gateway UDP/53 DNS query for RX and classifies transmitted
+  ARP/DNS/DHCP frames on close (same seven-substitution contract, no new image entry);
+  `test/emu/radio/v11-dns-dhcp.toml` drives both tools and is written but **not executed
+  in this environment**. Production/kit builds and `scripts/check.sh` pass.
+* **HIL.** Real victim DNS answers resolving to the spoof IP and router DHCP pool drain +
+  recovery after stop are **HIL_OPEN** (HIL-34/35). No frame was transmitted during host
+  work.
+* **Docs.** `docs/net-attack-format.md` documents the IPv4/UDP codec, DNS parse/build/
+  controller/limits and DHCPDISCOVER/MAC/rate/limits; `SECURITY_SCOPE.md`
+  §3.2/§4.2/§4.5, README, V1_PLAN §3.6, V1_USER_GUIDE, ARCHITECTURE §10, HIL_CHECKLIST,
+  TASKS and ADR-0072 are updated.

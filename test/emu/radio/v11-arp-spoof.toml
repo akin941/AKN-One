@@ -14,7 +14,7 @@ end_ms = 6000
 presses = [
     { key = "DOWN", at_ms = 500, hold_ms = 60 },
     { key = "DOWN", at_ms = 600, hold_ms = 60 },
-    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (2)
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (3)
     { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
     { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
     { key = "OK", at_ms = 1200, hold_ms = 60 },   # launch
@@ -37,7 +37,7 @@ presses = [
     { key = "BACK", at_ms = 4800, hold_ms = 60 }, # leave the app
 ]
 expect = [
-    'menu: sel=3 "Network (2)"',
+    'menu: sel=3 "Network (3)"',
     'menu: sel=1 "Net: ARP Spoof"',
     "app: start arpspoof",
     "arpspoof: open ch=6 survey=on",

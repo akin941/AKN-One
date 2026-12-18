@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 delivered as HOST_VERIFIED; physical HIL is open.** Reusable infrastructure and
-> the V1 apps exist: 41 reusable components and 30 apps (UI, display, input, event bus, storage, settings, log,
+> the V1 apps exist: 41 reusable components and 31 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -36,13 +36,14 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > capture with trigger and hashcat 22000 / pcap export (AKN-0009, ADR-0060), BLE scanner /
 > advertising spam (AKN-0011, ADR-0061) and the BLE GATT explorer (AKN-0012, ADR-0062) are
 > delivered as host-verified apps; the V1.1 raw-L2 engine and ARP
-> spoofing/poisoning with restore (`Net: ARP Spoof`, AKN-0022, ADR-0071,
-> `docs/net-attack-format.md`) are also delivered as host-verified cores/UI.
+> spoofing/poisoning with restore (`Net: ARP Spoof`, AKN-0022, ADR-0071) plus DNS
+> spoofing over that position and bounded DHCP starvation (`Net: DNS/DHCP`, AKN-0023,
+> ADR-0072; `docs/net-attack-format.md`) are also delivered as host-verified cores/UI.
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (173/173, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (176/176, repository checks
 > 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -105,7 +106,7 @@ The launcher is two-level (AKN-0026, ADR-0070): the top-level **AKN ONE** list s
 those categories in that fixed order with the number of available apps (`WiFi (5)`,
 `System (8)`), hiding a category whose apps are all unavailable. OK opens the selected
 category's app list in priority order (WiFi: Deauth, Beacon/Probe, Evil Twin,
-PMKID/Handshake, WiFi: Survey; Network: Net: Toolkit, Net: ARP Spoof; System: Storage,
+PMKID/Handshake, WiFi: Survey; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP; System: Storage,
 Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About; Tools:
 Crypto, Sub-GHz, UART, I2C, SPI, GPIO; Developer alphabetical); OK launches, BACK returns with the category and app
 selection kept, and unavailable apps are dimmed.
@@ -142,6 +143,7 @@ selection kept, and unavailable apps are dimmed.
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 | Net: ARP Spoof | Raw-L2 ARP spoofing/poisoning on an authorised lab network (V1.1, AKN-0022, ADR-0071): lab-authorisation warning, channel picker (survey AP or manual 1–14), victim/gateway IP+MAC and attacker MAC editors, poison-only (`POISON ONLY: traffic disrupted`) or `forward` mode (simple bounded victim→gateway rewrite with the attacker MAC), interval 0.5–5 s, duration 5–60 s, explicit confirmation naming targets/parameters and `authorised lab network only`, running counters (poison sent, RX, forwarded, remaining time, `BACK stops and restores`), 802.11 data + LLC/SNAP + ARP codecs and unassociated `WIFI_MODE_STA` raw TX/promiscuous RX port; stop/duration/exit sends restore frames with the real victim/gateway mappings (3 repeats each) and reports `restore: ok`/`err`; no stealth, no autorun, no IP/MAC in logs; formats in `docs/net-attack-format.md` |
+| Net: DNS/DHCP | Two lab tools in one app on the raw-L2 MITM position (V1.1, AKN-0023, ADR-0072; `Net: DNS/DHCP`): **DNS Spoof (MITM)** — lab warning, channel picker, victim/gateway IP+MAC and attacker MAC, domain→IPv4 rule list editor (1–8 exact case-insensitive rules, 60 s TTL), duration 5–60 s, explicit confirmation, ARP poison + forward run that answers matching victim UDP/53 A queries with a spoofed response from the gateway MAC and forwards unmatched traffic, counters (poison, RX, DNS answers/errors, forward, remaining time, `BACK stops and restores`), stop/duration/exit restores ARP mappings; **DHCP Starve** — lab warning, channel, rate 5–50 pps (200 ms bursts), duration 5–60 s, explicit confirmation, broadcast 802.11 DHCPDISCOVER flood with fresh locally-administered MACs from a 32-entry no-repeat ring, sent/unique-MAC/remaining counters, `BACK stops`; honest note that the DHCP pool may stay full briefly after stop; no rogue DHCP server, no stealth, no autorun, no IP/MAC/domain in logs; formats and limits in `docs/net-attack-format.md` |
 
 ### V1 feature delivery status (priority order)
 
@@ -185,7 +187,8 @@ screen repeats its scope line (for example `WPA3/802.11w PMF blocks deauth`,
 | 8 NFC/RFID | NFC/RFID → NFC | Hold tag → identify → Type 2 NDEF write/dump or MIFARE dictionary/read/write/dump | Card emulation, UID spoofing, on-device nested/hardnested (PC only), LF/DESFire |
 | 9 IR Learn/Replay | Infrared → IR | Learn/capture → detail → Save `.ir` → Send (Own devices only, gate) / Stop TX; Browse/rename/delete | Unknown-protocol inference, Flying Fish as IR RX, background TX |
 | 10 Network Toolkit | Network → Net: Toolkit | Confirm STA SSID → ping/ARP/port/DNS/HTTP/TLS/subnet → Save → Disconnect | Concurrent Wi-Fi attack/AP, ARP/DNS/DHCP attacks, TLS trust changes, web exploits, 5 GHz |
-| V1.1 ARP Spoof | Network → Net: ARP Spoof | Lab warning → channel → victim/gateway/attacker fields → mode/interval/duration → confirm → poison (forward optional) → BACK stop → restore | Stealth, autorun, IPv6 NDP, return-path forwarding, DNS/DHCP attacks (V1.1), automatic target discovery beyond ARP scan |
+| V1.1 ARP Spoof | Network → Net: ARP Spoof | Lab warning → channel → victim/gateway/attacker fields → mode/interval/duration → confirm → poison (forward optional) → BACK stop → restore | Stealth, autorun, IPv6 NDP, return-path forwarding, automatic target discovery beyond ARP scan |
+| V1.1 DNS/DHCP | Network → Net: DNS/DHCP | Tool menu → DNS Spoof (warning → channel → targets → rules → duration → confirm → run → BACK stop/restore) or DHCP Starve (warning → channel → rate → duration → confirm → run → BACK stop) | Stealth, autorun, IPv6 NDP, rogue DHCP server, DNSSEC bypass, return-path forwarding |
 | 11 System/Files/Crypto | System → Storage/Diagnostics/Settings; Tools → Crypto | File manager/export log, USB export, 1 s monitor, hashes/encodings/RNG, settings + double-confirmed factory reset | SD card (no card owned), file encryption/compression/cloud, battery |
 | 12 Lab & Diagnostics | Tools → GPIO/I2C/SPI/UART; System → Self-Test/Diagnostics/Modules | Offered pins only, CP2102 3.3 V UART, I2C scan, bounded SPI probe, self-test report | Module bus/ID EEPROMs, 5 V TTL, CC1101, oscilloscope features |
 

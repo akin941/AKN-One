@@ -1,0 +1,79 @@
+# AKN-0023 on the radio test image (ADR-0072): the Net: DNS/DHCP app with
+# the fake raw-L2 port (test/emu/radio_image/components/akn_net_attack). The
+# fake stages one canned victim->gateway UDP/53 DNS query (example.test) for
+# RX/spoof and classifies transmitted ARP/DNS/DHCP frames. The scenario opens
+# Network (3) -> Net: DNS/DHCP, runs the DNS Spoof tool once (poison pair,
+# spoofed A answer, stop/restore), returns to the tool menu, runs DHCP Starve
+# briefly, stops, and exits. Integration evidence only: no frame is on the air
+# and no ARP cache, DNS answer or DHCP lease is modified; real behavior is
+# HIL. No IP/MAC/domain reaches the console log.
+name = "emu-v11-dns-dhcp"
+image = "radio"
+end_ms = 9000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (3)
+    { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "OK", at_ms = 1200, hold_ms = 60 },   # launch
+    { key = "OK", at_ms = 1400, hold_ms = 60 },   # tool: DNS Spoof -> warning
+    { key = "OK", at_ms = 1600, hold_ms = 60 },   # warning -> channel
+    { key = "OK", at_ms = 1800, hold_ms = 60 },   # manual channel -> DNS setup
+    { key = "DOWN", at_ms = 2000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 2600, hold_ms = 60 }, # Start
+    { key = "OK", at_ms = 2800, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 3000, hold_ms = 60 },   # confirm -> run
+    { key = "BACK", at_ms = 3800, hold_ms = 60 }, # stop + restore
+    { key = "OK", at_ms = 4000, hold_ms = 60 },   # result -> DNS setup
+    { key = "BACK", at_ms = 4200, hold_ms = 60 }, # setup -> channel
+    { key = "BACK", at_ms = 4400, hold_ms = 60 }, # channel -> warning
+    { key = "BACK", at_ms = 4600, hold_ms = 60 }, # warning -> tool
+    { key = "DOWN", at_ms = 4800, hold_ms = 60 }, # -> DHCP Starve
+    { key = "OK", at_ms = 5000, hold_ms = 60 },   # tool DHCP -> warning
+    { key = "OK", at_ms = 5200, hold_ms = 60 },   # warning -> channel
+    { key = "OK", at_ms = 5400, hold_ms = 60 },   # manual channel -> DHCP setup
+    { key = "DOWN", at_ms = 5700, hold_ms = 60 }, # Duration
+    { key = "DOWN", at_ms = 5900, hold_ms = 60 }, # Start
+    { key = "OK", at_ms = 6100, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 6300, hold_ms = 60 },   # confirm -> run
+    { key = "BACK", at_ms = 7300, hold_ms = 60 }, # stop (traffic ends)
+    { key = "OK", at_ms = 7500, hold_ms = 60 },   # result -> DHCP setup
+    { key = "BACK", at_ms = 7700, hold_ms = 60 }, # setup -> channel
+    { key = "BACK", at_ms = 7900, hold_ms = 60 }, # channel -> warning
+    { key = "BACK", at_ms = 8100, hold_ms = 60 }, # warning -> tool
+    { key = "BACK", at_ms = 8300, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=3 "Network (3)"',
+    'menu: sel=2 "Net: DNS/DHCP"',
+    "app: start dnsdhcp",
+    "dnsdhcp: open ch=6 survey=on",
+    "dnsdhcp: tool dns",
+    "dnsdhcp: channel 6 source=manual",
+    "dnsdhcp: confirm dns ch=6 rules=1 duration=10000",
+    "emu-wifi: close opens=1 closes=1",
+    "emu-arp: open ch=6",
+    "emu-arp: monitor on",
+    "dnsdhcp: start dns ch=6 rules=1 duration=10000",
+    "dnsdhcp: stop reason=user poison=2 restore=6 restore_ok=1 rx=1 dns=1 dns_err=0 fwd=0 fwd_err=0",
+    "emu-arp: close opens=1 closes=1 tx=9 err=0 arp=8 dns=1 dhcp=0",
+    "dnsdhcp: tool dhcp",
+    "dnsdhcp: channel 6 source=manual",
+    "dnsdhcp: confirm dhcp ch=6 rate=10 burst=200 duration=10000",
+    "emu-arp: open ch=6",
+    "dnsdhcp: start dhcp ch=6 rate=10 burst=200 duration=10000",
+]
+expect_re = [
+    "dnsdhcp: stop reason=user sent=[1-9][0-9]* err=0 unique=[1-9][0-9]*",
+    "emu-arp: close opens=2 closes=2 tx=[0-9]+ err=0 arp=0 dns=0 dhcp=[1-9][0-9]*",
+    "dnsdhcp: closed",
+    "app: stop dnsdhcp",
+]
+forbid = [ "192.168", "aa:bb", "00:11", "example.test", "task_wdt", "app: fault" ]

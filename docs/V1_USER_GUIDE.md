@@ -5,7 +5,7 @@ apps. This guide is the operator-facing companion to
 [SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
 [TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 
-> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 170/170, repository checks 30/30).
+> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 176/176, repository checks 30/30).
 > Emulator scenarios were written/remapped but were **not executed in this environment**
 > (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
 > [VALIDATION.md](VALIDATION.md) §3.17.
@@ -17,8 +17,8 @@ target, has a duration limit and a visible stop path. See
 
 ## 1. Navigation and the in-app scope text
 
-The launcher is a two-level plain list for the 30 apps (AKN-0026, ADR-0070; the 30th is the
-V1.1 `Net: ARP Spoof` app, AKN-0022). The top level,
+The launcher is a two-level plain list for the 31 apps (AKN-0026, ADR-0070; the V1.1
+`Net: ARP Spoof` and `Net: DNS/DHCP` apps are AKN-0022 and AKN-0023). The top level,
 titled **AKN ONE**, lists the fixed categories in this order, each labelled with its count of
 available apps:
 
@@ -38,7 +38,7 @@ alphabetically):
 - **Bluetooth:** BLE Scanner/Spam
 - **NFC/RFID:** NFC, RFID/1-Wire
 - **Infrared:** IR
-- **Network:** Net Toolkit
+- **Network:** Net Toolkit, Net: ARP Spoof, Net: DNS/DHCP
 - **System:** Storage, Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About
 - **Tools:** Crypto, Sub-GHz, UART, I2C, SPI, GPIO
 - **Developer:** App Test, Buzzer Test, Display Test, Hello, Input Test (alphabetical)
@@ -98,10 +98,10 @@ These apply across features and are stated on the relevant screens:
 - **No WPS attack in V1.** The survey only reports advertised WPS presence/state as an
   observation; WPS PIN brute force is a V1.1 item.
 - **No raw-L2 network attacks in V1.** ARP spoofing/poisoning, DNS spoofing and DHCP starvation
-  need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071,
-  `docs/net-attack-format.md`) with lab warning, explicit target/confirmation, bounded
-  interval/duration and restore on stop/exit. The V1 Network Toolkit only reads the ARP table and sends
-  ordinary IP traffic.
+  need raw 802.11 L2 and are V1.1; V1.1 adds `Net: ARP Spoof` (AKN-0022, ADR-0071) and
+  `Net: DNS/DHCP` (AKN-0023, ADR-0072; `docs/net-attack-format.md`) with lab warnings, explicit
+  target confirmation, bounded duration, ARP restore on stop/exit and no rogue DHCP server or
+  DNSSEC bypass. The V1 Network Toolkit only reads the ARP table and sends ordinary IP traffic.
 - **No microSD card and no battery in V1.** SD storage is blocked (card absent; internal FAT
   storage is used); the device is USB powered, so battery/charger/fuel-gauge tests do not apply.
   Neither SD card nor battery gates V1.
@@ -352,7 +352,7 @@ claims beyond baseband, remote replay not owned by the operator, background TX.
 **Limits:** STA only; one operator network; fixed host/port/timeout/duration bounds; stop paths
 on every tool; SSID/password/IP/MAC/DNS names/results never enter console logs.
 **Unsupported:** concurrent Wi-Fi attack/monitor/AP, 5 GHz, DNS/DHCP attacks and IPv6 NDP
-(ARP spoofing is the separate V1.1 `Net: ARP Spoof` app with its own limits), web
+(ARP spoofing and DNS/DHCP are the separate V1.1 `Net: ARP Spoof` and `Net: DNS/DHCP` apps with their own limits), web
 vulnerability scanning or exploit payloads, HTTP POST/body upload, TLS trust-store writes or
 certificate installation, UDP port scanning beyond the bounded design.
 
@@ -369,9 +369,40 @@ mappings (3 repeats each) and close the radio. `poison-only` (default) shows
 `POISON ONLY: traffic disrupted`; `forward` rewrites victim→gateway data frames with the
 attacker MAC in a simple bounded loop (return path not forwarded). Console logs never carry
 IP or MAC addresses. Formats and bounds: [net-attack-format.md](net-attack-format.md).
-**Unsupported:** stealth, autorun/background runs, IPv6 NDP, DNS/DHCP attacks (V1.1), packet
-capture/storage, automatic target discovery beyond the operator's ARP-table reading.
+**Unsupported:** stealth, autorun/background runs, IPv6 NDP, packet capture/storage,
+automatic target discovery beyond the operator's ARP-table reading.
 Physical cache-change/restore verification is HIL-33.
+
+### V1.1 — Net: DNS/DHCP (raw L2, authorised lab only)
+
+**App / menu path:** Launcher → **Network** → **Net: DNS/DHCP** (third row after Net:
+Toolkit and Net: ARP Spoof). The tool menu offers `DNS Spoof (MITM)` and `DHCP Starve`;
+each tool has its own `authorised lab network only` warning.
+
+- **DNS Spoof (MITM):** warning → channel picker (survey AP or manual 1–14) → setup
+  (`Vict IP`, `Vict MAC`, `Gw IP`, `Gw MAC`, `Atk MAC`, `Rules`, `Duration` 5–60 s) →
+  explicit confirmation naming channel/rules/duration and victim/gateway targets →
+  running screen (poison sent/errors, RX, DNS answers/errors, forwarded/errors,
+  elapsed/remaining, `BACK stops and restores`) → result with `restore: ok`/`err` and
+  counters. The `Rules` editor takes `domain=ipv4` entries separated by `;` (up to 8
+  exact, case-insensitive rules, no wildcards/suffixes; default `example.test=192.168.1.50`).
+  Matching victim UDP/53 A queries get a spoofed response from the gateway MAC (same ID,
+  AA, RD copied, RA=0, TTL 60); unmatched or non-A traffic is forwarded through the
+  bounded ARP forward path. Stop/duration/exit sends ARP restore frames.
+- **DHCP Starve:** warning (`no rogue DHCP server offered`) → channel picker → setup
+  (`Rate` 5/10/25/50 per second in 200 ms bursts, `Duration` 5–60 s) → explicit
+  confirmation → running screen (sent/errors, unique MACs, elapsed/remaining,
+  `BACK stops`) → stop → result. Frames are broadcast 802.11 DHCPDISCOVERs (0.0.0.0 →
+  255.255.255.255, UDP 68 → 67) with a fresh locally-administered MAC each (32-entry
+  no-repeat ring). Stop ends traffic immediately; the result notes honestly
+  `pool may stay full after stop` and `wait or restart lab DHCP` because the lab DHCP
+  server's lease pool can stay occupied briefly.
+
+Console logs never carry IP, MAC or domain names. Formats and bounds:
+[net-attack-format.md](net-attack-format.md).
+**Unsupported:** stealth, autorun/background runs, IPv6 NDP, rogue DHCP server,
+DNSSEC bypass, packet capture/storage, return-path forwarding. Physical DNS-answer and
+DHCP-pool/recovery verification is HIL-34/35.
 
 ## 13. Feature 11 — System / Files / Crypto
 
@@ -460,9 +491,9 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **173/173** (`scripts/test_host.sh`).
+- Host tests: **176/176** (`scripts/test_host.sh`).
 - Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
-- Apps in the registry/launcher: **30**; reusable components: **41**.
+- Apps in the registry/launcher: **31**; reusable components: **41**.
 - Launcher tests: `test_app_catalog` (category order, within-category priority, naming,
   empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi order, Bluetooth
   list, BACK/app-exit selection preservation at 240×240).

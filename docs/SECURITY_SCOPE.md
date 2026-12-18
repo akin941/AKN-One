@@ -90,8 +90,8 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   path; TLS inspection uses SNI with verification disabled in inspection posture, never reads
   or writes a trust store and never installs a certificate, and the screen reports `verify:
   not verified (inspection)`; no web vulnerability scanning or exploit payloads.
-- V1.1 (raw L2 over 802.11): ARP spoofing/poisoning (AKN-0022, ADR-0071), DNS spoofing,
-  DHCP starvation (AKN-0023).
+- V1.1 (raw L2 over 802.11): ARP spoofing/poisoning (AKN-0022, ADR-0071) and DNS
+  spoofing + bounded DHCP starvation (AKN-0023, ADR-0072).
 - AKN-0022 raw-L2 ARP spoofing/poisoning (`Net: ARP Spoof`, `components/akn_net_attack`,
   `docs/net-attack-format.md`): authorised lab network / owned AP and devices only,
   started only from the app after a lab warning screen, explicit victim/gateway IP+MAC and
@@ -110,6 +110,25 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   (radio policy pinned), and closes the radio on stop/exit. Console logs carry counts,
   channel and state labels, never an IP or MAC address. Real APs may drop frames from an
   unassociated transmitter; HIL-33 verifies on-air behavior and cache restoration.
+- AKN-0023 DNS spoofing + DHCP starvation (`Net: DNS/DHCP`, `components/akn_net_attack`,
+  `docs/net-attack-format.md`): one app with two lab tools, each behind an
+  `authorised lab network only` warning, channel picker, explicit setup and confirmation
+  dialog. **DNS Spoof (MITM)** runs over the ARP poison/forward position: explicit
+  victim/gateway IP+MAC and attacker MAC, a bounded rule list of up to 8 exact
+  domain→IPv4 A records (no wildcards/suffixes, case-insensitive, TTL 60), duration
+  ≤60 s, answers only matching victim UDP/53 A queries with a spoofed response from the
+  gateway MAC (same transaction ID, QR/AA set, RD copied, RA=0, RCODE=0, original question
+  section), forwards unmatched traffic through the bounded ARP forward path, and restores
+  the real ARP mappings on stop/duration/exit. **DHCP Starve** sends a bounded broadcast
+  802.11 DHCPDISCOVER flood (ToDS=0, IP 0.0.0.0→255.255.255.255, UDP 68→67) with a fresh
+  locally-administered MAC per frame (32-entry no-repeat ring) at 5–50 packets/s in
+  200 ms bursts for ≤60 s; stop ends traffic immediately and the UI/format docs state
+  honestly that the DHCP pool may stay full briefly after stop. No rogue DHCP server, no
+  lease assignment, no DNSSEC bypass/validation, no stealth mode, no autorun or background
+  run, no persistent state, no packet capture/storage, no IPv6 NDP. Console logs carry
+  counts, channel and state labels only — never an IP, MAC or domain. The same audited
+  `port/net_attack_port.c` is the only radio caller; HIL-34/35 verify the victim DNS answer
+  and pool/recovery behavior.
 
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
 - BLE scanner, advertisement inspection and RSSI proximity
@@ -228,7 +247,14 @@ proximity and local network testing only. The V1.1 ARP spoofing/poisoning tool (
 §3.2) is local-lab L2 cache poisoning, not remote exploitation: it requires an explicitly
 confirmed victim/gateway pair on an authorised lab network, has no stealth mode, no autorun
 and no background execution, enforces a bounded interval and duration, restores the real
-ARP mappings on stop/duration exit, and does not capture, store or exfiltrate traffic.
+ARP mappings on stop/duration exit, and does not capture, store or exfiltrate traffic. The
+V1.1 DNS spoofing tool (AKN-0023, §3.2) is the same local-lab MITM position answering only
+explicitly configured A records for the confirmed victim/gateway pair with `authorised lab
+network only` confirmation, bounded duration and ARP restore; DHCP starvation (AKN-0023)
+is a bounded broadcast DHCPDISCOVER flood on an authorised lab network with rate/duration
+limits, stop and no rogue DHCP server. Both have no stealth mode, no autorun, no background
+execution, no DNSSEC bypass, no packet capture/storage/exfiltration, and are not remote
+exploitation or general denial-of-service tools.
 
 ### 4.3 Cryptographic Breakthroughs
 No real-time/online WPA/WPA2 cracking (offline hash export only; PMKID/handshake files are
@@ -242,8 +268,9 @@ No IMSI catching / Stingray, SMS interception, cellular jamming, satellite inter
 No MFRC522 card emulation or UID spoofing, no 5 GHz Wi-Fi, no BLE in-connection sniffing/
 eavesdropping, no BLE connection flood (V1.1), no true continuous 2.4 GHz RF jamming in V1
 (802.11 frame flood / channel congestion only, labelled as such), no WPS PIN brute force
-(V1.1), no on-device WPA cracking or MIFARE nested/hardnested recovery (PC only), no raw-L2
-DNS/DHCP attacks (V1.1 / AKN-0023) and no IPv6 NDP; ARP spoofing is bounded as in §3.2/§4.2,
+(V1.1), no on-device WPA cracking or MIFARE nested/hardnested recovery (PC only), no rogue
+DHCP server, no DNSSEC bypass, and no IPv6 NDP; ARP spoofing and DNS/DHCP attacks are bounded
+as in §3.2/§4.2,
 no microSD card storage requirement (no card owned; internal FAT
 storage), no battery operation (no battery in V1; USB powered), and no PN532, CC1101, nRF/SDR,
 LF 125 kHz, module bus, USB flash host or 2.8" ILI9341 support on this kit. WPA3/802.11w PMF
@@ -271,9 +298,10 @@ a time (ADR-0051).
 
 - **ESP32-S3 radio**: 2.4 GHz Wi-Fi/BLE only; one radio (monitor, AP or STA; Wi-Fi/BLE shared).
 - **Promiscuous RX, not true monitor**: full frames are captured up to the 2346-octet 802.11 maximum (AKN-0004, ADR-0052); larger captures are flagged truncated and never parsed. No 5 GHz and no raw RF sampling; not a true radiotap monitor.
-- **No raw L2 in lwIP**: ARP/DNS/DHCP attacks use raw 802.11 frames (V1.1); ARP poisoning
-  (AKN-0022) is implemented over the audited raw-L2 port with bounded confirmation/restore,
-  while DNS/DHCP remain AKN-0023.
+- **No raw L2 in lwIP**: ARP/DNS/DHCP attacks use raw 802.11 frames (V1.1). ARP poisoning
+  (AKN-0022 ADR-0071), DNS spoofing and bounded DHCP starvation (AKN-0023 ADR-0072) are
+  implemented over the audited raw-L2 port with bounded confirmation/restore, no rogue DHCP
+  server and no DNSSEC bypass.
 - **MFRC522**: 13.56 MHz ISO14443A only, no emulation; RFID test-card types must be verified.
 - **Storage**: V1 uses the 16 MB internal flash "storage" partition + USB MSC export; HW-203 is
   present but **no microSD card is owned yet**.
@@ -293,8 +321,8 @@ privacy laws when capturing traffic or card data.
 **V1 — Existing Hardware Edition:** the 12 priority features in [Baslangıc.md](../Baslangıc.md)
 §4/§8 and [V1_PLAN.md](V1_PLAN.md); no feature requires new hardware.
 **V1.1 — Same hardware, later:** ARP spoofing/poisoning over raw L2 (AKN-0022, delivered as
-`Net: ARP Spoof`), DNS spoofing/DHCP starvation (AKN-0023), WPS PIN brute force, BLE
-connection flood, probe/beacon variants.
+`Net: ARP Spoof`), DNS spoofing/DHCP starvation (AKN-0023, delivered as `Net: DNS/DHCP`), WPS
+PIN brute force, BLE connection flood, probe/beacon variants.
 **V2 — Peripheral Expansion:** PN532/PN7160 card emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE
 sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ESP-NOW nodes.
 **V3 — Advanced Hardware:** SDR/PA real jamming and spectrum analysis (regulation applies).
