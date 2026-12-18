@@ -8,6 +8,7 @@ idf_component_register(
         "web_http_core.c"
         "web_server_core.c"
         "port/webui_port.c"
+        "port/webui_services.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -15,6 +16,9 @@ idf_component_register(
         akn_board
         akn_log
     PRIV_REQUIRES
+        akn_storage
+        akn_wifi
+        akn_diag
         esp_wifi
         esp_event
         esp_netif

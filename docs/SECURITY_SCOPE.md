@@ -179,24 +179,36 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   `port/net_attack_port.c` is the only radio caller; HIL-34/35 verify the victim DNS answer
   and pool/recovery behavior.
 
-- Web UI (AKN-0037, ADR-0085): a **local lab interface only** — the S3's own
-  WPA2-PSK softAP (`AKN-ONE`, 8-character unambiguous passphrase generated on first open,
-  stored in NVS, shown unmasked on the device screen, never logged) on `192.168.4.1/24` with
-  TCP/80 HTTP/1.1. No HTTPS/TLS, no STA join, no WAN exposure, no cloud or telemetry. The
-  same passphrase is the single web login password (no default or hard-coded credential).
-  Fixed routes only: `GET /` (dashboard after login), `GET /login`, `POST /login`; request
-  bounds 8 KB total, 16 headers, 1 KB body with 400/413/431 responses. Session cookie
-  `aknweb` is `HttpOnly; SameSite=Strict`; every POST requires a cookie-bound CSRF token
-  (403 on mismatch); 5 consecutive wrong passwords lock login for 60 s (`429` +
-  `Retry-After`). Every response carries `Cache-Control: no-store`, `X-Content-Type-Options:
-  nosniff`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none';
-  style-src 'unsafe-inline'`. Pages are English and state `authorised lab only — local
-  network`; passwords, cookies, tokens and request bodies are never logged. Nothing starts
-  at boot; the app opens the AP only after the operator accepts the lab warning and BACK/app
-  exit closes the server, sockets and softAP. Single radio: while open the Web UI owns the S3
-  Wi-Fi radio (evil twin, deauth/beacon/PMKID/WPS, raw-L2 and STA ports cannot run
-  concurrently; BLE is unaffected); use the C3 node for TX work. Future pages/actions
-  (AKN-0038) must keep the same auth/CSRF, bounds, headers and local-only scope.
+- Web UI (AKN-0037 core, AKN-0038 pages; ADR-0085/0086): a **local lab interface only** —
+  the S3's own WPA2-PSK softAP (`AKN-ONE`, 8-character unambiguous passphrase generated on
+  first open, stored in NVS, shown unmasked on the device screen, never logged) on
+  `192.168.4.1/24` with TCP/80 HTTP/1.1. No HTTPS/TLS, no STA join, no WAN exposure, no
+  cloud or telemetry, no uploads. The same passphrase is the single web login password (no
+  default or hard-coded credential). Fixed routes only: `GET /` (dashboard after login),
+  `GET /login`, `POST /login`, `POST /logout` (session + session CSRF), `GET /files`,
+  `GET /file?name=…`, `GET /api/status`, `GET /app.js`; request bounds 8 KB total, 16
+  headers, 1 KB body with 400/413/431 responses; decoded NUL bytes are rejected. Session
+  cookie `aknweb` is `HttpOnly; SameSite=Strict`; every POST requires a CSRF token (403 on
+  mismatch); 5 consecutive wrong passwords lock login for 60 s (`429` + `Retry-After`).
+  Every response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; style-src
+  'unsafe-inline'; script-src 'self'; connect-src 'self'` (one same-origin script
+  `/app.js`, no inline JS, no external origins; ADR-0086). Pages are English and state
+  `authorised lab only — local network`; passwords, cookies, tokens, request bodies and
+  file contents are never logged. **Read-only:** the Web UI starts no radio action — no
+  scan/survey trigger and no deauth/beacon/evil-twin TX; the survey card reads the newest
+  saved `logs/wifi_NNNN.txt` and says `No survey data — run WiFi: Survey on the device`
+  otherwise; file listing/download is limited to whitelisted `captures/` records
+  (`portal_*.txt`, `wps_result_*.txt`, `*.22000`) and `logs/` records (`wifi_*.txt`,
+  `uart_*.log`), validated path-free names (≤32 chars `[A-Za-z0-9._-]`, no `/`, `..`,
+  leading dot, `.tmp`, NUL, spaces or unicode), served only as `application/octet-stream`
+  attachments (never HTML) with a **256 KB** bound (413 over it, 404 missing/invalid, 503
+  no storage), and logs are never served as HTML. Nothing starts at boot; the app opens the
+  AP only after the operator accepts the lab warning and BACK/app exit closes the server,
+  sockets and softAP. Single radio: while open the Web UI owns the S3 Wi-Fi radio (evil
+  twin, deauth/beacon/PMKID/WPS, raw-L2 and STA/Node ports cannot run concurrently; BLE is
+  unaffected); use the C3 node for TX work and run `WiFi: Survey` before opening the Web UI
+  to populate the survey card.
 
 ### 3.3 Bluetooth/BLE Attacks (In-Scope)
 - BLE scanner, advertisement inspection and RSSI proximity

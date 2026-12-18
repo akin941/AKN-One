@@ -41,6 +41,13 @@
 #define WEB_AUTH_MAX_FAILS        5u
 #define WEB_AUTH_LOCKOUT_MS       60000u
 #define WEB_HTTP_RESPONSE_MAX     4096u
+#define WEB_HTTP_FILE_MAX         262144u /* 256 KB download cap (no streaming) */
+#define WEB_HTTP_FILES_MAX        64u     /* files listed per /files page */
+#define WEB_FILE_NAME_MAX         32u     /* storage name limit */
+#define WEB_HTTP_MAX_RESPONSE     (WEB_HTTP_FILE_MAX + 1024u)
+#define WEB_HTTP_HEADER_RESERVE   768u    /* header space before the response body */
+#define WEB_HTTP_CSP              "default-src 'none'; style-src 'unsafe-inline'; " \
+                                  "script-src 'self'; connect-src 'self'"
 #define WEB_SECRET_LEN            8u
 #define WEB_SECRET_ALPHABET       "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 #define WEB_SECRET_ALPHABET_LEN   32u
@@ -71,8 +78,56 @@ typedef enum {
     WEB_HANDLER_HOME = 0,
     WEB_HANDLER_LOGIN_GET,
     WEB_HANDLER_LOGIN_POST,
+    WEB_HANDLER_LOGOUT_POST,
+    WEB_HANDLER_FILES_GET,
+    WEB_HANDLER_FILE_GET,
+    WEB_HANDLER_STATUS_GET,
+    WEB_HANDLER_APP_JS,
     WEB_HANDLER_COUNT,
 } web_handler_t;
+
+/* Storage directory a download/listing entry comes from (fixed, no paths). */
+typedef enum {
+    WEB_FILE_DIR_CAPTURES = 0,
+    WEB_FILE_DIR_LOGS,
+} web_file_dir_t;
+
+typedef enum {
+    WEB_STORE_OK = 0,
+    WEB_STORE_NOT_FOUND,
+    WEB_STORE_TOO_LARGE,
+    WEB_STORE_UNAVAILABLE,
+    WEB_STORE_IO,
+} web_store_status_t;
+
+#define WEB_SURVEY_MAX_APS   32u
+#define WEB_SURVEY_SSID_MAX  32u
+#define WEB_SURVEY_TEXT_MAX  32u
+
+/* One observed AP from the last saved survey (logs/wifi_NNNN.txt). */
+typedef struct {
+    char ssid[WEB_SURVEY_SSID_MAX + 1u];
+    bool hidden;
+    char bssid[18];
+    uint8_t channel;
+    int8_t rssi;
+    char security[WEB_SURVEY_TEXT_MAX]; /* "WPA2-PSK", "WPA2/3-Personal", ... */
+    char wps[12];                        /* "absent", "enabled", "locked", "n/a" */
+    char pmf[12];                        /* "n/a", "absent", "capable", "required" */
+} web_survey_ap_t;
+
+typedef struct {
+    bool available;
+    char source[40]; /* e.g. "logs/wifi_0041.txt" */
+    uint16_t count;
+    web_survey_ap_t aps[WEB_SURVEY_MAX_APS];
+} web_survey_t;
+
+typedef struct {
+    web_file_dir_t dir;
+    char name[WEB_FILE_NAME_MAX + 1u];
+    uint32_t size;
+} web_file_entry_t;
 
 typedef struct {
     web_method_t method;
@@ -94,6 +149,18 @@ typedef struct {
     char node_status[32];
     uint32_t uptime_s;
     uint32_t heap_free;
+    uint32_t clients; /* stations associated with the softAP */
+    /* Optional diagnostics summary (diag_valid false: the section is omitted). */
+    bool diag_valid;
+    uint32_t cpu_load_pct;
+    uint32_t heap_min;
+    uint32_t task_count;
+    uint32_t fps_x10;
+    /* Storage summary (empty storage_state: the card is omitted). */
+    char storage_state[24];
+    bool storage_mounted;
+    uint32_t storage_total_kb;
+    uint32_t storage_free_kb;
 } web_status_t;
 
 typedef struct {
@@ -102,9 +169,26 @@ typedef struct {
     const char *location;     /* optional Location value (3xx) */
     const char *retry_after;  /* optional Retry-After value */
     const char *allow;        /* optional Allow value (405) */
+    const char *content_disposition; /* optional Content-Disposition value */
 } web_response_opts_t;
 
 typedef uint32_t (*web_rng_fn)(void *ctx);
+
+/* Optional data hooks installed by the port: diagnostics/storage summary,
+ * the last saved survey and read-only storage file listing/download. The pure
+ * core never calls the filesystem itself. */
+typedef bool (*web_file_visit_fn)(web_file_dir_t dir, const char *name, uint32_t size,
+                                  void *ctx);
+
+typedef struct {
+    void *ctx;
+    void (*status_extra)(void *ctx, web_status_t *st); /* optional */
+    void (*survey)(void *ctx, web_survey_t *out);      /* optional; fills ctx->survey */
+    web_store_status_t (*list)(void *ctx, web_file_dir_t dir, web_file_visit_fn visit,
+                               void *vctx); /* optional */
+    web_store_status_t (*read)(void *ctx, web_file_dir_t dir, const char *name, char *buf,
+                               size_t cap, size_t *out_len); /* optional */
+} web_http_services_t;
 
 typedef struct {
     char password[WEB_HTTP_PASSWORD_MAX + 1u];
@@ -120,6 +204,10 @@ typedef struct {
     uint32_t rejects;
     uint16_t last_status;
     uint64_t last_request_ms;
+    const web_http_services_t *services;
+    web_survey_t survey;                  /* last read by web_http_handle() */
+    web_file_entry_t files[WEB_HTTP_FILES_MAX];
+    uint16_t file_count;
 } web_http_ctx_t;
 
 /*
@@ -142,6 +230,16 @@ web_route_status_t web_route_lookup(web_method_t method, const char *path,
  */
 akn_err_t web_http_init(web_http_ctx_t *ctx, const char *password, web_rng_fn rng,
                         void *rng_ctx);
+
+/* Install optional data hooks (NULL clears them). Not owned by ctx. */
+void web_http_set_services(web_http_ctx_t *ctx, const web_http_services_t *services);
+
+/* True when name is a whitelisted, path-free capture/log record name; *dir_out
+ * (optional) receives its storage directory. Rejects slashes, "..", NUL,
+ * absolute paths, leading dots, ".tmp", >32 chars and characters outside
+ * [A-Za-z0-9._-]. */
+bool web_file_name_valid(const char *name, web_file_dir_t *dir_out);
+const char *web_file_dir_name(web_file_dir_t dir);
 
 /*
  * Handle one complete request (raw/raw_len) at now_ms and build the complete

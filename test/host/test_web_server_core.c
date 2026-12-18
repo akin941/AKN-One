@@ -15,7 +15,7 @@
 #include "web_http_core.h"
 #include "web_server_core.h"
 
-#define FAKE_MAX_FDS 8
+#define FAKE_MAX_FDS 24
 #define FAKE_RX_CAP  16384
 #define FAKE_TX_CAP  8192
 #define FAKE_PENDING 8
@@ -42,7 +42,7 @@ typedef struct {
 
 static fake_net_t s_net;
 static char s_req_bufs[WEB_SERVER_MAX_CLIENTS * WEB_HTTP_MAX_REQUEST];
-static char s_resp_buf[WEB_HTTP_RESPONSE_MAX];
+static char s_resp_buf[16384];
 static web_server_t s_server;
 static uint32_t s_rng_state;
 static int s_status_calls;
@@ -150,6 +150,44 @@ static web_net_ops_t s_ops = {
     .now_ms = fake_now,
 };
 
+static web_store_status_t fake_list(void *ctx, web_file_dir_t dir, web_file_visit_fn visit,
+                                    void *vctx)
+{
+    (void)ctx;
+    if (dir == WEB_FILE_DIR_CAPTURES) {
+        (void)visit(dir, "portal_0001.txt", 5u, vctx);
+    } else {
+        (void)visit(dir, "wifi_0041.txt", 4u, vctx);
+    }
+    return WEB_STORE_OK;
+}
+
+static web_store_status_t fake_read(void *ctx, web_file_dir_t dir, const char *name, char *buf,
+                                    size_t cap, size_t *out_len)
+{
+    (void)ctx;
+    (void)dir;
+    if (strcmp(name, "portal_0001.txt") == 0 && cap >= 5u) {
+        memcpy(buf, "hello", 5u);
+        *out_len = 5u;
+        return WEB_STORE_OK;
+    }
+    if (strcmp(name, "wifi_0041.txt") == 0 && cap >= 4u) {
+        memcpy(buf, "wifi", 4u);
+        *out_len = 4u;
+        return WEB_STORE_OK;
+    }
+    return WEB_STORE_NOT_FOUND;
+}
+
+static const web_http_services_t k_fake_services = {
+    .ctx = NULL,
+    .status_extra = NULL,
+    .survey = NULL,
+    .list = fake_list,
+    .read = fake_read,
+};
+
 static void reset_fake(void)
 {
     memset(&s_net, 0, sizeof s_net);
@@ -161,6 +199,7 @@ static void reset_fake(void)
     TEST_ASSERT_EQUAL(AKN_OK,
                       web_server_init(&s_server, "LAB23456", rng_test, NULL, s_req_bufs,
                                       s_resp_buf, sizeof s_resp_buf, status_fn, NULL));
+    web_http_set_services(&s_server.http, &k_fake_services);
     s_ops.ctx = &s_net;
 }
 
@@ -394,6 +433,92 @@ static void test_end_to_end_login_and_dashboard_over_fake_net(void)
     TEST_ASSERT_NULL(strstr(resp, "LAB23456"));
     TEST_ASSERT_EQUAL_UINT32(4u, s_server.http.requests);
     TEST_ASSERT_EQUAL_UINT32(1u, s_server.http.rejects); /* the 403 only */
+
+    /* GET /files -> whitelisted capture and log records with download links. */
+    n = snprintf(req, sizeof req,
+                 "GET /files HTTP/1.1\r\nHost: 192.168.4.1\r\nCookie: aknweb=%s\r\n\r\n",
+                 session);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 200 OK\r\n") == resp);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "portal_0001.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "wifi_0041.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "href=\"/file?name=portal_0001.txt\""));
+
+    /* GET /file?name=portal_0001.txt -> attachment with the bytes. */
+    n = snprintf(req, sizeof req,
+                 "GET /file?name=portal_0001.txt HTTP/1.1\r\nHost: 192.168.4.1\r\n"
+                 "Cookie: aknweb=%s\r\n\r\n",
+                 session);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 200 OK\r\n") == resp);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "Content-Type: application/octet-stream\r\n"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(resp, "Content-Disposition: attachment; filename=\"portal_0001.txt\"\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "\r\n\r\nhello"));
+
+    /* A traversal name is 404 and exposes nothing. */
+    n = snprintf(req, sizeof req,
+                 "GET /file?name=..%%2Fportal_0001.txt HTTP/1.1\r\nHost: 192.168.4.1\r\n"
+                 "Cookie: aknweb=%s\r\n\r\n",
+                 session);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 404 Not Found\r\n") == resp);
+
+    /* GET / has the logout form with the session CSRF token. */
+    n = snprintf(req, sizeof req,
+                 "GET / HTTP/1.1\r\nHost: 192.168.4.1\r\nCookie: aknweb=%s\r\n\r\n",
+                 session);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 200 OK\r\n") == resp);
+    const char *lo = strstr(resp, "action=\"/logout\"");
+    TEST_ASSERT_NOT_NULL(lo);
+    const char *tok = strstr(lo, "name=\"_csrf\" value=\"");
+    TEST_ASSERT_NOT_NULL(tok);
+    tok += strlen("name=\"_csrf\" value=\"");
+    const char *tend = strchr(tok, '"');
+    TEST_ASSERT_NOT_NULL(tend);
+    char logout_csrf[64];
+    size_t tlen = (size_t)(tend - tok);
+    TEST_ASSERT_TRUE(tlen < sizeof logout_csrf);
+    memcpy(logout_csrf, tok, tlen);
+    logout_csrf[tlen] = '\0';
+
+    /* POST /logout clears the session, then GET / redirects to /login. */
+    char lbody[128];
+    (void)snprintf(lbody, sizeof lbody, "_csrf=%s", logout_csrf);
+    n = snprintf(req, sizeof req,
+                 "POST /logout HTTP/1.1\r\nHost: 192.168.4.1\r\nCookie: aknweb=%s\r\n"
+                 "Content-Length: %zu\r\n\r\n%s",
+                 session, strlen(lbody), lbody);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 303 See Other\r\n") == resp);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "Location: /login\r\n"));
+
+    n = snprintf(req, sizeof req,
+                 "GET / HTTP/1.1\r\nHost: 192.168.4.1\r\nCookie: aknweb=%s\r\n\r\n",
+                 session);
+    fd = connect_client();
+    write_request(fd, req);
+    step();
+    read_response(fd, resp, sizeof resp);
+    TEST_ASSERT_TRUE(strstr(resp, "HTTP/1.1 303 See Other\r\n") == resp);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "Location: /login\r\n"));
+    (void)n;
 }
 
 int main(void)

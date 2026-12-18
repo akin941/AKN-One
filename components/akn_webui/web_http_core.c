@@ -12,18 +12,27 @@
 static const char k_page_style[] =
     "body{margin:0;background:#0b0f14;color:#e6edf3;font:15px/1.45 system-ui,sans-serif}"
     "main{max-width:760px;margin:0 auto;padding:20px}"
-    "h1{font-size:22px;margin:0 0 4px}"
+    "h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}"
     ".warn{color:#ffd166;margin:0 0 16px;font-size:13px}"
     ".err{color:#ff6b6b;margin:8px 0}"
-    ".card{background:#111820;border:1px solid #223040;border-radius:8px;padding:14px 16px}"
+    ".card{background:#111820;border:1px solid #223040;border-radius:8px;padding:14px 16px;"
+    "margin-top:12px}"
     "label{display:block;margin:12px 0 6px;font-size:13px;color:#9fb3c8}"
     "input[type=password]{width:100%;box-sizing:border-box;padding:10px;font-size:16px;"
     "background:#0b0f14;color:#e6edf3;border:1px solid #2b3d52;border-radius:6px}"
     "button{margin-top:12px;padding:10px 16px;font-size:15px;border:0;border-radius:6px;"
     "background:#1f6feb;color:#fff}"
+    "nav{display:flex;gap:12px;align-items:center;margin:0 0 14px;font-size:14px}"
+    "nav a{color:#79c0ff;text-decoration:none}"
+    "nav form{margin:0}nav button{margin:0;padding:6px 10px;font-size:13px}"
     ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}"
     ".k{font-size:12px;color:#8aa0b5;text-transform:uppercase;letter-spacing:.04em}"
     ".v{font-size:17px;word-break:break-all}"
+    "table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}"
+    "th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #223040;"
+    "word-break:break-all}"
+    "th{color:#8aa0b5;font-weight:600}"
+    "a{color:#79c0ff}"
     ".note{color:#8aa0b5;font-size:12px;margin-top:16px}";
 
 typedef struct {
@@ -52,6 +61,45 @@ static void w_str(writer_t *w, const char *s)
     w_append(w, s, strlen(s));
 }
 
+/* HTML-escape directly into the writer (same rules as web_html_escape). */
+static void w_html(writer_t *w, const char *in)
+{
+    if (in == NULL) {
+        return;
+    }
+    for (const unsigned char *p = (const unsigned char *)in; *p != 0u; p++) {
+        switch (*p) {
+            case '&':
+                w_str(w, "&amp;");
+                break;
+            case '<':
+                w_str(w, "&lt;");
+                break;
+            case '>':
+                w_str(w, "&gt;");
+                break;
+            case '"':
+                w_str(w, "&quot;");
+                break;
+            case '\'':
+                w_str(w, "&#39;");
+                break;
+            default: {
+                char ch = (char)*p;
+                w_append(w, &ch, 1u);
+                break;
+            }
+        }
+    }
+}
+
+static void w_uint(writer_t *w, unsigned long v)
+{
+    char tmp[24];
+    (void)snprintf(tmp, sizeof tmp, "%lu", v);
+    w_str(w, tmp);
+}
+
 static const char *reason_phrase(int status)
 {
     switch (status) {
@@ -77,15 +125,17 @@ static const char *reason_phrase(int status)
             return "Request Header Fields Too Large";
         case 500:
             return "Internal Server Error";
+        case 503:
+            return "Service Unavailable";
         default:
             return "Error";
     }
 }
 
-size_t web_response_build(char *out, size_t cap, int status, const char *body, size_t body_len,
-                          const web_response_opts_t *opts)
+static size_t format_header(char *out, size_t cap, int status, size_t body_len,
+                            const web_response_opts_t *opts)
 {
-    if (out == NULL || cap == 0u || (body == NULL && body_len > 0u)) {
+    if (out == NULL || cap == 0u) {
         return 0u;
     }
     const char *ctype = "text/html; charset=utf-8";
@@ -106,7 +156,7 @@ size_t web_response_build(char *out, size_t cap, int status, const char *body, s
     w_str(&w, "Cache-Control: no-store\r\n");
     w_str(&w, "X-Content-Type-Options: nosniff\r\n");
     w_str(&w, "X-Frame-Options: DENY\r\n");
-    w_str(&w, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n");
+    w_str(&w, "Content-Security-Policy: " WEB_HTTP_CSP "\r\n");
     w_str(&w, "Connection: close\r\n");
     if (opts != NULL) {
         if (opts->set_cookie != NULL) {
@@ -129,16 +179,38 @@ size_t web_response_build(char *out, size_t cap, int status, const char *body, s
             w_str(&w, opts->allow);
             w_str(&w, "\r\n");
         }
+        if (opts->content_disposition != NULL) {
+            w_str(&w, "Content-Disposition: ");
+            w_str(&w, opts->content_disposition);
+            w_str(&w, "\r\n");
+        }
     }
     w_str(&w, "\r\n");
-    if (body_len > 0u) {
-        w_append(&w, body, body_len);
-    }
     if (w.overflow) {
         out[0] = '\0';
         return 0u;
     }
     return w.len;
+}
+
+size_t web_response_build(char *out, size_t cap, int status, const char *body, size_t body_len,
+                          const web_response_opts_t *opts)
+{
+    if (out == NULL || cap == 0u || (body == NULL && body_len > 0u)) {
+        return 0u;
+    }
+    char hdr[WEB_HTTP_HEADER_RESERVE];
+    size_t hlen = format_header(hdr, sizeof hdr, status, body_len, opts);
+    if (hlen == 0u || hlen + body_len + 1u > cap) {
+        out[0] = '\0';
+        return 0u;
+    }
+    memcpy(out, hdr, hlen);
+    if (body_len > 0u) {
+        memcpy(out + hlen, body, body_len);
+    }
+    out[hlen + body_len] = '\0';
+    return hlen + body_len;
 }
 
 static void escape_append(writer_t *w, const char *in, bool json)
@@ -310,6 +382,9 @@ static bool decode_component(const char *src, size_t len, bool plus_is_space, ch
         } else if (c == '+' && plus_is_space) {
             c = ' ';
         }
+        if (c == '\0') {
+            return false; /* reject NUL injection in paths, queries and forms */
+        }
         if (o + 1u >= cap) {
             return false;
         }
@@ -420,6 +495,11 @@ static const web_route_t k_routes[] = {
     {WEB_METHOD_GET, "/", WEB_HANDLER_HOME},
     {WEB_METHOD_GET, "/login", WEB_HANDLER_LOGIN_GET},
     {WEB_METHOD_POST, "/login", WEB_HANDLER_LOGIN_POST},
+    {WEB_METHOD_POST, "/logout", WEB_HANDLER_LOGOUT_POST},
+    {WEB_METHOD_GET, "/files", WEB_HANDLER_FILES_GET},
+    {WEB_METHOD_GET, "/file", WEB_HANDLER_FILE_GET},
+    {WEB_METHOD_GET, "/api/status", WEB_HANDLER_STATUS_GET},
+    {WEB_METHOD_GET, "/app.js", WEB_HANDLER_APP_JS},
 };
 
 web_route_status_t web_route_lookup(web_method_t method, const char *path, web_handler_t *out)
@@ -444,6 +524,78 @@ web_route_status_t web_route_lookup(web_method_t method, const char *path, web_h
         }
     }
     return path_found ? WEB_ROUTE_METHOD : WEB_ROUTE_NONE;
+}
+
+static const char *path_allow(const char *path)
+{
+    if (path == NULL) {
+        return "GET";
+    }
+    if (strcmp(path, "/login") == 0) {
+        return "GET, POST";
+    }
+    if (strcmp(path, "/logout") == 0) {
+        return "POST";
+    }
+    return "GET";
+}
+
+const char *web_file_dir_name(web_file_dir_t dir)
+{
+    return (dir == WEB_FILE_DIR_LOGS) ? "logs" : "captures";
+}
+
+static bool starts_with(const char *s, const char *prefix)
+{
+    size_t n = strlen(prefix);
+    return strncmp(s, prefix, n) == 0;
+}
+
+static bool ends_with(const char *s, const char *suffix)
+{
+    size_t n = strlen(s);
+    size_t m = strlen(suffix);
+    return n >= m && strcmp(s + n - m, suffix) == 0;
+}
+
+bool web_file_name_valid(const char *name, web_file_dir_t *dir_out)
+{
+    if (name == NULL) {
+        return false;
+    }
+    size_t n = strlen(name);
+    if (n == 0u || n > WEB_FILE_NAME_MAX || name[0] == '.') {
+        return false;
+    }
+    for (size_t i = 0u; i < n; i++) {
+        char c = name[i];
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!ok) {
+            return false; /* rejects '/', backslash, spaces, unicode and control bytes */
+        }
+    }
+    if (ends_with(name, ".tmp") || strstr(name, "..") != NULL) {
+        return false;
+    }
+    /* captures/: portal_*.txt, wps_result_*.txt, *.22000 */
+    if ((starts_with(name, "portal_") && ends_with(name, ".txt") && n > 11u) ||
+        (starts_with(name, "wps_result_") && ends_with(name, ".txt") && n > 15u) ||
+        (ends_with(name, ".22000") && n > 6u)) {
+        if (dir_out != NULL) {
+            *dir_out = WEB_FILE_DIR_CAPTURES;
+        }
+        return true;
+    }
+    /* logs/: wifi_*.txt (saved survey), uart_*.log */
+    if ((starts_with(name, "wifi_") && ends_with(name, ".txt") && n > 9u) ||
+        (starts_with(name, "uart_") && ends_with(name, ".log") && n > 9u)) {
+        if (dir_out != NULL) {
+            *dir_out = WEB_FILE_DIR_LOGS;
+        }
+        return true;
+    }
+    return false;
 }
 
 /* ---- request parser ---------------------------------------------------------------------- */
@@ -694,47 +846,63 @@ web_parse_status_t web_http_parse(const char *raw, size_t len, web_request_t *ou
 
 /* ---- pages and auth ---------------------------------------------------------------------- */
 
-static size_t render_error_page(int status, const char *text, char *out, size_t cap)
+static void page_head(writer_t *w, const char *title, bool live)
 {
-    char esc[192];
-    (void)web_html_escape(text, esc, sizeof esc);
-    (void)snprintf(out, cap,
-                   "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-                   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                   "<title>AKN ONE - Error</title><style>%s</style></head><body><main>"
-                   "<h1>AKN ONE</h1><p class=\"warn\">%s</p>"
-                   "<section class=\"card\"><p>%d %s</p><p class=\"note\">%s</p></section>"
-                   "</main></body></html>",
-                   k_page_style, WEB_HTTP_WARNING_TEXT, status, reason_phrase(status), esc);
-    return strlen(out);
+    w_str(w, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+             "<title>");
+    w_str(w, title);
+    w_str(w, "</title><style>");
+    w_str(w, k_page_style);
+    w_str(w, "</style>");
+    if (live) {
+        w_str(w, "<script src=\"/app.js\" defer></script>"
+                 "<noscript><meta http-equiv=\"refresh\" content=\"5\"></noscript>");
+    }
+    w_str(w, "</head><body><main>");
 }
 
-static size_t render_login_page(const char *csrf, const char *error, char *out, size_t cap)
+static void page_foot(writer_t *w)
 {
-    char esc_err[192];
-    char err_html[256];
+    w_str(w, "</main></body></html>");
+}
+
+static void render_error_page(writer_t *w, int status, const char *text)
+{
+    page_head(w, "AKN ONE - Error", false);
+    w_str(w, "<h1>AKN ONE</h1><p class=\"warn\">" WEB_HTTP_WARNING_TEXT "</p>"
+             "<section class=\"card\"><p>");
+    w_uint(w, (unsigned long)status);
+    w_str(w, " ");
+    w_str(w, reason_phrase(status));
+    w_str(w, "</p><p class=\"note\">");
+    w_html(w, text);
+    w_str(w, "</p></section>");
+    page_foot(w);
+}
+
+static void render_login_page(writer_t *w, const char *csrf, const char *error)
+{
+    char maxlen[16];
+    (void)snprintf(maxlen, sizeof maxlen, "%u", (unsigned)WEB_HTTP_PASSWORD_MAX);
+    page_head(w, "AKN ONE - Sign in", false);
+    w_str(w, "<h1>AKN ONE</h1><p class=\"warn\">" WEB_HTTP_WARNING_TEXT "</p>"
+             "<section class=\"card\"><form method=\"post\" action=\"/login\">"
+             "<input type=\"hidden\" name=\"_csrf\" value=\"");
+    w_html(w, csrf);
+    w_str(w, "\"><label for=\"pw\">Password</label>"
+             "<input id=\"pw\" type=\"password\" name=\"password\" maxlength=\"");
+    w_str(w, maxlen);
+    w_str(w, "\" autocomplete=\"current-password\" required>"
+             "<button type=\"submit\">Sign in</button></form>");
     if (error != NULL) {
-        (void)web_html_escape(error, esc_err, sizeof esc_err);
-        (void)snprintf(err_html, sizeof err_html, "<p class=\"err\">%s</p>", esc_err);
-    } else {
-        err_html[0] = '\0';
+        w_str(w, "<p class=\"err\">");
+        w_html(w, error);
+        w_str(w, "</p>");
     }
-    (void)snprintf(out, cap,
-                   "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-                   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                   "<title>AKN ONE - Sign in</title><style>%s</style></head><body><main>"
-                   "<h1>AKN ONE</h1><p class=\"warn\">%s</p>"
-                   "<section class=\"card\"><form method=\"post\" action=\"/login\">"
-                   "<input type=\"hidden\" name=\"_csrf\" value=\"%s\">"
-                   "<label for=\"pw\">Password</label>"
-                   "<input id=\"pw\" type=\"password\" name=\"password\" maxlength=\"%u\" "
-                   "autocomplete=\"current-password\" required>"
-                   "<button type=\"submit\">Sign in</button></form>%s"
-                   "<p class=\"note\">Local lab access only. The password is the device's "
-                   "WPA2-PSK passphrase shown on its screen.</p></section></main></body></html>",
-                   k_page_style, WEB_HTTP_WARNING_TEXT, csrf, (unsigned)WEB_HTTP_PASSWORD_MAX,
-                   err_html);
-    return strlen(out);
+    w_str(w, "<p class=\"note\">Local lab access only. The password is the device's "
+             "WPA2-PSK passphrase shown on its screen.</p></section>");
+    page_foot(w);
 }
 
 static void format_uptime(uint32_t s, char *out, size_t cap)
@@ -751,16 +919,73 @@ static void format_uptime(uint32_t s, char *out, size_t cap)
     }
 }
 
-static void card_html(const char *key, const char *value, char *out, size_t cap)
+static void card_w(writer_t *w, const char *key, const char *value, const char *id)
 {
-    char esc[256];
-    (void)web_html_escape(value, esc, sizeof esc);
-    (void)snprintf(out, cap, "<div class=\"card\"><div class=\"k\">%s</div>"
-                             "<div class=\"v\">%s</div></div>",
-                   key, esc);
+    w_str(w, "<div class=\"card\"><div class=\"k\">");
+    w_html(w, key);
+    w_str(w, "</div><div class=\"v\"");
+    if (id != NULL) {
+        w_str(w, " id=\"");
+        w_str(w, id);
+        w_str(w, "\"");
+    }
+    w_str(w, ">");
+    w_html(w, value);
+    w_str(w, "</div></div>");
 }
 
-static size_t render_home_page(const web_status_t *status, char *out, size_t cap)
+static void page_nav(writer_t *w, const char *csrf)
+{
+    w_str(w, "<nav><a href=\"/\">Status</a><a href=\"/files\">Files</a>"
+             "<form method=\"post\" action=\"/logout\">"
+             "<input type=\"hidden\" name=\"_csrf\" value=\"");
+    w_html(w, csrf != NULL ? csrf : "");
+    w_str(w, "\"><button type=\"submit\">Sign out</button></form></nav>");
+}
+
+static void survey_section(writer_t *w, const web_survey_t *sv)
+{
+    w_str(w, "<section class=\"card\"><h2>Last survey</h2>");
+    if (sv == NULL || !sv->available || sv->count == 0u) {
+        w_str(w, "<p>No survey data — run WiFi: Survey on the device.</p>"
+                 "<p class=\"note\">The Web UI is read-only and owns the Wi-Fi radio while "
+                 "open, so it cannot start a scan. Save a survey from WiFi: Survey to logs/ "
+                 "on the card and reload this page.</p>");
+    } else {
+        w_str(w, "<p class=\"note\">Saved: ");
+        w_html(w, sv->source);
+        w_str(w, " — observations from the device survey; this page does not scan.</p>"
+                 "<table><tr><th>SSID</th><th>BSSID</th><th>Ch</th><th>RSSI</th>"
+                 "<th>Security</th><th>WPS</th><th>PMF</th></tr>");
+        uint16_t count = sv->count > WEB_SURVEY_MAX_APS ? WEB_SURVEY_MAX_APS : sv->count;
+        for (uint16_t i = 0u; i < count; i++) {
+            const web_survey_ap_t *a = &sv->aps[i];
+            char tmp[32];
+            w_str(w, "<tr><td>");
+            w_html(w, (a->hidden || a->ssid[0] == '\0') ? "(hidden)" : a->ssid);
+            w_str(w, "</td><td>");
+            w_html(w, a->bssid);
+            w_str(w, "</td><td>");
+            (void)snprintf(tmp, sizeof tmp, "%u", (unsigned)a->channel);
+            w_str(w, tmp);
+            w_str(w, "</td><td>");
+            (void)snprintf(tmp, sizeof tmp, "%d dBm", (int)a->rssi);
+            w_str(w, tmp);
+            w_str(w, "</td><td>");
+            w_html(w, a->security[0] != '\0' ? a->security : "unknown");
+            w_str(w, "</td><td>");
+            w_html(w, a->wps[0] != '\0' ? a->wps : "n/a");
+            w_str(w, "</td><td>");
+            w_html(w, a->pmf[0] != '\0' ? a->pmf : "n/a");
+            w_str(w, "</td></tr>");
+        }
+        w_str(w, "</table>");
+    }
+    w_str(w, "</section>");
+}
+
+static void render_home_page(writer_t *w, const web_http_ctx_t *ctx, uint64_t now_ms,
+                             const web_status_t *status)
 {
     web_status_t st;
     if (status != NULL) {
@@ -771,42 +996,144 @@ static size_t render_home_page(const web_status_t *status, char *out, size_t cap
     const char *dash = "—";
     char uptime[32];
     char heap[32];
-    char cards[2048];
-    char one[320];
-    size_t o = 0u;
+    char clients[24];
+    char last[64] = "none";
+    char storage[128];
     format_uptime(st.uptime_s, uptime, sizeof uptime);
     (void)snprintf(heap, sizeof heap, "%u B", (unsigned)st.heap_free);
-    cards[0] = '\0';
-#define APPEND_CARD(k, v)                                                                          \
-    do {                                                                                           \
-        card_html((k), (v), one, sizeof one);                                                      \
-        size_t cn = strlen(one);                                                                   \
-        if (o + cn + 1u < sizeof cards) {                                                          \
-            memcpy(cards + o, one, cn);                                                            \
-            o += cn;                                                                               \
-            cards[o] = '\0';                                                                       \
-        }                                                                                          \
-    } while (0)
-    APPEND_CARD("Firmware", st.fw_version[0] != '\0' ? st.fw_version : dash);
-    APPEND_CARD("Commit", st.fw_commit[0] != '\0' ? st.fw_commit : dash);
-    APPEND_CARD("Uptime", uptime);
-    APPEND_CARD("Free heap", heap);
-    APPEND_CARD("Board", st.board[0] != '\0' ? st.board : dash);
-    APPEND_CARD("Node", st.node_status[0] != '\0' ? st.node_status : dash);
-#undef APPEND_CARD
+    (void)snprintf(clients, sizeof clients, "%u", (unsigned)st.clients);
+    if (ctx->requests > 0u && ctx->last_status != 0u) {
+        unsigned long age_s =
+            now_ms >= ctx->last_request_ms
+                ? (unsigned long)((now_ms - ctx->last_request_ms) / 1000u)
+                : 0ul;
+        (void)snprintf(last, sizeof last, "%u (%lus ago)", (unsigned)ctx->last_status, age_s);
+    }
 
-    (void)snprintf(out, cap,
-                   "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-                   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                   "<title>AKN ONE - Status</title><style>%s</style></head><body><main>"
-                   "<h1>AKN ONE</h1><p class=\"warn\">%s</p>"
-                   "<div class=\"grid\">%s</div>"
-                   "<p class=\"note\">Single radio: Web UI owns the Wi-Fi radio while open; "
-                   "Wi-Fi attack/STA apps cannot run at the same time.</p>"
-                   "</main></body></html>",
-                   k_page_style, WEB_HTTP_WARNING_TEXT, cards);
-    return strlen(out);
+    page_head(w, "AKN ONE - Status", true);
+    w_str(w, "<h1>AKN ONE</h1><p class=\"warn\">" WEB_HTTP_WARNING_TEXT "</p>");
+    page_nav(w, ctx->session_csrf);
+    w_str(w, "<div class=\"grid\">");
+    card_w(w, "Firmware", st.fw_version[0] != '\0' ? st.fw_version : dash, NULL);
+    card_w(w, "Commit", st.fw_commit[0] != '\0' ? st.fw_commit : dash, NULL);
+    card_w(w, "Uptime", uptime, "v-uptime");
+    card_w(w, "Free heap", heap, "v-heap");
+    card_w(w, "Board", st.board[0] != '\0' ? st.board : dash, NULL);
+    card_w(w, "Clients", clients, "v-clients");
+    card_w(w, "Node", st.node_status[0] != '\0' ? st.node_status : dash, NULL);
+    card_w(w, "Last request", last, "v-last");
+    if (st.storage_state[0] != '\0') {
+        if (st.storage_mounted) {
+            (void)snprintf(storage, sizeof storage, "%s — %u KB free of %u KB",
+                           st.storage_state, (unsigned)st.storage_free_kb,
+                           (unsigned)st.storage_total_kb);
+        } else {
+            (void)snprintf(storage, sizeof storage, "%s", st.storage_state);
+        }
+        card_w(w, "Storage", storage, NULL);
+    }
+    w_str(w, "</div>");
+    w_str(w, "<p class=\"note\">Helper-node status is not reported while the Web UI owns the "
+             "Wi-Fi radio (use the Node: Link app after closing the Web UI).</p>");
+
+    if (st.diag_valid) {
+        char cpu[24];
+        char hmin[32];
+        char tasks[24];
+        char fps[24];
+        (void)snprintf(cpu, sizeof cpu, "%u%%", (unsigned)st.cpu_load_pct);
+        (void)snprintf(hmin, sizeof hmin, "%u B", (unsigned)st.heap_min);
+        (void)snprintf(tasks, sizeof tasks, "%u", (unsigned)st.task_count);
+        (void)snprintf(fps, sizeof fps, "%u.%u", (unsigned)(st.fps_x10 / 10u),
+                       (unsigned)(st.fps_x10 % 10u));
+        w_str(w, "<section class=\"card\"><h2>System</h2><div class=\"grid\">");
+        card_w(w, "CPU load", cpu, NULL);
+        card_w(w, "Heap min", hmin, NULL);
+        card_w(w, "Tasks", tasks, NULL);
+        card_w(w, "FPS", fps, NULL);
+        w_str(w, "</div></section>");
+    }
+
+    survey_section(w, &ctx->survey);
+
+    w_str(w, "<p class=\"note\">Read-only Web UI: no Wi-Fi transmit actions (scan, deauth, "
+             "beacon, evil twin) can be started from the browser. Single radio: Web UI owns "
+             "the Wi-Fi radio while open; Wi-Fi attack/STA apps cannot run at the same "
+             "time.</p>");
+    page_foot(w);
 }
+
+static void render_files_page(writer_t *w, const web_http_ctx_t *ctx,
+                              const web_status_t *status, const char *csrf, bool list_unavailable)
+{
+    page_head(w, "AKN ONE - Files", false);
+    w_str(w, "<h1>AKN ONE</h1><p class=\"warn\">" WEB_HTTP_WARNING_TEXT "</p>");
+    page_nav(w, csrf);
+    w_str(w, "<section class=\"card\"><h2>Records</h2>");
+    if (status != NULL && status->storage_state[0] != '\0') {
+        w_str(w, "<p class=\"note\">Storage: ");
+        w_html(w, status->storage_state);
+        if (status->storage_mounted) {
+            char sp[64];
+            (void)snprintf(sp, sizeof sp, " — %u KB free of %u KB",
+                           (unsigned)status->storage_free_kb,
+                           (unsigned)status->storage_total_kb);
+            w_str(w, sp);
+        }
+        w_str(w, "</p>");
+    }
+    if (list_unavailable && ctx->file_count == 0u) {
+        w_str(w, "<p>Storage unavailable — no mounted volume. Insert a card or check the "
+                 "storage state.</p>");
+    } else if (ctx->file_count == 0u) {
+        w_str(w, "<p>No saved capture or log files.</p>");
+    } else {
+        w_str(w, "<table><tr><th>Directory</th><th>Name</th><th>Size</th></tr>");
+        for (uint16_t i = 0u; i < ctx->file_count; i++) {
+            const web_file_entry_t *e = &ctx->files[i];
+            char size[48];
+            if (e->size > WEB_HTTP_FILE_MAX) {
+                (void)snprintf(size, sizeof size, "%u B (over 256 KB limit)",
+                               (unsigned)e->size);
+            } else {
+                (void)snprintf(size, sizeof size, "%u B", (unsigned)e->size);
+            }
+            w_str(w, "<tr><td>");
+            w_html(w, web_file_dir_name(e->dir));
+            w_str(w, "</td><td><a href=\"/file?name=");
+            w_html(w, e->name);
+            w_str(w, "\">");
+            w_html(w, e->name);
+            w_str(w, "</a></td><td>");
+            w_str(w, size);
+            w_str(w, "</td></tr>");
+        }
+        w_str(w, "</table>");
+    }
+    w_str(w, "<p class=\"note\">Read-only: only whitelisted records are listed and "
+             "downloadable (captures/: portal_*.txt, *.22000, wps_result_*.txt; logs/: "
+             "wifi_*.txt, uart_*.log). Names are validated and never contain paths; "
+             "downloads are sent as attachments (application/octet-stream, max 256 KB).</p>"
+             "</section>");
+    page_foot(w);
+}
+
+static const char k_app_js[] =
+    "(function(){"
+    "var f=window.fetch,d=document;"
+    "if(!f)return;"
+    "function t(i,v){var e=d.getElementById(i);if(e&&v!=null)e.textContent=String(v);}"
+    "function up(s){var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),x=s%60;"
+    "return h>0?h+\"h \"+m+\"m \"+x+\"s\":(m>0?m+\"m \"+x+\"s\":x+\"s\");}"
+    "function lr(r){if(!r)return\"none\";return r.status+\" (\"+r.age_s+\"s ago)\";}"
+    "function tick(){f(\"/api/status\",{credentials:\"same-origin\","
+    "headers:{Accept:\"application/json\"}})"
+    ".then(function(r){if(!r.ok)throw 0;return r.json();})"
+    ".then(function(s){t(\"v-uptime\",up(s.uptime_s));t(\"v-heap\",s.heap_free+\" B\");"
+    "t(\"v-clients\",s.clients);t(\"v-last\",lr(s.last_request));})"
+    ".catch(function(){});}"
+    "setInterval(tick,4000);"
+    "})();";
 
 static bool ct_eq(const char *a, const char *b)
 {
@@ -849,6 +1176,57 @@ static size_t emit(web_http_ctx_t *ctx, uint64_t now_ms, int status, const char 
     return web_response_build(out, out_cap, status, body, body_len, opts);
 }
 
+static bool page_begin(char *out, size_t cap, writer_t *w)
+{
+    if (out == NULL || cap <= WEB_HTTP_HEADER_RESERVE + 1u) {
+        return false;
+    }
+    *w = (writer_t){.buf = out + WEB_HTTP_HEADER_RESERVE,
+                    .cap = cap - WEB_HTTP_HEADER_RESERVE,
+                    .len = 0u,
+                    .overflow = false};
+    out[WEB_HTTP_HEADER_RESERVE] = '\0';
+    return true;
+}
+
+/* The rendered body lives at out + WEB_HTTP_HEADER_RESERVE; prepend the header and
+ * move the body down to its final place. */
+static size_t emit_page(web_http_ctx_t *ctx, uint64_t now_ms, int status, size_t body_len,
+                        const web_response_opts_t *opts, char *out, size_t out_cap)
+{
+    char hdr[WEB_HTTP_HEADER_RESERVE];
+    size_t hlen = format_header(hdr, sizeof hdr, status, body_len, opts);
+    if (hlen == 0u || hlen + body_len + 1u > out_cap) {
+        return 0u;
+    }
+    ctx->requests++;
+    ctx->last_status = (uint16_t)status;
+    ctx->last_request_ms = now_ms;
+    if (status >= 400) {
+        ctx->rejects++;
+    }
+    if (hlen != WEB_HTTP_HEADER_RESERVE) {
+        memmove(out + hlen, out + WEB_HTTP_HEADER_RESERVE, body_len);
+    }
+    memcpy(out, hdr, hlen);
+    out[hlen + body_len] = '\0';
+    return hlen + body_len;
+}
+
+static size_t emit_error(web_http_ctx_t *ctx, uint64_t now_ms, int status, const char *text,
+                         const web_response_opts_t *opts, char *out, size_t cap)
+{
+    writer_t w;
+    if (!page_begin(out, cap, &w)) {
+        return 0u;
+    }
+    render_error_page(&w, status, text);
+    if (w.overflow) {
+        return 0u;
+    }
+    return emit_page(ctx, now_ms, status, w.len, opts, out, cap);
+}
+
 static size_t parse_error_response(web_http_ctx_t *ctx, uint64_t now_ms, web_parse_status_t ps,
                                    char *out, size_t cap)
 {
@@ -873,30 +1251,28 @@ static size_t parse_error_response(web_http_ctx_t *ctx, uint64_t now_ms, web_par
         default:
             break;
     }
-    char body[1536];
-    size_t n = render_error_page(status, text, body, sizeof body);
     web_response_opts_t o = {0};
-    return emit(ctx, now_ms, status, body, n, &o, out, cap);
+    return emit_error(ctx, now_ms, status, text, &o, out, cap);
 }
 
-static size_t login_response(web_http_ctx_t *ctx, uint64_t now_ms, const char *error,
-                             const char *extra_cookie, int status, const char *retry_after,
-                             char *out, size_t cap)
+static size_t login_response(web_http_ctx_t *ctx, uint64_t now_ms, const char *error, int status,
+                             const char *retry_after, char *out, size_t cap)
 {
     char cookies[192];
-    if (extra_cookie != NULL) {
-        (void)snprintf(cookies, sizeof cookies, "%s; Path=/; HttpOnly; SameSite=Strict",
-                       extra_cookie);
-    } else {
-        (void)snprintf(cookies, sizeof cookies, "akncsrf=%s; Path=/; HttpOnly; SameSite=Strict",
-                       ctx->anon_csrf);
+    (void)snprintf(cookies, sizeof cookies,
+                   "akncsrf=%s; Path=/; HttpOnly; SameSite=Strict", ctx->anon_csrf);
+    writer_t w;
+    if (!page_begin(out, cap, &w)) {
+        return 0u;
     }
-    char body[2048];
-    size_t n = render_login_page(ctx->anon_csrf, error, body, sizeof body);
+    render_login_page(&w, ctx->anon_csrf, error);
+    if (w.overflow) {
+        return 0u;
+    }
     web_response_opts_t o = {0};
     o.set_cookie = cookies;
     o.retry_after = retry_after;
-    return emit(ctx, now_ms, status, body, n, &o, out, cap);
+    return emit_page(ctx, now_ms, status, w.len, &o, out, cap);
 }
 
 static void record_failure(web_http_ctx_t *ctx, uint64_t now_ms)
@@ -908,6 +1284,125 @@ static void record_failure(web_http_ctx_t *ctx, uint64_t now_ms)
         ctx->locked = true;
         ctx->lock_until_ms = now_ms + WEB_AUTH_LOCKOUT_MS;
     }
+}
+
+static bool collect_visit(web_file_dir_t dir, const char *name, uint32_t size, void *vctx)
+{
+    web_http_ctx_t *ctx = vctx;
+    web_file_dir_t want;
+    if (!web_file_name_valid(name, &want) || want != dir) {
+        return true;
+    }
+    if (ctx->file_count >= WEB_HTTP_FILES_MAX) {
+        return false;
+    }
+    web_file_entry_t *e = &ctx->files[ctx->file_count++];
+    e->dir = dir;
+    e->size = size;
+    (void)snprintf(e->name, sizeof e->name, "%s", name);
+    return true;
+}
+
+static void sort_files(web_http_ctx_t *ctx)
+{
+    for (uint16_t i = 1u; i < ctx->file_count; i++) {
+        web_file_entry_t key = ctx->files[i];
+        uint16_t j = i;
+        while (j > 0u) {
+            const web_file_entry_t *prev = &ctx->files[j - 1u];
+            bool after = (prev->dir > key.dir) ||
+                         (prev->dir == key.dir && strcmp(prev->name, key.name) < 0);
+            if (!after) {
+                break;
+            }
+            ctx->files[j] = *prev;
+            j--;
+        }
+        ctx->files[j] = key;
+    }
+}
+
+static size_t handle_file_get(web_http_ctx_t *ctx, uint64_t now_ms, const web_request_t *req,
+                              char *out, size_t out_cap)
+{
+    if (ctx->services == NULL || ctx->services->read == NULL) {
+        return emit_error(ctx, now_ms, 503, "Storage is not available.", NULL, out, out_cap);
+    }
+    char name[64];
+    web_file_dir_t dir = WEB_FILE_DIR_CAPTURES;
+    if (!web_query_get(req, "name", name, sizeof name) || !web_file_name_valid(name, &dir)) {
+        return emit_error(ctx, now_ms, 404, "Not found.", NULL, out, out_cap);
+    }
+    if (out_cap <= WEB_HTTP_HEADER_RESERVE + 1u) {
+        return 0u;
+    }
+    size_t body_cap = out_cap - WEB_HTTP_HEADER_RESERVE - 1u;
+    if (body_cap > WEB_HTTP_FILE_MAX + 1u) {
+        body_cap = WEB_HTTP_FILE_MAX + 1u;
+    }
+    size_t flen = 0u;
+    web_store_status_t rs = ctx->services->read(ctx->services->ctx, dir, name,
+                                                out + WEB_HTTP_HEADER_RESERVE, body_cap, &flen);
+    if (rs == WEB_STORE_OK && flen > WEB_HTTP_FILE_MAX) {
+        rs = WEB_STORE_TOO_LARGE;
+    }
+    if (rs == WEB_STORE_TOO_LARGE) {
+        return emit_error(ctx, now_ms, 413, "File is larger than the 256 KB download limit.",
+                          NULL, out, out_cap);
+    }
+    if (rs == WEB_STORE_NOT_FOUND) {
+        return emit_error(ctx, now_ms, 404, "File not found.", NULL, out, out_cap);
+    }
+    if (rs == WEB_STORE_UNAVAILABLE) {
+        return emit_error(ctx, now_ms, 503, "Storage is not available.", NULL, out, out_cap);
+    }
+    if (rs != WEB_STORE_OK) {
+        return emit_error(ctx, now_ms, 500, "Could not read the file.", NULL, out, out_cap);
+    }
+    char cd[128];
+    (void)snprintf(cd, sizeof cd, "attachment; filename=\"%s\"", name);
+    web_response_opts_t o = {0};
+    o.content_type = "application/octet-stream";
+    o.content_disposition = cd;
+    return emit_page(ctx, now_ms, 200, flen, &o, out, out_cap);
+}
+
+static size_t handle_status_get(web_http_ctx_t *ctx, uint64_t now_ms, const web_request_t *req,
+                                const web_status_t *status, char *out, size_t out_cap)
+{
+    char token[WEB_HTTP_TOKEN_LEN];
+    if (!logged_in(ctx, req, token, sizeof token)) {
+        web_response_opts_t o = {0};
+        o.content_type = "application/json";
+        const char *body = "{\"error\":\"unauthorized\"}";
+        return emit(ctx, now_ms, 401, body, strlen(body), &o, out, out_cap);
+    }
+    web_status_t st;
+    if (status != NULL) {
+        st = *status;
+    } else {
+        memset(&st, 0, sizeof st);
+    }
+    char last[96];
+    if (ctx->requests > 0u && ctx->last_status != 0u) {
+        unsigned long age_s =
+            now_ms >= ctx->last_request_ms
+                ? (unsigned long)((now_ms - ctx->last_request_ms) / 1000u)
+                : 0ul;
+        (void)snprintf(last, sizeof last, "{\"status\":%u,\"age_s\":%lu}",
+                       (unsigned)ctx->last_status, age_s);
+    } else {
+        (void)snprintf(last, sizeof last, "null");
+    }
+    char json[320];
+    (void)snprintf(json, sizeof json,
+                   "{\"uptime_s\":%u,\"heap_free\":%u,\"clients\":%u,\"requests\":%u,"
+                   "\"rejects\":%u,\"last_request\":%s}",
+                   (unsigned)st.uptime_s, (unsigned)st.heap_free, (unsigned)st.clients,
+                   (unsigned)ctx->requests, (unsigned)ctx->rejects, last);
+    web_response_opts_t o = {0};
+    o.content_type = "application/json";
+    return emit(ctx, now_ms, 200, json, strlen(json), &o, out, out_cap);
 }
 
 size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, size_t raw_len,
@@ -929,13 +1424,11 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
         int code = (rs == WEB_ROUTE_METHOD) ? 405 : 404;
         const char *text =
             (rs == WEB_ROUTE_METHOD) ? "Method not allowed for this path." : "Not found.";
-        char body[1536];
-        size_t n = render_error_page(code, text, body, sizeof body);
         web_response_opts_t o = {0};
         if (code == 405) {
-            o.allow = (strcmp(req.path, "/") == 0) ? "GET" : "GET, POST";
+            o.allow = path_allow(req.path);
         }
-        return emit(ctx, now_ms, code, body, n, &o, out, out_cap);
+        return emit_error(ctx, now_ms, code, text, &o, out, out_cap);
     }
 
     switch (handler) {
@@ -946,9 +1439,19 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
                 o.location = "/login";
                 return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
             }
-            char body[3072];
-            size_t n = render_home_page(status, body, sizeof body);
-            return emit(ctx, now_ms, 200, body, n, &none, out, out_cap);
+            if (ctx->services != NULL && ctx->services->survey != NULL) {
+                memset(&ctx->survey, 0, sizeof ctx->survey);
+                ctx->services->survey(ctx->services->ctx, &ctx->survey);
+            }
+            writer_t w;
+            if (!page_begin(out, out_cap, &w)) {
+                return 0u;
+            }
+            render_home_page(&w, ctx, now_ms, status);
+            if (w.overflow) {
+                return 0u;
+            }
+            return emit_page(ctx, now_ms, 200, w.len, &none, out, out_cap);
         }
         case WEB_HANDLER_LOGIN_GET: {
             if (ctx->anon_csrf[0] == '\0') {
@@ -960,7 +1463,7 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
                 o.location = "/";
                 return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
             }
-            return login_response(ctx, now_ms, NULL, NULL, 200, NULL, out, out_cap);
+            return login_response(ctx, now_ms, NULL, 200, NULL, out, out_cap);
         }
         case WEB_HANDLER_LOGIN_POST: {
             if (ctx->locked) {
@@ -970,7 +1473,7 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
                     char retry[16];
                     (void)snprintf(retry, sizeof retry, "%lu", (unsigned long)secs);
                     return login_response(ctx, now_ms, "Too many attempts. Try again later.",
-                                          NULL, 429, retry, out, out_cap);
+                                          429, retry, out, out_cap);
                 }
                 ctx->locked = false;
                 ctx->fails = 0u;
@@ -986,10 +1489,8 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
                                         sizeof form_csrf) &&
                            ctx->anon_csrf[0] != '\0' && ct_eq(form_csrf, ctx->anon_csrf);
             if (!cookie_ok || !form_ok) {
-                char body[1536];
-                size_t n = render_error_page(403, "Bad or missing request token.", body,
-                                             sizeof body);
-                return emit(ctx, now_ms, 403, body, n, &none, out, out_cap);
+                return emit_error(ctx, now_ms, 403, "Bad or missing request token.", &none, out,
+                                  out_cap);
             }
             char pw[128];
             bool ok = web_form_get(req.body, req.body_len, "password", pw, sizeof pw) &&
@@ -998,11 +1499,12 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
                 record_failure(ctx, now_ms);
                 if (ctx->locked) {
                     char retry[16];
-                    (void)snprintf(retry, sizeof retry, "%u", (unsigned)WEB_AUTH_LOCKOUT_MS / 1000u);
+                    (void)snprintf(retry, sizeof retry, "%u",
+                                   (unsigned)WEB_AUTH_LOCKOUT_MS / 1000u);
                     return login_response(ctx, now_ms, "Too many attempts. Try again later.",
-                                          NULL, 429, retry, out, out_cap);
+                                          429, retry, out, out_cap);
                 }
-                return login_response(ctx, now_ms, "Invalid password.", NULL, 401, NULL, out,
+                return login_response(ctx, now_ms, "Invalid password.", 401, NULL, out,
                                       out_cap);
             }
             ctx->fails = 0u;
@@ -1011,23 +1513,95 @@ size_t web_http_handle(web_http_ctx_t *ctx, uint64_t now_ms, const char *raw, si
             web_token_generate(ctx->session_token, ctx->rng, ctx->rng_ctx);
             web_token_generate(ctx->session_csrf, ctx->rng, ctx->rng_ctx);
             ctx->anon_csrf[0] = '\0'; /* one pre-login token per form */
-            char cookie[64];
-            (void)snprintf(cookie, sizeof cookie, "aknweb=%s", ctx->session_token);
             char cookies[128];
-            (void)snprintf(cookies, sizeof cookies, "%s; Path=/; HttpOnly; SameSite=Strict",
-                           cookie);
+            (void)snprintf(cookies, sizeof cookies,
+                           "aknweb=%s; Path=/; HttpOnly; SameSite=Strict", ctx->session_token);
             web_response_opts_t o = {0};
             o.set_cookie = cookies;
             o.location = "/";
             return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
         }
+        case WEB_HANDLER_LOGOUT_POST: {
+            char token[WEB_HTTP_TOKEN_LEN];
+            if (!logged_in(ctx, &req, token, sizeof token)) {
+                web_response_opts_t o = {0};
+                o.location = "/login";
+                return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
+            }
+            char form_csrf[WEB_HTTP_TOKEN_LEN];
+            if (!web_form_get(req.body, req.body_len, "_csrf", form_csrf, sizeof form_csrf) ||
+                ctx->session_csrf[0] == '\0' || !ct_eq(form_csrf, ctx->session_csrf)) {
+                return emit_error(ctx, now_ms, 403, "Bad or missing request token.", &none, out,
+                                  out_cap);
+            }
+            memset(ctx->session_token, 0, sizeof ctx->session_token);
+            memset(ctx->session_csrf, 0, sizeof ctx->session_csrf);
+            char cookies[96];
+            (void)snprintf(cookies, sizeof cookies,
+                           "aknweb=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+            web_response_opts_t o = {0};
+            o.set_cookie = cookies;
+            o.location = "/login";
+            return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
+        }
+        case WEB_HANDLER_FILES_GET: {
+            char token[WEB_HTTP_TOKEN_LEN];
+            if (!logged_in(ctx, &req, token, sizeof token)) {
+                web_response_opts_t o = {0};
+                o.location = "/login";
+                return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
+            }
+            ctx->file_count = 0u;
+            bool unavailable = true;
+            if (ctx->services != NULL && ctx->services->list != NULL) {
+                unavailable = false;
+                for (int d = 0; d < 2; d++) {
+                    web_store_status_t lr = ctx->services->list(
+                        ctx->services->ctx, (web_file_dir_t)d, collect_visit, ctx);
+                    if (lr != WEB_STORE_OK) {
+                        unavailable = true;
+                    }
+                }
+            }
+            sort_files(ctx);
+            writer_t w;
+            if (!page_begin(out, out_cap, &w)) {
+                return 0u;
+            }
+            render_files_page(&w, ctx, status, ctx->session_csrf, unavailable);
+            if (w.overflow) {
+                return 0u;
+            }
+            return emit_page(ctx, now_ms, 200, w.len, &none, out, out_cap);
+        }
+        case WEB_HANDLER_FILE_GET: {
+            char token[WEB_HTTP_TOKEN_LEN];
+            if (!logged_in(ctx, &req, token, sizeof token)) {
+                web_response_opts_t o = {0};
+                o.location = "/login";
+                return emit(ctx, now_ms, 303, "", 0u, &o, out, out_cap);
+            }
+            return handle_file_get(ctx, now_ms, &req, out, out_cap);
+        }
+        case WEB_HANDLER_STATUS_GET:
+            return handle_status_get(ctx, now_ms, &req, status, out, out_cap);
+        case WEB_HANDLER_APP_JS: {
+            web_response_opts_t o = {0};
+            o.content_type = "application/javascript; charset=utf-8";
+            return emit(ctx, now_ms, 200, k_app_js, sizeof k_app_js - 1u, &o, out, out_cap);
+        }
         case WEB_HANDLER_COUNT:
         default:
             break;
     }
-    char body[1536];
-    size_t n = render_error_page(500, "Internal error.", body, sizeof body);
-    return emit(ctx, now_ms, 500, body, n, &none, out, out_cap);
+    return emit_error(ctx, now_ms, 500, "Internal error.", &none, out, out_cap);
+}
+
+void web_http_set_services(web_http_ctx_t *ctx, const web_http_services_t *services)
+{
+    if (ctx != NULL) {
+        ctx->services = services;
+    }
 }
 
 akn_err_t web_http_init(web_http_ctx_t *ctx, const char *password, web_rng_fn rng, void *rng_ctx)

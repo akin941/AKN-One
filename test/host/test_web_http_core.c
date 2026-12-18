@@ -235,9 +235,20 @@ static void test_route_table(void)
     TEST_ASSERT_EQUAL_INT(WEB_HANDLER_LOGIN_GET, h);
     TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_POST, "/login", &h));
     TEST_ASSERT_EQUAL_INT(WEB_HANDLER_LOGIN_POST, h);
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_POST, "/logout", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_HANDLER_LOGOUT_POST, h);
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_GET, "/files", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_HANDLER_FILES_GET, h);
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_GET, "/file", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_HANDLER_FILE_GET, h);
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_GET, "/api/status", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_HANDLER_STATUS_GET, h);
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_OK, web_route_lookup(WEB_METHOD_GET, "/app.js", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_HANDLER_APP_JS, h);
     TEST_ASSERT_EQUAL_INT(WEB_ROUTE_METHOD, web_route_lookup(WEB_METHOD_POST, "/", &h));
     TEST_ASSERT_EQUAL_INT(WEB_ROUTE_NONE, web_route_lookup(WEB_METHOD_GET, "/nope", &h));
     TEST_ASSERT_EQUAL_INT(WEB_ROUTE_METHOD, web_route_lookup(WEB_METHOD_OTHER, "/login", &h));
+    TEST_ASSERT_EQUAL_INT(WEB_ROUTE_METHOD, web_route_lookup(WEB_METHOD_GET, "/logout", &h));
 }
 
 static void test_escape_helpers(void)
@@ -272,7 +283,8 @@ static void test_response_builder_headers(void)
     TEST_ASSERT_NOT_NULL(strstr(s_resp, "X-Frame-Options: DENY\r\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_resp,
                                 "Content-Security-Policy: default-src 'none'; "
-                                "style-src 'unsafe-inline'\r\n"));
+                                "style-src 'unsafe-inline'; script-src 'self'; "
+                                "connect-src 'self'\r\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_resp, "Set-Cookie: aknweb=abc; Path=/; HttpOnly\r\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_resp, "Location: /\r\n"));
     TEST_ASSERT_NOT_NULL(strstr(s_resp, "Retry-After: 60\r\n"));
@@ -563,6 +575,382 @@ static void test_error_routes_and_parse_responses(void)
     TEST_ASSERT_EQUAL_size_t(0u, n);
 }
 
+
+/* ---- AKN-0038: pages, files, download, status and logout ------------------------------- */
+
+static bool s_fake_mounted = true;
+
+typedef struct {
+    web_file_dir_t dir;
+    const char *name;
+    uint32_t size;
+    const char *data;
+} fake_file_t;
+
+static const fake_file_t k_fake_files[] = {
+    {WEB_FILE_DIR_CAPTURES, "portal_0001.txt", 5u, "hello"},
+    {WEB_FILE_DIR_CAPTURES, "node_pmkid_0001.22000", 3u, "WPA"},
+    {WEB_FILE_DIR_CAPTURES, "wps_result_0002.txt", 4u, "PIN!"},
+    {WEB_FILE_DIR_CAPTURES, "big.22000", 300000u, "x"},
+    {WEB_FILE_DIR_CAPTURES, "secret.txt", 3u, "bad"},
+    {WEB_FILE_DIR_LOGS, "wifi_0041.txt", 4u, "wifi"},
+    {WEB_FILE_DIR_LOGS, "uart_0001.log", 4u, "uart"},
+    {WEB_FILE_DIR_LOGS, "akn.log", 3u, "bad"},
+};
+
+static web_store_status_t fake_list(void *ctx, web_file_dir_t dir, web_file_visit_fn visit,
+                                    void *vctx)
+{
+    (void)ctx;
+    if (!s_fake_mounted) {
+        return WEB_STORE_UNAVAILABLE;
+    }
+    for (size_t i = 0; i < sizeof k_fake_files / sizeof k_fake_files[0]; i++) {
+        if (k_fake_files[i].dir == dir) {
+            if (!visit(dir, k_fake_files[i].name, k_fake_files[i].size, vctx)) {
+                break;
+            }
+        }
+    }
+    return WEB_STORE_OK;
+}
+
+static web_store_status_t fake_read(void *ctx, web_file_dir_t dir, const char *name, char *buf,
+                                    size_t cap, size_t *out_len)
+{
+    (void)ctx;
+    if (!s_fake_mounted) {
+        return WEB_STORE_UNAVAILABLE;
+    }
+    for (size_t i = 0; i < sizeof k_fake_files / sizeof k_fake_files[0]; i++) {
+        if (k_fake_files[i].dir == dir && strcmp(k_fake_files[i].name, name) == 0) {
+            uint32_t sz = k_fake_files[i].size;
+            if (sz > cap) {
+                return WEB_STORE_TOO_LARGE;
+            }
+            memcpy(buf, k_fake_files[i].data, sz);
+            *out_len = sz;
+            return WEB_STORE_OK;
+        }
+    }
+    return WEB_STORE_NOT_FOUND;
+}
+
+static const web_http_services_t k_fake_services = {
+    .ctx = NULL,
+    .status_extra = NULL,
+    .survey = NULL,
+    .list = fake_list,
+    .read = fake_read,
+};
+
+static size_t raw_request(const char *raw, uint64_t now_ms, const web_status_t *st)
+{
+    return web_http_handle(&s_ctx, now_ms, raw, strlen(raw), st, s_resp, sizeof s_resp);
+}
+
+static void login_and_get(char *session, size_t session_cap)
+{
+    beforeEach();
+    char csrf[64];
+    char cookie[64];
+    get_login_form(csrf, sizeof csrf, cookie, sizeof cookie);
+    login_post(cookie, csrf, k_pw, 1000u);
+    TEST_ASSERT_TRUE(find_header_value(s_resp, "Set-Cookie: ", "aknweb=", session, session_cap));
+}
+
+static void get_with_cookie(const char *target, const char *session, uint64_t now_ms,
+                            const web_status_t *st)
+{
+    char raw[1024];
+    int len = snprintf(raw, sizeof raw,
+                       "GET %s HTTP/1.1\r\nHost: 192.168.4.1\r\nCookie: aknweb=%s\r\n\r\n",
+                       target, session);
+    TEST_ASSERT_GREATER_THAN(0, len);
+    size_t n = raw_request(raw, now_ms, st);
+    TEST_ASSERT_GREATER_THAN(0u, n);
+}
+
+static void test_file_name_whitelist(void)
+{
+    web_file_dir_t dir = WEB_FILE_DIR_LOGS;
+    TEST_ASSERT_TRUE(web_file_name_valid("portal_0001.txt", &dir));
+    TEST_ASSERT_EQUAL_INT(WEB_FILE_DIR_CAPTURES, dir);
+    TEST_ASSERT_TRUE(web_file_name_valid("wps_result_0003.txt", &dir));
+    TEST_ASSERT_EQUAL_INT(WEB_FILE_DIR_CAPTURES, dir);
+    TEST_ASSERT_TRUE(web_file_name_valid("node_pmkid_0002.22000", &dir));
+    TEST_ASSERT_TRUE(web_file_name_valid("Home_1234_hs_0001.22000", &dir));
+    TEST_ASSERT_EQUAL_INT(WEB_FILE_DIR_CAPTURES, dir);
+    TEST_ASSERT_TRUE(web_file_name_valid("wifi_0041.txt", &dir));
+    TEST_ASSERT_EQUAL_INT(WEB_FILE_DIR_LOGS, dir);
+    TEST_ASSERT_TRUE(web_file_name_valid("uart_0001.log", &dir));
+    TEST_ASSERT_EQUAL_INT(WEB_FILE_DIR_LOGS, dir);
+
+    TEST_ASSERT_FALSE(web_file_name_valid(NULL, &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("../portal_0001.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("captures/portal_0001.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("/etc/passwd", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("..\\portal_0001.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("portal_0001.txt.tmp", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid(".portal_0001.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("..22000", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("portal_0001.txt ", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("portal_0001.t%74", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("portal_\xc3\xbc.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("akn.log", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("secret.txt", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid("portal_0001.txt/", &dir));
+    TEST_ASSERT_FALSE(web_file_name_valid(
+        "portal_00000000000000000000000000000001.txt", &dir));
+    /* Embedded NUL: query decoding rejects it, so the name never reaches here. */
+    TEST_ASSERT_EQUAL_STRING("captures", web_file_dir_name(WEB_FILE_DIR_CAPTURES));
+    TEST_ASSERT_EQUAL_STRING("logs", web_file_dir_name(WEB_FILE_DIR_LOGS));
+}
+
+static void test_files_list_and_download(void)
+{
+    char session[64];
+    login_and_get(session, sizeof session);
+    web_http_set_services(&s_ctx, &k_fake_services);
+    s_fake_mounted = true;
+
+    /* Unauthenticated listing redirects to /login. */
+    size_t n = request("GET", "/files", NULL, NULL, s_resp, sizeof s_resp);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 303 See Other\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Location: /login\r\n"));
+
+    get_with_cookie("/files", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "authorised lab only — local network"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "portal_0001.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "node_pmkid_0001.22000"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "wps_result_0002.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "wifi_0041.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "uart_0001.log"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "href=\"/file?name=portal_0001.txt\""));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "over 256 KB limit"));
+    TEST_ASSERT_NULL(strstr(s_resp, "secret.txt"));
+    TEST_ASSERT_NULL(strstr(s_resp, "akn.log"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "script-src 'self'"));
+
+    /* Whitelisted download: octet-stream attachment with the raw bytes. */
+    get_with_cookie("/file?name=portal_0001.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Content-Type: application/octet-stream\r\n"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(s_resp, "Content-Disposition: attachment; filename=\"portal_0001.txt\"\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Content-Length: 5\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\r\n\r\nhello"));
+    TEST_ASSERT_NULL(strstr(s_resp, "Content-Type: text/html"));
+
+    get_with_cookie("/file?name=wifi_0041.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\r\n\r\nwifi"));
+
+    /* Missing, non-whitelisted and traversal names are 404. */
+    get_with_cookie("/file?name=portal_9999.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=secret.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=..%2Fportal_0001.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=%2Fetc%2Fpasswd", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=portal_0001.txt%00.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=portal_0001.txt%20", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+    get_with_cookie("/file?name=", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 404 Not Found\r\n") == s_resp);
+
+    /* Over the 256 KB cap is 413. */
+    get_with_cookie("/file?name=big.22000", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 413 Payload Too Large\r\n") == s_resp);
+
+    /* Without a mounted volume: listing says so, download is 503. */
+    s_fake_mounted = false;
+    get_with_cookie("/files", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Storage unavailable"));
+    get_with_cookie("/file?name=portal_0001.txt", session, 2000u, NULL);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 503 Service Unavailable\r\n") == s_resp);
+
+    /* /file requires auth and only GET. */
+    s_fake_mounted = true;
+    n = request("GET", "/file?name=portal_0001.txt", NULL, NULL, s_resp, sizeof s_resp);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 303 See Other\r\n") == s_resp);
+    n = request("POST", "/file?name=portal_0001.txt", NULL, NULL, s_resp, sizeof s_resp);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 405 Method Not Allowed\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Allow: GET\r\n"));
+    (void)n;
+}
+
+static void test_dashboard_survey_cards_and_js(void)
+{
+    char session[64];
+    login_and_get(session, sizeof session);
+
+    web_status_t st;
+    memset(&st, 0, sizeof st);
+    (void)snprintf(st.fw_version, sizeof st.fw_version, "v1.0");
+    (void)snprintf(st.fw_commit, sizeof st.fw_commit, "abc1234");
+    (void)snprintf(st.board, sizeof st.board, "devkitc1-kit");
+    st.uptime_s = 5u;
+    st.heap_free = 1000u;
+    st.clients = 2u;
+    st.diag_valid = true;
+    st.cpu_load_pct = 7u;
+    st.heap_min = 800u;
+    st.task_count = 9u;
+    st.fps_x10 = 305u;
+    (void)snprintf(st.storage_state, sizeof st.storage_state, "mounted");
+    st.storage_mounted = true;
+    st.storage_total_kb = 2048u;
+    st.storage_free_kb = 1024u;
+
+    /* No survey data: honest message, radio-ownership note. */
+    get_with_cookie("/", session, 2000u, &st);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "No survey data — run WiFi: Survey on the device."));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "id=\"v-uptime\""));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "id=\"v-clients\""));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "<div class=\"v\" id=\"v-clients\">2</div>"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "System</h2>"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "30.5"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "mounted — 1024 KB free of 2048 KB"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "<script src=\"/app.js\" defer></script>"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "<noscript><meta http-equiv=\"refresh\" content=\"5\">"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Read-only Web UI"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "action=\"/logout\""));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Helper-node status is not reported"));
+    TEST_ASSERT_NULL(strstr(s_resp, "<script>"));
+    TEST_ASSERT_NULL(strstr(s_resp, "onclick="));
+
+    /* Test the exact Node card shape. */
+    (void)snprintf(st.node_status, sizeof st.node_status, "node ok");
+    get_with_cookie("/", session, 2000u, &st);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "node ok"));
+
+    /* Survey card: table rows escaped, no scan trigger. */
+    memset(&s_ctx.survey, 0, sizeof s_ctx.survey);
+    s_ctx.survey.available = true;
+    (void)snprintf(s_ctx.survey.source, sizeof s_ctx.survey.source, "logs/wifi_0041.txt");
+    s_ctx.survey.count = 2u;
+    (void)snprintf(s_ctx.survey.aps[0].ssid, sizeof s_ctx.survey.aps[0].ssid, "<Lab>Net");
+    (void)snprintf(s_ctx.survey.aps[0].bssid, sizeof s_ctx.survey.aps[0].bssid,
+                   "00:11:22:33:44:55");
+    s_ctx.survey.aps[0].channel = 6u;
+    s_ctx.survey.aps[0].rssi = -42;
+    (void)snprintf(s_ctx.survey.aps[0].security, sizeof s_ctx.survey.aps[0].security,
+                   "WPA2/3-Personal");
+    (void)snprintf(s_ctx.survey.aps[0].wps, sizeof s_ctx.survey.aps[0].wps, "absent");
+    (void)snprintf(s_ctx.survey.aps[0].pmf, sizeof s_ctx.survey.aps[0].pmf, "required");
+    s_ctx.survey.aps[1].hidden = true;
+    (void)snprintf(s_ctx.survey.aps[1].bssid, sizeof s_ctx.survey.aps[1].bssid,
+                   "aa:bb:cc:dd:ee:ff");
+    s_ctx.survey.aps[1].channel = 11u;
+    s_ctx.survey.aps[1].rssi = -70;
+    (void)snprintf(s_ctx.survey.aps[1].security, sizeof s_ctx.survey.aps[1].security,
+                   "WPA3-SAE");
+    (void)snprintf(s_ctx.survey.aps[1].wps, sizeof s_ctx.survey.aps[1].wps, "enabled");
+    (void)snprintf(s_ctx.survey.aps[1].pmf, sizeof s_ctx.survey.aps[1].pmf, "required");
+    get_with_cookie("/", session, 2000u, &st);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Last survey"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Saved: logs/wifi_0041.txt"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "&lt;Lab&gt;Net"));
+    TEST_ASSERT_NULL(strstr(s_resp, "<Lab>Net"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "00:11:22:33:44:55"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "-42 dBm"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "WPA2/3-Personal"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "WPA3-SAE"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "required"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "(hidden)"));
+    TEST_ASSERT_NULL(strstr(s_resp, "No survey data"));
+
+    /* External JS is public, same-origin and carries the CSP. */
+    size_t n = request("GET", "/app.js", NULL, NULL, s_resp, sizeof s_resp);
+    TEST_ASSERT_GREATER_THAN(0u, n);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Content-Type: application/javascript; charset=utf-8"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "script-src 'self'; connect-src 'self'"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "/api/status"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "setInterval(tick,4000)"));
+    TEST_ASSERT_NULL(strstr(s_resp, "http://"));
+    TEST_ASSERT_NULL(strstr(s_resp, "https://"));
+}
+
+static void test_api_status_and_logout(void)
+{
+    char session[64];
+    login_and_get(session, sizeof session);
+
+    /* Unauthenticated API call is 401 JSON. */
+    size_t n = request("GET", "/api/status", NULL, NULL, s_resp, sizeof s_resp);
+    TEST_ASSERT_GREATER_THAN(0u, n);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 401 Unauthorized\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Content-Type: application/json\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "{\"error\":\"unauthorized\"}"));
+
+    web_status_t st;
+    memset(&st, 0, sizeof st);
+    st.uptime_s = 77u;
+    st.heap_free = 4242u;
+    st.clients = 3u;
+    get_with_cookie("/api/status", session, 5000u, &st);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 200 OK\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Content-Type: application/json\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\"uptime_s\":77"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\"heap_free\":4242"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\"clients\":3"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "\"last_request\":{\"status\":401,\"age_s\":4}"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Cache-Control: no-store\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "X-Content-Type-Options: nosniff\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "X-Frame-Options: DENY\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "script-src 'self'"));
+
+    /* Session CSRF lives in the dashboard logout form. */
+    get_with_cookie("/", session, 5000u, &st);
+    char csrf[64];
+    TEST_ASSERT_TRUE(extract_csrf_hidden(s_resp, csrf, sizeof csrf));
+    TEST_ASSERT_EQUAL_size_t(32u, strlen(csrf));
+
+    /* Logout without the session CSRF is 403; with it the cookie is cleared. */
+    char raw[1024];
+    char body[128];
+    (void)snprintf(body, sizeof body, "_csrf=bad&password=x");
+    int len = snprintf(raw, sizeof raw,
+                       "POST /logout HTTP/1.1\r\nHost: x\r\nCookie: aknweb=%s\r\n"
+                       "Content-Length: %zu\r\n\r\n%s",
+                       session, strlen(body), body);
+    size_t rn = raw_request(raw, 6000u, &st);
+    TEST_ASSERT_GREATER_THAN(0u, rn);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 403 Forbidden\r\n") == s_resp);
+
+    (void)snprintf(body, sizeof body, "_csrf=%s", csrf);
+    len = snprintf(raw, sizeof raw,
+                   "POST /logout HTTP/1.1\r\nHost: x\r\nCookie: aknweb=%s\r\n"
+                   "Content-Length: %zu\r\n\r\n%s",
+                   session, strlen(body), body);
+    rn = raw_request(raw, 6000u, &st);
+    TEST_ASSERT_GREATER_THAN(0u, rn);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 303 See Other\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Location: /login\r\n"));
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Set-Cookie: aknweb=; Path=/; HttpOnly; SameSite=Strict; "
+                                        "Max-Age=0\r\n"));
+
+    /* The old session cookie no longer opens the dashboard. */
+    get_with_cookie("/", session, 7000u, &st);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 303 See Other\r\n") == s_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_resp, "Location: /login\r\n"));
+
+    /* /api/status after logout is 401 again. */
+    get_with_cookie("/api/status", session, 7000u, &st);
+    TEST_ASSERT_TRUE(strstr(s_resp, "HTTP/1.1 401 Unauthorized\r\n") == s_resp);
+    (void)len;
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -579,5 +967,9 @@ int main(void)
     RUN_TEST(test_login_success_cookie_and_dashboard);
     RUN_TEST(test_lockout_after_five_failures);
     RUN_TEST(test_error_routes_and_parse_responses);
+    RUN_TEST(test_file_name_whitelist);
+    RUN_TEST(test_files_list_and_download);
+    RUN_TEST(test_dashboard_survey_cards_and_js);
+    RUN_TEST(test_api_status_and_logout);
     return UNITY_END();
 }

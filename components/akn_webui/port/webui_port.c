@@ -38,6 +38,7 @@
 #include "nvs_flash.h"
 #include "web_http_core.h"
 #include "web_server_core.h"
+#include "webui_services.h"
 
 #define WEBUI_TASK_STACK 8192u
 #define WEBUI_TASK_PRIO  4u
@@ -129,7 +130,16 @@ static void fill_status(void *ctx, web_status_t *st)
     (void)snprintf(st->board, sizeof st->board, "%s", board != NULL ? board : "—");
     st->uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
     st->heap_free = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    st->node_status[0] = '\0'; /* no helper-node status in AKN-0037: renders as "—" */
+    st->node_status[0] = '\0'; /* node status is not wired while the AP owns the radio */
+    wifi_sta_list_t list;
+    memset(&list, 0, sizeof list);
+    if (esp_wifi_ap_get_sta_list(&list) == ESP_OK && list.num > 0) {
+        st->clients = (uint32_t)list.num;
+    }
+    const web_http_services_t *svc = webui_services_get();
+    if (svc != NULL && svc->status_extra != NULL) {
+        svc->status_extra(NULL, st);
+    }
 }
 
 /* ---- socket-like ops over lwIP BSD sockets ----------------------------------------------- */
@@ -312,9 +322,10 @@ akn_err_t akn_webui_open(void)
     if (s_req_bufs == NULL) {
         s_req_bufs = heap_caps_calloc(1u, req_bytes, MALLOC_CAP_8BIT);
     }
-    s_resp_buf = heap_caps_calloc(1u, WEB_HTTP_RESPONSE_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    /* One response buffer: headers + a 256 KB download body (no streaming). */
+    s_resp_buf = heap_caps_calloc(1u, WEB_HTTP_MAX_RESPONSE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (s_resp_buf == NULL) {
-        s_resp_buf = heap_caps_calloc(1u, WEB_HTTP_RESPONSE_MAX, MALLOC_CAP_8BIT);
+        s_resp_buf = heap_caps_calloc(1u, WEB_HTTP_MAX_RESPONSE, MALLOC_CAP_8BIT);
     }
     if (s_req_bufs == NULL || s_resp_buf == NULL) {
         port_teardown();
@@ -378,7 +389,8 @@ akn_err_t akn_webui_open(void)
     addr.sin_family = AF_INET;
     addr.sin_port = htons(80);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(fd, (int)WEB_SERVER_MAX_CLIENTS) != 0) {
+    if (bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 ||
+        listen(fd, (int)WEB_SERVER_MAX_CLIENTS) != 0) {
         close(fd);
         port_teardown();
         return AKN_ERR_IO;
@@ -390,10 +402,11 @@ akn_err_t akn_webui_open(void)
     s_listen_fd = fd;
 
     if (web_server_init(&s_server, s_password, rng_esp, NULL, s_req_bufs, s_resp_buf,
-                        WEB_HTTP_RESPONSE_MAX, fill_status, NULL) != AKN_OK) {
+                        WEB_HTTP_MAX_RESPONSE, fill_status, NULL) != AKN_OK) {
         port_teardown();
         return AKN_ERR_IO;
     }
+    web_http_set_services(&s_server.http, webui_services_get());
     s_task_done = xSemaphoreCreateBinary();
     if (s_task_done == NULL) {
         port_teardown();

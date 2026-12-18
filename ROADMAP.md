@@ -120,13 +120,16 @@ reuse would make AKN ONE AGPL; Marauder is MIT and could be reused with attribut
 feature is ever ported). Items are split by whether they need hardware.
 
 **Software only (no purchase; candidate tasks after AKN-0036):**
-- **Web UI** — **core applied in AKN-0037 (ADR-0085):** pure HTTP/1.1 core + lwIP TCP port +
-  WPA2-PSK softAP (`AKN-ONE`, 192.168.4.1:80, NVS 8-char passphrase shown on screen), single
-  password login with CSRF and 5-fail/60 s lockout, security headers, minimal status dashboard
-  (`Web: UI` app, Network 5th, 34 apps total); single-radio rule stated in the UI (Web UI owns
-  the Wi-Fi radio while open; use the C3 node for TX work). **Next — AKN-0038 (PLANNED):**
-  pages/actions, survey trigger, capture/log file listing and download, node status, live
-  updates.
+- **Web UI** — **applied in AKN-0037/0038 (ADR-0085/0086):** pure HTTP/1.1 core + lwIP TCP
+  port + WPA2-PSK softAP (`AKN-ONE`, 192.168.4.1:80, NVS 8-char passphrase shown on
+  screen), single password login with CSRF and 5-fail/60 s lockout, security headers;
+  read-only dashboard with status cards, storage/diagnostics summary and the **Last survey**
+  card (newest saved `logs/wifi_NNNN.txt` or honest no-data note), live refresh via
+  `/app.js` + `/api/status`, `GET /files` records list and whitelisted `GET /file` download
+  (octet-stream attachment, 256 KB cap, traversal/NUL/non-whitelisted → 404), sign-out
+  (`Web: UI` app, Network 5th, 34 apps total); single-radio rule stated in the UI (Web UI
+  owns the Wi-Fi radio while open; no scan/TX action from the browser; use the C3 node for
+  TX work and run `WiFi: Survey` before opening the UI to populate the survey card).
 - **Serial CLI** over USB-Serial/JTAG (Marauder-style command list: scan, sniff, list, select,
   save/load, info, help) + text protocol for scripting/automation; complements the screen UI.
 - **PCAP capture** (small, bounded) stored in SPIFFS/USB-MSC export; beacon/deauth sniffer

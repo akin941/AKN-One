@@ -6822,3 +6822,86 @@ production/kit/emu-radio builds 0 warnings; production emulator 30/30 PASS. HIL-
 and **not run**. AKN-0038 extends the same core with pages/actions/file download/live updates
 under the same auth/CSRF/limits/headers; `docs/webui.md` records architecture, routes, auth,
 emulator research and ecosystem notes.
+
+---
+
+## ADR-0086 — Web UI pages: read-only dashboard, saved-survey card, whitelisted file list/download, external JS + CSP, services hooks (AKN-0038)
+
+**Status:** Accepted (AKN-0038).
+
+**Context.** AKN-0037 shipped the pure HTTP core, the bounded server loop and the WPA2-PSK
+softAP port with login/CSRF/lockout and a minimal dashboard. AKN-0038 adds the pages the
+operator needs from a phone/PC on the lab network: a survey overview, records listing and
+download, system/storage summary and live refresh. Two hard constraints shape the design:
+the Web UI softAP owns the S3's only Wi-Fi radio while open (single-radio rule), so the
+browser cannot trigger a Wi-Fi survey scan or any TX action; and the HTTP core must stay
+pure/host-testable without pulling `akn_storage` / `akn_wifi` / `akn_diag` headers into it.
+
+**Decision.**
+
+1. **Read-only pages, no radio actions.** The Web UI never starts a scan/survey and never
+   calls an attack/TX port. The dashboard's "Last survey" card reads the newest saved
+   survey file from the card (`logs/wifi_NNNN.txt`, saved by the device `WiFi: Survey` app,
+   parsed with the existing pure `wifi_log_parse_line`) and shows SSID, BSSID, channel,
+   RSSI, security label, WPS and PMF, or the honest message `No survey data — run WiFi:
+   Survey on the device`. Helper-node status stays `—` with an explicit note (the Node Link
+   port shares the radio). No deauth/beacon/evil-twin/survey buttons exist in any page.
+2. **Whitelisted file listing/download.** `GET /files` lists only `captures/`
+   (`portal_*.txt`, `wps_result_*.txt`, `*.22000`) and `logs/` (`wifi_*.txt`, `uart_*.log`)
+   entries through a pure `web_file_name_valid()`: 1–32 chars of `[A-Za-z0-9._-]`, no
+   leading dot, no `..`, no `.tmp`, no slashes/backslashes/spaces/unicode/NUL. Query
+   decoding now rejects `%00` for every parameter. `GET /file?name=…` re-validates the
+   same way against storage's fixed FAT directories (no API path is accepted, so symlink or
+   traversal cannot leave them), serves `application/octet-stream` with
+   `Content-Disposition: attachment` + `nosniff` (never HTML), caps bodies at **256 KB**
+   without streaming (413 over, 404 missing/invalid, 503 storage unavailable) and never
+   logs file contents or names on the wire. `/files` shows directory/name/size only (the
+   storage list API has no timestamps, so none are fabricated).
+3. **Services hooks keep the core pure.** `web_http_core` takes a `web_http_services_t`
+   callback table (`status_extra`, `survey`, `list`, `read`) and owns the bounded
+   `web_survey_t`/`web_file_entry_t` state in its context. The target-only
+   `port/webui_services.c` implements the hooks over the public `akn_diag`, `akn_storage`
+   and `akn_wifi` APIs; host tests inject fakes. The separate file avoids the
+   `wifi_band_t` clash between ESP-IDF `esp_wifi_types.h` and the survey header in the same
+   translation unit as the lwIP/softAP port. `check_layers.py` allowlists the three
+   sideways L3 edges (`akn_webui` → `akn_storage`, `akn_wifi`, `akn_diag`).
+4. **Live refresh with one same-origin script.** The dashboard loads `/app.js` (external,
+   `defer`, public, no secrets) which polls `/api/status` every 4 s and updates Uptime,
+   Free heap, Clients and Last request via `textContent`. The CSP becomes
+   `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'`
+   (no inline JS, no external origins). Without JavaScript a `<noscript>` 5 s meta refresh
+   keeps the dashboard live. `/api/status` returns JSON
+   `{uptime_s, heap_free, clients, requests, rejects, last_request}` and 401 JSON without
+   a session.
+5. **Logout and response memory.** `POST /logout` requires the session cookie plus the
+   session CSRF token (rendered only in the hidden sign-out form), clears the session,
+   expires `aknweb` (`Max-Age=0`) and redirects to `/login`. Pages render into the
+   response buffer behind a 768-byte header reserve; the port's single response buffer is
+   `WEB_HTTP_FILE_MAX + 1024` bytes (PSRAM first, internal fallback) so a 256 KB download
+   needs no streaming and no second buffer. The server task stack stays 8 KB.
+6. **Diagnostics/storage summary.** The dashboard shows a System card group (CPU load,
+   heap min, tasks, FPS) only when `akn_diag_snapshot()` succeeds, and a Storage card with
+   the real `akn_storage` state and free/total KB when mounted (the internal-flash FAT
+   fallback is reported by its real state, never as a fake SD card).
+7. **Emulator.** `scripts/test_emu.py` still has no host-net bridge for esp-emu's
+   `user-net`; no emulator scenario drives the Web UI and the app's screens/menu are
+   unchanged so production TOMLs are untouched. Verification stays host core/server/UI
+   tests plus production/kit builds and HIL-40.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Browser-triggered survey scan | Single-radio rule: the softAP owns the S3 radio; a scan would drop the AP and conflict with the security scope. The saved-survey card is honest and uses existing records. |
+| Inline script in the dashboard HTML | Requires `script-src 'unsafe-inline'`; an external same-origin `/app.js` with `script-src 'self'` is narrower and testable. |
+| Streaming file downloads | More server-loop complexity (partial sends, chunk state); a 256 KB bound fits one PSRAM response buffer and is enough for capture/log records. |
+| Direct `akn_storage` includes in `web_http_core.c` / `webui_port.c` | Breaks pure-core host testability and clashes with ESP-IDF `wifi_band_t`; callbacks in a separate target-only file keep layering clean. |
+| Power-on default password or per-file ACLs/accounts | Single screen-shown passphrase and physical AP ownership are the V1 access model; no accounts/multi-password in scope. |
+| Upload/delete actions | Out of scope: read-only lab interface, no write surface in the browser. |
+
+**Consequences.** New routes `/files`, `/file`, `/api/status`, `/app.js`, `POST /logout`;
+new pure `web_file_name_valid()` and services hooks; target-only `webui_services.c`;
+CSP widened to `script-src 'self'; connect-src 'self'`; response buffer raised to
+256 KB + headers; `check_layers.py` sideways allowlist extended by three documented L3
+edges. Docs updated: `docs/webui.md`, SECURITY_SCOPE, HIL-40, VALIDATION §3.32, README,
+ROADMAP, TASKS AKN-0038. HIL-40 extended and still **not run**.

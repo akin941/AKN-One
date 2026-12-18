@@ -1909,3 +1909,81 @@ written, not run (HIL_OPEN).**
   join `AKN-ONE` WPA2-PSK, `http://192.168.4.1` → login → dashboard, wrong-password
   ×5/60 s lockout, headers, unmasked password on screen, serial-log secret absence, BACK/app
   exit close and stored-password reuse remain to be checked on the bench.
+
+---
+
+### 3.32 Web UI pages — read-only dashboard with saved survey, records list and whitelisted download, live refresh, logout (AKN-0038, ADR-0086)
+
+**Status: HOST_VERIFIED + BUILD (prod/kit) 0 warnings; UI/narrow UI unchanged and green;
+production emulator TOMLs untouched (smoke `v0-boot-and-menu` PASS; full 30/30 not re-run); HIL-40 extended, not run (HIL_OPEN).**
+
+**What changed.**
+
+* **Pure HTTP core (`components/akn_webui/web_http_core.c/h`).** New fixed routes
+  `GET /files`, `GET /file?name=…`, `GET /api/status`, `GET /app.js`, `POST /logout` with
+  per-path `Allow` on 405 and the same security headers. Response CSP is now
+  `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'`;
+  responses include `Content-Disposition` when requested. Pages render into the caller's
+  response buffer behind a 768-byte header reserve (no large stack buffers). Query/form
+  percent-decoding rejects decoded NUL bytes. `web_file_name_valid()` whitelist:
+  `captures/` (`portal_*.txt`, `wps_result_*.txt`, `*.22000`) and `logs/` (`wifi_*.txt`,
+  `uart_*.log`), 1–32 chars `[A-Za-z0-9._-]`, no leading dot, no `..`, no `.tmp`, no
+  slash/backslash/space/unicode/control; anything else is 404 on `/file` and filtered out
+  of `/files`. Download is `application/octet-stream` with `Content-Disposition:
+  attachment; filename="…"`, capped at 256 KB without streaming (413 over; 404 missing /
+  invalid / non-whitelisted; 503 no storage); file bytes never become HTML and are never
+  logged. `POST /logout` requires the session cookie + the session CSRF token rendered in
+  the nav form, clears the session and expires `aknweb` (`Max-Age=0`). `/api/status`
+  returns JSON `{uptime_s, heap_free, clients, requests, rejects, last_request}` (401 JSON
+  without a session). `web_http_services_t` (`status_extra`, `survey`, `list`, `read`)
+  lets the core stay ESP/storage/wifi-header-free; `web_survey_t` and
+  `web_file_entry_t[64]` live in the context.
+* **Target services (`components/akn_webui/port/webui_services.c/h`).** Read-only hooks
+  implemented over `akn_diag_snapshot()`, `akn_storage_state()/space()/list()/open/read/
+  close()` and the newest `logs/wifi_NNNN.txt` parsed with `wifi_log_parse_line()` into
+  SSID/BSSID/channel/RSSI/security label/WPS/PMF rows (source `logs/wifi_0041.txt`,
+  non-printable SSID bytes shown as `?`, hidden as `(hidden)`, no beacon audit as
+  `unknown`/`n/a`). Kept in its own translation unit so `webui_port.c` keeps its
+  `esp_wifi.h` include without clashing on `wifi_band_t` with `survey.h`. Bounded read
+  detects over-limit files (`WEB_STORE_TOO_LARGE`); `akn_storage` API accepts only names in
+  fixed directories, so no path/symlink can leave them.
+* **Port (`components/akn_webui/port/webui_port.c`).** Response buffer raised to
+  `WEB_HTTP_MAX_RESPONSE` (256 KB + header reserve; PSRAM first, internal fallback);
+  `fill_status()` reports associated clients and merges the diagnostics/storage summary;
+  `web_http_set_services()` installs `webui_services_get()`. Task stack stays 8 KB; no
+  new radio or socket call (radio policy unchanged: 11 webui softAP/netif calls pinned to
+  `webui_port.c`). `apps/app_webui` screens are unchanged.
+* **Dashboard / files / JS.** Dashboard: Firmware, Commit, Uptime, Free heap, Board,
+  Clients, Node `—` (+ honest helper-node note), Last request, Storage (state + free/total
+  KB when mounted); System cards (CPU load, Heap min, Tasks, FPS) only when
+  `akn_diag_snapshot()` succeeds; Last survey table or `No survey data — run WiFi: Survey
+  on the device` with the read-only/single-radio note; nav (Status, Files, Sign out
+  form); `/app.js` `defer` + `<noscript>` 5 s meta refresh. `/app.js` polls `/api/status`
+  every 4 s and updates Uptime/Free heap/Clients/Last request with `textContent` only;
+  no external origin. `/files` lists dir/name link/size, marks entries over 256 KB, and
+  shows honest `Storage unavailable` / `No saved capture or log files` messages.
+* **Layers/policy.** `scripts/check_layers.py` allowlists `akn_webui` → `akn_storage`,
+  `akn_wifi`, `akn_diag` (documented sideways L3 edges for the read-only hooks).
+  `scripts/check_radio_policy.py` passes unchanged; pure webui cores stay free of
+  ESP/lwIP/NVS headers, radio calls and socket calls. New ADR-0086; docs updated
+  (`docs/webui.md`, SECURITY_SCOPE, HIL-40, README, ROADMAP, ARCHITECTURE).
+* **Emulator.** The app's screens and menu are unchanged and the Web UI TOMLs were not
+  touched; `scripts/test_emu.py` still lacks a host-net bridge for esp-emu `user-net`, so
+  no Web UI emulator scenario exists (documented in `docs/webui.md`). Production emulator
+  baseline remains 30/30 (see verification below).
+
+**Verification (this environment).**
+
+* Host (Docker `akn-host-tools:latest`, `scripts/test_host.sh`): `100% tests passed, 0
+  tests failed out of 193`; `akn_web_http_core_tests` now 17 tests (added whitelist,
+  `/files` + `/file` download/404/413/503, survey/CSP/JS cards, `/api/status` JSON + logout)
+  and `akn_web_server_core_tests` 6 (end-to-end extended login → dashboard → `/files` →
+  `/file` → traversal 404 → logout); UI/narrow UI unchanged green.
+* `scripts/check.sh`: `31 passed, 0 failed`; script unit tests `Ran 434 tests ... OK`
+  (layer allowlist included).
+* Builds: `scripts/build.sh --docker` (production) and `--docker --kit` complete with
+  **0 warnings** (`-Werror`), including `webui_port.c` + `webui_services.c`.
+* Production emulator: no TOML/menu/registry change; the full 30/30 suite was **not re-run** in this session. Smoke scenario `test/emu/v0-boot-and-menu.toml` **PASS** (26 s, `diag: heap=201208 (>= 200000)`), confirming the rebuilt production image boots and the menu/registry baseline is intact.
+* **HIL:** HIL-40 extended with the AKN-0038 phone steps (login → dashboard survey card →
+  Files → download → wrong-path 404 → sign-out/401, live refresh, read-only check) and
+  **not run** — no physical phone/device radio in this environment.

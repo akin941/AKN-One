@@ -147,6 +147,9 @@ SIDEWAYS = {
     ("akn_power", "akn_display"),  # it owns the backlight level (AKN-1302, ADR-0038)
     ("akn_power", "akn_input"),  # the key action names (AKN-1302)
     ("akn_power", "akn_settings"),  # brightness and "Screen off" (AKN-1302)
+    ("akn_webui", "akn_storage"),  # read-only /files and /file hooks in the Web UI port (AKN-0038)
+    ("akn_webui", "akn_wifi"),     # parses the last saved survey file for the dashboard (AKN-0038)
+    ("akn_webui", "akn_diag"),     # dashboard diagnostics summary in the Web UI port (AKN-0038)
 }
 
 PURE = {"akn_err", "akn_gfx", "akn_onewire", "akn_node_proto"}
