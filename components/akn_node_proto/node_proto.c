@@ -1,0 +1,585 @@
+/*
+ * node_proto.c — pure ESP-NOW helper-node wire protocol v1 (AKN-0029, ADR-0076).
+ * No ESP-IDF header: header/frame codec, typed payloads and strict bounds.
+ */
+#include "node_proto.h"
+
+#include <string.h>
+
+static const uint8_t k_magic[4] = {NODE_PROTO_MAGIC_0, NODE_PROTO_MAGIC_1, NODE_PROTO_MAGIC_2,
+                                   NODE_PROTO_MAGIC_3};
+
+static void put_u16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)(v & 0xFFu);
+}
+
+static void put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)((v >> 16) & 0xFFu);
+    p[2] = (uint8_t)((v >> 8) & 0xFFu);
+    p[3] = (uint8_t)(v & 0xFFu);
+}
+
+static uint16_t get_u16(const uint8_t *p)
+{
+    return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
+}
+
+static uint32_t get_u32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static bool mac_is_zero(const uint8_t m[6])
+{
+    for (size_t i = 0; i < 6u; i++) {
+        if (m[i] != 0x00u) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool mac_is_broadcast(const uint8_t m[6])
+{
+    for (size_t i = 0; i < 6u; i++) {
+        if (m[i] != 0xFFu) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Non-zero unicast: not all-zero, not multicast (least significant bit of octet 0 clear). */
+static bool mac_is_unicast(const uint8_t m[6])
+{
+    return !mac_is_zero(m) && (m[0] & 0x01u) == 0u;
+}
+
+static bool deauth_req_valid(const node_deauth_req_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (!mac_is_unicast(m->bssid) || mac_is_broadcast(m->bssid)) {
+        return false;
+    }
+    if (!m->broadcast) {
+        if (!mac_is_unicast(m->client)) {
+            return false;
+        }
+        if (memcmp(m->client, m->bssid, 6u) == 0) {
+            return false;
+        }
+    }
+    if (m->channel < 1u || m->channel > 14u) {
+        return false;
+    }
+    if (m->reason == 0u) {
+        return false;
+    }
+    if (m->duration_ms < NODE_PROTO_DEAUTH_MIN_DURATION_MS ||
+        m->duration_ms > NODE_PROTO_DEAUTH_MAX_DURATION_MS) {
+        return false;
+    }
+    if (m->interval_ms < NODE_PROTO_DEAUTH_MIN_INTERVAL_MS ||
+        m->interval_ms > NODE_PROTO_DEAUTH_MAX_INTERVAL_MS) {
+        return false;
+    }
+    return true;
+}
+
+static bool beacon_start_valid(const node_beacon_start_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (m->channel < 1u || m->channel > 14u) {
+        return false;
+    }
+    if (m->interval_ms < NODE_PROTO_BEACON_MIN_INTERVAL_MS ||
+        m->interval_ms > NODE_PROTO_BEACON_MAX_INTERVAL_MS) {
+        return false;
+    }
+    if (m->ssid_count < 1u || m->ssid_count > NODE_PROTO_BEACON_MAX_SSIDS) {
+        return false;
+    }
+    for (size_t i = 0; i < (size_t)m->ssid_count; i++) {
+        if (m->ssid_len[i] > NODE_PROTO_SSID_MAX) {
+            return false;
+        }
+    }
+    return true;
+}
+
+uint16_t node_crc16_ccitt(const uint8_t *data, size_t len)
+{
+    uint16_t crc = 0xFFFFu;
+    if (data == NULL) {
+        return crc;
+    }
+    for (size_t i = 0; i < len; i++) {
+        crc = (uint16_t)(crc ^ ((uint16_t)data[i] << 8));
+        for (int bit = 0; bit < 8; bit++) {
+            if ((crc & 0x8000u) != 0u) {
+                crc = (uint16_t)((uint16_t)(crc << 1) ^ 0x1021u);
+            } else {
+                crc = (uint16_t)(crc << 1);
+            }
+        }
+    }
+    return crc;
+}
+
+bool node_msg_type_valid(uint8_t type)
+{
+    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_ERROR;
+}
+
+size_t node_frame_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, uint16_t node_id,
+                         uint16_t seq, const uint8_t *payload, size_t payload_len)
+{
+    if (out == NULL || !node_msg_type_valid(type)) {
+        return 0u;
+    }
+    if (payload_len > NODE_PROTO_MAX_PAYLOAD) {
+        return 0u;
+    }
+    if (payload_len > 0u && payload == NULL) {
+        return 0u;
+    }
+    size_t total = NODE_PROTO_HDR_LEN + payload_len + NODE_PROTO_CRC_LEN;
+    if (cap < total) {
+        return 0u;
+    }
+    memcpy(out, k_magic, sizeof(k_magic));
+    out[4] = (uint8_t)NODE_PROTO_VERSION;
+    out[5] = type;
+    out[6] = flags;
+    put_u16(&out[7], node_id);
+    put_u16(&out[9], seq);
+    put_u16(&out[11], (uint16_t)payload_len);
+    if (payload_len > 0u) {
+        memcpy(&out[NODE_PROTO_HDR_LEN], payload, payload_len);
+    }
+    uint16_t crc = node_crc16_ccitt(out, NODE_PROTO_HDR_LEN + payload_len);
+    put_u16(&out[NODE_PROTO_HDR_LEN + payload_len], crc);
+    return total;
+}
+
+akn_err_t node_frame_decode(const uint8_t *in, size_t in_len, node_frame_t *out)
+{
+    if (in == NULL || out == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (in_len < NODE_PROTO_HDR_LEN + NODE_PROTO_CRC_LEN || in_len > NODE_PROTO_MAX_FRAME) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (memcmp(in, k_magic, sizeof(k_magic)) != 0) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (in[4] != (uint8_t)NODE_PROTO_VERSION) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!node_msg_type_valid(in[5])) {
+        return AKN_ERR_NOT_SUPPORTED;
+    }
+    uint16_t payload_len = get_u16(&in[11]);
+    if ((size_t)payload_len != in_len - NODE_PROTO_HDR_LEN - NODE_PROTO_CRC_LEN) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    uint16_t stored = get_u16(&in[in_len - NODE_PROTO_CRC_LEN]);
+    uint16_t actual = node_crc16_ccitt(in, in_len - NODE_PROTO_CRC_LEN);
+    if (stored != actual) {
+        return AKN_ERR_IO;
+    }
+    out->version = in[4];
+    out->type = in[5];
+    out->flags = in[6];
+    out->node_id = get_u16(&in[7]);
+    out->seq = get_u16(&in[9]);
+    out->payload_len = payload_len;
+    memset(out->payload, 0, sizeof(out->payload));
+    if (payload_len > 0u) {
+        memcpy(out->payload, &in[NODE_PROTO_HDR_LEN], (size_t)payload_len);
+    }
+    return AKN_OK;
+}
+
+static size_t encode_empty(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, uint16_t node_id,
+                           uint16_t seq)
+{
+    return node_frame_encode(out, cap, type, flags, node_id, seq, NULL, 0u);
+}
+
+size_t node_encode_ping(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_PING, flags, node_id, seq);
+}
+
+size_t node_encode_status_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_STATUS_REQ, flags, node_id, seq);
+}
+
+size_t node_encode_scan_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_SCAN_REQ, flags, node_id, seq);
+}
+
+size_t node_encode_beacon_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_BEACON_STOP, flags, node_id, seq);
+}
+
+size_t node_encode_pong(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                        const node_pong_t *msg)
+{
+    if (msg == NULL) {
+        return 0u;
+    }
+    uint8_t p[4];
+    put_u32(p, msg->uptime_ms);
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_PONG, flags, node_id, seq, p, sizeof(p));
+}
+
+akn_err_t node_decode_pong(const node_frame_t *f, node_pong_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_PONG || f->payload_len != 4u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->uptime_ms = get_u32(f->payload);
+    return AKN_OK;
+}
+
+size_t node_encode_status(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                          const node_status_t *msg)
+{
+    if (msg == NULL || msg->channel > 14u) {
+        return 0u;
+    }
+    uint8_t p[14];
+    put_u32(&p[0], msg->uptime_ms);
+    p[4] = msg->channel;
+    p[5] = msg->last_error;
+    put_u32(&p[6], msg->tx_ok);
+    put_u32(&p[10], msg->tx_err);
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_STATUS, flags, node_id, seq, p, sizeof(p));
+}
+
+akn_err_t node_decode_status(const node_frame_t *f, node_status_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_STATUS || f->payload_len != 14u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->uptime_ms = get_u32(&f->payload[0]);
+    out->channel = f->payload[4];
+    out->last_error = f->payload[5];
+    out->tx_ok = get_u32(&f->payload[6]);
+    out->tx_err = get_u32(&f->payload[10]);
+    if (out->channel > 14u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_scan_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_scan_result_t *msg)
+{
+    if (msg == NULL || msg->chunk_total < 1u || msg->chunk_idx >= msg->chunk_total ||
+        msg->count > NODE_PROTO_SCAN_CHUNK_APS) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->chunk_idx;
+    p[1] = msg->chunk_total;
+    p[2] = msg->count;
+    size_t p_len = 3u;
+    for (size_t i = 0; i < (size_t)msg->count; i++) {
+        const node_scan_ap_t *ap = &msg->aps[i];
+        if (ap->ssid_len > NODE_PROTO_SSID_MAX || ap->channel < 1u || ap->channel > 14u ||
+            (ap->flags & (uint8_t)~NODE_SCAN_FLAG_MASK) != 0u) {
+            return 0u;
+        }
+        size_t rec = 10u + (size_t)ap->ssid_len;
+        if (p_len + rec > NODE_PROTO_MAX_PAYLOAD) {
+            return 0u;
+        }
+        memcpy(&p[p_len], ap->bssid, 6u);
+        p[p_len + 6u] = ap->channel;
+        p[p_len + 7u] = (uint8_t)ap->rssi;
+        p[p_len + 8u] = ap->flags;
+        p[p_len + 9u] = ap->ssid_len;
+        if (ap->ssid_len > 0u) {
+            memcpy(&p[p_len + 10u], ap->ssid, (size_t)ap->ssid_len);
+        }
+        p_len += rec;
+    }
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_SCAN_RESULT, flags, node_id, seq, p,
+                             p_len);
+}
+
+akn_err_t node_decode_scan_result(const node_frame_t *f, node_scan_result_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_SCAN_RESULT ||
+        f->payload_len < 3u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    uint8_t idx = f->payload[0];
+    uint8_t total = f->payload[1];
+    uint8_t count = f->payload[2];
+    if (total < 1u || idx >= total || count > NODE_PROTO_SCAN_CHUNK_APS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->chunk_idx = idx;
+    out->chunk_total = total;
+    out->count = count;
+    size_t pos = 3u;
+    for (size_t i = 0; i < (size_t)count; i++) {
+        if (pos + 10u > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        node_scan_ap_t *ap = &out->aps[i];
+        memcpy(ap->bssid, &f->payload[pos], 6u);
+        ap->channel = f->payload[pos + 6u];
+        ap->rssi = (int8_t)f->payload[pos + 7u];
+        ap->flags = f->payload[pos + 8u];
+        ap->ssid_len = f->payload[pos + 9u];
+        if (ap->channel < 1u || ap->channel > 14u ||
+            (ap->flags & (uint8_t)~NODE_SCAN_FLAG_MASK) != 0u ||
+            ap->ssid_len > NODE_PROTO_SSID_MAX) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        pos += 10u;
+        if (pos + (size_t)ap->ssid_len > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        if (ap->ssid_len > 0u) {
+            memcpy(ap->ssid, &f->payload[pos], (size_t)ap->ssid_len);
+        }
+        pos += (size_t)ap->ssid_len;
+    }
+    if (pos != (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_deauth_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                              uint16_t seq, const node_deauth_req_t *msg)
+{
+    if (!deauth_req_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[19];
+    memcpy(&p[0], msg->bssid, 6u);
+    memcpy(&p[6], msg->client, 6u);
+    p[12] = msg->broadcast ? 0x01u : 0x00u;
+    p[13] = msg->channel;
+    p[14] = msg->reason;
+    put_u16(&p[15], msg->duration_ms);
+    put_u16(&p[17], msg->interval_ms);
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_DEAUTH_REQ, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_deauth_req(const node_frame_t *f, node_deauth_req_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_DEAUTH_REQ ||
+        f->payload_len != 19u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    memcpy(out->bssid, &f->payload[0], 6u);
+    memcpy(out->client, &f->payload[6], 6u);
+    uint8_t flags = f->payload[12];
+    if ((flags & (uint8_t)~0x01u) != 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->broadcast = (flags & 0x01u) != 0u;
+    out->channel = f->payload[13];
+    out->reason = f->payload[14];
+    out->duration_ms = get_u16(&f->payload[15]);
+    out->interval_ms = get_u16(&f->payload[17]);
+    if (!deauth_req_valid(out)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_deauth_done(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                               uint16_t seq, const node_deauth_done_t *msg)
+{
+    if (msg == NULL || msg->reason > (uint8_t)NODE_DEAUTH_DONE_ABORTED) {
+        return 0u;
+    }
+    uint8_t p[13];
+    put_u32(&p[0], msg->sent);
+    put_u32(&p[4], msg->tx_ok);
+    put_u32(&p[8], msg->tx_err);
+    p[12] = msg->reason;
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_DEAUTH_DONE, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_deauth_done(const node_frame_t *f, node_deauth_done_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_DEAUTH_DONE ||
+        f->payload_len != 13u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->sent = get_u32(&f->payload[0]);
+    out->tx_ok = get_u32(&f->payload[4]);
+    out->tx_err = get_u32(&f->payload[8]);
+    out->reason = f->payload[12];
+    if (out->reason > (uint8_t)NODE_DEAUTH_DONE_ABORTED) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_beacon_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq, const node_beacon_start_t *msg)
+{
+    if (!beacon_start_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->channel;
+    put_u16(&p[1], msg->interval_ms);
+    p[3] = msg->ssid_count;
+    size_t pos = 4u;
+    for (size_t i = 0; i < (size_t)msg->ssid_count; i++) {
+        uint8_t len = msg->ssid_len[i];
+        if (pos + 1u + (size_t)len > NODE_PROTO_MAX_PAYLOAD) {
+            return 0u;
+        }
+        p[pos] = len;
+        pos++;
+        if (len > 0u) {
+            memcpy(&p[pos], msg->ssids[i], (size_t)len);
+            pos += (size_t)len;
+        }
+    }
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_BEACON_START, flags, node_id, seq, p, pos);
+}
+
+akn_err_t node_decode_beacon_start(const node_frame_t *f, node_beacon_start_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_BEACON_START ||
+        f->payload_len < 4u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->channel = f->payload[0];
+    out->interval_ms = get_u16(&f->payload[1]);
+    out->ssid_count = f->payload[3];
+    if (out->channel < 1u || out->channel > 14u ||
+        out->interval_ms < NODE_PROTO_BEACON_MIN_INTERVAL_MS ||
+        out->interval_ms > NODE_PROTO_BEACON_MAX_INTERVAL_MS || out->ssid_count < 1u ||
+        out->ssid_count > NODE_PROTO_BEACON_MAX_SSIDS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    size_t pos = 4u;
+    for (size_t i = 0; i < (size_t)out->ssid_count; i++) {
+        if (pos + 1u > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        uint8_t len = f->payload[pos];
+        pos++;
+        if (len > NODE_PROTO_SSID_MAX || pos + (size_t)len > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        out->ssid_len[i] = len;
+        if (len > 0u) {
+            memcpy(out->ssids[i], &f->payload[pos], (size_t)len);
+            pos += (size_t)len;
+        }
+    }
+    if (pos != (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_ack(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                       const node_ack_t *msg)
+{
+    if (msg == NULL || !node_msg_type_valid(msg->acked_type) ||
+        msg->status > (uint8_t)NODE_ERR_NOT_RUNNING) {
+        return 0u;
+    }
+    uint8_t p[2] = {msg->acked_type, msg->status};
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_ACK, flags, node_id, seq, p, sizeof(p));
+}
+
+akn_err_t node_decode_ack(const node_frame_t *f, node_ack_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_ACK || f->payload_len != 2u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->acked_type = f->payload[0];
+    out->status = f->payload[1];
+    if (!node_msg_type_valid(out->acked_type) || out->status > (uint8_t)NODE_ERR_NOT_RUNNING) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_error(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
+                         const node_error_t *msg)
+{
+    if (msg == NULL) {
+        return 0u;
+    }
+    uint8_t p[2];
+    put_u16(p, msg->code);
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_ERROR, flags, node_id, seq, p, sizeof(p));
+}
+
+akn_err_t node_decode_error(const node_frame_t *f, node_error_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_ERROR || f->payload_len != 2u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->code = get_u16(f->payload);
+    return AKN_OK;
+}
+
+const char *node_msg_type_str(uint8_t type)
+{
+    switch (type) {
+        case NODE_MSG_PING:
+            return "ping";
+        case NODE_MSG_PONG:
+            return "pong";
+        case NODE_MSG_STATUS_REQ:
+            return "status_req";
+        case NODE_MSG_STATUS:
+            return "status";
+        case NODE_MSG_SCAN_REQ:
+            return "scan_req";
+        case NODE_MSG_SCAN_RESULT:
+            return "scan_result";
+        case NODE_MSG_DEAUTH_REQ:
+            return "deauth_req";
+        case NODE_MSG_DEAUTH_DONE:
+            return "deauth_done";
+        case NODE_MSG_BEACON_START:
+            return "beacon_start";
+        case NODE_MSG_BEACON_STOP:
+            return "beacon_stop";
+        case NODE_MSG_ACK:
+            return "ack";
+        case NODE_MSG_ERROR:
+            return "error";
+        default:
+            return "unknown";
+    }
+}

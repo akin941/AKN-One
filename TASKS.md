@@ -481,6 +481,42 @@ docs, `DECISIONS.md`, `TASKS.md`.
 
 ---
 
+## V2
+
+V2 starts without purchases: only the owned spare parts are used (ESP32-C3 Super Mini ×2,
+HW-131 USB power, CP2102 USB-UART, spare RC522/IR if later put on a C3). See
+`docs/V2_PLAN.md`, `docs/node-protocol.md`, ADR-0076. Purchase-required items (PN532/PN7160,
+CC1101, microSD card, battery, SDR) are out of V2 existing-hardware scope.
+
+### AKN-0029 — V2 plan + ESP-NOW helper-node protocol v1 + ESP32-C3 node firmware & build
+
+**Status.** HOST_VERIFIED + node build verified (HIL not run) — V2 plan written (`docs/V2_PLAN.md`, ROADMAP §V2) from existing inventory only: the two ESP32-C3 Super Mini boards become ESP-NOW helper nodes (second radio: scan/deauth/beacon while the S3 keeps its own role; C3 BLE second radio and optional RC522/IR are later phases), HW-131 is power only and CP2102 is 3.3 V TTL flashing/logging; purchases are listed separately and excluded. Pure protocol `components/akn_node_proto/{node_proto.c, include/node_proto.h}` (no ESP-IDF headers, layer L1 pure in `check_layers.py`): ESP-NOW frame ≤ 250 octets with magic `AKN2`, version 1, type, flags, node_id, seq, length, payload ≤ 235 and CRC16-CCITT last; 12 messages PING/PONG, STATUS_REQ/STATUS (uptime, channel, last_error, tx_ok, tx_err — no temp/RSSI), SCAN_REQ/SCAN_RESULT (chunks ≤ 6 APs AND payload ≤ 235, max 32 APs; record bssid/channel/rssi/ssid_len/ssid/flags), DEAUTH_REQ (unicast bssid, client or broadcast flag, channel 1..14, non-zero reason, duration 100–3000 ms, interval 20–500 ms)/DEAUTH_DONE (sent/tx_ok/tx_err/reason), BEACON_START (channel, interval 20–1000 ms, 1..4 SSIDs ≤ 32 B)/BEACON_STOP/ACK, ERROR; strict bounds, unknown type `AKN_ERR_NOT_SUPPORTED`, bad length/magic/version `AKN_ERR_INVALID_ARG`, CRC mismatch `AKN_ERR_IO`. Host test `test/host/test_node_proto.c` (8 tests): CRC vector `"123456789"=0x29B1`, frame bytes, all round-trips, chunk limits (6 short SSIDs fit, 6×32-byte refused, 5×32-byte fit), deauth/beacon bounds, corruption matrix, max-payload 250-octet frame. Separate ESP-IDF project `node/` (target `esp32c3`, NimBLE off, single app large partition): `node/CMakeLists.txt` (EXTRA_COMPONENT_DIRS with pure repo sources; `FATAL_ERROR` unless `IDF_TARGET=esp32c3`), `node/components/akn_node/{node_main.c, node_radio.c, node_espnow.c, node_cmd.c, include/*.h}`: `node_radio.c` is the only `esp_wifi_*` caller (unassociated `WIFI_MODE_STA` + `esp_wifi_start`, channel change, `esp_wifi_80211_tx` deauth/beacon via pure `dot11_mgmt`, active scan ≤ 32 AP/3 s, TX ok/err counters; never connects; no TX at boot); `node_espnow.c` is the only `esp_now_*` caller (broadcast peer on current channel, recv callback → 8-entry queue, send ≤ 250 B); `node_cmd.c` handles all commands (PING→PONG, STATUS_REQ→STATUS, SCAN_REQ→greedy chunks, DEAUTH_REQ→bounded timer→DEAUTH_DONE, BEACON_START/STOP→ACK with 60 s auto-stop, errors→ERROR, busy→`NODE_ERR_BUSY`, channel save/restore around operations; corrupt frames dropped silently). `scripts/build_node.sh` (docker `espressif/idf:<.idf-version>` in `/p/node`, `idf.py -DIDF_TARGET=esp32c3 build`; optional `--local`/`--clean`) produces `node/build/akn-node.bin` + `flash_args`. `scripts/check_node_policy.py` + `scripts/test_check_node_policy.py` (14 tests) + `scripts/check.sh` check 31: `esp_wifi_*` only in `node_radio.c` (`WIFI_MODE_STA` only, no `esp_wifi_connect`), `esp_now_*` only in `node_espnow.c`, no IP stack, `akn_node_proto` pure, esp32c3 guard. Security note: ESP-NOW is plain/no session — lab network, owned devices only (documented in `docs/node-protocol.md`, V2_PLAN, header). Docs: `docs/V2_PLAN.md`, `docs/node-protocol.md`, ROADMAP §V2, README V2 section + node usage, ARCHITECTURE node target note + layer table, HARDWARE C3 Super Mini wiring/CP2102/HW-131 notes, HIL-39 (written, not run), VALIDATION §3.22, V1_PLAN link to V2_PLAN, ADR-0076. No `esp_now`/Node Link in the AKN main firmware (that is AKN-0030). Verified: host 180/180, node firmware build (esp32c3) green (`node/build/akn-node.bin`), firmware + kit builds, `scripts/check.sh` 31/31. NOT run: HIL-39 (needs a main-side command path / AKN-0030), emulator (node is outside the S3 emulator images). ADR-0076.
+**Goal.** Start V2 with existing inventory only: write the V2 plan, the pure ESP-NOW helper-node protocol v1 with host tests, a separate ESP32-C3 node firmware that performs bounded scan/deauth/beacon commands, and its build/policy tooling.
+**Files.** `docs/V2_PLAN.md`, `docs/node-protocol.md`, `components/akn_node_proto/`, `node/`, `node/sdkconfig.defaults`, `scripts/build_node.sh`, `scripts/check_node_policy.py`, `scripts/test_check_node_policy.py`, `test/host/test_node_proto.c`, `test/host/CMakeLists.txt`, `scripts/check.sh`, `scripts/check_layers.py`, docs updates, ADR-0076.
+**Deps.** AKN-0022 (shares pure `dot11_mgmt` builders), ADR-0069 (unassociated-STA TX precondition).
+**AC.**
+1. Protocol frame ≤ 250 B with magic/version/type/flags/node_id/seq/length/CRC16; all 12 messages encode/decode with strict bounds; unknown type/CRC/truncation rejected; host tests cover round-trip, corruption and boundaries.
+2. Node firmware (separate `node/` project, ESP32-C3) builds to `node/build/akn-node.bin` via `scripts/build_node.sh`; radio is unassociated STA, never connects, no TX at boot; PING/STATUS/SCAN/DEAUTH/BEACON commands are bounded and restore the control channel.
+3. Node radio policy script + unit tests + check.sh (31 checks); `akn_node_proto` classified pure; main firmware untouched (no `esp_now`).
+4. V2 plan states what existing hardware makes possible and what needs purchases, with honest limits (shared channel/PHY, plain ESP-NOW, PMF, regulation); HIL-39 written.
+**Tests.** HOST · BUILD (node esp32c3) · HIL (written, not run).
+**Out of scope.** AKN main-side Node Link port and Node app (AKN-0030); C3 BLE second radio; RC522/IR on C3; purchased modules (PN532/PN7160, CC1101, microSD, battery, SDR); encrypted/authenticated ESP-NOW session.
+
+### AKN-0030 — AKN main-side Node Link port + "Node" app (ESP-NOW discovery/ping/commands/status)
+
+**Status.** PLANNED (OPEN) — the main firmware has **no** `esp_now` caller yet; AKN-0029 deliberately left the AKN side untouched.
+**Goal.** Add the main-side ESP-NOW port and the **Node** app so the S3 can discover, ping and command an ESP32-C3 helper node using `components/akn_node_proto`: discovery/ping, status, channel, scan results assembled across chunks, bounded deauth request/done, beacon start/stop, honest error/limit reporting; radio-policy allowlist for `esp_now_*` in the new port only; host/UI/emulator tests.
+**Files.** New Node Link port component (the only `esp_now_*` caller; `esp_wifi_*` sharing rules with existing ports), `scripts/check_radio_policy.py` allowlist update, `apps/app_node`, main wiring, host/UI/emu tests, HIL-39 run.
+**Deps.** AKN-0029, AKN-0016/ADR-0065 (STA port coexistence), ADR-0076.
+**AC.**
+1. Node Link port uses ESP-NOW only for the node protocol (broadcast/unicast as planned), shares the Wi-Fi radio with the existing STA/attack ports safely (channel policy documented), and is the only `esp_now_*` caller (radio policy updated with ADR).
+2. Node app: discovery/ping, status (uptime/channel/tx counters/last error), channel select, scan request + chunk assembly, deauth request with explicit confirm/duration show and DEAUTH_DONE result, beacon start/stop with auto-stop notice; logs contain no SSID/MAC beyond what the UI shows.
+3. Host tests for the main-side protocol client/state machines + UI tests (240×240 + narrow) + emulator scenario where a seam exists; HIL-39 executed or explicitly recorded.
+**Tests.** HOST · UI · EMU · HIL.
+**Out of scope.** Session/key security for ESP-NOW; C3 BLE radio; purchased modules.
+
+---
+
 ## Notes
 
 - Task IDs use the `AKN-XXXX` prefix; legacy/dormant history is in `docs/archive/`.

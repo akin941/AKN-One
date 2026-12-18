@@ -45,12 +45,18 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
 > host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
 > port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
+> **V2 started (AKN-0029, ADR-0076) without purchases:** the owned ESP32-C3 Super Mini boards
+> are ESP-NOW helper nodes (second 2.4 GHz radio); the pure node protocol, the separate ESP32-C3
+> node firmware (`node/`, builds to `node/build/akn-node.bin`), its build script and policy
+> check are delivered and build-verified. The AKN main-side Node Link and **Node** app are
+> PLANNED AKN-0030 — the main firmware has no `esp_now` caller yet. See
+> [docs/V2_PLAN.md](docs/V2_PLAN.md) and [docs/node-protocol.md](docs/node-protocol.md).
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (179/179, repository checks
-> 30/30); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (180/180, repository checks
+> 31/31); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
 > [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) on the kit (see
@@ -66,7 +72,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 | 4-way + OK + BACK buttons | 6 | UP/DOWN/LEFT/RIGHT/OK/BACK, wired now |
 | Passive buzzer, heartbeat LED | 1 each | Wired now |
 | External-antenna ESP32-U | 1 | Auxiliary node; V2 ESP-NOW helper candidate |
-| ESP32-C3 Super Mini | 2 | Auxiliary nodes; V2 ESP-NOW helper candidates |
+| ESP32-C3 Super Mini | 2 | V2 ESP-NOW helper nodes: `node/` firmware (AKN-0029, ADR-0076) builds for C3; one node used at a time, the other spare |
 | MFRC522 / RC522 RFID reader | 1 | SPI2, wired next step; MFAuthent/block R/W driver ready (no emulation) |
 | RFID test cards / keyfobs | – | Card type to be verified |
 | HW-203 SPI SD-card module | 1 | SPI2 CS 8; **no microSD card yet** |
@@ -97,6 +103,13 @@ scripts/build.sh --docker          # pinned ESP-IDF v6.1 (recommended)
 scripts/build.sh --docker --kit    # breadboard kit image -> build/kit/
 idf.py --target esp32s3 build      # local ESP-IDF build
 scripts/fmt.sh --check && scripts/test_host.sh && scripts/test_emu.sh
+scripts/build_node.sh --docker     # separate ESP32-C3 helper-node firmware -> node/build/akn-node.bin
+```
+
+Node firmware flash (from `node/build`; replace the port with your board's):
+
+```bash
+esptool.py --chip esp32c3 -p /dev/ttyUSB0 -b 460800 write_flash @flash_args
 ```
 Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
@@ -205,6 +218,34 @@ RC522, IR, Net Toolkit, storage/USB
 export, system/crypto/settings/factory reset, CP2102 lab). HIL has **not** been run; SD card is
 recorded `BLOCKED` (no card) and there is **no battery** in V1.
 
+## V2 — second radio with existing hardware (in progress)
+
+V2 uses **only owned parts** ([docs/V2_PLAN.md](docs/V2_PLAN.md)): two **ESP32-C3 Super Mini**
+boards become ESP-NOW helper nodes — a second 2.4 GHz Wi-Fi radio that scans, sends bounded
+deauth or beacon floods on request while the ESP32-S3 keeps its own role. HW-131 is power only
+and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §4.1).
+
+- **AKN-0029 (done, HIL not run):** pure protocol `components/akn_node_proto`
+  ([docs/node-protocol.md](docs/node-protocol.md)), separate ESP32-C3 firmware `node/`
+  (unassociated `WIFI_MODE_STA`, never connects, no TX at boot; PING/PONG, STATUS,
+  SCAN_REQ, bounded DEAUTH_REQ, BEACON_START/STOP), `scripts/build_node.sh`,
+  `scripts/check_node_policy.py` (+ unit tests, check.sh 31 checks), ADR-0076, HIL-39 written.
+- **AKN-0030 (PLANNED):** AKN main-side Node Link port (`esp_now_*` allowlist) + **Node** app.
+  The main firmware has no `esp_now` caller yet.
+
+Build/flash the node: `scripts/build_node.sh --docker` → `node/build/akn-node.bin` and
+`node/build/flash_args`; flash with `esptool.py --chip esp32c3 -p <port> -b 460800 write_flash
+@node/build/flash_args`. The node boots on control channel 1 with node id 1 and does nothing
+until it receives a valid command.
+
+**Honest limits:** ESP-NOW shares the node's 2.4 GHz Wi-Fi radio/channel (the node saves its
+control channel, switches to the operation channel and restores it afterwards, so the S3 cannot
+talk to it on another channel mid-operation); ESP-NOW here is **plain/unencrypted with no
+session** — lab network and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı
+cihazla çalıştırma"*); PMF (802.11w) blocks deauth and is not bypassed; deauth ≤ 3 s, beacon
+auto-stop ≤ 60 s; scan ≤ 32 APs, ≤ 6 per chunk; there are only two C3 boards, no SD card, no
+battery; purchases (PN532/PN7160, CC1101, microSD, battery, SDR) are out of V2 scope.
+
 ## Documents
 
 | Document | Purpose |
@@ -213,6 +254,8 @@ recorded `BLOCKED` (no card) and there is **no battery** in V1.
 | [PROJECT.md](PROJECT.md) / [HARDWARE.md](HARDWARE.md) | Product definition, V1–V4 model, scope, users, constraints; inventory, kit pin map, later parts, absent hardware |
 | [TASKS.md](TASKS.md) | AKN-0001… backlog, dependencies, acceptance criteria |
 | [docs/V1_PLAN.md](docs/V1_PLAN.md) | V1 architecture, 12 feature plans, user flows, limits, tests, risks |
+| [docs/V2_PLAN.md](docs/V2_PLAN.md) | V2 plan with existing hardware only: what the C3 ESP-NOW helper nodes make possible, purchase-required list, phases, risks, honest limits |
+| [docs/node-protocol.md](docs/node-protocol.md) | ESP-NOW helper-node wire protocol v1: frame, messages, limits, channel model, security note (AKN-0029, ADR-0076) |
 | [docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md) | Operator flows (menu paths), limits and unsupported capabilities for all 12 V1 features |
 | [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) | Current physical HIL checklist for the real breadboard kit (not yet run; status boxes blank) |
 | [ROADMAP.md](ROADMAP.md) | V1 → V1.1 → V2 → V3 → V4 roadmap and HIL gates |

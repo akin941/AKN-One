@@ -88,6 +88,9 @@ LAYERS = {
     # poison/restore/forward controller) + the L3 unassociated-STA TX/RX port
     # (AKN-0022, ADR-0071).
     "akn_net_attack": 3,
+    # L1 all-pure ESP-NOW helper-node protocol v1 (AKN-0029, ADR-0076): frame
+    # codec, message encoders/decoders, CRC16; used by the separate node/ firmware.
+    "akn_node_proto": 1,
     # The LF lab module (AKN-1101…1104, ADR-0034/0035): L2 pure decoders and owner decision +
     # the L3 binding akn_lf.c, the module's one owner.
     "akn_lf": 3,
@@ -139,7 +142,7 @@ SIDEWAYS = {
     ("akn_power", "akn_settings"),  # brightness and "Screen off" (AKN-1302)
 }
 
-PURE = {"akn_err", "akn_gfx", "akn_onewire"}
+PURE = {"akn_err", "akn_gfx", "akn_onewire", "akn_node_proto"}
 
 KEYWORDS = {"SRCS", "SRC_DIRS", "EXCLUDE_SRCS", "INCLUDE_DIRS", "PRIV_INCLUDE_DIRS",
             "REQUIRES", "PRIV_REQUIRES", "LDFRAGMENTS", "REQUIRED_IDF_TARGETS",

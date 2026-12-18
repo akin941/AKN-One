@@ -217,6 +217,20 @@ IR receivers.
 
 ---
 
+## 10.1 V2 ESP32-C3 ESP-NOW helper node (AKN-0029, ADR-0076)
+
+Lab channel only, with the owner's own AP and phone. ESP-NOW is plain/unencrypted; do not run
+near third-party devices/networks. Wiring/power notes: HARDWARE.md §4.1. Node id default 1,
+control channel 1. Until AKN-0030 (main-side Node Link + Node app) lands, issue commands from
+a bench ESP-NOW sender that speaks `docs/node-protocol.md` (e.g. a second C3/S3 test sketch);
+after AKN-0030, use the Node app.
+
+| ID | Check and steps | Expected result | Result | Notes |
+| --- | --- | --- | --- | --- |
+| HIL-39 | Flash one ESP32-C3 Super Mini with `node/build/akn-node.bin` (+ `flash_args`) via USB-C or CP2102 3.3 V TTL; power it from USB/HW-131 (3.3 V logic, common GND, never 5 V on 3.3 V pins). Open the serial log; confirm boot on control channel 1 and **no radio TX at boot**. From the main side (bench tool now / Node app after AKN-0030) send: **PING** (expect PONG with uptime); **STATUS_REQ** (expect channel, tx counters, last_error); **SCAN_REQ** and check SCAN_RESULT chunks (max 6 AP/chunk, total ≤ 32) against a phone Wi-Fi scan; **DEAUTH_REQ** to the owner's test AP/phone (e.g. 500 ms, 100 ms interval) and watch the phone; **BEACON_START** on channel 6 with 1–4 test SSIDs and watch the phone scan list, then **BEACON_STOP** (and optionally let the 60 s auto-stop run). | Node boots cleanly, logs ready, transmits nothing before the first valid command; PING→PONG and STATUS match the protocol; SCAN lists the expected owned APs in valid chunks; DEAUTH_DONE reports sent/tx_ok/tx_err and the owned phone disconnects (PMF-capable clients may ignore deauth — record PMF result honestly); beacon SSIDs appear/cycle on the phone at the requested interval and stop on BEACON_STOP or 60 s auto-stop; control channel is restored afterwards (next STATUS shows channel 1); invalid requests get ERROR, busy gets `NODE_ERR_BUSY`; no crash/watchdog reset. | [ ] Pass [ ] Fail [ ] Blocked | Board/flash method; PMF result; phone observations |
+
+---
+
 ## 11. Close-out and sign-off
 
 | Item | Status / note |

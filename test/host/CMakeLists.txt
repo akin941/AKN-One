@@ -1944,3 +1944,13 @@ add_test(NAME akn_akncard_fixtures COMMAND ${CMAKE_COMMAND}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/card_fixtures
     -DPY=${Python3_EXECUTABLE}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_card_fixtures.cmake)
+
+# AKN-0029 (ADR-0076): pure ESP-NOW helper-node protocol v1 (node_proto.h).
+add_executable(run_node_proto_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_node_proto.c
+    ${AKN_COMPONENTS}/akn_node_proto/node_proto.c)
+target_include_directories(run_node_proto_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_node_proto/include ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_node_proto_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_node_proto_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_node_proto_tests PRIVATE unity)
+add_test(NAME akn_node_proto_tests COMMAND run_node_proto_tests)

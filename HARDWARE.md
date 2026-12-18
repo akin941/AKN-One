@@ -159,6 +159,27 @@ and are never offered.
 `ota_0` 4 MB, `ota_1` 4 MB, `fwstage` 4 MB, `storage` 2 MB (≈14.1 MB used, ≈1.9 MB spare;
 `partitions.csv`, validated at build time by `gen_esp32part.py`).
 
+### 4.1 V2 ESP32-C3 Super Mini helper node (wiring and power notes)
+
+The node firmware (`node/`, AKN-0029, ADR-0076) configures **no GPIO** — it only uses the
+on-board 2.4 GHz radio. The notes below are for powering, flashing and logging the C3 board on
+the bench (HIL-39). Exact pad silkscreen differs between Super Mini clones: read the board
+before wiring; the pin-map rule (§7) applies to AKN firmware GPIO definitions, not to these
+bench wiring notes.
+
+| Part | Connection | Notes |
+| --- | --- | --- |
+| ESP32-C3 Super Mini (node) | USB-C port (5 V) **or** 5 V pad from HW-131 | 3.3 V logic. **Never feed 5 V into the 3.3 V pad or a 3.3 V signal pin.** USB-C also gives native USB serial/JTAG for flashing and logs |
+| HW-131 USB power board | 5 V rail → C3 5 V pad (or USB-A cable → USB-C) | **Power only**, not a battery and not storage. Share **GND** with the S3/HW-131 rail. Verify the rail with a multimeter before connecting (5 V, not 3.3 V) |
+| C3 3V3 pad | 3.3 V output/input of the board's regulator | Use only with a regulated 3.3 V source; the HW-131 5 V rail goes to **5 V**, never to 3V3 |
+| CP2102 USB-UART | CP2102 TX → C3 U0RXD, CP2102 RX → C3 U0TXD, GND → GND | **3.3 V TTL only**; cross-connect TX/RX; 3.3 V from CP2102 only if the board is not otherwise powered; do not use CP2102 and USB-C serial at the same time |
+| Flashing (USB-C) | `esptool.py --chip esp32c3 -p <port> -b 460800 write_flash @node/build/flash_args` | From `node/build`; hold BOOT + tap RESET if the board does not enter download mode. Serial log usually 115200 baud |
+| RC522 / IR on C3 (future) | Not wired here | Optional later phase (V2.3); check the C3 Super Mini free-pin budget before adding SPI/IR parts; 3.3 V only |
+
+**Power honesty:** the C3 node is USB/HW-131 powered; there is no battery in V2. The S3 and
+the C3 board do not need a shared supply for RF — only the common ground is required when the
+CP2102 is used for UART/logs.
+
 ---
 
 ## 5. Not owned / not a V1 acceptance criterion

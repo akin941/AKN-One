@@ -6,11 +6,12 @@
 > [PROJECT.md](../PROJECT.md), [TASKS.md](../TASKS.md), [V1_PLAN.md](V1_PLAN.md) and
 > [V1_USER_GUIDE.md](V1_USER_GUIDE.md). The **current physical checklist** is
 > [HIL_CHECKLIST.md](HIL_CHECKLIST.md); archived checklists under `docs/archive/legacy-bringup/`
-> are historical and not current requirements. The AKN-0001…0027 evidence matrix is §3.17.
+> are historical and not current requirements. The AKN-0001…0029 evidence matrix is §3.17
+> (V2.0 evidence in §3.22).
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
-`HOST_VERIFIED` (host tests pass — current snapshot **179/179**, `scripts/check.sh` **30/30**,
-**31** apps in the launcher, **41** components), `EMU` (emulator scenarios written/remapped for
+`HOST_VERIFIED` (host tests pass — current snapshot **180/180**, `scripts/check.sh` **31/31**,
+**31** apps in the launcher, **42** components), `EMU` (emulator scenarios written/remapped for
 the two-level category/app layout — **not executed in this environment**; where an earlier task
 recorded an emulator run, that historical result is named in the task status and is not
 re-claimed here), and `HIL_OPEN` (physical hardware check not yet run; execute
@@ -1003,8 +1004,8 @@ path runs on the fwupdate test image, whose host is a fake that stages the image
 
 ### 3.17 V1 task evidence matrix — AKN-0001 … AKN-0026
 
-**Snapshot:** host tests **179/179**, repository checks **30/30**, **31** apps (launcher
-registry), **41** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
+**Snapshot:** host tests **180/180**, repository checks **31/31**, **31** apps (launcher
+registry), **42** components. Firmware and kit Docker builds were clean at the AKN-0020 handoff;
 the AKN-0021 change is documentation/test-fixture text only. **Emulator:** scenarios were
 written or remapped (two-level category/app layout + V1 smoke) but **were not executed in this
 environment** — `EMU` below means written/remapped, not a fresh pass; earlier recorded runs
@@ -1039,6 +1040,7 @@ all rows are **HIL_OPEN** and map to [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 | AKN-0023 | V1.1 DNS spoofing + bounded DHCP starvation | ✅ `test_net_dns_dhcp` (IPv4/UDP checksum vectors, DNS query/answer/rules/frame/controller, DHCPDISCOVER fields/MAC uniqueness/rate/duration/stop), `test_ui_dnsdhcp`, `test_ui_narrow_dnsdhcp`, radio policy/layer tests; 177/177 host | radio fake seam (canned DNS query + TX classification) + `v11-dns-dhcp` (written, not run here) | HIL_OPEN (HIL-34/35) |
 | AKN-0024 | V1.1 BLE connection flood + probe/beacon variants (WPS split to AKN-0027/0028) | ✅ `test_ble_conn_flood` (5 tests), `test_dot11_mgmt`/`test_flood_ctrl` variant vectors, `test_ui_ble` conn-flood flows, `test_ui_wifi_beacon` variant labels/run; 177/177 host at AKN-0024 | radio GATT fake seam + `v11-ble-conn-flood` / `v11-beacon-variants` written (not run here; no `akn_wifi_attack` fake substitution) | HIL_OPEN (HIL-36/37) |
 | AKN-0027 | V1.1 WPS PIN core (pure WSC codec, checksum, split-PIN scanner, lockout/backoff; no crypto/on-air/UI) | ✅ `test_wps_core` (6 tests: TLV/IE/M1-M2 build+parse/M1-M8 validation), `test_wps_pin` (7 tests: checksum vectors, all 11,000 candidates, half transition, 30/60/90 s backoff, LOCKED, AP lockout, stop/resume/restart), radio policy/layer checks; 179/179 host | n/a (pure core; no radio seam) | HIL not applicable (no on-air code; AKN-0028 HIL-gated) |
+| AKN-0029 | V2.0 — V2 plan + ESP-NOW helper-node protocol v1 + separate ESP32-C3 node firmware/build/policy | ✅ `test_node_proto` (8 tests: CRC vector, frame bytes, all 12 message round-trips, scan/beacon/deauth bounds, chunk limits, corruption matrix, max frame), `test_check_node_policy` (14 tests), `check_layers` (akn_node_proto L1 pure); 180/180 host; node esp32c3 build green (`node/build/akn-node.bin`) | n/a (separate C3 firmware; not in S3 emulator images) | HIL_OPEN (HIL-39; main-side Node app is AKN-0030) |
 
 **Interpretation:** `HOST_VERIFIED` is never HIL proof. Every physical gate (display/buttons/
 buzzer/LED, radio on-air, portal POST, hashcat/pcap verification, RC522 cards, IR receiver/IR
@@ -1264,3 +1266,46 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   emu-radio builds, `scripts/check.sh` 30/30. Docs: `ble-format.md`, `wifi-format.md`,
   `wps-format.md`, SECURITY_SCOPE §3.1/§3.3/§4.5/§7, V1_PLAN, V1_USER_GUIDE, README,
   ARCHITECTURE §10, HIL_CHECKLIST, TASKS, ADR-0073/0074/0075.
+
+---
+
+### 3.22 V2.0 — V2 plan, ESP-NOW helper-node protocol v1 and ESP32-C3 node firmware (AKN-0029)
+
+**Status: HOST_VERIFIED + node firmware build verified; HIL_OPEN (HIL-39 not run).**
+
+* **V2 plan.** `docs/V2_PLAN.md` (with ROADMAP §V2): V2 starts with existing inventory only —
+  two ESP32-C3 Super Mini boards as ESP-NOW helper nodes (second 2.4 GHz Wi-Fi radio),
+  HW-131 as USB power only, CP2102 as 3.3 V TTL flash/log; optional RC522/IR on a C3 later.
+  Purchase-required items (PN532/PN7160, CC1101, microSD card, battery, SDR) are listed as out
+  of the existing-hardware V2 scope. Honest limits documented: ESP-NOW shares the node's
+  Wi-Fi radio/channel (control channel saved/restored around operations), ESP-NOW is
+  **plain/unencrypted with no session** (lab network/owned devices only), PMF blocks deauth
+  and is not bypassed, bounded durations, only two C3 boards, no SD/battery.
+* **Pure protocol.** `components/akn_node_proto` (`node_proto.c/h`, no ESP-IDF headers,
+  layer L1 pure): frame ≤ 250 B, magic `AKN2`, version 1, 12 message types (PING/PONG,
+  STATUS_REQ/STATUS, SCAN_REQ/SCAN_RESULT, DEAUTH_REQ/DEAUTH_DONE, BEACON_START/BEACON_STOP,
+  ACK, ERROR), CRC16-CCITT last, strict bounds, unknown type `AKN_ERR_NOT_SUPPORTED`, CRC
+  mismatch `AKN_ERR_IO`. Format in `docs/node-protocol.md`.
+* **Host tests.** `test/host/test_node_proto.c` — ctest `akn_node_proto_tests`, 8 Unity tests
+  (CRC vector `"123456789"=0x29B1`, header/frame bytes, every message round-trip, scan
+  chunk 6-short fit / 6×32-byte refused / 5×32-byte fit, deauth and beacon bounds, corruption
+  matrix, 250-octet max frame). `scripts/test_check_node_policy.py` — 14 unit tests.
+* **Node firmware.** Separate ESP-IDF project `node/` (target `esp32c3` guard in
+  `node/CMakeLists.txt`, `sdkconfig.defaults`: NimBLE off, single app partition):
+  `node_radio.c` (only `esp_wifi_*`, unassociated `WIFI_MODE_STA` + `esp_wifi_start`, raw TX
+  via pure `dot11_mgmt`, active scan, no connect, no TX at boot), `node_espnow.c` (only
+  `esp_now_*`, broadcast peer, recv queue), `node_cmd.c` (command state machine, channel
+  save/restore, bounded deauth/beacon timers), `node_main.c` (5 ms loop).
+  `scripts/build_node.sh --docker` → `node/build/akn-node.bin` + `flash_args`;
+  **node esp32c3 build green**. The AKN main firmware is unchanged (no `esp_now` caller; the
+  Node Link port + Node app are PLANNED AKN-0030).
+* **Policy.** `scripts/check_node_policy.py` (check.sh check 31): `esp_wifi_*` only in
+  `node_radio.c`, `esp_now_*` only in `node_espnow.c`, `WIFI_MODE_STA` only, no
+  `esp_wifi_connect`, no IP stack, `akn_node_proto` pure, `esp32c3` CMake guard.
+  `check_radio_policy.py` continues to scan only `components/`, `apps/`, `main/`.
+* **HIL.** `HIL-39` (C3 node flashed; PING/PONG, channel, SCAN, DEAUTH, BEACON observed from a
+  phone with commands from the S3 side) is written and **HIL_OPEN** — it needs a main-side
+  command path (bench tool now / Node app in AKN-0030). Emulator: n/a (separate C3 target).
+* **Verified snapshot:** host **180/180**, node firmware build green, firmware + kit builds,
+  `scripts/check.sh` **31/31**. ADR-0076. Docs: `V2_PLAN.md`, `node-protocol.md`, README,
+  ROADMAP, ARCHITECTURE, HARDWARE §4.1, HIL-39, TASKS AKN-0029/0030, V1_PLAN link.

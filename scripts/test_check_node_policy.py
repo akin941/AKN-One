@@ -1,0 +1,172 @@
+"""Unit tests for scripts/check_node_policy.py (AKN-0029, ADR-0076).
+Run: python3 -m unittest scripts/test_check_node_policy.py"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_node_policy as cnp  # noqa: E402
+
+RADIO_OK = """
+void radio(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA); /* unassociated station */
+    (void)esp_wifi_start();
+    (void)esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
+    (void)esp_wifi_80211_tx(WIFI_IF_STA, f, (int)n, true);
+}
+"""
+ESPNOW_OK = """
+void link(void)
+{
+    (void)esp_now_init();
+    (void)esp_now_register_recv_cb(cb);
+    (void)esp_now_add_peer(&peer);
+    (void)esp_now_send(addr, data, len);
+}
+"""
+CMAKE_OK = """
+if(NOT IDF_TARGET STREQUAL "esp32c3")
+    message(FATAL_ERROR "esp32c3 only")
+endif()
+"""
+PROTO_OK = """
+#include <stdint.h>
+size_t node_frame_encode(void) { return 0u; }
+"""
+
+
+class Tree:
+    def __init__(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def put(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def base(self):
+        self.put("node/components/akn_node/node_radio.c", RADIO_OK)
+        self.put("node/components/akn_node/node_espnow.c", ESPNOW_OK)
+        self.put("node/components/akn_node/node_cmd.c", "int cmd(void) { return 0; }\\n")
+        self.put("node/CMakeLists.txt", CMAKE_OK)
+        self.put("components/akn_node_proto/node_proto.c", PROTO_OK)
+        return self
+
+    def findings(self):
+        return cnp.check(self.root)
+
+    def close(self):
+        self._tmp.cleanup()
+
+
+class NodePolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.tree = Tree()
+
+    def tearDown(self):
+        self.tree.close()
+
+    def test_valid_tree_passes(self):
+        self.assertEqual([], self.tree.base().findings())
+
+    def test_comments_and_strings_are_not_calls(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "/* esp_wifi_connect(); WIFI_MODE_AP */\\n"
+                      "// esp_now_send()\\nint x(void) { return 0; }\\n")
+        self.assertEqual([], self.tree.findings())
+
+    def test_wifi_call_outside_radio_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void f(void) { (void)esp_wifi_80211_tx(WIFI_IF_STA, p, 1, true); }\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "outside" in x for x in f), f)
+
+    def test_espnow_call_outside_espnow_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_radio.c", RADIO_OK + """
+void g(void) { (void)esp_now_send(addr, data, len); }
+""")
+        f = self.tree.findings()
+        self.assertTrue(any("esp_now_send" in x and "node_espnow.c" in x for x in f), f)
+
+    def test_connect_is_forbidden_even_in_radio(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      RADIO_OK + "void g(void) { (void)esp_wifi_connect(); }\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("esp_wifi_connect" in x for x in f), f)
+
+    def test_non_sta_mode_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      RADIO_OK.replace("WIFI_MODE_STA", "WIFI_MODE_AP"))
+        f = self.tree.findings()
+        self.assertTrue(any("WIFI_MODE_STA only" in x for x in f), f)
+        self.assertTrue(any("WIFI_MODE_AP" in x for x in f), f)
+
+    def test_forbidden_mode_token_anywhere(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "int mode = WIFI_MODE_APSTA;\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("WIFI_MODE_APSTA" in x for x in f), f)
+
+    def test_missing_radio_and_espnow(self):
+        self.tree.base()
+        (self.tree.root / "node/components/akn_node/node_radio.c").unlink()
+        (self.tree.root / "node/components/akn_node/node_espnow.c").unlink()
+        f = self.tree.findings()
+        self.assertTrue(any("node_radio.c: missing" in x for x in f), f)
+        self.assertTrue(any("node_espnow.c: missing" in x for x in f), f)
+
+    def test_radio_without_start_or_mode(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_radio.c",
+                      "void f(void) { (void)esp_wifi_init(&cfg); }\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("WIFI_MODE_STA only" in x for x in f), f)
+        self.assertTrue(any("missing esp_wifi_start" in x for x in f), f)
+
+    def test_espnow_requires_init_and_peer(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_espnow.c",
+                      "void f(void) { (void)esp_now_send(a, b, c); }\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("missing esp_now_init" in x for x in f), f)
+        self.assertTrue(any("missing esp_now_add_peer" in x for x in f), f)
+
+    def test_net_stack_call_is_refused(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_espnow.c",
+                      ESPNOW_OK + "void h(void) { (void)esp_netif_init(); }\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("esp_netif_init" in x for x in f), f)
+
+    def test_pure_protocol_header_and_radio_call(self):
+        self.tree.base()
+        self.tree.put("components/akn_node_proto/node_proto.c",
+                      '#include "esp_wifi.h"\\nvoid f(void) { (void)esp_wifi_start(); }\\n')
+        f = self.tree.findings()
+        self.assertTrue(any("ESP-IDF header" in x for x in f), f)
+        self.assertTrue(any("radio call" in x for x in f), f)
+
+    def test_cmake_target_guard_required(self):
+        self.tree.base()
+        self.tree.put("node/CMakeLists.txt", "project(akn-node)\\n")
+        f = self.tree.findings()
+        self.assertTrue(any("IDF_TARGET=esp32c3" in x for x in f), f)
+
+    def test_real_tree_passes(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertEqual([], cnp.check(root))
+
+
+if __name__ == "__main__":
+    unittest.main()

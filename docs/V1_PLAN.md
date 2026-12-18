@@ -805,3 +805,7 @@ V1 is successful when, with **existing hardware**:
 - Module bus, PN532, CC1101, nRF, SDR, logic analyser, oscilloscope, 2.8" ILI9341
 - HTTPS interception/transparent credential capture, HTTP POST/upload, TLS trust changes or
   certificate installation, file encryption/compression/cloud upload, web vulnerability scanning
+
+---
+
+**V2 (separate):** the next milestone — ESP32-C3 ESP-NOW helper nodes with existing spare parts only — is planned in [V2_PLAN.md](V2_PLAN.md); V1 scope above is unchanged.

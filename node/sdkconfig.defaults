@@ -1,0 +1,18 @@
+# AKN ONE V2 helper node — ESP32-C3 Super Mini (AKN-0029, ADR-0076)
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+# Single application partition, large enough for Wi-Fi + ESP-NOW; no OTA/NVS partitions.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Logging on UART0 (the Super Mini's USB-C is USB-Serial/JTAG; CP2102 may be used on UART0).
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+
+# No BLE on the node: the radio is Wi-Fi/ESP-NOW only (the C3 BLE is optional V2 work).
+CONFIG_BT_ENABLED=n
+
+# 5 ms main-loop tick and enough stack for the Wi-Fi/ESP-NOW init and scan paths.
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096

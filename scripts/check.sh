@@ -129,6 +129,12 @@ check "ota-adapter-only" bash -c '
 # SECURITY_SCOPE §3).
 check "radio-policy" python3 scripts/check_radio_policy.py
 
+# --- Node radio policy: separate ESP32-C3 ESP-NOW helper firmware (AKN-0029, ADR-0076) ------
+# node/ is a separate ESP-IDF project, outside check_radio_policy.py's scope. esp_wifi_* only
+# in node_radio.c (WIFI_MODE_STA only, never connects), esp_now_* only in node_espnow.c,
+# no IP stack, akn_node_proto pure, node/CMakeLists.txt guards IDF_TARGET=esp32c3.
+check "node-policy" python3 scripts/check_node_policy.py
+
 # --- RFID / 1-Wire read-only by construction (V2 RFID/1-Wire exit 4, AKN-1107) --------------
 # No emulation, cloning or tag-write identifier in the family; the transport called only by its
 # owner (akn_lf.c) and its 1-Wire bit writer only by the bus adapter; the carrier only in the

@@ -82,17 +82,25 @@ Each V1.1 feature needs its own ADR and SECURITY_SCOPE review before code.
 
 ---
 
-## V2 — Peripheral Expansion
+## V2 — Second Radio with Existing Hardware
 
-- PN532 / PN7160 card emulation and ISO14443A/B tooling
-- CC1101 Sub-GHz module (capture/decode/replay with duty limits)
-- nRF / Ubertooth BLE connection sniffing
-- microSD card via HW-203 (same storage abstraction switches to SD)
-- LF 125 kHz / 1-Wire module
-- USB HID BadUSB maturity
-- ESP32-C3 / ESP32-U auxiliary nodes over ESP-now: second radio (simultaneous evil twin +
-  deauth/PMKID), remote RSSI/jamming monitoring
-- USB flash-drive host option (native USB host + VBUS + OTG adapter)
+V2 starts **without purchases**, using only owned spare parts
+([docs/V2_PLAN.md](docs/V2_PLAN.md)). Owned and usable now: two ESP32-C3 Super Mini boards
+(ESP-NOW helper node = second 2.4 GHz Wi-Fi radio; later C3 BLE second radio; optional RC522/IR
+on a C3), HW-131 USB power (power only), CP2102 USB-UART (3.3 V TTL flash/log).
+
+- **V2.0 (AKN-0029)**: V2 plan; pure ESP-NOW helper-node protocol v1 (`components/akn_node_proto`,
+  `docs/node-protocol.md`); separate ESP32-C3 node firmware (`node/`, target `esp32c3`:
+  unassociated-STA radio, scan, bounded deauth, bounded beacon flood, never connects);
+  `scripts/build_node.sh`; `scripts/check_node_policy.py` + check.sh 31 checks; ADR-0076; HIL-39
+- **V2.1 (AKN-0030)**: AKN main-side Node Link port (`esp_now_*` allowlist) + **Node** app:
+  ESP-NOW discovery/ping/status/channel/scan/deauth/beacon, host/UI/emu tests
+- **V2.2 (future)**: orchestrated second-radio operations (evil twin on S3 + node deauth/PMKID
+  trigger, scan assist); PMF and channel-sharing limits stated in the UI
+- **V2.3 (future)**: C3 BLE second radio; optional RC522/IR on a C3
+- Purchase-required, **not** in the existing-hardware V2 scope (separate ADR/review each):
+  PN532/PIN7160 card emulation, CC1101 Sub-GHz module, microSD card (+ HW-203), LF 125 kHz /
+  1-Wire module, USB flash-drive host option, battery (V4), SDR / nRF / Ubertooth (V3)
 
 ## V3 — Advanced Hardware
 
@@ -121,6 +129,7 @@ real kit before claiming `HIL_VERIFIED`:
 | CP2102 | UART loopback/send/receive on lab UART 38/39 at 3.3 V TTL |
 | Display / input / LED | GMT130 ST7789 orientation/colours, six keys, heartbeat LED on the real board |
 | No battery | V1 is USB powered; battery gates are not applicable until V4 |
+| V2 node | One C3 Super Mini flashed as ESP-NOW helper node; PING/PONG, channel, SCAN, DEAUTH and BEACON observed from a phone with commands from the S3 side (HIL-39; not yet run — AKN-0030 brings the main-side Node app) |
 
 Additional radio HIL checks (Wi-Fi TX observed on a second device, BLE advert observed by a
 phone, NFC field measured) are recorded per feature task.

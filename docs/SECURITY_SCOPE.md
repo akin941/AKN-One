@@ -359,8 +359,17 @@ BLE connection flood and probe/beacon variants (AKN-0024, delivered in `BLE: Sca
 and `WiFi: Beacon/Probe`; ADR-0073). WPS PIN brute force was split out of AKN-0024
 (ADR-0074): AKN-0027 delivers the pure host-verified PIN/WSC core with no crypto, radio or
 UI (ADR-0075; `docs/wps-format.md`), and the on-air port remains PLANNED AKN-0028.
-**V2 — Peripheral Expansion:** PN532/PN7160 card emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE
-sniffing, microSD card, LF 125 kHz/1-Wire, USB HID maturity, ESP32-C3/ESP32-U ESP-NOW nodes.
+**V2 — Second Radio with Existing Hardware:** starts without purchases (ADR-0076,
+[V2_PLAN.md](V2_PLAN.md)): the two owned ESP32-C3 Super Mini boards carry the separate ESP-NOW
+helper-node firmware (`node/`, AKN-0029) — bounded active scan (≤32 APs), bounded deauth
+(≤3 s) and bounded beacon flood (auto-stop ≤60 s, ≤4 SSIDs) on request, in unassociated
+`WIFI_MODE_STA`, never connecting, no IP stack, no TX at boot. ESP-NOW is plain/unencrypted
+with no session: lab channel and owned devices only; PMF blocks deauth and is not bypassed;
+the node link shares the control channel with operations (channel save/restore). The main
+firmware has no `esp_now` path until AKN-0030 (Node Link + Node app, same limits/confirmations).
+Purchase-required V2+ items remain out of the existing-hardware V2 scope: PN532/PN7160 card
+emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE sniffing, microSD card, LF 125 kHz/1-Wire, USB
+HID maturity, battery (V4), SDR (V3).
 **V3 — Advanced Hardware:** SDR/PA real jamming and spectrum analysis (regulation applies).
 **V4 — Portable Product:** battery, charger, fuel gauge, custom PCB, enclosure.
 
