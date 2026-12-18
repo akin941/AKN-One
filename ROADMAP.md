@@ -113,6 +113,36 @@ on a C3), HW-131 USB power (power only), CP2102 USB-UART (3.3 V TTL flash/log).
 - Custom PCB (pin map frozen from verified V1 hardware)
 - Enclosure and field-ready mechanical design
 
+## Backlog — lessons from Bruce (AGPL-3.0) and ESP32 Marauder (MIT), reviewed 2026-12-18
+
+Reference review only: no code is copied from either project (Bruce is AGPL-3.0 — any code
+reuse would make AKN ONE AGPL; Marauder is MIT and could be reused with attribution if a
+feature is ever ported). Items are split by whether they need hardware.
+
+**Software only (no purchase; candidate tasks after AKN-0036):**
+- **Web UI** (first candidate — AKN-0037): on-device HTTP server with a small dashboard on
+  the 240×240 device's own softAP (or STA join), auth token, status/diagnostics, capture
+  file download, bounded scan/status actions; single-radio rule stated in the UI (Web UI owns
+  the Wi-Fi radio while open; use the C3 node for TX work).
+- **Serial CLI** over USB-Serial/JTAG (Marauder-style command list: scan, sniff, list, select,
+  save/load, info, help) + text protocol for scripting/automation; complements the screen UI.
+- **PCAP capture** (small, bounded) stored in SPIFFS/USB-MSC export; beacon/deauth sniffer
+  views; SAE/WPA3 frame sniff (passive only).
+- **Fox Hunt / RSSI tracker** (no GPS needed): follow a selected BSSID/station by RSSI.
+- **Recon sessions**: kept AP/station tables across scans with timestamps, export as text/CSV.
+
+**Needs hardware (purchase phase, separate ADR + SECURITY_SCOPE review each):**
+- CC1101 Sub-GHz (capture/replay/spectrum/jammer) and NRF24 (2.4 GHz jammer/spectrum) —
+  Bruce's RF breadth; `akn_subghz` core already exists, only the radio port/driver is missing.
+- PN532/NFC card emulation + 125 kHz LF + iButton (Bruce/RFID cloning; RC522 cannot emulate).
+- microSD card (PCAP/wardrive/Recon files, big captures) — SD never wired yet on this kit.
+- GPS module (wardriving with WiGLE/WDGWars export, geofences) — Marauder's field workflow.
+- USB Host (MSC keyboard/mass-storage host), battery/fuel gauge (V4), FM radio (Bruce).
+
+**Explicit non-goals (do not copy):** JavaScript interpreter, FM broadcast, audio/mic
+spectrum, QR/bank-flavour tools — out of AKN ONE's security-Lab scope; Remote ID / drone
+tracking is out of scope for the lab profile.
+
 ---
 
 ## HIL gates (physical verification)
