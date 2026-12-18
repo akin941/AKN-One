@@ -1,8 +1,10 @@
 /*
  * test_ui_narrow_node.c — the Node: Link app on the 240x240 panel (TASKS.md
- * AKN-0030, ADR-0077): warning, home/node list, discovering, command menu,
- * Ping/Status results, scan AP list, deauth setup/editor/confirm, beacon
- * setup/confirm/running/result, every screen drawn whole inside the panel.
+ * AKN-0030, ADR-0077; BLE AKN-0031): warning, home/node list, discovering,
+ * command menu, Ping/Status results, scan AP list, deauth setup/editor/confirm,
+ * beacon setup/confirm/running/result, BLE scan list/detail (parsed fields),
+ * BLE adv setup/confirm/running/stop/result, every screen drawn whole inside
+ * the panel.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -119,6 +121,8 @@ static void test_narrow_node_screens(void)
     assert_line("cmd", 62, "Scan APs", AKN_THEME_FG, AKN_THEME_BG);
     assert_line("cmd", 76, "Deauth", AKN_THEME_FG, AKN_THEME_BG);
     assert_line("cmd", 90, "Beacon spam", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd", 104, "BLE scan", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd", 118, "BLE adv spam", AKN_THEME_FG, AKN_THEME_BG);
 
     /* Ping running and result. */
     press(AKN_KEY_OK);
@@ -235,9 +239,139 @@ static void test_narrow_node_screens(void)
     TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
 }
 
+static void test_narrow_node_ble_screens(void)
+{
+    begin();
+    press(AKN_KEY_OK); /* open */
+    press(AKN_KEY_OK); /* discover */
+    publish_tick(1000000u);
+    publish_tick(2000000u);
+    publish_tick(3000000u);
+    press(AKN_KEY_DOWN); /* node 1 */
+    press(AKN_KEY_OK);   /* command menu */
+
+    ui_port_narrow_assert_inside("cmd_ble", true);
+    assert_line("cmd_ble", 20, "Node 1  up12s", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("cmd_ble", 104, "BLE scan", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("cmd_ble", 118, "BLE adv spam", AKN_THEME_FG, AKN_THEME_BG);
+
+    /* BLE scan: running, list (two chunks, three devices), details. */
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("ble_scan_run", true);
+    assert_line("ble_scan_run", 20, "BLE scan", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_scan_run", 34, "waiting for chunks...", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_scan_run", 46, "passive 3 s window 6 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_scan_run", 228, "OK/BACK: stop", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3100000u);
+    ui_port_narrow_assert_inside("ble_list", true);
+    assert_line("ble_list", 20, "BLE devs 3  chunks 2", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_list", 34, "Lab Beacon", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("ble_list", 46, "02:aa:bb:cc:dd:01 -45 dBm", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("ble_list", 60, "(no name)", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_list", 72, "02:aa:bb:cc:dd:02 -70 dBm", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_list", 86, "AKN Tag", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_list", 98, "02:aa:bb:cc:dd:03 -61 dBm", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_list", 228, "OK detail  BACK menu", AKN_THEME_FG, AKN_THEME_BG);
+
+    press(AKN_KEY_OK); /* device 1 detail */
+    ui_port_narrow_assert_inside("ble_detail1", true);
+    assert_line("ble_detail1", 20, "02:aa:bb:cc:dd:01", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_detail1", 32, "type 1 rssi -45 len 21", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail1", 44, "flags 0x06", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail1", 56, "name Lab Beacon", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail1", 68, "mfg 4 bytes", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail1", 80, "beacon none", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail1", 228, "OK/BACK: list", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK); /* device 2 detail, no name */
+    ui_port_narrow_assert_inside("ble_detail2", true);
+    assert_line("ble_detail2", 20, "02:aa:bb:cc:dd:02", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_detail2", 32, "type 0 rssi -70 len 3", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail2", 44, "flags 0x06", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail2", 56, "name (no name)", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail2", 68, "beacon none", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_OK); /* device 3 detail, Eddystone URL */
+    ui_port_narrow_assert_inside("ble_detail3", true);
+    assert_line("ble_detail3", 20, "02:aa:bb:cc:dd:03", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_detail3", 32, "type 1 rssi -61 len 19", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail3", 44, "flags 0x06", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail3", 56, "name AKN Tag", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail3", 68, "svc16 5 bytes", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_detail3", 80, "beacon eddystone-url", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_BACK); /* list */
+    press(AKN_KEY_BACK); /* command menu */
+
+    /* BLE adv setup, dialog, running, stop and result. */
+    for (int i = 0; i < 6; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("ble_setup", true);
+    assert_line("ble_setup", 20, "BLE adv node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_setup", 34, "Mode: ADV flood", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    assert_line("ble_setup", 48, "Channel: all", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup", 62, "Interval: 250 ms", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup", 76, "Duration: 10 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup", 90, "Start BLE adv", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup", 228, "OK select  BACK menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_RIGHT); /* mode UUID spam */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* channel 37 */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* interval 500 ms */
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* duration 30 s */
+    press(AKN_KEY_DOWN);  /* Start BLE adv */
+    ui_port_narrow_assert_inside("ble_setup2", true);
+    assert_line("ble_setup2", 34, "Mode: UUID spam", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup2", 48, "Channel: 37", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup2", 62, "Interval: 500 ms", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup2", 76, "Duration: 30 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_setup2", 90, "Start BLE adv", AKN_THEME_SEL_FG, AKN_THEME_SEL_BG);
+    press(AKN_KEY_OK);
+    ui_port_narrow_assert_inside("ble_adv_dialog", false);
+    ui_port_narrow_assert_dialog(
+        "ble_adv_dialog", "Start BLE adv spam?",
+        "mode UUID spam ch=37 int=500 ms dur=30 s\nauthorised lab only\nnode will auto-stop "
+        "at 60 s\nexit: node keeps running",
+        "OK: confirm  BACK: cancel");
+    press(AKN_KEY_OK); /* confirm -> running */
+    ui_port_narrow_assert_inside("ble_adv_run", true);
+    assert_line("ble_adv_run", 20, "BLE adv node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_adv_run", 34, "mode UUID spam ch=37", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_run", 46, "int=500 ms dur=30 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_run", 58, "elapsed 0 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_run", 70, "auto-stop at 60 s", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_run", 82, "OK/BACK: stop", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("ble_adv_run", 94, "exit: node keeps running", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3200000u); /* ACK -> active */
+    press(AKN_KEY_BACK);    /* stop requested */
+    ui_port_narrow_assert_inside("ble_adv_stop", true);
+    assert_line("ble_adv_stop", 20, "BLE adv node 1", AKN_THEME_ACCENT, AKN_THEME_BG);
+    assert_line("ble_adv_stop", 34, "Stopping adv...", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("ble_adv_stop", 46, "waiting for ACK", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_stop", 228, "OK/BACK: stop", AKN_THEME_FG, AKN_THEME_BG);
+    publish_tick(3300000u); /* STOP ACK */
+    ui_port_narrow_assert_inside("ble_adv_res", true);
+    assert_line("ble_adv_res", 20, "BLE adv stopped: user", AKN_THEME_ACTIVE, AKN_THEME_BG);
+    assert_line("ble_adv_res", 32, "node 1", AKN_THEME_FG, AKN_THEME_BG);
+    assert_line("ble_adv_res", 44, "OK/BACK: menu", AKN_THEME_FG, AKN_THEME_BG);
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_BACK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_narrow_node_screens);
+    RUN_TEST(test_narrow_node_ble_screens);
     return UNITY_END();
 }

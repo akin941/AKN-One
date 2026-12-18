@@ -1,6 +1,8 @@
 /*
- * node_proto.c — pure ESP-NOW helper-node wire protocol v1 (AKN-0029, ADR-0076).
- * No ESP-IDF header: header/frame codec, typed payloads and strict bounds.
+ * node_proto.c — pure ESP-NOW helper-node wire protocol v2 (AKN-0029/AKN-0031,
+ * ADR-0076/ADR-0078). No ESP-IDF header: header/frame codec, typed payloads
+ * and strict bounds. The original Wi-Fi types keep wire version 1 so a v1 node
+ * stays compatible; the BLE types are version 2 and the decoder accepts both.
  */
 #include "node_proto.h"
 
@@ -57,6 +59,58 @@ static bool mac_is_broadcast(const uint8_t m[6])
 static bool mac_is_unicast(const uint8_t m[6])
 {
     return !mac_is_zero(m) && (m[0] & 0x01u) == 0u;
+}
+
+static bool ble_scan_duration_valid(uint8_t duration_s)
+{
+    return duration_s >= NODE_PROTO_BLE_SCAN_MIN_DURATION_S &&
+           duration_s <= NODE_PROTO_BLE_SCAN_MAX_DURATION_S;
+}
+
+static bool ble_adv_channel_valid(uint8_t channel)
+{
+    return channel == NODE_PROTO_BLE_CHANNEL_ALL || channel == NODE_PROTO_BLE_CHANNEL_37 ||
+           channel == NODE_PROTO_BLE_CHANNEL_38 || channel == NODE_PROTO_BLE_CHANNEL_39;
+}
+
+static bool ble_adv_mode_valid(uint8_t mode)
+{
+    return mode >= (uint8_t)NODE_BLE_ADV_FLOOD && mode <= (uint8_t)NODE_BLE_ADV_EDDYSTONE;
+}
+
+static bool ble_adv_start_valid(const node_ble_adv_start_t *m)
+{
+    if (m == NULL) {
+        return false;
+    }
+    if (!ble_adv_channel_valid(m->channel) || !ble_adv_mode_valid(m->mode)) {
+        return false;
+    }
+    if (m->interval_ms < NODE_PROTO_BLE_ADV_MIN_INTERVAL_MS ||
+        m->interval_ms > NODE_PROTO_BLE_ADV_MAX_INTERVAL_MS) {
+        return false;
+    }
+    if (m->duration_s < NODE_PROTO_BLE_ADV_MIN_DURATION_S ||
+        m->duration_s > NODE_PROTO_BLE_ADV_MAX_DURATION_S) {
+        return false;
+    }
+    return true;
+}
+
+static bool ble_device_valid(const node_ble_device_t *d)
+{
+    if (d == NULL) {
+        return false;
+    }
+    return d->addr_type <= NODE_PROTO_BLE_ADDR_TYPE_MAX &&
+           d->adv_len <= NODE_PROTO_BLE_ADV_DATA_MAX;
+}
+
+/* Minimum wire version for a type: v1 for the original Wi-Fi types, v2 for BLE. */
+static uint8_t type_min_version(uint8_t type)
+{
+    return type >= (uint8_t)NODE_MSG_BLE_SCAN_REQ ? (uint8_t)NODE_PROTO_VERSION
+                                                  : (uint8_t)NODE_PROTO_VERSION_V1;
 }
 
 static bool deauth_req_valid(const node_deauth_req_t *m)
@@ -136,7 +190,7 @@ uint16_t node_crc16_ccitt(const uint8_t *data, size_t len)
 
 bool node_msg_type_valid(uint8_t type)
 {
-    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_ERROR;
+    return type >= (uint8_t)NODE_MSG_PING && type <= (uint8_t)NODE_MSG_BLE_ADV_STOP;
 }
 
 size_t node_frame_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, uint16_t node_id,
@@ -156,7 +210,7 @@ size_t node_frame_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t flags, 
         return 0u;
     }
     memcpy(out, k_magic, sizeof(k_magic));
-    out[4] = (uint8_t)NODE_PROTO_VERSION;
+    out[4] = type_min_version(type);
     out[5] = type;
     out[6] = flags;
     put_u16(&out[7], node_id);
@@ -181,11 +235,14 @@ akn_err_t node_frame_decode(const uint8_t *in, size_t in_len, node_frame_t *out)
     if (memcmp(in, k_magic, sizeof(k_magic)) != 0) {
         return AKN_ERR_INVALID_ARG;
     }
-    if (in[4] != (uint8_t)NODE_PROTO_VERSION) {
+    if (in[4] < (uint8_t)NODE_PROTO_VERSION_MIN || in[4] > (uint8_t)NODE_PROTO_VERSION) {
         return AKN_ERR_INVALID_ARG;
     }
     if (!node_msg_type_valid(in[5])) {
         return AKN_ERR_NOT_SUPPORTED;
+    }
+    if (in[4] < type_min_version(in[5])) {
+        return AKN_ERR_INVALID_ARG; /* a v1 frame cannot carry a v2-only type */
     }
     uint16_t payload_len = get_u16(&in[11]);
     if ((size_t)payload_len != in_len - NODE_PROTO_HDR_LEN - NODE_PROTO_CRC_LEN) {
@@ -235,6 +292,12 @@ size_t node_encode_beacon_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t
                                uint16_t seq)
 {
     return encode_empty(out, cap, (uint8_t)NODE_MSG_BEACON_STOP, flags, node_id, seq);
+}
+
+size_t node_encode_ble_adv_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq)
+{
+    return encode_empty(out, cap, (uint8_t)NODE_MSG_BLE_ADV_STOP, flags, node_id, seq);
 }
 
 size_t node_encode_pong(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
@@ -552,6 +615,143 @@ akn_err_t node_decode_error(const node_frame_t *f, node_error_t *out)
     return AKN_OK;
 }
 
+size_t node_encode_ble_scan_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq, const node_ble_scan_req_t *msg)
+{
+    if (msg == NULL || !ble_scan_duration_valid(msg->duration_s)) {
+        return 0u;
+    }
+    uint8_t p[1] = {msg->duration_s};
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_BLE_SCAN_REQ, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_ble_scan_req(const node_frame_t *f, node_ble_scan_req_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_BLE_SCAN_REQ ||
+        f->payload_len != 1u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!ble_scan_duration_valid(f->payload[0])) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    out->duration_s = f->payload[0];
+    return AKN_OK;
+}
+
+size_t node_encode_ble_scan_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                   uint16_t seq, const node_ble_scan_result_t *msg)
+{
+    if (msg == NULL || msg->chunk_total < 1u ||
+        msg->chunk_total > NODE_PROTO_BLE_SCAN_MAX_CHUNKS ||
+        msg->chunk_idx >= msg->chunk_total || msg->count > NODE_PROTO_BLE_SCAN_CHUNK_RECORDS) {
+        return 0u;
+    }
+    uint8_t p[NODE_PROTO_MAX_PAYLOAD];
+    p[0] = msg->chunk_idx;
+    p[1] = msg->chunk_total;
+    p[2] = msg->count;
+    size_t p_len = 3u;
+    for (size_t i = 0u; i < (size_t)msg->count; i++) {
+        const node_ble_device_t *d = &msg->devices[i];
+        if (!ble_device_valid(d)) {
+            return 0u;
+        }
+        size_t rec = 9u + (size_t)d->adv_len;
+        if (p_len + rec > NODE_PROTO_MAX_PAYLOAD) {
+            return 0u;
+        }
+        memcpy(&p[p_len], d->addr, NODE_PROTO_BLE_ADDR_LEN);
+        p[p_len + 6u] = d->addr_type;
+        p[p_len + 7u] = (uint8_t)d->rssi;
+        p[p_len + 8u] = d->adv_len;
+        if (d->adv_len > 0u) {
+            memcpy(&p[p_len + 9u], d->adv, (size_t)d->adv_len);
+        }
+        p_len += rec;
+    }
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_BLE_SCAN_RESULT, flags, node_id, seq, p,
+                             p_len);
+}
+
+akn_err_t node_decode_ble_scan_result(const node_frame_t *f, node_ble_scan_result_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_BLE_SCAN_RESULT ||
+        f->payload_len < 3u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    uint8_t idx = f->payload[0];
+    uint8_t total = f->payload[1];
+    uint8_t count = f->payload[2];
+    if (total < 1u || total > NODE_PROTO_BLE_SCAN_MAX_CHUNKS || idx >= total ||
+        count > NODE_PROTO_BLE_SCAN_CHUNK_RECORDS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->chunk_idx = idx;
+    out->chunk_total = total;
+    out->count = count;
+    size_t pos = 3u;
+    for (size_t i = 0u; i < (size_t)count; i++) {
+        if (pos + 9u > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        node_ble_device_t *d = &out->devices[i];
+        memcpy(d->addr, &f->payload[pos], NODE_PROTO_BLE_ADDR_LEN);
+        d->addr_type = f->payload[pos + 6u];
+        d->rssi = (int8_t)f->payload[pos + 7u];
+        d->adv_len = f->payload[pos + 8u];
+        if (!ble_device_valid(d)) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        pos += 9u;
+        if (pos + (size_t)d->adv_len > (size_t)f->payload_len) {
+            return AKN_ERR_INVALID_ARG;
+        }
+        if (d->adv_len > 0u) {
+            memcpy(d->adv, &f->payload[pos], (size_t)d->adv_len);
+        }
+        pos += (size_t)d->adv_len;
+    }
+    if (pos != (size_t)f->payload_len) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    return AKN_OK;
+}
+
+size_t node_encode_ble_adv_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                 uint16_t seq, const node_ble_adv_start_t *msg)
+{
+    if (!ble_adv_start_valid(msg)) {
+        return 0u;
+    }
+    uint8_t p[5];
+    p[0] = msg->channel;
+    p[1] = msg->mode;
+    put_u16(&p[2], msg->interval_ms);
+    p[4] = msg->duration_s;
+    return node_frame_encode(out, cap, (uint8_t)NODE_MSG_BLE_ADV_START, flags, node_id, seq, p,
+                             sizeof(p));
+}
+
+akn_err_t node_decode_ble_adv_start(const node_frame_t *f, node_ble_adv_start_t *out)
+{
+    if (f == NULL || out == NULL || f->type != (uint8_t)NODE_MSG_BLE_ADV_START ||
+        f->payload_len != 5u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ble_adv_start_t m;
+    m.channel = f->payload[0];
+    m.mode = f->payload[1];
+    m.interval_ms = get_u16(&f->payload[2]);
+    m.duration_s = f->payload[4];
+    if (!ble_adv_start_valid(&m)) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    *out = m;
+    return AKN_OK;
+}
+
 const char *node_msg_type_str(uint8_t type)
 {
     switch (type) {
@@ -579,6 +779,14 @@ const char *node_msg_type_str(uint8_t type)
             return "ack";
         case NODE_MSG_ERROR:
             return "error";
+        case NODE_MSG_BLE_SCAN_REQ:
+            return "ble_scan_req";
+        case NODE_MSG_BLE_SCAN_RESULT:
+            return "ble_scan_result";
+        case NODE_MSG_BLE_ADV_START:
+            return "ble_adv_start";
+        case NODE_MSG_BLE_ADV_STOP:
+            return "ble_adv_stop";
         default:
             return "unknown";
     }

@@ -11,7 +11,11 @@ AKN-0029 delivered the plan, the pure protocol
 node firmware (`node/`, ESP-IDF target `esp32c3`), `scripts/build_node.sh` and the node radio
 policy (`scripts/check_node_policy.py`). AKN-0030 now delivers the AKN main-side Node Link
 port (`components/akn_node_link`) and the **Node** app (`apps/app_node`, `Node: Link`) —
-host-verified and emulator-verified; real two-board behavior remains HIL-39.
+host-verified and emulator-verified. AKN-0031 delivers the **BLE second radio** on the C3
+(protocol **version 2**: `BLE_SCAN_REQ/RESULT`, `BLE_ADV_START/STOP`; NimBLE observer +
+broadcaster only; passive scan, non-connectable adv spam; single-radio Wi-Fi↔BLE busy rule)
+and the **BLE scan / BLE adv spam** tools in `Node: Link` — host/UI/narrow verified, node
+build verified; real two-board + phone BLE behavior remains HIL-39.
 
 ---
 
@@ -61,8 +65,15 @@ port that drives this is AKN-0030; the **Node** app and its radio-policy allowli
 - **Simultaneous operations** across the two boards: the S3 keeps its AP/STA role while a C3
   node performs deauth or PMKID-trigger actions on the same or another channel (the phone/
   client sees both; see limits for PMF).
-- **Second BLE radio** on a C3 (ESP32-C3 has BLE 5.0): a later phase; the v1 node firmware
-  builds with NimBLE disabled (BLE off) to keep the node small and deterministic.
+- **BLE second radio** on a C3 (ESP32-C3 has BLE 5.0): delivered in AKN-0031 (ADR-0078).
+  NimBLE is enabled in `node/sdkconfig.defaults` with **observer + broadcaster only**
+  (central/peripheral off); the host starts lazily on the first BLE command (nothing at boot).
+  Passive scan 1–5 s (≤24 devices, raw AD back in chunks, parsed on the S3 by `ble_adv`);
+  non-connectable/non-discoverable advertising from the existing `adv_build`/`ble_spam_ctrl`
+  (modes ADV flood, UUID spam, Name spoof, iBeacon, Eddystone; channels all/37/38/39; interval
+  100–1000 ms; duration 5–60 s, node auto-stop at 60 s). The C3's single 2.4 GHz radio is
+  shared by Wi-Fi and BLE, so Wi-Fi and BLE commands never run together; the conflicting
+  request gets `ERROR(BUSY)`.
 - **Optional RC522 / IR** on a C3 in a later phase (pin budget and wiring documented in
   HARDWARE.md before use).
 - **Bench power and flashing**: HW-131 USB power for two boards; CP2102 (3.3 V) or the board's
@@ -91,8 +102,8 @@ checklist.
 | --- | --- | --- | --- |
 | V2.0 | **AKN-0029** | V2 plan; pure protocol v1 `components/akn_node_proto` + host tests; separate C3 node firmware `node/` with ESP-NOW transport, radio port and command handler; `scripts/build_node.sh`; `scripts/check_node_policy.py` + unit tests + check.sh (30→31); docs, ADR-0076; HIL-39 written | delivered (AKN-0029) |
 | V2.1 | **AKN-0030** | AKN main-side **Node Link** port (`components/akn_node_link`: pure core + the only `esp_now_*` port, radio-policy allowlist + `WIFI_MODE_STA` pin) + **Node** app (`Node: Link`): discovery/ping, status, scan chunk assembly, deauth, beacon start/stop, results; host/UI/emulator tests; ADR-0077 | delivered, HOST_VERIFIED + EMU scenario; HIL-39 not run |
-| V2.2 | AKN-0031 (future) | Orchestrated second-radio operations: evil twin on S3 + node deauth/PMKID trigger; scan assist; honest UI/limits; expiring commands | planned |
-| V2.3 | AKN-0032 (future) | C3 BLE second radio (NimBLE, passive scan/observer), then optional RC522/IR on a C3 node | planned |
+| V2.2 | **AKN-0031** | C3 **BLE second radio** over protocol v2 (NimBLE observer + broadcaster only: passive scan 1–5 s, non-connectable adv spam 100–1000 ms / ≤60 s auto-stop, single-radio Wi-Fi↔BLE `ERROR(BUSY)`), main-side link BLE scan chunk assembly + BLE adv start/stop/auto-stop/busy, Node: Link **BLE scan** (list/detail via `ble_adv`) and **BLE adv spam** (setup/confirm/running/Stop), policy + host/UI/narrow tests, emulator seam + `v2-node-link-ble.toml`; ADR-0078 | delivered, HOST_VERIFIED + node build; emulator scenario written; HIL-39 not run |
+| V2.3 | AKN-0032 (future) | Optional RC522/IR on a C3 node; orchestrated second-radio operations (evil twin on S3 + node deauth/PMKID trigger, scan assist, expiring commands) | planned |
 | Purchase phases | separate ADRs | PN532/PN7160, CC1101, microSD, battery, SDR — each with its own ADR, SECURITY_SCOPE review and HIL | out of scope |
 
 ---
@@ -100,21 +111,30 @@ checklist.
 ## 4. Protocol and firmware summary (AKN-0029)
 
 - **Wire protocol**: see [node-protocol.md](node-protocol.md). Frame ≤ 250 octets (ESP-NOW
-  limit), magic `AKN2`, version 1, 12 message types, big-endian, CRC16-CCITT last. Strict
-  bounds at every decode; unknown types rejected; invalid frames dropped without reply.
+  limit), magic `AKN2`, big-endian, CRC16-CCITT last. Version 2 is backward compatible:
+  Wi-Fi types 1..12 stay wire version 1; BLE types 13..16 (`BLE_SCAN_REQ/RESULT`,
+  `BLE_ADV_START/STOP`) carry version 2; decoder accepts 1..2. Strict bounds at every decode;
+  unknown types rejected; invalid frames dropped without reply.
 - **Pure core**: `components/akn_node_proto/node_proto.c` + `include/node_proto.h`; no ESP-IDF
   headers; layer L1 pure (`scripts/check_layers.py`); shared later by the main-side Node Link
   (AKN-0030). The node firmware also compiles the existing pure `dot11_mgmt.c` unchanged.
-- **Node firmware** (`node/`, ESP-IDF target `esp32c3`, NimBLE off, single app partition):
+- **Node firmware** (`node/`, ESP-IDF target `esp32c3`, NimBLE observer+broadcaster only,
+  single app partition):
   - `node_radio.c` — the only `esp_wifi_*` caller: unassociated `WIFI_MODE_STA`, `esp_wifi_start`,
     channel change, `esp_wifi_80211_tx` for deauth/beacon built by the pure `dot11_mgmt`
     builders, active scan on demand (≤ 32 APs, 3 s timeout), TX ok/err counters; never
     connects; no TX at boot.
   - `node_espnow.c` — the only `esp_now_*` caller: init, receive callback → 8-entry queue,
     broadcast peer on the current channel, `esp_now_send` ≤ 250 B.
+  - `node_ble.c` — the only NimBLE caller (policy-pinned): lazy host init, passive
+    observer scan 1–5 s (`ble_gap_disc`, `passive = 1`, ≤24 devices), non-connectable
+    broadcaster adv via the pure `akn_ble_attack` builders/controller (100–1000 ms, ≤60 s
+    auto-stop, stop on command); central/peripheral/GATT forbidden.
   - `node_cmd.c` — PING→PONG, STATUS_REQ→STATUS, SCAN_REQ→SCAN_RESULT chunks, DEAUTH_REQ→
-    bounded timer loop→DEAUTH_DONE, BEACON_START/STOP→ACK, errors→ERROR; busy → `NODE_ERR_BUSY`;
-    channel save/restore around operations.
+    bounded timer loop→DEAUTH_DONE, BEACON_START/STOP→ACK, BLE_SCAN_REQ→BLE_SCAN_RESULT
+    chunks, BLE_ADV_START/STOP→ACK, errors→ERROR; busy → `NODE_ERR_BUSY` (including the
+    single-radio rule: Wi-Fi commands and BLE commands never run together);
+    channel save/restore around Wi-Fi operations.
   - `node_main.c` — NVS, radio on channel 1, ESP-NOW, command state, 5 ms loop (drain queue,
     tick timers). Default node id 1.
   - `scripts/build_node.sh` builds in Docker (`espressif/idf:<.idf-version>`) with
@@ -163,7 +183,10 @@ checklist.
    owns it; leaving the app closes the port ("node keeps running; radio released") so another
    S3 app (e.g. evil twin) can run while an already-started node command finishes its own
    bound (deauth duration, beacon 60 s auto-stop). There is still no session/key security;
-   HIL-39 has not been run.
+   HIL-39 has not been run. AKN-0031 adds the C3 BLE second radio on the same single C3
+   radio: Wi-Fi and BLE commands are mutually exclusive (`ERROR(BUSY)`), BLE scan is passive
+   and BLE adv non-connectable with a 60 s auto-stop; the Node app exposes BLE scan and BLE
+   adv spam with lab-only confirmation and no address/name in logs.
 6. **Radio regulations and scope.** Deauth/beacon activity is offensive and time-bounded; it is
    permitted only on the owner's isolated lab network with owned devices. Use only where
    local radio law and the project's SECURITY_SCOPE permit it; no continuous jamming, no 5 GHz,

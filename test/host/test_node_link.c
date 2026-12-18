@@ -642,6 +642,209 @@ static void test_stop_from_every_state_and_labels(void)
     TEST_ASSERT_EQUAL_STRING("unknown", node_link_error_str(99u));
 }
 
+static void fill_ble_dev(node_ble_device_t *d, uint8_t seed)
+{
+    memset(d, 0, sizeof(*d));
+    d->addr[0] = 0x02u;
+    d->addr[5] = seed;
+    d->addr_type = 1u;
+    d->rssi = (int8_t)(-40 - (int)seed);
+    d->adv_len = 4u;
+    d->adv[0] = 2u;
+    d->adv[1] = 1u;
+    d->adv[2] = 6u;
+    d->adv[3] = seed;
+}
+
+static size_t make_ble_scan_chunk(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                                  uint8_t idx, uint8_t total, const node_ble_device_t *devs,
+                                  uint8_t count)
+{
+    node_ble_scan_result_t res;
+    memset(&res, 0, sizeof(res));
+    res.chunk_idx = idx;
+    res.chunk_total = total;
+    res.count = count;
+    for (uint8_t i = 0u; i < count && i < NODE_PROTO_BLE_SCAN_CHUNK_RECORDS; i++) {
+        res.devices[i] = devs[i];
+    }
+    return node_encode_ble_scan_result(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &res);
+}
+
+static void test_ble_scan_chunks_window_and_errors(void)
+{
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ble_scan(&s_link, 0u, 1u, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ble_scan(&s_link, 0u, 1u, 6u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_scan(&s_link, 0u, 1u, 3u));
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    node_frame_t f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_SCAN_REQ, f.type);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    TEST_ASSERT_EQUAL_UINT16(1u, f.node_id);
+    node_ble_scan_req_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_req(&f, &req));
+    TEST_ASSERT_EQUAL_UINT8(3u, req.duration_s);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_ble_scan(&s_link, 0u, 1u, 2u));
+
+    node_ble_device_t devs[6];
+    fill_ble_dev(&devs[0], 1u);
+    fill_ble_dev(&devs[1], 2u);
+    fill_ble_dev(&devs[2], 3u);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, devs, 2u);
+    push_frame(frame, n, k_node1, -50, true, 1000000u);
+    TEST_ASSERT_EQUAL_UINT8(2u, s_link.ble_scan.count);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, 1u, 2u, &devs[2], 1u);
+    push_frame(frame, n, k_node1, -50, true, 1500000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_DONE, s_link.stop_reason);
+    TEST_ASSERT_EQUAL_UINT8(3u, s_link.ble_scan.count);
+    TEST_ASSERT_TRUE(s_link.ble_scan.complete);
+    TEST_ASSERT_EQUAL_UINT8(2u, s_link.ble_scan.chunks_received);
+    TEST_ASSERT_EQUAL_UINT8(3u, s_link.ble_scan.devices[2].adv[3]);
+    TEST_ASSERT_EQUAL_INT8(-43, s_link.ble_scan.devices[2].rssi);
+
+    /* Duplicate chunk is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_scan(&s_link, 0u, 1u, 2u));
+    n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, devs, 1u);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, s_link.last_err);
+
+    /* Missing chunk times out at the 6 s window. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_scan(&s_link, 1000u, 1u, 3u));
+    n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, 0u, 2u, devs, 1u);
+    push_frame(frame, n, k_node1, -50, true, 2000000u);
+    node_link_tick(&s_link, 1000u + 5999999u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    node_link_tick(&s_link, 1000u + 6000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+
+    /* More than 24 assembled devices is an error. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_scan(&s_link, 0u, 1u, 1u));
+    for (uint8_t c = 0u; c < 4u; c++) {
+        n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, c, 5u, devs, 6u);
+        push_frame(frame, n, k_node1, -50, true, 0u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(24u, s_link.ble_scan.count);
+    n = make_ble_scan_chunk(frame, sizeof frame, 1u, s_link.seq, 4u, 5u, devs, 1u);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+}
+
+static void test_ble_adv_start_stop_autostop_and_errors(void)
+{
+    node_link_ble_adv_cfg_t cfg = {.channel = 0u, .mode = (uint8_t)NODE_BLE_ADV_FLOOD,
+                                   .interval_ms = 250u, .duration_s = 10u};
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_validate_ble_adv(&cfg));
+    node_link_ble_adv_cfg_t bad = cfg;
+    bad.channel = 1u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ble_adv(&bad));
+    bad = cfg;
+    bad.mode = 6u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ble_adv(&bad));
+    bad = cfg;
+    bad.interval_ms = 99u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ble_adv(&bad));
+    bad = cfg;
+    bad.duration_s = 61u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_ble_adv(&bad));
+
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_link_ble_adv_start(&s_link, 0u, 1u, &bad));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    node_frame_t f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_ADV_START, f.type);
+    node_ble_adv_start_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_adv_start(&f, &req));
+    TEST_ASSERT_EQUAL_UINT16(250u, req.interval_ms);
+    TEST_ASSERT_EQUAL_UINT8(10u, req.duration_s);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_STATE, node_link_ble_adv_stop(&s_link, 0u));
+    /* BUSY error from the node maps to AKN_ERR_BUSY and finishes the op. */
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_error(frame, sizeof frame, 1u, s_link.seq, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -50, true, 1000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, s_link.last_err);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+
+    /* Start ACK -> active; requested duration elapsed sends BLE_ADV_STOP. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BLE_ADV_ACTIVE, s_link.state);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_NONE, s_link.done);
+    node_link_tick(&s_link, 100000u + 9999999u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BLE_ADV_ACTIVE, s_link.state);
+    node_link_tick(&s_link, 100000u + 10000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BLE_ADV_STOP, s_link.state);
+    TEST_ASSERT_EQUAL_size_t(2u, s_cap.count);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_ADV_STOP, decode_sent(1u).type);
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_STOP, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 100000u + 10000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_DURATION, s_link.stop_reason);
+    TEST_ASSERT_FALSE(s_link.ble_adv_auto_stopped);
+
+    /* User stop: active -> BLE_ADV_STOP -> ACK NONE -> STOP_USER. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_stop(&s_link, 500000u));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_ADV_STOP, decode_sent(1u).type);
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_STOP, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 500000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_USER, s_link.stop_reason);
+
+    /* Node auto-stop (NOT_RUNNING) is reported as auto-stop. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_stop(&s_link, 1000u));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_STOP, NODE_ERR_NOT_RUNNING);
+    push_frame(frame, n, k_node1, -50, true, 1000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_AUTO_STOP, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.ble_adv_auto_stopped);
+
+    /* 60 s request: no stop frame, local 60 s deadline finishes auto-stop. */
+    cfg.duration_s = 60u;
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    node_link_tick(&s_link, 59999999u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BLE_ADV_ACTIVE, s_link.state);
+    node_link_tick(&s_link, 60000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_AUTO_STOP, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.ble_adv_auto_stopped);
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    /* Late ACK while active is counted, not accepted. */
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ble_adv_start(&s_link, 0u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 0u);
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BLE_ADV_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -50, true, 1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, s_link.late_replies);
+    TEST_ASSERT_EQUAL_STRING("ble scan", node_link_state_str(NODE_LINK_STATE_BLE_SCAN));
+    TEST_ASSERT_EQUAL_STRING("ble adv active", node_link_state_str(NODE_LINK_STATE_BLE_ADV_ACTIVE));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -653,5 +856,7 @@ int main(void)
     RUN_TEST(test_deauth_bounds_done_and_timeout);
     RUN_TEST(test_beacon_start_stop_duration_autostop_and_errors);
     RUN_TEST(test_stop_from_every_state_and_labels);
+    RUN_TEST(test_ble_scan_chunks_window_and_errors);
+    RUN_TEST(test_ble_adv_start_stop_autostop_and_errors);
     return UNITY_END();
 }

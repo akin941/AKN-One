@@ -488,6 +488,122 @@ akn_err_t node_link_beacon_stop(node_link_t *l, uint64_t now_us)
     return start_beacon_stop(l, now_us, NODE_LINK_STOP_USER);
 }
 
+/* ---- BLE second radio (AKN-0031) ------------------------------------------------------- */
+
+akn_err_t node_link_validate_ble_adv(const node_link_ble_adv_cfg_t *cfg)
+{
+    if (cfg == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ble_adv_start_t req = {.channel = cfg->channel, .mode = cfg->mode,
+                                .interval_ms = cfg->interval_ms, .duration_s = cfg->duration_s};
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_ble_adv_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 1u, 1u, &req);
+    return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
+}
+
+akn_err_t node_link_ble_scan(node_link_t *l, uint64_t now_us, uint16_t node_id, uint8_t duration_s)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || duration_s < NODE_LINK_BLE_SCAN_MIN_DURATION_S ||
+        duration_s > NODE_LINK_BLE_SCAN_MAX_DURATION_S) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ble_scan_req_t req = {.duration_s = duration_s};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_ble_scan_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->op_start_us = now_us;
+    memset(&l->ble_scan, 0, sizeof(l->ble_scan));
+    arm_request(l, NODE_LINK_STATE_BLE_SCAN, NODE_LINK_BLE_SCAN_WINDOW_MS, 0u);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_BLE_SCAN_WINDOW_MS);
+    l->deadline_us = now_us + ms_to_us(NODE_LINK_BLE_SCAN_WINDOW_MS);
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_ble_adv_start(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                                  const node_link_ble_adv_cfg_t *cfg)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || node_link_validate_ble_adv(cfg) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_ble_adv_start_t req = {.channel = cfg->channel, .mode = cfg->mode,
+                                .interval_ms = cfg->interval_ms, .duration_s = cfg->duration_s};
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_ble_adv_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->ble_adv_cfg = *cfg;
+    l->ble_adv_stop_reason = NODE_LINK_STOP_NONE;
+    l->ble_adv_auto_stopped = false;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_BLE_ADV_START, NODE_LINK_REPLY_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    l->deadline_us = 0u;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+static akn_err_t start_ble_adv_stop(node_link_t *l, uint64_t now_us,
+                                    node_link_stop_reason_t reason)
+{
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_ble_adv_stop(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, l->target_node, seq);
+    if (n == 0u) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return AKN_ERR_INVALID_ARG;
+    }
+    l->seq = seq;
+    l->ble_adv_stop_reason = reason;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_BLE_ADV_STOP, NODE_LINK_REPLY_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    l->deadline_us = 0u;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_ble_adv_stop(node_link_t *l, uint64_t now_us)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (l->state != NODE_LINK_STATE_BLE_ADV_ACTIVE) {
+        return AKN_ERR_STATE;
+    }
+    return start_ble_adv_stop(l, now_us, NODE_LINK_STOP_USER);
+}
+
 /* ---- inbound frames -------------------------------------------------------------------- */
 
 static void handle_error_frame(node_link_t *l, const node_frame_t *f)
@@ -558,6 +674,61 @@ static void handle_scan_chunk(node_link_t *l, const node_frame_t *f, node_link_n
     l->attempt_deadline_us = 0u;
 }
 
+static void handle_ble_scan_chunk(node_link_t *l, const node_frame_t *f, node_link_node_t *node,
+                                  uint64_t now_us)
+{
+    node_ble_scan_result_t res;
+    if (node_decode_ble_scan_result(f, &res) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (res.chunk_total == 0u || res.chunk_total > NODE_PROTO_BLE_SCAN_MAX_CHUNKS) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (l->ble_scan.chunks_total == 0u) {
+        l->ble_scan.chunks_total = res.chunk_total;
+        l->ble_scan.chunk_mask = 0u;
+        l->ble_scan.chunks_received = 0u;
+        l->ble_scan.count = 0u;
+        l->ble_scan.complete = false;
+    } else if (res.chunk_total != l->ble_scan.chunks_total) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (res.chunk_idx >= l->ble_scan.chunks_total) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    uint32_t bit = (uint32_t)1u << res.chunk_idx;
+    if ((l->ble_scan.chunk_mask & bit) != 0u) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if ((uint32_t)l->ble_scan.count + (uint32_t)res.count >
+        (uint32_t)NODE_PROTO_BLE_SCAN_MAX_DEVICES) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    for (size_t i = 0u; i < (size_t)res.count; i++) {
+        l->ble_scan.devices[l->ble_scan.count] = res.devices[i];
+        l->ble_scan.count++;
+    }
+    l->ble_scan.chunk_mask |= bit;
+    l->ble_scan.chunks_received++;
+    if (node != NULL) {
+        node->last_seen_us = now_us;
+    }
+    if (l->ble_scan.chunks_received == l->ble_scan.chunks_total) {
+        l->ble_scan.complete = true;
+        finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+        return;
+    }
+    l->retries_left = 0u;
+    l->attempt_deadline_us = 0u;
+}
+
 void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_t now_us,
                         const uint8_t *src_mac, int8_t rssi, bool has_rssi)
 {
@@ -581,6 +752,7 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
         case NODE_MSG_DEAUTH_DONE:
         case NODE_MSG_ACK:
         case NODE_MSG_ERROR:
+        case NODE_MSG_BLE_SCAN_RESULT:
             break;
         default:
             l->dropped++;
@@ -594,7 +766,7 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
         l->late_replies++;
         return;
     }
-    if (l->state == NODE_LINK_STATE_BEACON_ACTIVE) {
+    if (l->state == NODE_LINK_STATE_BEACON_ACTIVE || l->state == NODE_LINK_STATE_BLE_ADV_ACTIVE) {
         l->late_replies++;
         return;
     }
@@ -677,6 +849,13 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
                 return;
             }
             handle_scan_chunk(l, &f, node, now_us);
+            return;
+        case NODE_LINK_STATE_BLE_SCAN:
+            if (f.type != NODE_MSG_BLE_SCAN_RESULT) {
+                l->dropped++;
+                return;
+            }
+            handle_ble_scan_chunk(l, &f, node, now_us);
             return;
         case NODE_LINK_STATE_DEAUTH: {
             if (f.type != NODE_MSG_DEAUTH_DONE) {
@@ -763,9 +942,73 @@ void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_
             }
             return;
         }
+        case NODE_LINK_STATE_BLE_ADV_START: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_BLE_ADV_START) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status != (uint8_t)NODE_ERR_NONE) {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+                return;
+            }
+            l->done = NODE_LINK_DONE_NONE;
+            l->stop_reason = NODE_LINK_STOP_NONE;
+            l->last_err = AKN_OK;
+            l->node_error = (uint16_t)NODE_ERR_NONE;
+            l->state = NODE_LINK_STATE_BLE_ADV_ACTIVE;
+            l->op_start_us = now_us;
+            l->pending_len = 0u;
+            l->pending_has_dst = false;
+            l->attempt_deadline_us = 0u;
+            l->deadline_us = now_us + ms_to_us(NODE_PROTO_BLE_ADV_MAX_DURATION_MS);
+            l->next_duration_us = now_us + ms_to_us((uint32_t)l->ble_adv_cfg.duration_s * 1000u);
+            return;
+        }
+        case NODE_LINK_STATE_BLE_ADV_STOP: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_BLE_ADV_STOP) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status == (uint8_t)NODE_ERR_NONE) {
+                node_link_stop_reason_t reason = l->ble_adv_stop_reason;
+                if (reason == NODE_LINK_STOP_NONE) {
+                    reason = NODE_LINK_STOP_DONE;
+                }
+                finish(l, NODE_LINK_DONE_OK, reason);
+            } else if (ack.status == (uint8_t)NODE_ERR_NOT_RUNNING) {
+                l->ble_adv_auto_stopped = true;
+                finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_AUTO_STOP);
+            } else {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+            }
+            return;
+        }
         case NODE_LINK_STATE_IDLE:
         case NODE_LINK_STATE_DISCOVER:
         case NODE_LINK_STATE_BEACON_ACTIVE:
+        case NODE_LINK_STATE_BLE_ADV_ACTIVE:
             l->dropped++;
             return;
     }
@@ -809,6 +1052,18 @@ void node_link_tick(node_link_t *l, uint64_t now_us)
         if (l->beacon_cfg.duration_ms < NODE_LINK_BEACON_MAX_DURATION_MS &&
             now_us >= l->next_duration_us) {
             (void)start_beacon_stop(l, now_us, NODE_LINK_STOP_DURATION);
+        }
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_BLE_ADV_ACTIVE) {
+        if (now_us >= l->deadline_us) {
+            l->ble_adv_auto_stopped = true;
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_AUTO_STOP);
+            return;
+        }
+        if (l->ble_adv_cfg.duration_s < NODE_LINK_BLE_ADV_MAX_DURATION_S &&
+            now_us >= l->next_duration_us) {
+            (void)start_ble_adv_stop(l, now_us, NODE_LINK_STOP_DURATION);
         }
         return;
     }
@@ -883,6 +1138,14 @@ const char *node_link_state_str(node_link_state_t state)
             return "beacon active";
         case NODE_LINK_STATE_BEACON_STOP:
             return "beacon stop";
+        case NODE_LINK_STATE_BLE_SCAN:
+            return "ble scan";
+        case NODE_LINK_STATE_BLE_ADV_START:
+            return "ble adv start";
+        case NODE_LINK_STATE_BLE_ADV_ACTIVE:
+            return "ble adv active";
+        case NODE_LINK_STATE_BLE_ADV_STOP:
+            return "ble adv stop";
     }
     return "unknown";
 }

@@ -1975,12 +1975,14 @@ add_executable(run_ui_node_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_node/app_node.c
     ${AKN_COMPONENTS}/akn_node_link/node_link.c
     ${AKN_COMPONENTS}/akn_node_proto/node_proto.c
+    ${AKN_COMPONENTS}/akn_ble/ble_adv.c
     ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_node_link.c
     ${UI_PORT_SOURCES}
 )
 target_include_directories(run_ui_node_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
     ${AKN_COMPONENTS}/akn_node_link/include
     ${AKN_COMPONENTS}/akn_node_proto/include
+    ${AKN_COMPONENTS}/akn_ble/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_node)
 target_compile_options(run_ui_node_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_ui_node_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})

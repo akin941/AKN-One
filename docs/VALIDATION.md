@@ -1353,3 +1353,67 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
 * **Builds/checks.** Production, kit and `--emu-radio` builds green; `scripts/check.sh`
   **31/31**; radio image contract check OK; ADR-0077. **HIL-39 not run** (needs two C3 boards
   + S3 over real ESP-NOW). AKN-0028 (WPS on-air) remains PLANNED.
+
+---
+
+### 3.24 V2.2 — C3 BLE second radio + protocol version 2 + Node: Link BLE tools (AKN-0031)
+
+**Status: HOST_VERIFIED + UI + narrow UI; node build verified; emulator scenario written
+(HIL not run; emulator execution recorded below).**
+
+* **Protocol v2.** `components/akn_node_proto` keeps magic `AKN2`/frame/CRC and wire version 1
+  for the original Wi-Fi types 1..12; BLE types 13..16 (`BLE_SCAN_REQ`, `BLE_SCAN_RESULT`,
+  `BLE_ADV_START`, `BLE_ADV_STOP`) use version 2. `type_min_version()`; decoder accepts 1..2,
+  rejects versions below the type minimum and versions 0/3; unknown type `NOT_SUPPORTED`
+  before CRC/version. Strict bounds: scan duration 1..5 s; scan result chunks total 1..24,
+  idx < total, count <= 6, addr_type 0..3, adv_len <= 31, exact payload length; adv channels
+  {0,37,38,39}, modes 1..5, interval 100..1000 ms, duration 5..60 s; empty `BLE_ADV_STOP`.
+  `test_node_proto.c` now 12 Unity tests (4 new: BLE scan req, BLE scan result chunks/bounds,
+  BLE adv start/ACK/ERROR bounds, protocol version compatibility).
+* **Node BLE.** `node/sdkconfig.defaults` enables NimBLE observer+broadcaster only (central and
+  peripheral off). `node/components/akn_node/node_ble.c/h`: lazy host init (first BLE command),
+  passive scan (`ble_gap_disc`, `passive = 1`, 1..5 s, <=24 devices deduped), non-connectable/
+  non-discoverable adv via the pure `adv_build`/`adv_policy`/`ble_spam_ctrl` (100..1000 ms,
+  <=60 s auto-stop, stop on command). `node_cmd.c` handles all four messages, greedy chunk
+  packing (<=6 records, payload <=235), empty scan single chunk, `ble_err_code`, `node_ble_init`
+  in init, `node_ble_adv_tick` in tick, and the **single-radio busy rule** in both directions:
+  Wi-Fi commands (`SCAN/DEAUTH/BEACON`) and BLE commands (`BLE_SCAN_REQ`, `BLE_ADV_START`,
+  `BLE_ADV_STOP`) are mutually exclusive and the conflicting request gets `ERROR(BUSY)`;
+  `node_cmd_busy()` includes `node_ble_adv_active()`. `scripts/check_node_policy.py` keeps
+  NimBLE calls in `node_ble.c` only, forbids connect/security/GATT and central/peripheral
+  modes, requires passive scan + non-connectable adv start/stop and pins the sdkconfig role
+  keys; `test_check_node_policy.py` 19 tests (5 new). Node firmware builds for esp32c3
+  (`node/build/akn-node.bin`, NimBLE observer+broadcaster).
+* **Link core.** `components/akn_node_link`: `node_link_ble_scan()` (6 s hard window, no
+  retries, chunk mask assembly, duplicate/mismatch/overflow errors, <=24 devices,
+  `NODE_LINK_STATE_BLE_SCAN`), `node_link_ble_adv_start()` (bounds validation, ACK ->
+  `BLE_ADV_ACTIVE`, 60 s local deadline, requested-duration `BLE_ADV_STOP` with `DURATION`),
+  `node_link_ble_adv_stop()` (user stop `USER`), `NOT_RUNNING` -> `AUTO_STOP`,
+  `ERROR(BUSY)` -> `AKN_ERR_BUSY`, late replies counted; state strings. `test_node_link.c`
+  now 10 Unity tests (2 new: BLE scan chunks/window/busy/errors, BLE adv start/stop/duration/
+  auto-stop/not-running/busy/late-ACK).
+* **Node: Link app.** Command menu adds `BLE scan` and `BLE adv spam`. BLE scan running screen
+  (`BLE scan`, `waiting for chunks...`, `passive 3 s window 6 s`), list (`BLE devs N chunks M`,
+  name/`(no name)`, address + dBm, `OK detail  BACK menu`, 4 visible rows), detail screen
+  (address, `type/rssi/len`, flags, name, optional uuid16/uuid128/mfg/svc16, `beacon` class via
+  the existing `ble_adv` parser, `OK/BACK: list`). BLE adv setup (Mode/Channel/Interval/
+  Duration/Start), confirm dialog with `authorised lab only` and `node will auto-stop at 60 s`
+  and `exit: node keeps running`, running screen (`mode ... ch=...`, `int=... ms dur=... s`,
+  `elapsed ... s`, `auto-stop at 60 s`, `OK/BACK: stop`, `exit: node keeps running`; stop
+  `Stopping adv...`/`waiting for ACK`), results (`BLE adv stopped: user/duration`,
+  `BLE adv auto-stop at 60 s`, `BLE adv busy`/error, `BLE adv aborted`). Logs carry numbers and
+  state only — no BLE address or device name. `apps/app_node/CMakeLists.txt` adds `akn_ble`;
+  host UI fake port (`test/host/port/ui_port_node_link.c/h`) answers BLE_SCAN_REQ with two
+  chunks (3 devices: name+mfg, no name, Eddystone URL service data) and BLE_ADV_START/STOP with
+  ACK/ERROR BUSY/NOT_RUNNING flags. `test_ui_node` now 9 tests (4 new: BLE scan/list/detail +
+  no-identifier logs, BLE adv setup/confirm/user stop, duration stop + 60 s auto-stop, busy +
+  NOT_RUNNING) and `test_ui_narrow_node` 2 tests (menu BLE rows, scan list/detail, BLE adv
+  setup/dialog/running/stop/result fit 240x240 whole).
+* **Emulator.** `test/emu/radio_image/components/akn_node_link/node_link_port_fake.c` answers
+  BLE_SCAN_REQ with two BLE_SCAN_RESULT chunks (3 devices) and BLE_ADV_START/STOP with ACK;
+  new scenario `test/emu/radio/v2-node-link-ble.toml` drives BLE scan list/detail and BLE adv
+  start/stop with forbidden identifier tokens extended (BLE address/names). The radio test image builds green (`build/emu-radio/`); the scenario itself was **not executed** in this environment because the pinned esp-emu binary is not installed (`.cache/esp-emu` absent); emulator run is pending.
+* **Builds/checks.** Host ctest **183/183** (test case count increased inside node_proto
+  8->12, node_link 8->10, ui_node 5->9, narrow 1->2); `scripts/check.sh` **31/31**; AKN
+  production and `--kit` builds green; node build green; ADR-0078. **HIL-39 not run** (needs
+  C3 board + phone BLE scanner + S3).

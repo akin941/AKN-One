@@ -9,6 +9,12 @@
  *               -> DEAUTH_DONE (sent/tx_ok/tx_err, reason)
  *   BEACON_START -> beacons on the fixed channel (20..1000 ms interval,
  *               <= 4 SSIDs, auto stop after 60 s) -> ACK; BEACON_STOP -> ACK
+ *   BLE_SCAN_REQ -> passive BLE scan (1..5 s, <= 24 devices) -> BLE_SCAN_RESULT
+ *               chunks (<= 6 records, payload <= 235, raw AD)
+ *   BLE_ADV_START -> non-connectable adv spam (100..1000 ms, <= 60 s) -> ACK;
+ *               BLE_ADV_STOP -> ACK (or NOT_RUNNING)
+ * Single radio: Wi-Fi commands (SCAN/DEAUTH/BEACON) and BLE commands never run
+ * at the same time; the conflicting request is answered with ERROR(BUSY).
  * Every error is answered with ERROR (code); unserialized requests with BUSY.
  * Channel handling: the node saves its control channel, tunes to the
  * operation channel and restores the control channel when the run ends, so
@@ -21,6 +27,7 @@
 
 #include "akn_err.h"
 #include "node_espnow.h"
+#include "node_ble.h"
 #include "node_proto.h"
 #include "node_radio.h"
 
@@ -110,7 +117,7 @@ static void handle_scan_req(const node_frame_t *f)
         send_error(f->seq, NODE_ERR_INVALID_ARG);
         return;
     }
-    if (s_deauth_active || s_beacon_active) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -199,7 +206,7 @@ static void finish_deauth(void)
 
 static void handle_deauth_req(const node_frame_t *f, uint64_t now_us)
 {
-    if (s_deauth_active || s_beacon_active) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -241,7 +248,7 @@ static void finish_beacon(bool notify_stop, uint16_t seq)
 
 static void handle_beacon_start(const node_frame_t *f, uint64_t now_us)
 {
-    if (s_deauth_active || s_beacon_active) {
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
         send_error(f->seq, NODE_ERR_BUSY);
         return;
     }
@@ -286,6 +293,121 @@ static void handle_beacon_stop(const node_frame_t *f)
     finish_beacon(true, f->seq);
 }
 
+static node_err_code_t ble_err_code(akn_err_t err)
+{
+    if (err == AKN_ERR_BUSY) {
+        return NODE_ERR_BUSY;
+    }
+    if (err == AKN_ERR_INVALID_ARG) {
+        return NODE_ERR_INVALID_ARG;
+    }
+    return NODE_ERR_RADIO;
+}
+
+static void handle_ble_scan_req(const node_frame_t *f)
+{
+    node_ble_scan_req_t req;
+    if (node_decode_ble_scan_req(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (s_deauth_active || s_beacon_active || node_ble_adv_active()) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    node_ble_device_t devs[NODE_PROTO_BLE_SCAN_MAX_DEVICES];
+    size_t count = 0u;
+    akn_err_t err = node_ble_scan(req.duration_s, devs, NODE_PROTO_BLE_SCAN_MAX_DEVICES, &count);
+    if (err != AKN_OK) {
+        send_error(f->seq, ble_err_code(err));
+        return;
+    }
+    if (count > NODE_PROTO_BLE_SCAN_MAX_DEVICES) {
+        count = NODE_PROTO_BLE_SCAN_MAX_DEVICES;
+    }
+    /* Greedy packing: <= 6 records and payload <= NODE_PROTO_MAX_PAYLOAD per chunk. */
+    uint8_t starts[NODE_PROTO_BLE_SCAN_MAX_DEVICES];
+    uint8_t counts[NODE_PROTO_BLE_SCAN_MAX_DEVICES];
+    uint8_t total = 0u;
+    size_t i = 0u;
+    while (i < count) {
+        size_t payload = 3u;
+        size_t start = i;
+        uint8_t c = 0u;
+        while (i < count && c < NODE_PROTO_BLE_SCAN_CHUNK_RECORDS) {
+            size_t rec = 9u + (size_t)devs[i].adv_len;
+            if (payload + rec > NODE_PROTO_MAX_PAYLOAD) {
+                break;
+            }
+            payload += rec;
+            c++;
+            i++;
+        }
+        if (c == 0u) {
+            break; /* a single record always fits; defensive */
+        }
+        starts[total] = (uint8_t)start;
+        counts[total] = c;
+        total++;
+    }
+    if (count == 0u) {
+        starts[0] = 0u;
+        counts[0] = 0u;
+        total = 1u;
+    }
+    for (uint8_t c = 0u; c < total; c++) {
+        node_ble_scan_result_t res;
+        memset(&res, 0, sizeof(res));
+        res.chunk_idx = c;
+        res.chunk_total = total;
+        res.count = counts[c];
+        for (uint8_t j = 0u; j < counts[c]; j++) {
+            res.devices[j] = devs[(size_t)starts[c] + (size_t)j];
+        }
+        uint8_t frame[NODE_PROTO_MAX_FRAME];
+        size_t n = node_encode_ble_scan_result(frame, sizeof(frame), NODE_PROTO_FLAG_REPLY,
+                                               s_node_id, f->seq, &res);
+        send_buf(frame, n);
+    }
+}
+
+static void handle_ble_adv_start(const node_frame_t *f, uint64_t now_us)
+{
+    node_ble_adv_start_t req;
+    if (node_decode_ble_adv_start(f, &req) != AKN_OK) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (s_deauth_active || s_beacon_active) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    akn_err_t err = node_ble_adv_start(&req, now_us);
+    if (err != AKN_OK) {
+        send_error(f->seq, ble_err_code(err));
+        return;
+    }
+    send_ack(f->seq, (uint8_t)NODE_MSG_BLE_ADV_START, (uint8_t)NODE_ERR_NONE);
+}
+
+static void handle_ble_adv_stop(const node_frame_t *f, uint64_t now_us)
+{
+    if (f->payload_len != 0u) {
+        send_error(f->seq, NODE_ERR_INVALID_ARG);
+        return;
+    }
+    if (s_deauth_active || s_beacon_active) {
+        send_error(f->seq, NODE_ERR_BUSY);
+        return;
+    }
+    if (!node_ble_adv_active()) {
+        send_ack(f->seq, (uint8_t)NODE_MSG_BLE_ADV_STOP, (uint8_t)NODE_ERR_NOT_RUNNING);
+        return;
+    }
+    node_ble_adv_stop(now_us);
+    send_ack(f->seq, (uint8_t)NODE_MSG_BLE_ADV_STOP, (uint8_t)NODE_ERR_NONE);
+}
+
 void node_cmd_init(uint8_t node_id)
 {
     s_node_id = node_id;
@@ -297,6 +419,7 @@ void node_cmd_init(uint8_t node_id)
     s_op_tx_err = 0u;
     memset(&s_deauth, 0, sizeof(s_deauth));
     memset(&s_beacon, 0, sizeof(s_beacon));
+    node_ble_init();
 }
 
 void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
@@ -330,12 +453,22 @@ void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us)
         case NODE_MSG_BEACON_STOP:
             handle_beacon_stop(&f);
             break;
+        case NODE_MSG_BLE_SCAN_REQ:
+            handle_ble_scan_req(&f);
+            break;
+        case NODE_MSG_BLE_ADV_START:
+            handle_ble_adv_start(&f, now_us);
+            break;
+        case NODE_MSG_BLE_ADV_STOP:
+            handle_ble_adv_stop(&f, now_us);
+            break;
         case NODE_MSG_PONG:
         case NODE_MSG_STATUS:
         case NODE_MSG_SCAN_RESULT:
         case NODE_MSG_DEAUTH_DONE:
         case NODE_MSG_ACK:
         case NODE_MSG_ERROR:
+        case NODE_MSG_BLE_SCAN_RESULT:
         default:
             /* Replies/acks are not commands for the node; ignore silently. */
             break;
@@ -388,9 +521,10 @@ void node_cmd_tick(uint64_t now_us)
             s_beacon_next_us = now_us + (uint64_t)s_beacon.interval_ms * 1000u;
         }
     }
+    node_ble_adv_tick(now_us);
 }
 
 bool node_cmd_busy(void)
 {
-    return s_deauth_active || s_beacon_active;
+    return s_deauth_active || s_beacon_active || node_ble_adv_active();
 }

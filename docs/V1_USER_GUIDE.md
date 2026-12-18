@@ -557,9 +557,33 @@ command menu:
   5/10/30/60 s -> confirmation stating `node will auto-stop at 60 s` -> running screen
   (channel/interval/duration, elapsed, `OK/BACK: stop`) -> result `Beacon stopped: user/
   duration` or `Beacon auto-stop at 60 s`. The node always stops itself at 60 s.
+- **BLE scan** (AKN-0031) — requests a 1..5 s (default 3 s) **passive** BLE scan from the
+  node; the main side waits up to a 6 s window and assembles `BLE_SCAN_RESULT` chunks (max
+  24 devices). The list shows each device's name, address and RSSI (`OK detail  BACK menu`);
+  DOWN/UP scrolls. OK opens the detail screen with address, address type, RSSI, AD length,
+  flags, name and any UUID16/UUID128/manufacturer/service-data and beacon class parsed by the
+  existing `ble_adv` parser. With no devices the list shows `No BLE devices`.
+- **BLE adv spam** (AKN-0031) — setup rows: Mode (`ADV flood`, `UUID spam`, `Name spoof`,
+  `iBeacon`, `Eddystone`), Channel (`all`, `37`, `38`, `39`), Interval (100/250/500/1000 ms),
+  Duration (5/10/30/60 s), `Start BLE adv`. LEFT/RIGHT changes a row, OK on Start opens a
+  confirmation dialog stating `mode ... ch ... int ... ms dur ... s`, `authorised lab only`,
+  `node will auto-stop at 60 s` and `exit: node keeps running` (the node runs non-connectable
+  advertisements; the app only confirms OK). After confirm the running screen shows mode/
+  channel/interval/duration, elapsed seconds, `auto-stop at 60 s` and `OK/BACK: stop`; press
+  BACK/OK to send `BLE_ADV_STOP` (`Stopping adv...` -> `waiting for ACK`). Results:
+  `BLE adv stopped: user` (manual stop), `BLE adv stopped: duration` (requested duration
+  elapsed), `BLE adv auto-stop at 60 s` (node already stopped — including the 60 s limit — or
+  the link's local 60 s limit), or an error such as `BLE adv busy` when the node's Wi-Fi
+  operation owns the radio. Leaving the app on the running screen keeps the node advertising
+  until its requested duration or the 60 s auto-stop.
 
 **Single radio and fire-and-forget:** while the Node app is open the Node link owns the
-ESP32-S3 Wi-Fi radio, so no Wi-Fi survey/attack/STA app can run at the same time. Pressing
+ESP32-S3 Wi-Fi radio, so no Wi-Fi survey/attack/STA app can run at the same time. On the
+ESP32-C3 node, Wi-Fi commands (Scan/Deauth/Beacon) and BLE commands (BLE scan/BLE adv) also
+never run together: the C3 has one 2.4 GHz radio shared by Wi-Fi and BLE, so a request that
+conflicts with the active operation is answered with `ERROR(BUSY)` (shown on screen as e.g.
+`BLE scan busy` / `BLE adv busy`; a Wi-Fi command requested while BLE adv is active gets the
+same busy error). Pressing
 BACK/OK on the running screen stops a beacon (`BEACON_STOP`) or aborts the local deauth wait.
 Leaving the app (long BACK) closes the port and shows/logs `exit: node keeps running; radio
 released`: the S3 radio is free immediately (e.g. for the Evil Twin app) while the C3 keeps
@@ -568,5 +592,7 @@ commands need the app reopened (the link is not kept open in the background).
 
 **Limits / security:** ESP-NOW is plain/unencrypted with no session, key or replay window —
 isolated lab channel and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı
-cihazla çalıştırma"*). Console logs carry numbers and state labels only, never SSIDs or MACs.
-HIL-39 covers the real two-board run; it has not been run in this environment (HIL_OPEN).
+cihazla çalıştırma"*). Console logs carry numbers and state labels only, never SSIDs, MACs or
+BLE device names/addresses. BLE scan is passive only and BLE adv is non-connectable; HIL-39
+covers the real two-board + BLE run (observe the node's advertisement/scan with a phone);
+it has not been run in this environment (HIL_OPEN).

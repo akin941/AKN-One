@@ -18,6 +18,11 @@
  *   BEACON_ACTIVE --duration elapsed--> BEACON_STOP (auto BEACON_STOP) --> IDLE
  *   BEACON_ACTIVE --beacon_stop()--> BEACON_STOP --> IDLE
  *   BEACON_ACTIVE --(node 60 s auto-stop)--> IDLE(ok, auto-stop)
+ *   IDLE --ble_scan()--> BLE_SCAN --all chunks--> IDLE(ok, ble_scan)
+ *   IDLE --ble_adv_start()--> BLE_ADV_START --ACK--> BLE_ADV_ACTIVE
+ *   BLE_ADV_ACTIVE --duration elapsed--> BLE_ADV_STOP (auto BLE_ADV_STOP) --> IDLE
+ *   BLE_ADV_ACTIVE --ble_adv_stop()--> BLE_ADV_STOP --> IDLE
+ *   BLE_ADV_ACTIVE --(node 60 s auto-stop)--> IDLE(ok, auto-stop)
  *   any state --stop()--> IDLE(aborted)  (local cancel, sends nothing)
  * Requests that expect one reply retry up to NODE_LINK_MAX_RETRIES times at
  * NODE_LINK_REPLY_TIMEOUT_MS with the same seq; deauth does not retry (the
@@ -55,6 +60,16 @@
 #define NODE_LINK_BEACON_MIN_DURATION_MS   5000u
 #define NODE_LINK_BEACON_MAX_DURATION_MS   60000u
 #define NODE_LINK_DEAUTH_INTERVAL_DEFAULT_MS 100u
+#define NODE_LINK_BLE_SCAN_WINDOW_MS       6000u
+#define NODE_LINK_BLE_SCAN_DEFAULT_DURATION_S 3u
+#define NODE_LINK_BLE_SCAN_MIN_DURATION_S  1u
+#define NODE_LINK_BLE_SCAN_MAX_DURATION_S  5u
+#define NODE_LINK_BLE_ADV_MIN_INTERVAL_MS  100u
+#define NODE_LINK_BLE_ADV_MAX_INTERVAL_MS  1000u
+#define NODE_LINK_BLE_ADV_MIN_DURATION_S   5u
+#define NODE_LINK_BLE_ADV_MAX_DURATION_S   60u
+#define NODE_LINK_BLE_ADV_DEFAULT_INTERVAL_MS 250u
+#define NODE_LINK_BLE_ADV_DEFAULT_DURATION_S  10u
 #define NODE_LINK_DEAUTH_REASON_DEFAULT    7u
 
 /* Outbound frame callback: dst_mac NULL means broadcast, otherwise a
@@ -72,6 +87,10 @@ typedef enum {
     NODE_LINK_STATE_BEACON_START,
     NODE_LINK_STATE_BEACON_ACTIVE,
     NODE_LINK_STATE_BEACON_STOP,
+    NODE_LINK_STATE_BLE_SCAN,
+    NODE_LINK_STATE_BLE_ADV_START,
+    NODE_LINK_STATE_BLE_ADV_ACTIVE,
+    NODE_LINK_STATE_BLE_ADV_STOP,
 } node_link_state_t;
 
 typedef enum {
@@ -125,6 +144,22 @@ typedef struct {
     uint16_t duration_ms;
     uint16_t interval_ms;
 } node_link_deauth_cfg_t;
+
+typedef struct {
+    node_ble_device_t devices[NODE_PROTO_BLE_SCAN_MAX_DEVICES];
+    uint8_t count;
+    uint8_t chunks_total;
+    uint8_t chunks_received;
+    bool complete;
+    uint32_t chunk_mask;
+} node_link_ble_scan_t;
+
+typedef struct {
+    uint8_t channel;      /* 0 = all, 37/38/39 */
+    uint8_t mode;         /* node_ble_adv_mode_t */
+    uint16_t interval_ms; /* 100..1000 */
+    uint8_t duration_s;  /* 5..60; node auto-stops at 60 s */
+} node_link_ble_adv_cfg_t;
 
 typedef struct {
     uint8_t channel;
@@ -188,6 +223,12 @@ typedef struct {
     node_link_stop_reason_t beacon_stop_reason;
     bool beacon_auto_stopped;
 
+    /* BLE (v2). */
+    node_link_ble_scan_t ble_scan;
+    node_link_ble_adv_cfg_t ble_adv_cfg;
+    node_link_stop_reason_t ble_adv_stop_reason;
+    bool ble_adv_auto_stopped;
+
     /* Last single-reply results. */
     node_pong_t last_pong;
     bool has_pong;
@@ -221,6 +262,16 @@ akn_err_t node_link_beacon_start(node_link_t *l, uint64_t now_us, uint16_t node_
                                  const node_link_beacon_cfg_t *cfg);
 /* Ask the node to stop a running beacon (BEACON_STOP + ACK). */
 akn_err_t node_link_beacon_stop(node_link_t *l, uint64_t now_us);
+
+/* v2 BLE second radio (AKN-0031): passive scan (duration_s 1..5, 6 s window,
+ * <= 24 devices) and bounded adv spam (BLE_ADV_START/STOP ACK, node auto-stop
+ * at 60 s reported through ble_adv_auto_stopped). */
+akn_err_t node_link_ble_scan(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                             uint8_t duration_s);
+akn_err_t node_link_ble_adv_start(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                                  const node_link_ble_adv_cfg_t *cfg);
+akn_err_t node_link_ble_adv_stop(node_link_t *l, uint64_t now_us);
+akn_err_t node_link_validate_ble_adv(const node_link_ble_adv_cfg_t *cfg);
 
 /* Pure config validation (also used by the app before confirmation). */
 akn_err_t node_link_validate_deauth(const node_link_deauth_cfg_t *cfg);

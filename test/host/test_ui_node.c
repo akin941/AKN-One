@@ -1,9 +1,11 @@
 /*
  * test_ui_node.c — the real Node: Link app on the host UI test port (TASKS.md
- * AKN-0030, ADR-0077): warning, open, discovery and node list, command menu,
- * Ping, Status, Scan APs, Deauth (confirm/DEAUTH_DONE), Beacon spam
- * (confirm/running/Stop), timeouts, radio open failure, exit while running
- * ("node keeps running; radio released") and no SSID/MAC in logs.
+ * AKN-0030, ADR-0077; BLE AKN-0031): warning, open, discovery and node list,
+ * command menu, Ping, Status, Scan APs, Deauth (confirm/DEAUTH_DONE), Beacon
+ * spam (confirm/running/Stop), BLE scan (two chunks, list/detail), BLE adv
+ * spam (setup/confirm/user stop/duration stop/60 s auto-stop/busy/NOT_RUNNING),
+ * timeouts, radio open failure, exit while running ("node keeps running;
+ * radio released") and no SSID/MAC/BLE name/address in logs.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -16,6 +18,7 @@
 #include "akn_hal_host_control.h"
 #include "akn_input.h"
 #include "akn_ui.h"
+#include "node_proto.h"
 #include "ui_port.h"
 #include "ui_port_node_link.h"
 #include "unity.h"
@@ -77,6 +80,9 @@ static void assert_no_identifiers(void)
         TEST_ASSERT_NULL_MESSAGE(strstr(line, "OpenLab"), line);
         TEST_ASSERT_NULL_MESSAGE(strstr(line, "AKN-Lab"), line);
         TEST_ASSERT_NULL_MESSAGE(strstr(line, "AKN-Test"), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "02:aa"), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "Lab Beacon"), line);
+        TEST_ASSERT_NULL_MESSAGE(strstr(line, "AKN Tag"), line);
     }
 }
 
@@ -254,6 +260,163 @@ static void test_radio_open_failure_alerts_and_stays_closed(void)
     assert_no_identifiers();
 }
 
+static void test_ble_scan_list_detail_and_no_identifiers(void)
+{
+    begin();
+    open_and_discover();
+    for (int i = 0; i < 5; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* BLE scan */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble scan start node=1 dur=3"));
+    publish_tick(3100000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble scan done chunks=2 devs=3"));
+    TEST_ASSERT_FALSE(ui_port_log_contains("node: ble scan done result="));
+    press(AKN_KEY_OK);   /* detail device 1 */
+    press(AKN_KEY_OK);   /* back to list */
+    press(AKN_KEY_DOWN); /* device 2 */
+    press(AKN_KEY_DOWN); /* device 3 */
+    press(AKN_KEY_OK);   /* detail device 3 (Eddystone URL) */
+    press(AKN_KEY_BACK); /* back to list */
+    press(AKN_KEY_UP);   /* device 2 */
+    press(AKN_KEY_OK);   /* detail device 2 (no name) */
+    press(AKN_KEY_BACK); /* back to list */
+    press(AKN_KEY_BACK); /* command menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+    assert_no_identifiers();
+}
+
+static void test_ble_adv_setup_confirm_user_stop(void)
+{
+    begin();
+    open_and_discover();
+    for (int i = 0; i < 6; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK);    /* BLE adv spam setup */
+    press(AKN_KEY_RIGHT); /* mode -> UUID spam */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv mode 2"));
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* channel -> 37 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv channel 37"));
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* interval -> 500 ms */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv interval 500"));
+    press(AKN_KEY_DOWN);
+    press(AKN_KEY_RIGHT); /* duration -> 30 s */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv duration 30"));
+    press(AKN_KEY_DOWN); /* Start BLE adv */
+    press(AKN_KEY_OK);
+    TEST_ASSERT_TRUE(ui_port_log_contains("dialog: open \"Start BLE adv spam?\""));
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv confirm mode=2 ch=37 int=500 dur=30"));
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(
+        ui_port_log_contains("node: ble adv start node=1 mode=2 ch=37 int=500 dur=30"));
+    publish_tick(3200000u); /* ACK -> active */
+    TEST_ASSERT_FALSE(ui_port_log_contains("node: ble adv done reason="));
+    press(AKN_KEY_BACK); /* stop requested */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv stop requested"));
+    publish_tick(3300000u); /* BLE_ADV_STOP ACK */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=user auto=0"));
+    press(AKN_KEY_OK);   /* result -> command menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+    assert_no_identifiers();
+}
+
+static void test_ble_adv_duration_stop_and_auto_stop_60s(void)
+{
+    begin();
+    open_and_discover();
+    for (int i = 0; i < 6; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* setup */
+    for (int i = 0; i < 3; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_RIGHT); /* duration 10 -> 30 s */
+    press(AKN_KEY_DOWN);  /* Start */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv start node=1 mode=1 ch=0 int=250 dur=30"));
+    publish_tick(4100000u); /* ACK -> active at 4.1 s; requested stop at 34.1 s */
+    publish_tick(34100000u);
+    TEST_ASSERT_FALSE(ui_port_log_contains("node: ble adv done reason="));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_ADV_STOP, ui_port_node_link_last_frame()[5]);
+    publish_tick(34200000u); /* STOP ACK */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=duration auto=0"));
+    press(AKN_KEY_OK);  /* back to command menu, selection reset to Ping */
+    press(AKN_KEY_UP);  /* wrap to BLE adv spam */
+
+    /* Duration 60 s: the node's own 60 s limit ends it, no STOP frame. */
+    press(AKN_KEY_OK); /* setup */
+    for (int i = 0; i < 3; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_RIGHT); /* kept at 30 s from the run above -> 60 */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv duration 60"));
+    press(AKN_KEY_DOWN); /* Start */
+    press(AKN_KEY_OK);
+    press(AKN_KEY_OK); /* confirm */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv start node=1 mode=1 ch=0 int=250 dur=60"));
+    publish_tick(35000000u); /* ACK -> active at 35 s; auto-stop at 95 s */
+    unsigned tx = ui_port_node_link_tx_count();
+    publish_tick(95200000u);
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=auto-stop auto=1"));
+    TEST_ASSERT_EQUAL_UINT(tx, ui_port_node_link_tx_count());
+    press(AKN_KEY_OK);   /* result -> command menu */
+    press(AKN_KEY_BACK); /* home */
+    press(AKN_KEY_BACK); /* exit */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: closed"));
+    assert_no_identifiers();
+}
+
+static void test_ble_adv_busy_and_presumed_stopped(void)
+{
+    begin();
+    open_and_discover();
+    ui_port_node_link_ble_busy(true);
+    for (int i = 0; i < 6; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* setup, Start row first */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* confirm dialog */
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(3200000u); /* ERROR BUSY */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done result=error"));
+    press(AKN_KEY_OK); /* result -> command menu */
+    TEST_ASSERT_TRUE(ui_port_node_link_is_open());
+
+    /* Stop answered NOT_RUNNING: report auto-stop. */
+    ui_port_node_link_ble_busy(false);
+    ui_port_node_link_ble_not_running(true);
+    for (int i = 0; i < 6; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* setup */
+    for (int i = 0; i < 4; i++) {
+        press(AKN_KEY_DOWN);
+    }
+    press(AKN_KEY_OK); /* dialog */
+    press(AKN_KEY_OK); /* confirm */
+    publish_tick(3300000u); /* ACK -> active */
+    press(AKN_KEY_BACK);    /* stop */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv stop requested"));
+    publish_tick(3400000u); /* ACK NOT_RUNNING */
+    TEST_ASSERT_TRUE(ui_port_log_contains("node: ble adv done reason=auto-stop auto=1"));
+    press(AKN_KEY_OK);
+    press(AKN_KEY_BACK);
+    press(AKN_KEY_BACK);
+    assert_no_identifiers();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -262,5 +425,9 @@ int main(void)
     RUN_TEST(test_ping_timeout_retries_and_result);
     RUN_TEST(test_exit_while_beacon_running_releases_radio);
     RUN_TEST(test_radio_open_failure_alerts_and_stays_closed);
+    RUN_TEST(test_ble_scan_list_detail_and_no_identifiers);
+    RUN_TEST(test_ble_adv_setup_confirm_user_stop);
+    RUN_TEST(test_ble_adv_duration_stop_and_auto_stop_60s);
+    RUN_TEST(test_ble_adv_busy_and_presumed_stopped);
     return UNITY_END();
 }

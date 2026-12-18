@@ -25,6 +25,8 @@ static unsigned s_tx_errors;
 static uint8_t s_last_frame[AKN_NODE_LINK_MAX_FRAME];
 static size_t s_last_len;
 static uint8_t s_peer_count;
+static bool s_ble_busy;
+static bool s_ble_not_running;
 
 static akn_node_link_rx_t s_rxq[RXQ_LEN];
 static unsigned s_rx_head;
@@ -141,6 +143,90 @@ static void auto_reply(const node_frame_t *req)
             n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
             break;
         }
+        case NODE_MSG_BLE_SCAN_REQ: {
+            node_ble_scan_result_t c0;
+            memset(&c0, 0, sizeof c0);
+            c0.chunk_idx = 0u;
+            c0.chunk_total = 2u;
+            c0.count = 2u;
+            /* Device 0: flags + complete name "Lab Beacon" + manufacturer data. */
+            c0.devices[0].addr[0] = 0x02u;
+            c0.devices[0].addr[1] = 0xAAu;
+            c0.devices[0].addr[2] = 0xBBu;
+            c0.devices[0].addr[3] = 0xCCu;
+            c0.devices[0].addr[4] = 0xDDu;
+            c0.devices[0].addr[5] = 0x01u;
+            c0.devices[0].addr_type = 1u;
+            c0.devices[0].rssi = -45;
+            {
+                static const uint8_t ad0[] = {0x02u, 0x01u, 0x06u,
+                                              0x0Bu, 0x09u, 'L', 'a', 'b', ' ', 'B',
+                                              'e',  'a',  'c', 'o', 'n',
+                                              0x05u, 0xFFu, 0x4Cu, 0x00u, 0x01u, 0x02u};
+                c0.devices[0].adv_len = (uint8_t)sizeof ad0;
+                memcpy(c0.devices[0].adv, ad0, sizeof ad0);
+            }
+            /* Device 1: flags only, no name. */
+            c0.devices[1].addr[0] = 0x02u;
+            c0.devices[1].addr[1] = 0xAAu;
+            c0.devices[1].addr[2] = 0xBBu;
+            c0.devices[1].addr[3] = 0xCCu;
+            c0.devices[1].addr[4] = 0xDDu;
+            c0.devices[1].addr[5] = 0x02u;
+            c0.devices[1].addr_type = 0u;
+            c0.devices[1].rssi = -70;
+            {
+                static const uint8_t ad1[] = {0x02u, 0x01u, 0x06u};
+                c0.devices[1].adv_len = (uint8_t)sizeof ad1;
+                memcpy(c0.devices[1].adv, ad1, sizeof ad1);
+            }
+            size_t n0 = node_encode_ble_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u,
+                                                    req->seq, &c0);
+            rx_push_frame(frame, n0);
+            node_ble_scan_result_t c1;
+            memset(&c1, 0, sizeof c1);
+            c1.chunk_idx = 1u;
+            c1.chunk_total = 2u;
+            c1.count = 1u;
+            /* Device 2: flags + complete name "AKN Tag" + Eddystone-URL service data. */
+            c1.devices[0].addr[0] = 0x02u;
+            c1.devices[0].addr[1] = 0xAAu;
+            c1.devices[0].addr[2] = 0xBBu;
+            c1.devices[0].addr[3] = 0xCCu;
+            c1.devices[0].addr[4] = 0xDDu;
+            c1.devices[0].addr[5] = 0x03u;
+            c1.devices[0].addr_type = 1u;
+            c1.devices[0].rssi = -61;
+            {
+                static const uint8_t ad2[] = {0x02u, 0x01u, 0x06u,
+                                              0x08u, 0x09u, 'A', 'K', 'N', ' ', 'T', 'a', 'g',
+                                              0x06u, 0x16u, 0xAAu, 0xFEu, 0x10u, 0x00u, 0x61u};
+                c1.devices[0].adv_len = (uint8_t)sizeof ad2;
+                memcpy(c1.devices[0].adv, ad2, sizeof ad2);
+            }
+            n = node_encode_ble_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                            &c1);
+            break;
+        }
+        case NODE_MSG_BLE_ADV_START: {
+            if (s_ble_busy) {
+                node_error_t e = {.code = (uint16_t)NODE_ERR_BUSY};
+                n = node_encode_error(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                      &e);
+            } else {
+                node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BLE_ADV_START,
+                                .status = (uint8_t)NODE_ERR_NONE};
+                n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            }
+            break;
+        }
+        case NODE_MSG_BLE_ADV_STOP: {
+            node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BLE_ADV_STOP,
+                            .status = s_ble_not_running ? (uint8_t)NODE_ERR_NOT_RUNNING
+                                                        : (uint8_t)NODE_ERR_NONE};
+            n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            break;
+        }
         default:
             break;
     }
@@ -164,6 +250,8 @@ void ui_port_node_link_reset(void)
     s_last_len = 0u;
     memset(s_last_frame, 0, sizeof s_last_frame);
     s_peer_count = 0u;
+    s_ble_busy = false;
+    s_ble_not_running = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }
@@ -181,6 +269,16 @@ void ui_port_node_link_fail_send(akn_err_t err)
 void ui_port_node_link_set_silent(bool silent)
 {
     s_silent = silent;
+}
+
+void ui_port_node_link_ble_busy(bool busy)
+{
+    s_ble_busy = busy;
+}
+
+void ui_port_node_link_ble_not_running(bool yes)
+{
+    s_ble_not_running = yes;
 }
 
 unsigned ui_port_node_link_opens(void)
@@ -258,6 +356,8 @@ void akn_node_link_close(void)
     s_open = false;
     s_channel = 0u;
     s_peer_count = 0u;
+    s_ble_busy = false;
+    s_ble_not_running = false;
     s_rx_head = 0u;
     s_rx_queued = 0u;
 }

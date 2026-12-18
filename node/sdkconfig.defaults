@@ -9,8 +9,14 @@ CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
 
-# No BLE on the node: the radio is Wi-Fi/ESP-NOW only (the C3 BLE is optional V2 work).
-CONFIG_BT_ENABLED=n
+# BLE second radio (AKN-0031, ADR-0078): NimBLE observer + broadcaster only.
+# No central/peripheral role: the node never connects and never accepts one.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
 
 # 5 ms main-loop tick and enough stack for the Wi-Fi/ESP-NOW init and scan paths.
 CONFIG_FREERTOS_HZ=1000

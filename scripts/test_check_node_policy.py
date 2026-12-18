@@ -37,6 +37,31 @@ PROTO_OK = """
 #include <stdint.h>
 size_t node_frame_encode(void) { return 0u; }
 """
+BLE_OK = """
+static void scan(void)
+{
+    struct ble_gap_disc_params params = {0};
+    params.passive = 1;
+    (void)ble_gap_disc(0u, 1000, &params, cb, NULL);
+    (void)ble_gap_disc_cancel();
+}
+static void adv(void)
+{
+    struct ble_gap_adv_params params = {0};
+    params.conn_mode = BLE_GAP_CONN_MODE_NON;
+    params.disc_mode = BLE_GAP_DISC_MODE_NON;
+    (void)ble_gap_adv_start(0u, NULL, 250, &params, cb, NULL);
+    (void)ble_gap_adv_stop();
+}
+"""
+SDKCONFIG_OK = """
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+"""
 
 
 class Tree:
@@ -53,6 +78,8 @@ class Tree:
         self.put("node/components/akn_node/node_radio.c", RADIO_OK)
         self.put("node/components/akn_node/node_espnow.c", ESPNOW_OK)
         self.put("node/components/akn_node/node_cmd.c", "int cmd(void) { return 0; }\\n")
+        self.put("node/components/akn_node/node_ble.c", BLE_OK)
+        self.put("node/sdkconfig.defaults", SDKCONFIG_OK)
         self.put("node/CMakeLists.txt", CMAKE_OK)
         self.put("components/akn_node_proto/node_proto.c", PROTO_OK)
         return self
@@ -162,6 +189,60 @@ void g(void) { (void)esp_now_send(addr, data, len); }
         self.tree.put("node/CMakeLists.txt", "project(akn-node)\\n")
         f = self.tree.findings()
         self.assertTrue(any("IDF_TARGET=esp32c3" in x for x in f), f)
+
+
+    def test_ble_call_outside_node_ble_is_a_finding(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_cmd.c",
+                      "void f(void) { (void)ble_gap_adv_stop(); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("node_cmd.c" in x and "node_ble.c" in x for x in f), f)
+
+    def test_ble_connect_and_gatt_are_forbidden(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_ble.c", BLE_OK + """
+void bad(void)
+{
+    (void)ble_gap_connect(0u, &addr, 1000, NULL, cb, NULL);
+    (void)ble_gattc_disc_all_svcs(0u, NULL, NULL);
+}
+""")
+        f = self.tree.findings()
+        self.assertTrue(any("ble_gap_connect" in x and "forbidden" in x for x in f), f)
+        self.assertTrue(any("ble_gattc_disc_all_svcs" in x and "forbidden" in x for x in f), f)
+
+    def test_connectable_or_discoverable_adv_mode_is_forbidden(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_ble.c",
+                      BLE_OK + "int m(void) { return BLE_GAP_CONN_MODE_UND; }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("BLE_GAP_CONN_MODE_UND" in x for x in f), f)
+        self.tree.put("node/components/akn_node/node_ble.c",
+                      BLE_OK + "int m(void) { return BLE_GAP_DISC_MODE_GEN; }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("BLE_GAP_DISC_MODE_GEN" in x for x in f), f)
+
+    def test_node_ble_requires_passive_scan_and_adv(self):
+        self.tree.base()
+        self.tree.put("node/components/akn_node/node_ble.c",
+                      "void f(void) { (void)ble_gap_disc(0u, 1, &p, cb, NULL); }\n")
+        f = self.tree.findings()
+        self.assertTrue(any("passive scan not enforced" in x for x in f), f)
+        self.assertTrue(any("missing ble_gap_adv_start" in x for x in f), f)
+        self.assertTrue(any("missing ble_gap_adv_stop" in x for x in f), f)
+
+    def test_sdkconfig_ble_roles_are_pinned(self):
+        self.tree.base()
+        self.tree.put("node/sdkconfig.defaults",
+                      "CONFIG_BT_ENABLED=y\nCONFIG_BT_NIMBLE_ENABLED=y\n"
+                      "CONFIG_BT_NIMBLE_ROLE_OBSERVER=y\nCONFIG_BT_NIMBLE_ROLE_BROADCASTER=y\n"
+                      "CONFIG_BT_NIMBLE_ROLE_CENTRAL=y\n")
+        f = self.tree.findings()
+        self.assertTrue(any("ROLE_CENTRAL must be n" in x for x in f), f)
+        self.assertTrue(any("ROLE_PERIPHERAL must be n" in x for x in f), f)
+        self.tree.put("node/sdkconfig.defaults", "CONFIG_BT_ENABLED=n\n")
+        f = self.tree.findings()
+        self.assertTrue(any("CONFIG_BT_ENABLED must be y" in x for x in f), f)
 
     def test_real_tree_passes(self):
         root = Path(__file__).resolve().parent.parent

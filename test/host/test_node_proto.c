@@ -1,7 +1,8 @@
 /*
- * test_node_proto.c — pure ESP-NOW helper-node protocol v1 (node_proto.h,
- * TASKS.md AKN-0029, ADR-0076). Host-only: CRC/frame vectors, every message
- * round-trip, strict bounds and corruption rejection.
+ * test_node_proto.c — pure ESP-NOW helper-node protocol v1/v2 (node_proto.h,
+ * TASKS.md AKN-0029/AKN-0031, ADR-0076/ADR-0078). Host-only: CRC/frame
+ * vectors, every message round-trip, strict bounds, version compatibility and
+ * corruption rejection.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -43,7 +44,7 @@ static void test_crc_and_frame_vectors(void)
     TEST_ASSERT_EQUAL_HEX8(0x4Bu, frame[1]);
     TEST_ASSERT_EQUAL_HEX8(0x4Eu, frame[2]);
     TEST_ASSERT_EQUAL_HEX8(0x32u, frame[3]);
-    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V1, frame[4]);
     TEST_ASSERT_EQUAL_HEX8(NODE_MSG_PING, frame[5]);
     TEST_ASSERT_EQUAL_HEX8(0x00u, frame[6]);
     TEST_ASSERT_EQUAL_HEX8(0x01u, frame[7]);
@@ -59,7 +60,7 @@ static void test_crc_and_frame_vectors(void)
     node_frame_t f;
     memset(&f, 0xFF, sizeof(f));
     TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
-    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION_V1, f.version);
     TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PING, f.type);
     TEST_ASSERT_EQUAL_UINT8(0x00u, f.flags);
     TEST_ASSERT_EQUAL_UINT16(0x0102u, f.node_id);
@@ -419,7 +420,7 @@ static void test_frame_decode_rejects_corruption(void)
     copy[0] = 0x42u;
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(copy, n, &f));
     memcpy(copy, frame, n);
-    copy[4] = 0x02u;
+    copy[4] = 0x03u;
     TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(copy, n, &f));
     memcpy(copy, frame, n);
     copy[5] = 0x7Fu;
@@ -503,10 +504,306 @@ static void test_encode_capacity_and_empty_requests(void)
     TEST_ASSERT_EQUAL_STRING("beacon_stop", node_msg_type_str(NODE_MSG_BEACON_STOP));
     TEST_ASSERT_EQUAL_STRING("ack", node_msg_type_str(NODE_MSG_ACK));
     TEST_ASSERT_EQUAL_STRING("error", node_msg_type_str(NODE_MSG_ERROR));
+    TEST_ASSERT_EQUAL_STRING("ble_scan_req", node_msg_type_str(NODE_MSG_BLE_SCAN_REQ));
+    TEST_ASSERT_EQUAL_STRING("ble_scan_result", node_msg_type_str(NODE_MSG_BLE_SCAN_RESULT));
+    TEST_ASSERT_EQUAL_STRING("ble_adv_start", node_msg_type_str(NODE_MSG_BLE_ADV_START));
+    TEST_ASSERT_EQUAL_STRING("ble_adv_stop", node_msg_type_str(NODE_MSG_BLE_ADV_STOP));
     TEST_ASSERT_EQUAL_STRING("unknown", node_msg_type_str(0x7Fu));
     TEST_ASSERT_FALSE(node_msg_type_valid(0u));
     TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_ERROR));
-    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_ERROR + 1u));
+    TEST_ASSERT_TRUE(node_msg_type_valid(NODE_MSG_BLE_ADV_STOP));
+    TEST_ASSERT_FALSE(node_msg_type_valid(NODE_MSG_BLE_ADV_STOP + 1u));
+}
+
+static void fill_ble_dev(node_ble_device_t *d, uint8_t seed, uint8_t adv_len)
+{
+    memset(d, 0, sizeof(*d));
+    d->addr[0] = 0x02u;
+    d->addr[5] = seed;
+    d->addr_type = (uint8_t)(seed % 2u);
+    d->rssi = (int8_t)(-30 - (int)seed);
+    d->adv_len = adv_len;
+    for (uint8_t i = 0u; i < adv_len; i++) {
+        d->adv[i] = (uint8_t)(seed + i);
+    }
+}
+
+static void test_ble_scan_req_roundtrip_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    node_ble_scan_req_t in = {.duration_s = 3u};
+    size_t n = node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 77u, &in);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 1u + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_SCAN_REQ, f.type);
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    node_ble_scan_req_t out = {0};
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_req(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(3u, out.duration_s);
+    /* Wrong type for the decoder. */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_result(&f, &(node_ble_scan_result_t){0}));
+    /* Out-of-range durations refused at encode and decode. */
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 1u,
+                                                          &(node_ble_scan_req_t){.duration_s = 0u}));
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 1u,
+                                                          &(node_ble_scan_req_t){.duration_s = 6u}));
+    uint8_t raw1[1] = {9u};
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_SCAN_REQ, 0u, 1u, 9u, raw1, 1u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_req(&f, &(node_ble_scan_req_t){0}));
+    /* Empty and two-byte payloads refused. */
+    n = node_encode_ble_adv_stop(frame, sizeof(frame), 0u, 1u, 9u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_req(&f, &(node_ble_scan_req_t){0}));
+    uint8_t raw2[2] = {1u, 1u};
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_SCAN_REQ, 0u, 1u, 9u, raw2, 2u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_req(&f, &(node_ble_scan_req_t){0}));
+}
+
+static void test_ble_scan_result_roundtrip_chunks_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    node_ble_scan_result_t in;
+    memset(&in, 0, sizeof(in));
+    in.chunk_idx = 1u;
+    in.chunk_total = 3u;
+    in.count = 2u;
+    fill_ble_dev(&in.devices[0], 1u, 5u);
+    fill_ble_dev(&in.devices[1], 2u, NODE_PROTO_BLE_ADV_DATA_MAX);
+    size_t n = node_encode_ble_scan_result(frame, sizeof(frame), NODE_PROTO_FLAG_REPLY, 1u, 11u,
+                                           &in);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 3u + (9u + 5u) + (9u + 31u) + NODE_PROTO_CRC_LEN,
+                             (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ble_scan_result_t out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_scan_result(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(1u, out.chunk_idx);
+    TEST_ASSERT_EQUAL_UINT8(3u, out.chunk_total);
+    TEST_ASSERT_EQUAL_UINT8(2u, out.count);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(in.devices[0].addr, out.devices[0].addr, 6u);
+    TEST_ASSERT_EQUAL_UINT8(1u, out.devices[0].addr_type);
+    TEST_ASSERT_EQUAL_INT8(in.devices[0].rssi, out.devices[0].rssi);
+    TEST_ASSERT_EQUAL_UINT8(5u, out.devices[0].adv_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(in.devices[0].adv, out.devices[0].adv, 5u);
+    TEST_ASSERT_EQUAL_UINT8(31u, out.devices[1].adv_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(in.devices[1].adv, out.devices[1].adv, 31u);
+
+    /* Five 31-byte records fit (3 + 5*40 = 203); six do not (243 > 235). */
+    node_ble_scan_result_t big;
+    memset(&big, 0, sizeof(big));
+    big.chunk_total = 1u;
+    big.count = 5u;
+    for (size_t i = 0u; i < 5u; i++) {
+        fill_ble_dev(&big.devices[i], (uint8_t)(i + 1u), NODE_PROTO_BLE_ADV_DATA_MAX);
+    }
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                                 &big));
+    fill_ble_dev(&big.devices[5], 9u, NODE_PROTO_BLE_ADV_DATA_MAX);
+    big.count = NODE_PROTO_BLE_SCAN_CHUNK_RECORDS;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                             &big));
+    /* Six short records fit one chunk. */
+    memset(&big, 0, sizeof(big));
+    big.chunk_total = 1u;
+    big.count = NODE_PROTO_BLE_SCAN_CHUNK_RECORDS;
+    for (size_t i = 0u; i < NODE_PROTO_BLE_SCAN_CHUNK_RECORDS; i++) {
+        fill_ble_dev(&big.devices[i], (uint8_t)(i + 1u), 2u);
+    }
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                                 &big));
+    /* Chunk counters, device addr_type and adv_len bounds. */
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(
+        frame, sizeof(frame), 0u, 1u, 1u, &(node_ble_scan_result_t){.chunk_total = 0u}));
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(
+        frame, sizeof(frame), 0u, 1u, 1u,
+        &(node_ble_scan_result_t){.chunk_idx = 1u, .chunk_total = 1u}));
+    TEST_ASSERT_EQUAL_UINT32(
+        0u, node_encode_ble_scan_result(
+                frame, sizeof(frame), 0u, 1u, 1u,
+                &(node_ble_scan_result_t){.chunk_total = NODE_PROTO_BLE_SCAN_MAX_CHUNKS + 1u}));
+    memset(&in, 0, sizeof(in));
+    in.chunk_total = 1u;
+    in.count = 1u;
+    fill_ble_dev(&in.devices[0], 1u, 0u);
+    in.devices[0].addr_type = (uint8_t)(NODE_PROTO_BLE_ADDR_TYPE_MAX + 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                             &in));
+    fill_ble_dev(&in.devices[0], 1u, NODE_PROTO_BLE_ADV_DATA_MAX);
+    in.devices[0].adv_len = (uint8_t)(NODE_PROTO_BLE_ADV_DATA_MAX + 1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                             &in));
+    in.count = (uint8_t)(NODE_PROTO_BLE_SCAN_CHUNK_RECORDS + 1u);
+    fill_ble_dev(&in.devices[0], 1u, 2u);
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u,
+                                                             &in));
+
+    /* Decode rejects a truncated payload, an over-long record and trailing bytes. */
+    memset(&in, 0, sizeof(in));
+    in.chunk_total = 1u;
+    in.count = 1u;
+    fill_ble_dev(&in.devices[0], 1u, 4u);
+    n = node_encode_ble_scan_result(frame, sizeof(frame), 0u, 1u, 1u, &in);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    uint8_t bad[NODE_PROTO_MAX_FRAME];
+    memcpy(bad, frame, n);
+    bad[n - 1u] ^= 0x5Au;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_IO, node_frame_decode(bad, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
+    /* Payload whose count claims a record that is not there. */
+    uint8_t over[1 + 3 + 3 + 2 + 1] = {0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    over[2] = 2u; /* count = 2, only one record present */
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_SCAN_RESULT, 0u, 1u, 1u, over,
+                          sizeof over);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_result(&f, &(node_ble_scan_result_t){0}));
+    /* adv_len > 31 inside raw payload refused. */
+    uint8_t longrec[3 + 9 + 1] = {0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 32u};
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_SCAN_RESULT, 0u, 1u, 1u, longrec,
+                          sizeof longrec);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_scan_result(&f, &(node_ble_scan_result_t){0}));
+}
+
+static void test_ble_adv_start_roundtrip_and_bounds(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    node_ble_adv_start_t in = {
+        .channel = NODE_PROTO_BLE_CHANNEL_38,
+        .mode = (uint8_t)NODE_BLE_ADV_EDDYSTONE,
+        .interval_ms = 1000u,
+        .duration_s = 60u,
+    };
+    size_t n = node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 5u, &in);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + 5u + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ble_adv_start_t out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ble_adv_start(&f, &out));
+    TEST_ASSERT_EQUAL_UINT8(38u, out.channel);
+    TEST_ASSERT_EQUAL_UINT8(NODE_BLE_ADV_EDDYSTONE, out.mode);
+    TEST_ASSERT_EQUAL_UINT16(1000u, out.interval_ms);
+    TEST_ASSERT_EQUAL_UINT8(60u, out.duration_s);
+    /* Every channel/mode boundary: 0, 37, 38, 39 all accepted; 1..5 modes accepted. */
+    node_ble_adv_start_t ok = {.channel = 0u, .mode = NODE_BLE_ADV_FLOOD,
+                               .interval_ms = 100u, .duration_s = 5u};
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u,
+                                                               &ok));
+    ok.channel = NODE_PROTO_BLE_CHANNEL_37;
+    ok.mode = NODE_BLE_ADV_NAME_SPOOF;
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u,
+                                                               &ok));
+    ok.channel = NODE_PROTO_BLE_CHANNEL_39;
+    ok.mode = NODE_BLE_ADV_IBEACON;
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u,
+                                                               &ok));
+    ok.mode = NODE_BLE_ADV_UUID_SPAM;
+    TEST_ASSERT_GREATER_THAN(0, (int)node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u,
+                                                               &ok));
+    static const uint8_t bad_channels[] = {1u, 36u, 40u, 255u};
+    for (size_t i = 0u; i < sizeof bad_channels; i++) {
+        node_ble_adv_start_t bad = in;
+        bad.channel = bad_channels[i];
+        TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u,
+                                                               &bad));
+    }
+    node_ble_adv_start_t bad = in;
+    bad.mode = 0u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    bad.mode = 6u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    bad = in;
+    bad.interval_ms = 99u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    bad.interval_ms = 1001u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    bad = in;
+    bad.duration_s = 4u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    bad.duration_s = 61u;
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(frame, sizeof(frame), 0u, 1u, 1u, &bad));
+    /* Raw payload with invalid fields/length refused by decoder. */
+    uint8_t raw[6] = {0u, 1u, 0x00u, 0x63u, 5u, 0u};
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_ADV_START, 0u, 1u, 1u, raw, 5u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_adv_start(&f, &(node_ble_adv_start_t){0}));
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_ADV_START, 0u, 1u, 1u, raw, 4u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_adv_start(&f, &(node_ble_adv_start_t){0}));
+    n = node_frame_encode(frame, sizeof(frame), NODE_MSG_BLE_ADV_START, 0u, 1u, 1u, raw, 6u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG,
+                          node_decode_ble_adv_start(&f, &(node_ble_adv_start_t){0}));
+    TEST_ASSERT_EQUAL_UINT32(0u, node_encode_ble_adv_start(NULL, sizeof(frame), 0u, 1u, 1u, &in));
+    /* ACK for a BLE type round-trips (busy status). */
+    node_ack_t ack_in = {.acked_type = NODE_MSG_BLE_ADV_START, .status = NODE_ERR_BUSY};
+    n = node_encode_ack(frame, sizeof(frame), NODE_PROTO_FLAG_REPLY, 1u, 5u, &ack_in);
+    TEST_ASSERT_GREATER_THAN(0, (int)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    node_ack_t ack_out;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_ack(&f, &ack_out));
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BLE_ADV_START, ack_out.acked_type);
+    TEST_ASSERT_EQUAL_UINT8(NODE_ERR_BUSY, ack_out.status);
+}
+
+static void set_version_and_crc(uint8_t *frame, size_t n, uint8_t version)
+{
+    frame[4] = version;
+    uint16_t crc = node_crc16_ccitt(frame, n - NODE_PROTO_CRC_LEN);
+    frame[n - 2u] = (uint8_t)(crc >> 8);
+    frame[n - 1u] = (uint8_t)(crc & 0xFFu);
+}
+
+static void test_protocol_version_compatibility(void)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_frame_t f;
+    /* Old Wi-Fi type keeps the v1 wire version byte. */
+    size_t n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION_V1, frame[4]);
+    /* A v2 frame carrying an old Wi-Fi type is accepted. */
+    set_version_and_crc(frame, n, NODE_PROTO_VERSION);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_UINT8(NODE_PROTO_VERSION, f.version);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PING, f.type);
+    /* A v1 frame carrying a BLE type is refused. */
+    node_ble_scan_req_t req = {.duration_s = 2u};
+    n = node_encode_ble_scan_req(frame, sizeof(frame), 0u, 1u, 3u, &req);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    set_version_and_crc(frame, n, NODE_PROTO_VERSION_V1);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
+    /* Versions 0 and 3 are refused for any type. */
+    n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
+    set_version_and_crc(frame, n, 0x00u);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
+    set_version_and_crc(frame, n, 0x03u);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n, &f));
+    /* Unknown type 17 is NOT_SUPPORTED, with the CRC still checked first. */
+    n = node_encode_ping(frame, sizeof(frame), 0u, 1u, 1u);
+    frame[5] = (uint8_t)(NODE_MSG_BLE_ADV_STOP + 1u);
+    uint16_t crc = node_crc16_ccitt(frame, n - NODE_PROTO_CRC_LEN);
+    frame[n - 2u] = (uint8_t)(crc >> 8);
+    frame[n - 1u] = (uint8_t)(crc & 0xFFu);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_NOT_SUPPORTED, node_frame_decode(frame, n, &f));
+    /* BLE_ADV_STOP is version 2, empty payload, truncation refused. */
+    n = node_encode_ble_adv_stop(frame, sizeof(frame), 0u, 1u, 8u);
+    TEST_ASSERT_EQUAL_HEX8(NODE_PROTO_VERSION, frame[4]);
+    TEST_ASSERT_EQUAL_UINT32(NODE_PROTO_HDR_LEN + NODE_PROTO_CRC_LEN, (uint32_t)n);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(frame, n, &f));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_frame_decode(frame, n - 1u, &f));
 }
 
 int main(void)
@@ -520,5 +817,9 @@ int main(void)
     RUN_TEST(test_beacon_start_roundtrip_and_bounds);
     RUN_TEST(test_frame_decode_rejects_corruption);
     RUN_TEST(test_encode_capacity_and_empty_requests);
+    RUN_TEST(test_ble_scan_req_roundtrip_and_bounds);
+    RUN_TEST(test_ble_scan_result_roundtrip_chunks_and_bounds);
+    RUN_TEST(test_ble_adv_start_roundtrip_and_bounds);
+    RUN_TEST(test_protocol_version_compatibility);
     return UNITY_END();
 }

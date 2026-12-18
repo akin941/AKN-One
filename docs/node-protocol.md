@@ -1,9 +1,15 @@
-# AKN Node Protocol v1 (ESP-NOW helper node)
+# AKN Node Protocol v1/v2 (ESP-NOW helper node)
 
-AKN-0029, ADR-0076. Pure implementation: `components/akn_node_proto/node_proto.c` +
-`include/node_proto.h` (no ESP-IDF headers; host-tested in `test/host/test_node_proto.c`).
-Node firmware: `node/` (ESP32-C3, target `esp32c3`). The AKN main-side Node Link that speaks
-this protocol is AKN-0030 and is not in the main firmware yet.
+AKN-0029, ADR-0076 (v1 Wi-Fi); AKN-0031, ADR-0078 (v2 BLE second radio). Pure implementation:
+`components/akn_node_proto/node_proto.c` + `include/node_proto.h` (no ESP-IDF headers;
+host-tested in `test/host/test_node_proto.c`). Node firmware: `node/` (ESP32-C3, target
+`esp32c3`). The AKN main-side Node Link that speaks this protocol is AKN-0030
+(`components/akn_node_link`, `Node: Link` app).
+
+Version 2 is backward compatible: the original Wi-Fi types 1..12 still go on the wire with
+version **1** (byte-for-byte the v1 frame), and only the BLE types 13..16 carry version **2**.
+The decoder accepts both versions and rejects a frame whose version is below the minimum for
+its type (e.g. a v1 frame with a BLE type, or a version 0/3 frame).
 
 > **Security note — ESP-NOW is unencrypted.** This protocol has no session, no key, no
 > authentication and no replay window; any device on the control channel that knows this
@@ -21,8 +27,8 @@ ESP-NOW payload maximum is 250 octets (the IDF limit), so the whole frame is ≤
 | Octet | Size | Field | Notes |
 | --- | --- | --- | --- |
 | 0..3 | 4 | magic | `"AKN2"` = `41 4B 4E 32` |
-| 4 | 1 | version | `0x01` |
-| 5 | 1 | type | `node_msg_type_t`, 1..12; other values are refused |
+| 4 | 1 | version | `0x01` for types 1..12; `0x02` for types 13..16 (`type_min_version`) |
+| 5 | 1 | type | `node_msg_type_t`, 1..16; other values are refused |
 | 6 | 1 | flags | `NODE_PROTO_FLAG_NONE = 0x00`, `NODE_PROTO_FLAG_REPLY = 0x01` (informational) |
 | 7..8 | 2 | node_id | `0` = any node (broadcast target for a command); otherwise the target node id (node default is 1) |
 | 9..10 | 2 | seq | request/response correlation, echoed in the reply |
@@ -38,10 +44,11 @@ Constants: `NODE_PROTO_HDR_LEN = 13`, `NODE_PROTO_CRC_LEN = 2`, `NODE_PROTO_MAX_
 
 **Decode rules (strict):**
 - `NULL` pointer, length < 15 or > 250 → `AKN_ERR_INVALID_ARG`;
-- wrong magic or version → `AKN_ERR_INVALID_ARG`;
+- wrong magic, version outside 1..2, or version below the type's minimum (v1 frame with a
+  BLE type) → `AKN_ERR_INVALID_ARG`;
 - `length` does not match `in_len - 15` (truncated or trailing bytes) or `length > 235` →
   `AKN_ERR_INVALID_ARG`;
-- unknown `type` → `AKN_ERR_NOT_SUPPORTED`;
+- unknown `type` → `AKN_ERR_NOT_SUPPORTED` (checked before CRC and version);
 - CRC mismatch → `AKN_ERR_IO`;
 - typed payload decoders check the exact expected payload length and all field bounds; a
   mismatch or out-of-range value → `AKN_ERR_INVALID_ARG`.
@@ -69,6 +76,10 @@ DEAUTH_DONE, ACK, ERROR) is ignored.
 | 10 | `BEACON_STOP` | main → node | empty |
 | 11 | `ACK` | node → main | `acked_type` u8, `status` u8 |
 | 12 | `ERROR` | node → main | `code` u16 |
+| 13 | `BLE_SCAN_REQ` | main → node | `duration_s` u8 (v2) |
+| 14 | `BLE_SCAN_RESULT` | node → main | `chunk_idx` u8, `chunk_total` u8, `count` u8, records (v2) |
+| 15 | `BLE_ADV_START` | main → node | `channel` u8, `mode` u8, `interval_ms` u16, `duration_s` u8 (v2) |
+| 16 | `BLE_ADV_STOP` | main → node | empty (v2) |
 
 Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The node sets
 `node_id` to its own id in replies.
@@ -80,10 +91,10 @@ Replies carry `flags = NODE_PROTO_FLAG_REPLY` and echo the request `seq`. The no
 | 0 | `NODE_ERR_NONE` | no error |
 | 1 | `NODE_ERR_BAD_FRAME` | frame could not be decoded |
 | 2 | `NODE_ERR_INVALID_ARG` | request payload failed validation |
-| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon) is running |
+| 3 | `NODE_ERR_BUSY` | another operation (deauth/beacon/BLE adv, or Wi-Fi vs BLE single-radio conflict) is running |
 | 4 | `NODE_ERR_RADIO` | radio/scan/configuration failure |
 | 5 | `NODE_ERR_UNSUPPORTED` | message type not supported |
-| 6 | `NODE_ERR_NOT_RUNNING` | `BEACON_STOP` when no beacon is running |
+| 6 | `NODE_ERR_NOT_RUNNING` | `BEACON_STOP` / `BLE_ADV_STOP` when nothing is running |
 
 `STATUS.last_error` holds the last error code the node sent (0 after boot).
 
@@ -176,6 +187,53 @@ per interval cycling through the SSIDs (BSSIDs `02:41:4B:4E:00:<index>`; the 802
 restores the control channel and replies `ACK(BEACON_STOP, NONE)`; when no beacon is running
 it replies `ACK(BEACON_STOP, NODE_ERR_NOT_RUNNING)`.
 
+### BLE_SCAN_REQ (1 octet)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `duration_s` u8 (1..5) — passive BLE scan duration |
+
+### BLE_SCAN_RESULT (3 + records)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `chunk_idx` u8 (0-based) |
+| 1 | 1 | `chunk_total` u8 (1..24) |
+| 2 | 1 | `count` u8 (0..6; 0 only for an empty scan, one chunk with `count = 0`) |
+| 3 | ... | `count` records |
+
+Record (variable length):
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 6 | `addr` — BLE device address (6 octets, on-air order) |
+| 6 | 1 | `addr_type` u8 (0..3: public / random / public identity / random identity as reported by NimBLE) |
+| 7 | 1 | `rssi` i8 (dBm) |
+| 8 | 1 | `adv_len` u8 (0..31) |
+| 9 | `adv_len` | `adv` bytes — raw Advertising Data AD structures (no PDU header); name/UUID/manufacturer/beacon fields are parsed on the main side with the existing `akn_ble` `ble_adv` parser |
+
+The node keeps at most `NODE_PROTO_BLE_SCAN_MAX_DEVICES = 24` devices (first seen, duplicate
+addresses merged with latest RSSI/AD) and packs greedily: at most
+`NODE_PROTO_BLE_SCAN_CHUNK_RECORDS = 6` records per chunk **and** payload ≤ 235 octets.
+The decoder refuses `addr_type > 3`, `adv_len > 31`, `chunk_total == 0` / `> 24`,
+`chunk_idx >= chunk_total`, `count > 6`, and a payload whose length is not exactly the sum of
+the records.
+
+### BLE_ADV_START (5 octets) / BLE_ADV_STOP (0 octets)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `channel` u8 — `0` = all advertising channels (37+38+39), `37`/`38`/`39` single |
+| 1 | 1 | `mode` u8 — 1 `FLOOD` (ADV flood), 2 `UUID_SPAM`, 3 `NAME_SPOOF`, 4 `IBEACON`, 5 `EDDYSTONE` |
+| 2 | 2 | `interval_ms` u16 (100..1000) — advertising interval |
+| 4 | 1 | `duration_s` u8 (5..60) — the node stops automatically after `duration_s` (maximum 60 s) |
+
+The node replies `ACK(BLE_ADV_START, NONE)` after the advertisement is running, or
+`ERROR(INVALID_ARG)` / `ERROR(BUSY)` / `ERROR(RADIO)`. Advertisements are non-connectable and
+non-discoverable (broadcaster only). `BLE_ADV_STOP` (empty payload) replies
+`ACK(BLE_ADV_STOP, NONE)`, or `ACK(BLE_ADV_STOP, NOT_RUNNING)` when nothing is running, or
+`ERROR(BUSY)` while a Wi-Fi operation owns the radio.
+
 ### ACK (2 octets) / ERROR (2 octets)
 
 `ACK`: `acked_type` u8 (a valid command type), `status` u8 (`node_err_code_t`).
@@ -199,6 +257,14 @@ it replies `ACK(BEACON_STOP, NODE_ERR_NOT_RUNNING)`.
 | Deauth interval | 20..500 ms |
 | Channel | 1..14 |
 | SSID length | 0..32 |
+| BLE scan duration | 1..5 s (passive) |
+| BLE scan max devices / records per chunk | 24 / 6 (and payload ≤ 235) |
+| BLE adv data | ≤ 31 octets per device |
+| BLE addr_type | 0..3 |
+| BLE adv channels | 0 (all) / 37 / 38 / 39 |
+| BLE adv modes | 1..5 (FLOOD, UUID_SPAM, NAME_SPOOF, IBEACON, EDDYSTONE) |
+| BLE adv interval | 100..1000 ms |
+| BLE adv max duration | 5..60 s (node auto-stop at 60 s) |
 | ESP-NOW peer | broadcast (`FF:FF:FF:FF:FF:FF`), channel 0 = current Wi-Fi channel |
 
 ---
@@ -221,6 +287,17 @@ Consequences:
   channel;
 - there is no mid-run cancel of a deauth in v1: it ends at `duration_ms`.
 
+**Single radio — Wi-Fi and BLE never run together.** The ESP32-C3 shares one 2.4 GHz radio
+between Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster). Wi-Fi commands
+(SCAN_REQ, DEAUTH_REQ, BEACON_START) and BLE commands (BLE_SCAN_REQ, BLE_ADV_START) are
+mutually exclusive: while a Wi-Fi operation (deauth/beacon) is active the node answers
+`BLE_SCAN_REQ` / `BLE_ADV_START` / `BLE_ADV_STOP` with `ERROR(BUSY)`; while BLE adv is active
+(`node_ble_adv_active()`) the node answers `SCAN_REQ` / `DEAUTH_REQ` / `BEACON_START` with
+`ERROR(BUSY)`. `BLE_SCAN_REQ` is a blocking 1..5 s passive scan (same pattern as SCAN_REQ) and
+is refused with `ERROR(BUSY)` if any operation is already active. The BLE host (NimBLE,
+observer + broadcaster roles only, central/peripheral disabled) is initialised lazily on the
+first BLE command; no BLE transmission happens at boot.
+
 ---
 
 ## 6. Node firmware error handling
@@ -229,10 +306,14 @@ Consequences:
 | --- | --- |
 | PING/STATUS_REQ/SCAN_REQ/BEACON_STOP with non-empty payload | `ERROR(INVALID_ARG)` |
 | Invalid DEAUTH_REQ / BEACON_START fields | `ERROR(INVALID_ARG)` |
-| DEAUTH_REQ / SCAN_REQ / BEACON_START while an operation is active | `ERROR(BUSY)` |
+| DEAUTH_REQ / SCAN_REQ / BEACON_START while any operation (Wi-Fi or BLE) is active | `ERROR(BUSY)` |
+| BLE_SCAN_REQ / BLE_ADV_START / BLE_ADV_STOP while a Wi-Fi operation is active, or BLE_SCAN_REQ / BLE_ADV_START while BLE adv is active | `ERROR(BUSY)` |
+| Invalid BLE_SCAN_REQ / BLE_ADV_START fields, or BLE_ADV_STOP with non-empty payload | `ERROR(INVALID_ARG)` |
+| BLE host/radio start or advertising failure | `ERROR(RADIO)` |
 | Radio channel/scan/TX failure | `ERROR(RADIO)` (and `last_error = RADIO`) |
 | Corrupt frame, CRC mismatch, wrong node_id, reply-type message | dropped silently |
 | `BEACON_STOP` with no beacon active | `ACK(BEACON_STOP, NOT_RUNNING)` |
+| `BLE_ADV_STOP` with no BLE adv active | `ACK(BLE_ADV_STOP, NOT_RUNNING)` |
 
 ---
 
@@ -240,7 +321,15 @@ Consequences:
 
 - Host: `test/host/test_node_proto.c` (`akn_node_proto_tests`): CRC vector, frame bytes,
   round-trips of every message, scan chunk limit (6 short SSIDs fit, 6 × 32-byte SSIDs refused,
-  5 × 32-byte SSIDs fit), deauth/beacon bounds, corruption (bad magic/version/type/length/CRC/
+  5 × 32-byte SSIDs fit), deauth/beacon bounds, BLE scan/adv round-trips and bounds (attempts
+  0/6 s refused, addr_type 4, adv_len 32, chunk_total 0/25, chunk_idx ≥ total, count 7, 6 × 31
+  refused / 5 × 31 fits; channel/mode/interval/duration bounds), protocol version
+  compatibility (old types v1 accepted, v1 frame with a BLE type rejected, versions 0/3
+  rejected, unknown type `NOT_SUPPORTED`), corruption (bad magic/version/type/length/CRC/
   trailing/truncated), capacity edges.
+- Node policy: `scripts/check_node_policy.py` keeps `ble_gap_*` / `ble_hs_*` / `nimble_port_*`
+  inside `node_ble.c` only, forbids central/connect/peripheral/GATT calls, requires passive
+  scan (`passive = 1`) and non-connectable advertising, and pins `sdkconfig.defaults`
+  (`CONFIG_BT_ENABLED=y`, NimBLE observer + broadcaster, central/peripheral off).
 - Policy: `scripts/check_node_policy.py` and `scripts/test_check_node_policy.py`.
 - HIL: `docs/HIL_CHECKLIST.md` HIL-39 (not run in AKN-0029).

@@ -1,11 +1,14 @@
 /*
- * node_proto.h — AKN-0029 ESP-NOW helper-node wire protocol v1 (ADR-0076).
- * Pure: no ESP-IDF header, host-tested; shared by the ESP32-C3 node firmware
- * (node/) and the future AKN main-side Node Link port (AKN-0030).
+ * node_proto.h — ESP-NOW helper-node wire protocol v2 (AKN-0029/AKN-0031,
+ * ADR-0076/ADR-0078). Pure: no ESP-IDF header, host-tested; shared by the
+ * ESP32-C3 node firmware (node/) and the AKN main-side Node Link port
+ * (components/akn_node_link).
  *
  * Frame layout (big-endian multi-byte fields, ESP-NOW payload <= 250 octets):
  *   octet  0..3   magic   "AKN2" (41 4B 4E 32)
- *   octet  4      version 1
+ *   octet  4      version 1 for the original Wi-Fi message types (1..12),
+ *                 2 for the BLE message types (13..16); the decoder accepts
+ *                 both versions and refuses a version older than the type's
  *   octet  5      type    node_msg_type_t (unknown types are refused)
  *   octet  6      flags   NODE_FLAG_* (informational)
  *   octet  7..8   node_id 0 = broadcast/any node, else the target node id
@@ -25,6 +28,14 @@
  *   DEAUTH_DONE   sent u32, tx_ok u32, tx_err u32, reason u8
  *   BEACON_START  channel u8, interval_ms u16, ssid_count u8, then ssid_count entries:
  *                 ssid_len u8, ssid[ssid_len]
+ *   BLE_SCAN_REQ  duration_s u8 (1..5 s)
+ *   BLE_SCAN_RESULT chunk_idx u8, chunk_total u8, count u8, then count records:
+ *                 addr 6, addr_type u8 (0..3), rssi i8, adv_len u8 (0..31),
+ *                 adv[adv_len] (raw AD bytes; name parsing is on the main side)
+ *   BLE_ADV_START channel u8 (0 = all, 37/38/39), mode u8 (node_ble_adv_mode_t),
+ *                 interval_ms u16 (100..1000), duration_s u8 (5..60; the node
+ *                 stops itself at 60 s at the latest)
+ *   BLE_ADV_STOP  empty
  *   ACK           acked_type u8, status u8 (node_err_code_t)
  *   ERROR         code u16 (node_err_code_t)
  *
@@ -44,7 +55,9 @@
 #define NODE_PROTO_MAGIC_1                0x4Bu /* 'K' */
 #define NODE_PROTO_MAGIC_2                0x4Eu /* 'N' */
 #define NODE_PROTO_MAGIC_3                0x32u /* '2' */
-#define NODE_PROTO_VERSION                0x01u
+#define NODE_PROTO_VERSION                0x02u /* current protocol version */
+#define NODE_PROTO_VERSION_V1             0x01u /* original 12 Wi-Fi types */
+#define NODE_PROTO_VERSION_MIN            NODE_PROTO_VERSION_V1
 
 /* ESP-NOW payload maximum (IDF esp_now max is 250 octets). */
 #define NODE_PROTO_MAX_FRAME              250u
@@ -69,6 +82,25 @@
 #define NODE_PROTO_BEACON_MIN_INTERVAL_MS 20u
 #define NODE_PROTO_BEACON_MAX_INTERVAL_MS 1000u
 
+/* BLE second-radio bounds (AKN-0031, ADR-0078). */
+#define NODE_PROTO_BLE_ADDR_LEN           6u
+#define NODE_PROTO_BLE_ADDR_TYPE_MAX      3u
+#define NODE_PROTO_BLE_ADV_DATA_MAX       31u /* legacy advertising payload */
+#define NODE_PROTO_BLE_SCAN_MAX_DEVICES   24u
+#define NODE_PROTO_BLE_SCAN_CHUNK_RECORDS 6u
+#define NODE_PROTO_BLE_SCAN_MAX_CHUNKS    24u
+#define NODE_PROTO_BLE_SCAN_MIN_DURATION_S 1u
+#define NODE_PROTO_BLE_SCAN_MAX_DURATION_S 5u
+#define NODE_PROTO_BLE_ADV_MIN_INTERVAL_MS 100u
+#define NODE_PROTO_BLE_ADV_MAX_INTERVAL_MS 1000u
+#define NODE_PROTO_BLE_ADV_MIN_DURATION_S 5u
+#define NODE_PROTO_BLE_ADV_MAX_DURATION_S 60u
+#define NODE_PROTO_BLE_CHANNEL_ALL        0u
+#define NODE_PROTO_BLE_CHANNEL_37         37u
+#define NODE_PROTO_BLE_CHANNEL_38         38u
+#define NODE_PROTO_BLE_CHANNEL_39         39u
+#define NODE_PROTO_BLE_ADV_MAX_DURATION_MS 60000u
+
 /* Scan record flags. */
 #define NODE_SCAN_FLAG_PRIVACY            0x01u
 #define NODE_SCAN_FLAG_MASK               0x01u
@@ -86,7 +118,21 @@ typedef enum {
     NODE_MSG_BEACON_STOP = 10,
     NODE_MSG_ACK = 11,
     NODE_MSG_ERROR = 12,
+    /* Version 2 (AKN-0031): BLE second radio on the C3 helper node. */
+    NODE_MSG_BLE_SCAN_REQ = 13,
+    NODE_MSG_BLE_SCAN_RESULT = 14,
+    NODE_MSG_BLE_ADV_START = 15,
+    NODE_MSG_BLE_ADV_STOP = 16,
 } node_msg_type_t;
+
+/* BLE advertising modes (wire values match the BLE spam presets). */
+typedef enum {
+    NODE_BLE_ADV_FLOOD = 1,
+    NODE_BLE_ADV_UUID_SPAM = 2,
+    NODE_BLE_ADV_NAME_SPOOF = 3,
+    NODE_BLE_ADV_IBEACON = 4,
+    NODE_BLE_ADV_EDDYSTONE = 5,
+} node_ble_adv_mode_t;
 
 typedef enum {
     NODE_ERR_NONE = 0,
@@ -176,10 +222,36 @@ typedef struct {
     uint16_t code;
 } node_error_t;
 
+typedef struct {
+    uint8_t duration_s;
+} node_ble_scan_req_t;
+
+typedef struct {
+    uint8_t addr[NODE_PROTO_BLE_ADDR_LEN];
+    uint8_t addr_type;
+    int8_t rssi;
+    uint8_t adv_len;
+    uint8_t adv[NODE_PROTO_BLE_ADV_DATA_MAX];
+} node_ble_device_t;
+
+typedef struct {
+    uint8_t chunk_idx;
+    uint8_t chunk_total;
+    uint8_t count;
+    node_ble_device_t devices[NODE_PROTO_BLE_SCAN_CHUNK_RECORDS];
+} node_ble_scan_result_t;
+
+typedef struct {
+    uint8_t channel; /* 0 all, 37/38/39 */
+    uint8_t mode;    /* node_ble_adv_mode_t */
+    uint16_t interval_ms;
+    uint8_t duration_s;
+} node_ble_adv_start_t;
+
 /* CRC16-CCITT (poly 0x1021, init 0xFFFF) over data[0..len-1]; "123456789" = 0x29B1. */
 uint16_t node_crc16_ccitt(const uint8_t *data, size_t len);
 
-/* True for the twelve defined message types. */
+/* True for the sixteen defined message types (v1: 1..12, v2: 13..16). */
 bool node_msg_type_valid(uint8_t type);
 
 /*
@@ -206,6 +278,8 @@ size_t node_encode_scan_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t no
                             uint16_t seq);
 size_t node_encode_beacon_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
                                uint16_t seq);
+size_t node_encode_ble_adv_stop(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq);
 
 /* Typed encoders: return the frame length or 0 on invalid content/capacity. */
 size_t node_encode_pong(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
@@ -224,6 +298,12 @@ size_t node_encode_ack(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id
                        const node_ack_t *msg);
 size_t node_encode_error(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id, uint16_t seq,
                          const node_error_t *msg);
+size_t node_encode_ble_scan_req(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                uint16_t seq, const node_ble_scan_req_t *msg);
+size_t node_encode_ble_scan_result(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                   uint16_t seq, const node_ble_scan_result_t *msg);
+size_t node_encode_ble_adv_start(uint8_t *out, size_t cap, uint8_t flags, uint16_t node_id,
+                                 uint16_t seq, const node_ble_adv_start_t *msg);
 
 /* Typed decoders over an already validated frame: AKN_ERR_INVALID_ARG when the
  * type does not match or the payload length/content is out of bounds. */
@@ -235,6 +315,9 @@ akn_err_t node_decode_deauth_done(const node_frame_t *f, node_deauth_done_t *out
 akn_err_t node_decode_beacon_start(const node_frame_t *f, node_beacon_start_t *out);
 akn_err_t node_decode_ack(const node_frame_t *f, node_ack_t *out);
 akn_err_t node_decode_error(const node_frame_t *f, node_error_t *out);
+akn_err_t node_decode_ble_scan_req(const node_frame_t *f, node_ble_scan_req_t *out);
+akn_err_t node_decode_ble_scan_result(const node_frame_t *f, node_ble_scan_result_t *out);
+akn_err_t node_decode_ble_adv_start(const node_frame_t *f, node_ble_adv_start_t *out);
 
 /* Static labels, never NULL. */
 const char *node_msg_type_str(uint8_t type);

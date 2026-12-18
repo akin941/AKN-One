@@ -12,6 +12,12 @@ This script locks the node down instead:
     unassociated station: the esp_wifi_80211_tx precondition, ADR-0069), and no
     other mode (AP/APSTA/NULL) appears in node/.
   * The node never connects: `esp_wifi_connect` is forbidden everywhere.
+  * BLE (AKN-0031, ADR-0078): NimBLE calls (`ble_gap_*`, `ble_hs_*`,
+    `nimble_port_*`, `ble_gatt*`) live only in node_ble.c; observer +
+    broadcaster only: connect/central/peripheral/GATT calls and connectable or
+    scannable advertising modes are forbidden, and the scan is passive.
+  * node/sdkconfig.defaults enables NimBLE with OBSERVER+BROADCASTER=y and
+    CENTRAL+PERIPHERAL=n.
   * ESP-NOW calls (`esp_now_*`) live in node/components/akn_node/node_espnow.c and
     nowhere else. ESP-NOW is plain/unencrypted here (no session); lab use only.
   * Network-stack calls (`esp_netif_*`, `esp_ping_*`, `esp_eth_*`) are refused in
@@ -32,6 +38,8 @@ from pathlib import Path
 NODE_DIR = "node"
 RADIO_FILE = "node/components/akn_node/node_radio.c"
 ESPNOW_FILE = "node/components/akn_node/node_espnow.c"
+BLE_FILE = "node/components/akn_node/node_ble.c"
+SDKCONFIG_FILE = "node/sdkconfig.defaults"
 NODE_CMAKE = "node/CMakeLists.txt"
 PROTO_DIR = "components/akn_node_proto"
 
@@ -40,6 +48,12 @@ RADIO_CALL = re.compile(r"\b(esp_wifi_[a-z0-9_]+|esp_now_[a-z0-9_]+|"
 IDF_HEADER = re.compile(r'#\s*include\s*[<"](esp_[a-z0-9_/]+\.h|freertos/[a-z0-9_/]+\.h|'
                         r'nvs\.h|nvs_flash\.h)')
 FORBIDDEN_MODE = re.compile(r"\bWIFI_MODE_(AP|APSTA|NULL)\b")
+BLE_CALL = re.compile(r"\b(ble_gap_[a-z0-9_]+|ble_hs_[a-z0-9_]+|nimble_port_[a-z0-9_]+|"
+                      r"ble_gatt[cs]_[a-z0-9_]+)\b")
+FORBIDDEN_BLE_CALL = re.compile(r"\b(ble_gap_connect[a-z0-9_]*|ble_gap_conn_[a-z0-9_]+|"
+                                r"ble_gap_security_[a-z0-9_]+|ble_gap_pair[a-z0-9_]*|"
+                                r"ble_gatt[cs]_[a-z0-9_]+)\b")
+FORBIDDEN_BLE_TOKEN = re.compile(r"\b(BLE_GAP_CONN_MODE_(UND|DIR)|BLE_GAP_DISC_MODE_(GEN|LTD))\b")
 
 
 def strip(text):
@@ -107,6 +121,56 @@ def check(root):
         if "esp_now_add_peer" not in code:
             findings.append(f"{ESPNOW_FILE}: missing esp_now_add_peer (broadcast peer)")
 
+    ble = root / BLE_FILE
+    for path in node_sources(root):
+        rel = path.relative_to(root).as_posix()
+        code = strip(path.read_text(encoding="utf-8"))
+        for m in FORBIDDEN_BLE_CALL.finditer(code):
+            findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(1)}' is forbidden "
+                            f"in the node (observer+broadcaster only, never connect)")
+        for m in FORBIDDEN_BLE_TOKEN.finditer(code):
+            findings.append(f"{rel}:{line_of(code, m.start())}: '{m.group(0)}' is forbidden "
+                            f"in the node (non-connectable, non-discoverable BLE only)")
+        for m in BLE_CALL.finditer(code):
+            if rel != BLE_FILE and not FORBIDDEN_BLE_CALL.match(m.group(1)):
+                findings.append(f"{rel}:{line_of(code, m.start())}: NimBLE call '{m.group(1)}' "
+                                f"outside {BLE_FILE}")
+
+    if not ble.is_file():
+        findings.append(f"{BLE_FILE}: missing")
+    else:
+        code = strip(ble.read_text(encoding="utf-8"))
+        if not re.search(r"\bble_gap_disc\s*\(", code):
+            findings.append(f"{BLE_FILE}: missing ble_gap_disc (passive observer scan)")
+        if not re.search(r"\bpassive\s*=\s*1\b", code):
+            findings.append(f"{BLE_FILE}: passive scan not enforced (passive = 1)")
+        if not re.search(r"\bble_gap_adv_start\s*\(", code):
+            findings.append(f"{BLE_FILE}: missing ble_gap_adv_start (broadcaster)")
+        if not re.search(r"\bble_gap_adv_stop\s*\(", code):
+            findings.append(f"{BLE_FILE}: missing ble_gap_adv_stop")
+
+    sdk = root / SDKCONFIG_FILE
+    if not sdk.is_file():
+        findings.append(f"{SDKCONFIG_FILE}: missing")
+    else:
+        cfg = {}
+        for line in sdk.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^(CONFIG_BT_[A-Z0-9_]+)=(y|n)\s*$", line.strip())
+            if m:
+                cfg[m.group(1)] = m.group(2)
+        want = {
+            "CONFIG_BT_ENABLED": "y",
+            "CONFIG_BT_NIMBLE_ENABLED": "y",
+            "CONFIG_BT_NIMBLE_ROLE_OBSERVER": "y",
+            "CONFIG_BT_NIMBLE_ROLE_BROADCASTER": "y",
+            "CONFIG_BT_NIMBLE_ROLE_CENTRAL": "n",
+            "CONFIG_BT_NIMBLE_ROLE_PERIPHERAL": "n",
+        }
+        for key, val in want.items():
+            if cfg.get(key) != val:
+                findings.append(f"{SDKCONFIG_FILE}: {key} must be {val} "
+                                f"(found {cfg.get(key, 'unset')})")
+
     # No non-STA mode token anywhere in node/.
     for path in node_sources(root):
         rel = path.relative_to(root).as_posix()
@@ -155,8 +219,9 @@ def main(argv=None):
             print("  " + f, file=sys.stderr)
         return 1
     print("OK: node radio policy (esp_wifi_* only in node_radio.c, "
-          "esp_now_* only in node_espnow.c, esp_wifi_set_mode=WIFI_MODE_STA only, "
-          "no esp_wifi_connect, no IP stack, akn_node_proto pure, esp32c3 guard).")
+          "esp_now_* only in node_espnow.c, NimBLE only in node_ble.c, "
+          "esp_wifi_set_mode=WIFI_MODE_STA only, no esp_wifi_connect, no IP stack, "
+          "akn_node_proto pure, BLE observer+broadcaster only, esp32c3 guard).")
     return 0
 
 

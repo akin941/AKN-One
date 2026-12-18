@@ -11,7 +11,12 @@
  *     Deauth (broadcast or unicast BSSID/client, channel, 100..3000 ms,
  *       confirmation summary, "waiting for node...", DEAUTH_DONE counters),
  *     Beacon spam (channel, 1 SSID, 20..1000 ms interval, 5..60 s duration,
- *       confirmation, "node will auto-stop at 60 s", elapsed/status, Stop).
+ *       confirmation, "node will auto-stop at 60 s", elapsed/status, Stop),
+ *     BLE scan (v2 passive scan, 3 s request / 6 s window, device list with
+ *       name/address/RSSI, detail via ble_adv fields; no names in logs),
+ *     BLE adv spam (mode, channel, 100..1000 ms interval, 5..60 s duration,
+ *       confirmation "authorised lab only" + "node will auto-stop at 60 s",
+ *       elapsed/status, Stop).
  * Every command shows its result or timeout; BACK stops/cancels and leaving
  * the app closes the port (a running deauth/beacon keeps running on the node
  * to its own bound: "node keeps running; radio released"). Logs carry numbers
@@ -30,6 +35,7 @@
 #include "akn_node_link_port.h"
 #include "akn_theme.h"
 #include "akn_ui.h"
+#include "ble_adv.h"
 #include "gfx_font.h"
 #include "node_link.h"
 #include "node_tick.h"
@@ -44,6 +50,11 @@
 #define EDIT_MAC_MAX            17u
 #define EDIT_SSID_MAX           NODE_PROTO_SSID_MAX
 #define LIST_AP_VISIBLE         4u
+#define LIST_BLE_VISIBLE        4u
+#define BLE_MODE_DEFAULT        0u
+#define BLE_CHANNEL_SEL_DEFAULT 0u /* all */
+#define BLE_INTERVAL_SEL_DEFAULT 1u /* 250 ms */
+#define BLE_DURATION_SEL_DEFAULT 1u /* 10 s */
 #define ALPHA_SSID "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 #define ALPHA_MAC  "0123456789abcdef:"
 
@@ -57,6 +68,9 @@ typedef enum {
     MODE_SCAN,
     MODE_DEAUTH_SETUP,
     MODE_BEACON_SETUP,
+    MODE_BLE_SCAN,
+    MODE_BLE_DETAIL,
+    MODE_BLE_SETUP,
     MODE_EDIT,
 } app_mode_t;
 
@@ -68,6 +82,8 @@ typedef enum {
     OP_SCAN,
     OP_DEAUTH,
     OP_BEACON,
+    OP_BLE_SCAN,
+    OP_BLE_ADV,
 } op_kind_t;
 
 typedef enum {
@@ -90,6 +106,15 @@ typedef enum {
 } beacon_row_t;
 
 typedef enum {
+    ROW_L_MODE = 0,
+    ROW_L_CHANNEL,
+    ROW_L_INTERVAL,
+    ROW_L_DURATION,
+    ROW_L_START,
+    ROW_L_COUNT,
+} ble_row_t;
+
+typedef enum {
     EDIT_NONE = 0,
     EDIT_BSSID,
     EDIT_CLIENT,
@@ -99,6 +124,14 @@ typedef enum {
 static const uint16_t k_deauth_durations_ms[] = {100u, 500u, 1000u, 2000u, 3000u};
 static const uint16_t k_beacon_intervals_ms[] = {20u, 100u, 500u, 1000u};
 static const uint16_t k_beacon_durations_s[] = {5u, 10u, 30u, 60u};
+static const char *const k_ble_mode_labels[] = {"ADV flood", "UUID spam", "Name spoof",
+                                                "iBeacon", "Eddystone"};
+static const uint8_t k_ble_adv_modes[] = {NODE_BLE_ADV_FLOOD, NODE_BLE_ADV_UUID_SPAM,
+                                          NODE_BLE_ADV_NAME_SPOOF, NODE_BLE_ADV_IBEACON,
+                                          NODE_BLE_ADV_EDDYSTONE};
+static const uint8_t k_ble_channels[] = {0u, 37u, 38u, 39u};
+static const uint16_t k_ble_intervals_ms[] = {100u, 250u, 500u, 1000u};
+static const uint8_t k_ble_durations_s[] = {5u, 10u, 30u, 60u};
 #define DEAUTH_DURATION_DEFAULT 1u /* 500 ms */
 #define BEACON_INTERVAL_DEFAULT 1u /* 100 ms */
 #define BEACON_DURATION_DEFAULT 2u /* 30 s */
@@ -134,6 +167,14 @@ static node_link_deauth_cfg_t s_pending_deauth;
 static node_link_deauth_cfg_t s_last_deauth_cfg;
 static node_link_beacon_cfg_t s_pending_beacon;
 static node_link_beacon_cfg_t s_last_beacon_cfg;
+static size_t s_ble_sel;
+static size_t s_ble_top;
+static size_t s_ble_mode_sel = BLE_MODE_DEFAULT;
+static size_t s_ble_ch_sel = BLE_CHANNEL_SEL_DEFAULT;
+static size_t s_ble_int_sel = BLE_INTERVAL_SEL_DEFAULT;
+static size_t s_ble_dur_sel = BLE_DURATION_SEL_DEFAULT;
+static node_link_ble_adv_cfg_t s_pending_ble_adv;
+static node_link_ble_adv_cfg_t s_last_ble_adv_cfg;
 
 static char s_edit_buf[EDIT_SSID_MAX + 1u];
 static uint8_t s_edit_len;
@@ -197,6 +238,39 @@ static void sanitize_ssid(const uint8_t *ssid, uint8_t len, char *out, size_t n)
         out[o++] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '.';
     }
     out[o] = '\0';
+}
+
+static void ble_chan_str(uint8_t channel, char *out, size_t n)
+{
+    if (channel == 0u) {
+        (void)snprintf(out, n, "all");
+    } else {
+        (void)snprintf(out, n, "%u", (unsigned)channel);
+    }
+}
+
+static const char *ble_mode_label(uint8_t mode)
+{
+    if (mode >= 1u && mode <= 5u) {
+        return k_ble_mode_labels[mode - 1u];
+    }
+    return "?";
+}
+
+static void ble_dev_name(const node_ble_device_t *d, char *out, size_t n)
+{
+    ble_adv_t adv;
+    if (ble_adv_parse_ad(d->adv, (size_t)d->adv_len, &adv) == AKN_OK && adv.name != NULL &&
+        adv.name_len > 0u) {
+        size_t o = 0u;
+        for (uint8_t i = 0u; i < adv.name_len && o + 1u < n; i++) {
+            uint8_t c = adv.name[i];
+            out[o++] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '.';
+        }
+        out[o] = '\0';
+    } else {
+        (void)snprintf(out, n, "(no name)");
+    }
 }
 
 static bool hex_val(char c, uint8_t *out)
@@ -598,8 +672,8 @@ static void discovering_render(gfx_surface_t *s)
 
 /* ---- command menu ------------------------------------------------------------------------ */
 
-static const char *const k_cmd_labels[5] = {"Ping", "Status", "Scan APs", "Deauth",
-                                            "Beacon spam"};
+static const char *const k_cmd_labels[7] = {"Ping",    "Status",      "Scan APs", "Deauth",
+                                            "Beacon spam", "BLE scan", "BLE adv spam"};
 
 static void cmd_render(gfx_surface_t *s)
 {
@@ -616,7 +690,7 @@ static void cmd_render(gfx_surface_t *s)
     }
     draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
     y = (int16_t)(y + 14);
-    for (size_t i = 0u; i < 5u; i++) {
+    for (size_t i = 0u; i < 7u; i++) {
         bool sel = i == s_cmd_sel;
         draw_line(s, y, k_cmd_labels[i], sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
                   sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
@@ -650,6 +724,40 @@ static void running_render(gfx_surface_t *s)
             draw_line(s, y, "Scanning APs", AKN_THEME_ACCENT, AKN_THEME_BG);
             draw_line(s, (int16_t)(y + 14), "waiting for chunks...", AKN_THEME_FG, AKN_THEME_BG);
             draw_line(s, (int16_t)(y + 26), "window 5 s", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_BLE_SCAN:
+            draw_line(s, y, "BLE scan", AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for chunks...", AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 26), "passive 3 s window 6 s", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_BLE_ADV:
+            (void)snprintf(title, sizeof title, "BLE adv node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            if (s_link.state == NODE_LINK_STATE_BLE_ADV_STOP) {
+                draw_line(s, (int16_t)(y + 14), "Stopping adv...", AKN_THEME_ACTIVE,
+                          AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 26), "waiting for ACK", AKN_THEME_FG, AKN_THEME_BG);
+            } else {
+                char ch[8];
+                ble_chan_str(s_last_ble_adv_cfg.channel, ch, sizeof ch);
+                (void)snprintf(line, sizeof line, "mode %s ch=%s",
+                               ble_mode_label(s_last_ble_adv_cfg.mode), ch);
+                draw_line(s, (int16_t)(y + 14), line, AKN_THEME_FG, AKN_THEME_BG);
+                (void)snprintf(line, sizeof line, "int=%u ms dur=%u s",
+                               (unsigned)s_last_ble_adv_cfg.interval_ms,
+                               (unsigned)s_last_ble_adv_cfg.duration_s);
+                draw_line(s, (int16_t)(y + 26), line, AKN_THEME_FG, AKN_THEME_BG);
+                uint64_t now = akn_hal_now_us();
+                uint64_t elapsed = now > s_link.op_start_us ? now - s_link.op_start_us : 0u;
+                (void)snprintf(line, sizeof line, "elapsed %lu s",
+                               (unsigned long)(elapsed / 1000000u));
+                draw_line(s, (int16_t)(y + 38), line, AKN_THEME_FG, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 50), "auto-stop at 60 s", AKN_THEME_FG, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 62), "OK/BACK: stop", AKN_THEME_ACTIVE, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 74), "exit: node keeps running", AKN_THEME_FG,
+                          AKN_THEME_BG);
+                return;
+            }
             break;
         case OP_DEAUTH:
             (void)snprintf(title, sizeof title, "Deauth node %u", (unsigned)s_node_id);
@@ -843,6 +951,148 @@ static void beacon_setup_render(gfx_surface_t *s)
               AKN_THEME_FG, AKN_THEME_BG);
 }
 
+/* ---- BLE scan and BLE adv spam (AKN-0031) ------------------------------------------------ */
+
+static void ble_scan_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[64];
+    (void)snprintf(line, sizeof line, "BLE devs %u  chunks %u", (unsigned)s_link.ble_scan.count,
+                   (unsigned)s_link.ble_scan.chunks_total);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    if (s_link.ble_scan.count == 0u) {
+        draw_line(s, y, "No BLE devices", AKN_THEME_FG, AKN_THEME_BG);
+    }
+    for (size_t j = 0u; j < LIST_BLE_VISIBLE; j++) {
+        size_t idx = s_ble_top + j;
+        if (idx >= s_link.ble_scan.count) {
+            break;
+        }
+        const node_ble_device_t *d = &s_link.ble_scan.devices[idx];
+        bool sel = idx == s_ble_sel;
+        uint16_t fg = sel ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+        uint16_t bg = sel ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+        char name[40];
+        ble_dev_name(d, name, sizeof name);
+        draw_line(s, y, name, fg, bg);
+        (void)snprintf(line, sizeof line, "%02x:%02x:%02x:%02x:%02x:%02x %d dBm", d->addr[0],
+                       d->addr[1], d->addr[2], d->addr[3], d->addr[4], d->addr[5], (int)d->rssi);
+        draw_line(s, (int16_t)(y + 12), line, fg, bg);
+        y = (int16_t)(y + 26);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK detail  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+static void ble_detail_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    const node_ble_device_t *d = &s_link.ble_scan.devices[s_ble_sel];
+    (void)snprintf(line, sizeof line, "%02x:%02x:%02x:%02x:%02x:%02x", d->addr[0], d->addr[1],
+                   d->addr[2], d->addr[3], d->addr[4], d->addr[5]);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "type %u rssi %d len %u", (unsigned)d->addr_type,
+                   (int)d->rssi, (unsigned)d->adv_len);
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    ble_adv_t adv;
+    if (ble_adv_parse_ad(d->adv, (size_t)d->adv_len, &adv) != AKN_OK) {
+        draw_line(s, y, "adv parse error", AKN_THEME_ERROR, AKN_THEME_BG);
+    } else {
+        if (adv.has_flags) {
+            (void)snprintf(line, sizeof line, "flags 0x%02x", (unsigned)adv.flags);
+        } else {
+            (void)snprintf(line, sizeof line, "flags none");
+        }
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        char name[32];
+        ble_dev_name(d, name, sizeof name);
+        (void)snprintf(line, sizeof line, "name %s", name);
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+        if (adv.uuid16_len > 0u) {
+            (void)snprintf(line, sizeof line, "uuid16 %u bytes", (unsigned)adv.uuid16_len);
+            draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+            y = (int16_t)(y + 12);
+        }
+        if (adv.uuid128_len > 0u) {
+            (void)snprintf(line, sizeof line, "uuid128 %u bytes", (unsigned)adv.uuid128_len);
+            draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+            y = (int16_t)(y + 12);
+        }
+        if (adv.mfg_len > 0u) {
+            (void)snprintf(line, sizeof line, "mfg %u bytes", (unsigned)adv.mfg_len);
+            draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+            y = (int16_t)(y + 12);
+        }
+        if (adv.svc_data16_len > 0u) {
+            (void)snprintf(line, sizeof line, "svc16 %u bytes", (unsigned)adv.svc_data16_len);
+            draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+            y = (int16_t)(y + 12);
+        }
+        (void)snprintf(line, sizeof line, "beacon %s", ble_beacon_str(adv.beacon));
+        draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK/BACK: list", AKN_THEME_FG,
+              AKN_THEME_BG);
+}
+
+static void ble_setup_row_text(size_t row, char *out, size_t n)
+{
+    char ch[8];
+    switch (row) {
+        case ROW_L_MODE:
+            (void)snprintf(out, n, "Mode: %s", k_ble_mode_labels[s_ble_mode_sel]);
+            break;
+        case ROW_L_CHANNEL:
+            ble_chan_str(k_ble_channels[s_ble_ch_sel], ch, sizeof ch);
+            (void)snprintf(out, n, "Channel: %s", ch);
+            break;
+        case ROW_L_INTERVAL:
+            (void)snprintf(out, n, "Interval: %u ms",
+                           (unsigned)k_ble_intervals_ms[s_ble_int_sel]);
+            break;
+        case ROW_L_DURATION:
+            (void)snprintf(out, n, "Duration: %u s",
+                           (unsigned)k_ble_durations_s[s_ble_dur_sel]);
+            break;
+        case ROW_L_START:
+            (void)snprintf(out, n, "Start BLE adv");
+            break;
+        case ROW_L_COUNT:
+            out[0] = '\0';
+            break;
+    }
+}
+
+static void ble_setup_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    (void)snprintf(line, sizeof line, "BLE adv node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    for (size_t row = 0u; row < ROW_L_COUNT; row++) {
+        ble_setup_row_text(row, line, sizeof line);
+        bool sel = row == s_setup_row;
+        draw_line(s, y, line, sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                  sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK select  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
 /* ---- app render -------------------------------------------------------------------------- */
 
 static void app_render(akn_screen_t *self, gfx_surface_t *s)
@@ -875,6 +1125,15 @@ static void app_render(akn_screen_t *self, gfx_surface_t *s)
             break;
         case MODE_BEACON_SETUP:
             beacon_setup_render(s);
+            break;
+        case MODE_BLE_SCAN:
+            ble_scan_render(s);
+            break;
+        case MODE_BLE_DETAIL:
+            ble_detail_render(s);
+            break;
+        case MODE_BLE_SETUP:
+            ble_setup_render(s);
             break;
         case MODE_EDIT:
             editor_render(s);
@@ -913,6 +1172,10 @@ static const char *op_name(op_kind_t op)
             return "deauth";
         case OP_BEACON:
             return "beacon";
+        case OP_BLE_SCAN:
+            return "ble scan";
+        case OP_BLE_ADV:
+            return "ble adv";
         case OP_NONE:
             break;
     }
@@ -1041,6 +1304,51 @@ static void dispatch_done(uint64_t now_us)
             }
             s_mode = MODE_RESULT;
             break;
+        case OP_BLE_SCAN:
+            if (ok) {
+                s_ble_sel = 0u;
+                s_ble_top = 0u;
+                s_mode = MODE_BLE_SCAN;
+                AKN_LOGI("node", "ble scan done chunks=%u devs=%u",
+                         (unsigned)s_link.ble_scan.chunks_total,
+                         (unsigned)s_link.ble_scan.count);
+            } else {
+                res_begin(AKN_THEME_ERROR);
+                res_add("BLE scan %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                s_mode = MODE_RESULT;
+                AKN_LOGI("node", "ble scan done result=%s", node_link_done_str(done));
+            }
+            break;
+        case OP_BLE_ADV:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok && reason == NODE_LINK_STOP_AUTO_STOP) {
+                res_add("BLE adv auto-stop at 60 s");
+                res_add("node %u", (unsigned)s_node_id);
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ble adv done reason=auto-stop auto=1");
+            } else if (ok) {
+                res_add("BLE adv stopped: %s", node_link_stop_reason_str(reason));
+                res_add("node %u", (unsigned)s_node_id);
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ble adv done reason=%s auto=%u",
+                         node_link_stop_reason_str(reason),
+                         s_link.ble_adv_auto_stopped ? 1u : 0u);
+            } else if (done == NODE_LINK_DONE_ABORTED) {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("BLE adv aborted");
+                res_add("node may run to 60 s");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ble adv done result=aborted");
+            } else {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("BLE adv %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("node may run to 60 s");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ble adv done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            break;
         case OP_NONE:
             break;
     }
@@ -1136,6 +1444,23 @@ static void start_scan(void)
     s_op = OP_SCAN;
     s_mode = MODE_RUNNING;
     AKN_LOGI("node", "scan start node=%u", (unsigned)s_node_id);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void start_ble_scan(void)
+{
+    akn_err_t err = node_link_ble_scan(&s_link, akn_hal_now_us(), s_node_id,
+                                       NODE_LINK_BLE_SCAN_DEFAULT_DURATION_S);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "ble scan refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_BLE_SCAN;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "ble scan start node=%u dur=%u", (unsigned)s_node_id,
+             (unsigned)NODE_LINK_BLE_SCAN_DEFAULT_DURATION_S);
     invalidate_all();
     akn_buzzer_click();
 }
@@ -1255,6 +1580,63 @@ static void ask_beacon(void)
     AKN_LOGI("node", "beacon confirm ch=%u int=%u dur=%u ssid_len=%u", (unsigned)cfg.channel,
              (unsigned)cfg.interval_ms, (unsigned)cfg.duration_ms, (unsigned)cfg.ssid_len);
     (void)akn_ui_dialog_confirm("Start beacon spam?", msg, beacon_confirmed, NULL);
+}
+
+static bool build_ble_adv_cfg(node_link_ble_adv_cfg_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->channel = k_ble_channels[s_ble_ch_sel];
+    cfg->mode = k_ble_adv_modes[s_ble_mode_sel];
+    cfg->interval_ms = k_ble_intervals_ms[s_ble_int_sel];
+    cfg->duration_s = k_ble_durations_s[s_ble_dur_sel];
+    return node_link_validate_ble_adv(cfg) == AKN_OK;
+}
+
+static void ble_adv_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("node", "ble adv cancelled");
+        return;
+    }
+    akn_err_t err = node_link_ble_adv_start(&s_link, akn_hal_now_us(), s_node_id,
+                                            &s_pending_ble_adv);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "ble adv start failed: %s", akn_err_str(err));
+        alert_error("BLE adv error", "start failed", err);
+        return;
+    }
+    s_last_ble_adv_cfg = s_pending_ble_adv;
+    s_op = OP_BLE_ADV;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "ble adv start node=%u mode=%u ch=%u int=%u dur=%u", (unsigned)s_node_id,
+             (unsigned)s_last_ble_adv_cfg.mode, (unsigned)s_last_ble_adv_cfg.channel,
+             (unsigned)s_last_ble_adv_cfg.interval_ms,
+             (unsigned)s_last_ble_adv_cfg.duration_s);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void ask_ble_adv(void)
+{
+    node_link_ble_adv_cfg_t cfg;
+    if (!build_ble_adv_cfg(&cfg)) {
+        AKN_LOGW("node", "ble adv refused: invalid setup");
+        alert("Invalid setup", "Check BLE adv parameters.");
+        return;
+    }
+    s_pending_ble_adv = cfg;
+    char ch[8];
+    ble_chan_str(cfg.channel, ch, sizeof ch);
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "mode %s ch=%s int=%u ms dur=%u s\nauthorised lab only\n"
+                   "node will auto-stop at 60 s\nexit: node keeps running",
+                   ble_mode_label(cfg.mode), ch, (unsigned)cfg.interval_ms,
+                   (unsigned)cfg.duration_s);
+    AKN_LOGI("node", "ble adv confirm mode=%u ch=%u int=%u dur=%u", (unsigned)cfg.mode,
+             (unsigned)cfg.channel, (unsigned)cfg.interval_ms, (unsigned)cfg.duration_s);
+    (void)akn_ui_dialog_confirm("Start BLE adv spam?", msg, ble_adv_confirmed, NULL);
 }
 
 /* ---- input handling ---------------------------------------------------------------------- */
@@ -1418,6 +1800,62 @@ static void activate_beacon_row(void)
     }
 }
 
+static bool adjust_ble_row(int dir)
+{
+    switch (s_setup_row) {
+        case ROW_L_MODE: {
+            size_t n = sizeof k_ble_mode_labels / sizeof k_ble_mode_labels[0];
+            s_ble_mode_sel =
+                dir > 0 ? (s_ble_mode_sel + 1u) % n : (s_ble_mode_sel + n - 1u) % n;
+            AKN_LOGI("node", "ble adv mode %u", (unsigned)k_ble_adv_modes[s_ble_mode_sel]);
+            return true;
+        }
+        case ROW_L_CHANNEL: {
+            size_t n = sizeof k_ble_channels / sizeof k_ble_channels[0];
+            s_ble_ch_sel = dir > 0 ? (s_ble_ch_sel + 1u) % n : (s_ble_ch_sel + n - 1u) % n;
+            AKN_LOGI("node", "ble adv channel %u", (unsigned)k_ble_channels[s_ble_ch_sel]);
+            return true;
+        }
+        case ROW_L_INTERVAL: {
+            size_t n = sizeof k_ble_intervals_ms / sizeof k_ble_intervals_ms[0];
+            s_ble_int_sel =
+                dir > 0 ? (s_ble_int_sel + 1u) % n : (s_ble_int_sel + n - 1u) % n;
+            AKN_LOGI("node", "ble adv interval %u",
+                     (unsigned)k_ble_intervals_ms[s_ble_int_sel]);
+            return true;
+        }
+        case ROW_L_DURATION: {
+            size_t n = sizeof k_ble_durations_s / sizeof k_ble_durations_s[0];
+            s_ble_dur_sel =
+                dir > 0 ? (s_ble_dur_sel + 1u) % n : (s_ble_dur_sel + n - 1u) % n;
+            AKN_LOGI("node", "ble adv duration %u", (unsigned)k_ble_durations_s[s_ble_dur_sel]);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static void activate_ble_row(void)
+{
+    switch (s_setup_row) {
+        case ROW_L_MODE:
+        case ROW_L_CHANNEL:
+        case ROW_L_INTERVAL:
+        case ROW_L_DURATION:
+            if (adjust_ble_row(1)) {
+                invalidate_all();
+                akn_buzzer_click();
+            }
+            return;
+        case ROW_L_START:
+            ask_ble_adv();
+            return;
+        case ROW_L_COUNT:
+            return;
+    }
+}
+
 static void running_stop_key(void)
 {
     uint64_t now = akn_hal_now_us();
@@ -1438,6 +1876,21 @@ static void running_stop_key(void)
         } else if (s_link.state == NODE_LINK_STATE_BEACON_START) {
             if (node_link_stop(&s_link, now)) {
                 AKN_LOGI("node", "beacon abort");
+            }
+            app_step();
+        }
+        return;
+    }
+    if (s_op == OP_BLE_ADV) {
+        if (s_link.state == NODE_LINK_STATE_BLE_ADV_ACTIVE) {
+            akn_err_t err = node_link_ble_adv_stop(&s_link, now);
+            if (err == AKN_OK) {
+                AKN_LOGI("node", "ble adv stop requested");
+                invalidate_all();
+            }
+        } else if (s_link.state == NODE_LINK_STATE_BLE_ADV_START) {
+            if (node_link_stop(&s_link, now)) {
+                AKN_LOGI("node", "ble adv abort");
             }
             app_step();
         }
@@ -1514,8 +1967,8 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
             return true;
         case MODE_CMD:
             if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
-                size_t step = key == AKN_KEY_DOWN ? 1u : 4u;
-                s_cmd_sel = (s_cmd_sel + step) % 5u;
+                size_t step = key == AKN_KEY_DOWN ? 1u : 6u;
+                s_cmd_sel = (s_cmd_sel + step) % 7u;
                 invalidate_all();
                 akn_buzzer_click();
             } else if (short_press && key == AKN_KEY_OK) {
@@ -1538,6 +1991,15 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                     case 4u:
                         s_setup_row = 0u;
                         s_mode = MODE_BEACON_SETUP;
+                        invalidate_all();
+                        akn_buzzer_click();
+                        break;
+                    case 5u:
+                        start_ble_scan();
+                        break;
+                    case 6u:
+                        s_setup_row = 0u;
+                        s_mode = MODE_BLE_SETUP;
                         invalidate_all();
                         akn_buzzer_click();
                         break;
@@ -1624,6 +2086,57 @@ static bool app_event(akn_screen_t *self, const akn_event_t *e)
                 invalidate_all();
             }
             return true;
+        case MODE_BLE_SCAN:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat &&
+                s_link.ble_scan.count > 0u) {
+                size_t n = s_link.ble_scan.count;
+                s_ble_sel = key == AKN_KEY_DOWN ? (s_ble_sel + 1u) % n
+                                                : (s_ble_sel + n - 1u) % n;
+                if (s_ble_sel < s_ble_top) {
+                    s_ble_top = s_ble_sel;
+                } else if (s_ble_sel >= s_ble_top + LIST_BLE_VISIBLE) {
+                    s_ble_top = s_ble_sel - (LIST_BLE_VISIBLE - 1u);
+                }
+                invalidate_all();
+                akn_buzzer_click();
+            } else if (short_press && key == AKN_KEY_OK) {
+                if (s_link.ble_scan.count > 0u) {
+                    s_mode = MODE_BLE_DETAIL;
+                    invalidate_all();
+                    akn_buzzer_click();
+                }
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_BLE_DETAIL:
+            if (short_press && (key == AKN_KEY_OK || key == AKN_KEY_BACK)) {
+                s_mode = MODE_BLE_SCAN;
+                invalidate_all();
+            }
+            return true;
+        case MODE_BLE_SETUP:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : ROW_L_COUNT - 1u;
+                s_setup_row = (s_setup_row + step) % ROW_L_COUNT;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+                if (adjust_ble_row(key == AKN_KEY_RIGHT ? 1 : -1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                activate_ble_row();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
         case MODE_EDIT:
             return edit_event(e);
     }
@@ -1670,6 +2183,12 @@ static akn_err_t app_on_start(void **state)
     s_beacon_channel = BEACON_CHANNEL_DEFAULT;
     s_beacon_int_sel = BEACON_INTERVAL_DEFAULT;
     s_beacon_dur_sel = BEACON_DURATION_DEFAULT;
+    s_ble_sel = 0u;
+    s_ble_top = 0u;
+    s_ble_mode_sel = BLE_MODE_DEFAULT;
+    s_ble_ch_sel = BLE_CHANNEL_SEL_DEFAULT;
+    s_ble_int_sel = BLE_INTERVAL_SEL_DEFAULT;
+    s_ble_dur_sel = BLE_DURATION_SEL_DEFAULT;
     s_edit_field = EDIT_NONE;
     s_edit_len = 0u;
     s_edit_cursor = 0u;
@@ -1689,7 +2208,10 @@ static void app_on_stop(void *state)
         node_link_state_t st = s_link.state;
         bool node_active = st == NODE_LINK_STATE_DEAUTH || st == NODE_LINK_STATE_BEACON_START ||
                            st == NODE_LINK_STATE_BEACON_ACTIVE ||
-                           st == NODE_LINK_STATE_BEACON_STOP;
+                           st == NODE_LINK_STATE_BEACON_STOP ||
+                           st == NODE_LINK_STATE_BLE_ADV_START ||
+                           st == NODE_LINK_STATE_BLE_ADV_ACTIVE ||
+                           st == NODE_LINK_STATE_BLE_ADV_STOP;
         if (node_active) {
             AKN_LOGI("node", "exit: node keeps running; radio released (state=%s)",
                      node_link_state_str(st));

@@ -2,8 +2,9 @@
  * ui_port_node_link.h — host UI test port: fake akn_node_link port and
  * node_tick source for the real Node: Link app (TASKS.md AKN-0030). Records
  * opens/closes/TX frames, injects canned node replies (PONG, STATUS, two
- * SCAN_RESULT chunks, DEAUTH_DONE, BEACON_START/STOP ACK) from one node and
- * can go silent for timeout tests. No radio.
+ * SCAN_RESULT chunks, DEAUTH_DONE, BEACON_START/STOP ACK, two BLE_SCAN_RESULT
+ * chunks and BLE_ADV_START/STOP ACK/ERROR) from one node and can go silent
+ * for timeout tests. No radio.
  */
 #pragma once
 
@@ -17,6 +18,8 @@ void ui_port_node_link_reset(void);
 void ui_port_node_link_fail_open(akn_err_t err);
 void ui_port_node_link_fail_send(akn_err_t err);
 void ui_port_node_link_set_silent(bool silent);
+void ui_port_node_link_ble_busy(bool busy);
+void ui_port_node_link_ble_not_running(bool yes);
 
 unsigned ui_port_node_link_opens(void);
 unsigned ui_port_node_link_closes(void);

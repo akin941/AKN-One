@@ -45,16 +45,17 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
 > host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
 > port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
-> **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077):** the owned
-> ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz radio); the pure node
-> protocol, the separate ESP32-C3 node firmware (`node/`, builds to `node/build/akn-node.bin`),
-> its build script and policy check are delivered and build-verified. The AKN main-side Node
-> Link port (`components/akn_node_link`, the only `esp_now_*` caller, unassociated
-> `WIFI_MODE_STA`, single radio, nothing at boot) and the **Node: Link** app (`apps/app_node`,
-> Network 4th, 32 apps total: discovery, Ping, Status, Scan APs, Deauth, Beacon spam) are
-> host-verified and have their radio-emulator scenario. HIL-39 (two C3 boards + S3 over real
-> ESP-NOW) is not run. See [docs/V2_PLAN.md](docs/V2_PLAN.md) and
-> [docs/node-protocol.md](docs/node-protocol.md).
+> **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077; AKN-0031,
+> ADR-0078):** the owned ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz
+> radio); the pure node protocol (v2 adds BLE messages, old Wi-Fi frames stay v1-compatible),
+> the separate ESP32-C3 node firmware (`node/`, builds to `node/build/akn-node.bin`, NimBLE
+> observer+broadcaster only), its build script and policy check are delivered and
+> build-verified. The AKN main-side Node Link port (`components/akn_node_link`, the only
+> `esp_now_*` caller, unassociated `WIFI_MODE_STA`, single radio, nothing at boot) and the
+> **Node: Link** app (`apps/app_node`, Network 4th, 32 apps total: discovery, Ping, Status,
+> Scan APs, Deauth, Beacon spam, **BLE scan**, **BLE adv spam**) are host-verified and have
+> their radio-emulator scenarios. HIL-39 (two C3 boards + S3 over real ESP-NOW + C3 BLE) is
+> not run. See [docs/V2_PLAN.md](docs/V2_PLAN.md) and [docs/node-protocol.md](docs/node-protocol.md).
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
@@ -167,7 +168,7 @@ selection kept, and unavailable apps are dimmed.
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 | Net: ARP Spoof | Raw-L2 ARP spoofing/poisoning on an authorised lab network (V1.1, AKN-0022, ADR-0071): lab-authorisation warning, channel picker (survey AP or manual 1–14), victim/gateway IP+MAC and attacker MAC editors, poison-only (`POISON ONLY: traffic disrupted`) or `forward` mode (simple bounded victim→gateway rewrite with the attacker MAC), interval 0.5–5 s, duration 5–60 s, explicit confirmation naming targets/parameters and `authorised lab network only`, running counters (poison sent, RX, forwarded, remaining time, `BACK stops and restores`), 802.11 data + LLC/SNAP + ARP codecs and unassociated `WIFI_MODE_STA` raw TX/promiscuous RX port; stop/duration/exit sends restore frames with the real victim/gateway mappings (3 repeats each) and reports `restore: ok`/`err`; no stealth, no autorun, no IP/MAC in logs; formats in `docs/net-attack-format.md` |
-| Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC |
+| Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077; BLE AKN-0031, ADR-0078): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop) / BLE scan (passive 3 s request, 6 s window, <=24 devices in chunks, list name/address/RSSI, detail via ble_adv parse: flags/name/UUID/manufacturer/service data/beacon) / BLE adv spam (mode ADV flood/UUID spam/Name spoof/iBeacon/Eddystone, channel all/37/38/39, 100/250/500/1000 ms, 5/10/30/60 s, confirm with "authorised lab only" and "node will auto-stop at 60 s", running elapsed, Stop; busy/not-running reported); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC/BLE address or name |
 | Net: DNS/DHCP | Two lab tools in one app on the raw-L2 MITM position (V1.1, AKN-0023, ADR-0072; `Net: DNS/DHCP`): **DNS Spoof (MITM)** — lab warning, channel picker, victim/gateway IP+MAC and attacker MAC, domain→IPv4 rule list editor (1–8 exact case-insensitive rules, 60 s TTL), duration 5–60 s, explicit confirmation, ARP poison + forward run that answers matching victim UDP/53 A queries with a spoofed response from the gateway MAC and forwards unmatched traffic, counters (poison, RX, DNS answers/errors, forward, remaining time, `BACK stops and restores`), stop/duration/exit restores ARP mappings; **DHCP Starve** — lab warning, channel, rate 5–50 pps (200 ms bursts), duration 5–60 s, explicit confirmation, broadcast 802.11 DHCPDISCOVER flood with fresh locally-administered MACs from a 32-entry no-repeat ring, sent/unique-MAC/remaining counters, `BACK stops`; honest note that the DHCP pool may stay full briefly after stop; no rogue DHCP server, no stealth, no autorun, no IP/MAC/domain in logs; formats and limits in `docs/net-attack-format.md` |
 
 ### V1 feature delivery status (priority order)
@@ -244,6 +245,18 @@ and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §
   fire-and-forget exit message), host/UI/narrow tests, radio-emulator fake seam +
   `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 183/183, check.sh 31/31, prod/kit/
   emu-radio builds green, emulator scenario PASS; HIL-39 not run.
+- **AKN-0031 (done, HIL not run):** protocol **version 2** (backward compatible: Wi-Fi types
+  1..12 stay v1; BLE types 13..16 `BLE_SCAN_REQ`/`BLE_SCAN_RESULT`/`BLE_ADV_START`/`BLE_ADV_STOP`
+  carry version 2; decoder accepts 1..2 and rejects a v1 frame with a BLE type),
+  `node_ble.c` (the only NimBLE caller; lazy init, passive observer scan 1-5 s, non-connectable
+  broadcaster adv spam reusing the pure `adv_build`/`ble_spam_ctrl`, 100-1000 ms, <=60 s
+  auto-stop; central/peripheral off), single-radio rule: Wi-Fi commands and BLE commands never
+  run together and the conflicting request gets `ERROR(BUSY)`, policy check (NimBLE calls only
+  in `node_ble.c`, no connect/GATT, sdkconfig pinned) + tests, link core BLE scan chunk
+  assembly (<=24 devices, 6 s window) and adv start/stop/auto-stop/busy, **Node: Link** app
+  "BLE scan" (list/detail) and "BLE adv spam" (setup/confirm/running/Stop) with no identifiers
+  in logs, host/UI/narrow tests, radio-emulator fake seam + `test/emu/radio/v2-node-link-ble.toml`,
+  ADR-0078. HIL-39 not run.
 
 Build/flash the node: `scripts/build_node.sh --docker` → `node/build/akn-node.bin` and
 `node/build/flash_args`; flash with `esptool.py --chip esp32c3 -p <port> -b 460800 write_flash
@@ -258,8 +271,12 @@ control channel, switches to the operation channel and restores it afterwards, s
 talk to it on another channel mid-operation); ESP-NOW here is **plain/unencrypted with no
 session** — lab network and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı
 cihazla çalıştırma"*); PMF (802.11w) blocks deauth and is not bypassed; deauth ≤ 3 s, beacon
-auto-stop ≤ 60 s; scan ≤ 32 APs, ≤ 6 per chunk; there are only two C3 boards, no SD card, no
-battery; purchases (PN532/PN7160, CC1101, microSD, battery, SDR) are out of V2 scope.
+auto-stop ≤ 60 s; scan ≤ 32 APs, ≤ 6 per chunk; BLE second radio shares the C3's single 2.4
+GHz radio with Wi-Fi (Wi-Fi and BLE commands never run at the same time — the conflicting
+request gets `ERROR(BUSY)`); BLE scan is passive only (<=24 devices, 1-5 s), BLE adv is
+non-connectable/non-discoverable, 100-1000 ms, <=60 s auto-stop; there are only two C3 boards,
+no SD card, no battery; purchases (PN532/PN7160, CC1101, microSD, battery, SDR) are out of V2
+scope.
 
 ## Documents
 
@@ -270,7 +287,7 @@ battery; purchases (PN532/PN7160, CC1101, microSD, battery, SDR) are out of V2 s
 | [TASKS.md](TASKS.md) | AKN-0001… backlog, dependencies, acceptance criteria |
 | [docs/V1_PLAN.md](docs/V1_PLAN.md) | V1 architecture, 12 feature plans, user flows, limits, tests, risks |
 | [docs/V2_PLAN.md](docs/V2_PLAN.md) | V2 plan with existing hardware only: what the C3 ESP-NOW helper nodes make possible, purchase-required list, phases, risks, honest limits |
-| [docs/node-protocol.md](docs/node-protocol.md) | ESP-NOW helper-node wire protocol v1: frame, messages, limits, channel model, security note (AKN-0029, ADR-0076) |
+| [docs/node-protocol.md](docs/node-protocol.md) | ESP-NOW helper-node wire protocol v1/v2: frame, messages (Wi-Fi + BLE), limits, channel/single-radio model, security note (AKN-0029/0031, ADR-0076/0078) |
 | [docs/V1_USER_GUIDE.md](docs/V1_USER_GUIDE.md) | Operator flows (menu paths), limits and unsupported capabilities for all 12 V1 features |
 | [docs/HIL_CHECKLIST.md](docs/HIL_CHECKLIST.md) | Current physical HIL checklist for the real breadboard kit (not yet run; status boxes blank) |
 | [ROADMAP.md](ROADMAP.md) | V1 → V1.1 → V2 → V3 → V4 roadmap and HIL gates |

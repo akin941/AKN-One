@@ -160,6 +160,21 @@ WPA3/802.11w PMF prevents deauth; the UI states this. Offline cracking runs on a
   connection. The single BLE radio is owned by the flood while running — passive scan and
   advertising are refused, and the scan is stopped before the first attempt and resumed
   after stop. Logs carry counts/state only, never the device address.
+- **V2 helper-node BLE second radio (AKN-0031, ADR-0078):** the ESP32-C3 node runs NimBLE
+  with **observer + broadcaster only** (central and peripheral disabled; `ble_gap_connect*`,
+  connection/security calls and GATT are forbidden by `scripts/check_node_policy.py`). Remote
+  scanning is **passive only** (`passive = 1`, 1–5 s, ≤24 devices, duplicate addresses merged,
+  raw AD returned in chunks and parsed on the main side with the existing `ble_adv` parser);
+  remote advertising is **non-connectable and non-discoverable** (`conn_mode=non`,
+  `disc_mode=non`), reuses the audited pure `adv_build`/`adv_policy`/`ble_spam_ctrl` builders
+  (neutral name-spoof examples; no real brand names), channels all/37/38/39, interval
+  100–1000 ms, duration 5–60 s with the node **auto-stop at 60 s**, start only after the main
+  app's explicit confirmation (`authorised lab only`, `node will auto-stop at 60 s`), and stops
+  on `BLE_ADV_STOP`. The node's single 2.4 GHz radio is shared by Wi-Fi and BLE: Wi-Fi commands
+  and BLE commands never run at the same time and the conflicting request is answered with
+  `ERROR(BUSY)`. The command channel is still plain ESP-NOW (no session/authentication — lab
+  channel, owned devices only). Console logs carry counts/state only, never BLE addresses or
+  names.
 - BLE in-connection sniffing/eavesdropping is **not supported** in V1.
 - BLE advertising TX (AKN-0010, ADR-0053) is non-connectable and non-discoverable only, explicitly
   started from its app (never at boot), bounded by fixed interval (100 ms–10.24 s), duration (≤60 s),
@@ -231,7 +246,11 @@ receiver + IR LED/BC337-40, ESP32-C3 Super Mini, HW-131 USB power board, CP2102 
   promiscuous, AP and STA roles are mutually exclusive and BLE scan cannot run while advertising
   TX is active. The UI states the relevant limit on each tool (`single radio: STA only`,
   `single radio: no AP mode`, `single radio: AP only`, `TX while scanning is not possible`).
-  There is no 5 GHz support.
+  There is no 5 GHz support. The V2 ESP32-C3 helper node likewise has **one 2.4 GHz radio**
+  shared by Wi-Fi (ESP-NOW/802.11) and BLE (NimBLE observer/broadcaster): Wi-Fi commands
+  (scan/deauth/beacon) and BLE commands (BLE scan/BLE adv) are mutually exclusive and the
+  conflicting request gets `ERROR(BUSY)`; BLE scan is passive and BLE adv is non-connectable
+  with a 60 s auto-stop.
 - **No microSD card and no battery in V1:** storage is the internal-flash wear-levelled FAT
   `storage` partition with USB MSC export via the native USB port (armed only from the Storage
   app, never at boot); SD card is a future optional medium when a card is owned and is **not

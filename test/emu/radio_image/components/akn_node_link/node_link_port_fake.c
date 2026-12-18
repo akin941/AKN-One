@@ -3,8 +3,9 @@
  * components/akn_node_link (TASKS.md AKN-0030, ADR-0077). The same API
  * without esp_now/esp_wifi/FreeRTOS: one canned node (id 1) replies to PING
  * with PONG, STATUS_REQ with STATUS, SCAN_REQ with two SCAN_RESULT chunks,
- * DEAUTH_REQ with DEAUTH_DONE and BEACON_START/STOP with ACK. Prints numeric
- * emulator evidence lines only (no SSID/MAC). Integration evidence only: no
+ * DEAUTH_REQ with DEAUTH_DONE, BEACON_START/STOP with ACK, BLE_SCAN_REQ with
+ * two BLE_SCAN_RESULT chunks and BLE_ADV_START/STOP with ACK. Prints numeric
+ * emulator evidence lines only (no SSID/MAC/BLE name or address). Integration evidence only: no
  * frame is on the air and no RF/channel behavior is modelled; real ESP-NOW is
  * HIL-39. Radio test image only.
  */
@@ -46,6 +47,22 @@ static void rx_push_frame(const uint8_t *frame, size_t len)
     it->rssi = -40;
     memcpy(it->data, frame, len);
     s_rx_queued++;
+}
+
+static void ble_dev(node_ble_device_t *d, uint8_t last, uint8_t addr_type, int8_t rssi,
+                    const uint8_t *adv, uint8_t adv_len)
+{
+    memset(d, 0, sizeof(*d));
+    d->addr[0] = 0x02u;
+    d->addr[1] = 0xAAu;
+    d->addr[2] = 0xBBu;
+    d->addr[3] = 0xCCu;
+    d->addr[4] = 0xDDu;
+    d->addr[5] = last;
+    d->addr_type = addr_type;
+    d->rssi = rssi;
+    d->adv_len = adv_len;
+    memcpy(d->adv, adv, adv_len);
 }
 
 static void auto_reply(const node_frame_t *req)
@@ -136,6 +153,47 @@ static void auto_reply(const node_frame_t *req)
         }
         case NODE_MSG_BEACON_STOP: {
             node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BEACON_STOP,
+                            .status = (uint8_t)NODE_ERR_NONE};
+            n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            break;
+        }
+        case NODE_MSG_BLE_SCAN_REQ: {
+            static const uint8_t ad0[] = {0x02u, 0x01u, 0x06u,
+                                          0x0Bu, 0x09u, 'L', 'a', 'b', ' ', 'B',
+                                          'e',   'a',   'c', 'o', 'n',
+                                          0x05u, 0xFFu, 0x4Cu, 0x00u, 0x01u, 0x02u};
+            static const uint8_t ad1[] = {0x02u, 0x01u, 0x06u};
+            static const uint8_t ad2[] = {0x02u, 0x01u, 0x06u,
+                                          0x08u, 0x09u, 'A', 'K', 'N', ' ', 'T', 'a', 'g',
+                                          0x06u, 0x16u, 0xAAu, 0xFEu, 0x10u, 0x00u, 0x61u};
+            node_ble_scan_result_t c0;
+            memset(&c0, 0, sizeof c0);
+            c0.chunk_idx = 0u;
+            c0.chunk_total = 2u;
+            c0.count = 2u;
+            ble_dev(&c0.devices[0], 0x01u, 1u, -45, ad0, (uint8_t)sizeof ad0);
+            ble_dev(&c0.devices[1], 0x02u, 0u, -70, ad1, (uint8_t)sizeof ad1);
+            size_t n0 = node_encode_ble_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u,
+                                                    req->seq, &c0);
+            rx_push_frame(frame, n0);
+            node_ble_scan_result_t c1;
+            memset(&c1, 0, sizeof c1);
+            c1.chunk_idx = 1u;
+            c1.chunk_total = 2u;
+            c1.count = 1u;
+            ble_dev(&c1.devices[0], 0x03u, 1u, -61, ad2, (uint8_t)sizeof ad2);
+            n = node_encode_ble_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                            &c1);
+            break;
+        }
+        case NODE_MSG_BLE_ADV_START: {
+            node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BLE_ADV_START,
+                            .status = (uint8_t)NODE_ERR_NONE};
+            n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            break;
+        }
+        case NODE_MSG_BLE_ADV_STOP: {
+            node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BLE_ADV_STOP,
                             .status = (uint8_t)NODE_ERR_NONE};
             n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
             break;

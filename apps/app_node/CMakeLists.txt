@@ -8,5 +8,5 @@
 # and state labels only, never SSIDs or MACs.
 idf_component_register(SRCS "app_node.c" "node_tick.c"
     REQUIRES akn_app akn_ui akn_event akn_input akn_buzzer akn_hal akn_log
-             akn_node_link
+             akn_node_link akn_ble
     WHOLE_ARCHIVE)
