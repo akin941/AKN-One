@@ -13,7 +13,7 @@
 # (see TASKS.md AKN-0024 status).
 name = "emu-v11-ble-conn-flood"
 image = "radio"
-end_ms = 6500
+end_ms = 7000
 heap_min = 200000
 mem_min = 200000
 pokes = [
@@ -23,17 +23,19 @@ presses = [
     { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "OK", at_ms = 1100, hold_ms = 60 },
     { key = "OK", at_ms = 1200, hold_ms = 60 },   # launch BLE: Scanner/Spam
-    { key = "OK", at_ms = 1900, hold_ms = 60 },   # device 1 detail
-    { key = "RIGHT", at_ms = 2100, hold_ms = 60 }, # conn flood setup
-    { key = "DOWN", at_ms = 2300, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2500, hold_ms = 60 },
-    { key = "DOWN", at_ms = 2600, hold_ms = 60 }, # Start flood
-    { key = "OK", at_ms = 2800, hold_ms = 60 },   # confirm dialog
-    { key = "OK", at_ms = 3000, hold_ms = 60 },   # explicit confirm -> run
-    { key = "BACK", at_ms = 4600, hold_ms = 60 }, # stop user
-    { key = "OK", at_ms = 4800, hold_ms = 60 },   # stopped -> scanner
-    { key = "BACK", at_ms = 5200, hold_ms = 60 }, # leave the app
+    # The app refreshes its device snapshot on the 1 s diag sample: the first
+    # one after launch lands at ~2.1 s, so open device 1 detail after it.
+    { key = "OK", at_ms = 2500, hold_ms = 60 },   # device 1 detail
+    { key = "RIGHT", at_ms = 2700, hold_ms = 60 }, # conn flood setup
+    { key = "DOWN", at_ms = 2900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3000, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 3200, hold_ms = 60 }, # Start flood
+    { key = "OK", at_ms = 3400, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 3600, hold_ms = 60 },   # explicit confirm -> run
+    { key = "BACK", at_ms = 5200, hold_ms = 60 }, # stop user
+    { key = "OK", at_ms = 5400, hold_ms = 60 },   # stopped -> scanner
+    { key = "BACK", at_ms = 5800, hold_ms = 60 }, # leave the app
 ]
 expect = [
     'menu: sel=1 "Bluetooth (1)"',
@@ -49,7 +51,7 @@ expect_anywhere = [
 expect_re = [
     "ble: conn stop reason=user attempts=[1-9][0-9]* connected=[1-9][0-9]* errors=0 elapsed=[0-9]+ remaining=[0-9]+",
     "ble: scan resumed",
-    "app: stop ble",
     "ble: closed",
+    "app: stop ble",
 ]
 forbid = ["55:44:33", "00:11:22", "15:14:13", "task_wdt", "did not come up", "app: fault"]

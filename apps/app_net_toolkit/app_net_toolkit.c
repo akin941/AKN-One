@@ -23,6 +23,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_buzzer.h"
 #include "akn_event.h"
@@ -155,7 +156,7 @@ static net_http_method_t s_http_method = NET_HTTP_METHOD_GET;
 static char s_tls_target[NET_HTTP_HOST_MAX + 8u] = "192.168.1.1:443";
 
 /* Editor state. */
-static char s_edit_buf[NET_EDIT_CAP];
+static EXT_RAM_BSS_ATTR char s_edit_buf[NET_EDIT_CAP];
 static uint8_t s_edit_len;
 static uint8_t s_edit_cursor;
 static uint8_t s_edit_max;
@@ -176,18 +177,18 @@ static bool s_calc_valid;
 static net_subnet_t s_calc;
 
 /* Bounded scan state (worker writes counters, UI reads after NOTE_DONE). */
-static uint32_t s_targets[NET_TOOLKIT_MAX_SWEEP_HOSTS];
+static EXT_RAM_BSS_ATTR uint32_t s_targets[NET_TOOLKIT_MAX_SWEEP_HOSTS];
 static uint32_t s_target_count;
-static uint16_t s_ports[NET_TOOLKIT_PORT_RANGE_MAX];
+static EXT_RAM_BSS_ATTR uint16_t s_ports[NET_TOOLKIT_PORT_RANGE_MAX];
 static uint32_t s_port_count;
 static uint32_t s_port_host;
 static net_subnet_t s_ping_subnet;
-static net_sweep_result_t s_sweep_result;
-static net_portscan_result_t s_port_result;
-static net_dns_response_t s_dns_resp;
+static EXT_RAM_BSS_ATTR net_sweep_result_t s_sweep_result;
+static EXT_RAM_BSS_ATTR net_portscan_result_t s_port_result;
+static EXT_RAM_BSS_ATTR net_dns_response_t s_dns_resp;
 static akn_err_t s_dns_err;
 static net_dns_type_t s_dns_query_type;
-static char s_dns_query_name[NET_DNS_MAX_NAME];
+static EXT_RAM_BSS_ATTR char s_dns_query_name[NET_DNS_MAX_NAME];
 static bool s_job_stopped;
 static atomic_bool s_cancel;
 static atomic_uint s_prog_done;
@@ -198,25 +199,25 @@ static atomic_uint s_prog_scanned;
 static atomic_uint s_prog_open;
 
 /* ARP snapshot and saved report. */
-static akn_net_arp_entry_t s_arp[AKN_NET_ARP_MAX];
+static EXT_RAM_BSS_ATTR akn_net_arp_entry_t s_arp[AKN_NET_ARP_MAX];
 static uint32_t s_arp_count;
 static akn_err_t s_arp_err;
-static net_report_t s_report;
-static char s_report_text[NET_REPORT_CAP];
+static EXT_RAM_BSS_ATTR net_report_t s_report;
+static EXT_RAM_BSS_ATTR char s_report_text[NET_REPORT_CAP];
 
 /* HTTP and TLS results (worker writes, UI reads after NOTE_DONE). */
-static net_http_request_t s_http_request;
-static akn_net_http_result_t s_http_result;
+static EXT_RAM_BSS_ATTR net_http_request_t s_http_request;
+static EXT_RAM_BSS_ATTR akn_net_http_result_t s_http_result;
 static bool s_http_stopped;
-static char s_http_lines[NET_HTTP_LINES_MAX][NET_UI_LINE_MAX];
+static EXT_RAM_BSS_ATTR char s_http_lines[NET_HTTP_LINES_MAX][NET_UI_LINE_MAX];
 static size_t s_http_line_count;
-static char s_tls_host[NET_HTTP_HOST_MAX];
+static EXT_RAM_BSS_ATTR char s_tls_host[NET_HTTP_HOST_MAX];
 static uint16_t s_tls_port = 443u;
-static akn_net_tls_result_t s_tls_result;
+static EXT_RAM_BSS_ATTR akn_net_tls_result_t s_tls_result;
 static bool s_tls_stopped;
-static char s_tls_lines[NET_TLS_LINES_MAX][NET_UI_LINE_MAX];
+static EXT_RAM_BSS_ATTR char s_tls_lines[NET_TLS_LINES_MAX][NET_UI_LINE_MAX];
 static size_t s_tls_line_count;
-static char s_fmt_tmp[512];
+static EXT_RAM_BSS_ATTR char s_fmt_tmp[512];
 
 static void build_http_lines(void);
 static void build_tls_lines(void);

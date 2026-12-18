@@ -21,17 +21,18 @@ presses = [
     { key = "DOWN", at_ms = 2440, hold_ms = 60 },
     { key = "DOWN", at_ms = 2540, hold_ms = 60 },
     { key = "DOWN", at_ms = 2640, hold_ms = 60 },
-    { key = "OK", at_ms = 2740, hold_ms = 60 },
-    { key = "OK", at_ms = 3140, hold_ms = 60 },  # close "No card"
-    { key = "DOWN", at_ms = 3340, hold_ms = 60 },  # Details
-    { key = "DOWN", at_ms = 3460, hold_ms = 60 },  # Arm
-    { key = "OK", at_ms = 3640, hold_ms = 60 },  # arm: refused, no script
-    { key = "OK", at_ms = 4040, hold_ms = 60 },  # close "Arm"
-    { key = "DOWN", at_ms = 4240, hold_ms = 60 },  # Run
-    { key = "DOWN", at_ms = 4360, hold_ms = 60 },  # Save record
-    { key = "OK", at_ms = 4540, hold_ms = 60 },  # save: refused, nothing ran
-    { key = "OK", at_ms = 4940, hold_ms = 60 },  # close "Save record"
-    { key = "BACK", at_ms = 5240, hold_ms = 60 },  # leave the app
+    { key = "OK", at_ms = 2740, hold_ms = 60 },  # launch HID Keyboard
+    { key = "OK", at_ms = 3140, hold_ms = 60 },  # Script: list refused, opens "No card"
+    { key = "OK", at_ms = 3540, hold_ms = 60 },  # close "No card"
+    { key = "DOWN", at_ms = 3740, hold_ms = 60 },  # Details
+    { key = "DOWN", at_ms = 3860, hold_ms = 60 },  # Arm
+    { key = "OK", at_ms = 4040, hold_ms = 60 },  # arm: refused, no script
+    { key = "OK", at_ms = 4440, hold_ms = 60 },  # close "Arm"
+    { key = "DOWN", at_ms = 4640, hold_ms = 60 },  # Run
+    { key = "DOWN", at_ms = 4760, hold_ms = 60 },  # Save record
+    { key = "OK", at_ms = 4940, hold_ms = 60 },  # save: refused, nothing ran
+    { key = "OK", at_ms = 5340, hold_ms = 60 },  # close "Save record"
+    { key = "BACK", at_ms = 5640, hold_ms = 60 },  # leave the app
 ]
 expect = [
     "app: start hid",

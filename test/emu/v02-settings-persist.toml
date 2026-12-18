@@ -28,10 +28,14 @@ presses = [
     { key = "OK", at_ms = 1050, hold_ms = 60, phase = 1 },
     { key = "DOWN", at_ms = 1150, hold_ms = 60, phase = 1 },
     { key = "OK", at_ms = 1250, hold_ms = 60, phase = 1 },
-    { key = "UP", at_ms = 1550, hold_ms = 60, phase = 1 },
-    { key = "OK", at_ms = 1850, hold_ms = 60, phase = 1 },
-    { key = "OK", at_ms = 2250, hold_ms = 60, phase = 1 },
-    { key = "BACK", at_ms = 2650, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1450, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1550, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1650, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1750, hold_ms = 60, phase = 1 },
+    { key = "DOWN", at_ms = 1850, hold_ms = 60, phase = 1 },
+    { key = "OK", at_ms = 2050, hold_ms = 60, phase = 1 },
+    { key = "OK", at_ms = 2450, hold_ms = 60, phase = 1 },
+    { key = "BACK", at_ms = 2850, hold_ms = 60, phase = 1 },
 ]
 expect = [
     "settings: loaded brightness=100 volume=3 repeat=1 loglvl=2 (defaults)",

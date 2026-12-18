@@ -23,9 +23,8 @@ enum {
     DET_RAW_FIRST,
 };
 
-static ir_signal_t s_sig;
-static uint16_t s_n;
-static char s_raw_labels[IR_MAX_DURATIONS][16];
+static EXT_RAM_BSS_ATTR ir_signal_t s_sig;static uint16_t s_n;
+static EXT_RAM_BSS_ATTR char s_raw_labels[IR_MAX_DURATIONS][16];
 static char s_addr[16];
 static char s_cmd[16];
 static char s_proto[24];

@@ -387,6 +387,11 @@ idf.py reconfigure
 scripts/test_host.sh
 
 # Run the emulator scenarios (mandatory, free)
+# test_emu.sh passes each image's ELF via --elf: esp-emu 1.5 needs it to intercept the
+# BLE controller (otherwise btController spins to the task watchdog). esp-emu's own
+# [INFO]/[WARN] host diagnostics are filtered from scenario logs; `Firmware abort` is
+# forbidden. Boot internal heap floor 200 000 B; current production baseline 211 452 B
+# (large zero-init statics in PSRAM via EXT_RAM_BSS_ATTR, ADR-0080).
 scripts/test_emu.sh
 
 # The storage test image and its scenarios (ADR-0018)
@@ -403,6 +408,12 @@ scripts/test_emu.sh --image radio
 scripts/build.sh --docker --emu-lf
 python3 scripts/check_emu_image.py --image lf
 scripts/test_emu.sh --image lf
+
+# The USB and firmware-update test images (ADR-0037, ADR-0044)
+scripts/build.sh --docker --emu-usb
+scripts/test_emu.sh --image usb
+scripts/build.sh --docker --emu-fwupdate
+scripts/test_emu.sh --image fwupdate
 
 # Optional: Wokwi, only while free quota lasts
 scripts/test_wokwi.sh

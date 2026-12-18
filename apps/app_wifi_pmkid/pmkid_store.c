@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_log.h"
 #include "akn_storage.h"
@@ -210,7 +211,7 @@ static akn_err_t validate_22000(const char *name, const pmkid_export_job_t *job)
     if (err != AKN_OK) {
         return err;
     }
-    static char line[WPA22000_LINE_MAX + 1u];
+    static EXT_RAM_BSS_ATTR char line[WPA22000_LINE_MAX + 1u];
     size_t got = 0u;
     err = akn_storage_read(f, line, WPA22000_LINE_MAX, &got);
     if (err == AKN_OK) {
@@ -324,7 +325,7 @@ static akn_err_t write_all(const pmkid_export_job_t *job)
         return err;
     }
 
-    static char line[WPA22000_LINE_MAX];
+    static EXT_RAM_BSS_ATTR char line[WPA22000_LINE_MAX];
     size_t line_len = 0u;
     if (job->handshake) {
         err = wpa22000_format_eapol(job->pmkid_or_mic, job->bssid, job->sta, job->ssid,

@@ -77,6 +77,34 @@ class CheckLog(unittest.TestCase):
     def test_scenario_forbid(self):
         self.assertTrue(self.check(forbid=["menu: sel=1"]))
 
+    def test_elf_panic_bind_lines_are_host_diagnostics(self):
+        setup = ("[INFO  machine] Panic intercept: 'esp_system_abort' at 0x40381F74\n"
+                 "[INFO  machine] Panic intercept: 'abort' at 0x4037FC50\n"
+                 "[INFO  machine] Panic intercept: 'esp_panic_handler' at 0x421804C8\n"
+                 "[INFO  host::net_user] user-net: DNS forwarder upstream [192.168.65.7:53]\n"
+                 "[WARN  cli::run] Add net=192.168.4.0/24 to --net\n")
+        self.assertEqual(self.check(log=setup + self.LOG, forbid=["panic", "192.168"]), [])
+
+    def test_interleaved_host_diagnostic_rejoins_serial_line(self):
+        log = ("I (149) boot: Loaded app from"
+               "[INFO  machine] App akn-one d45e6ba from flash offset 0x420000: ELF\n"
+               " partition at offset 0x420000\r\n"
+               "boot: ui_ready in 159 ms\n")
+        self.assertEqual(self.check(log=log,
+                                    expect=["boot: Loaded app from partition at offset 0x420000"]), [])
+
+    def test_runtime_panic_is_still_forbidden(self):
+        hit = ("[WARN  machine] Firmware abort on hart0: 'panic_handler entered'\n"
+               "Firmware abort: assert failed\n"
+               "Backtrace:\n")
+        self.assertTrue(self.check(log=self.LOG + hit))
+        self.assertTrue(self.check(log=self.LOG + hit, forbid=["assert failed"]))
+        # The bracketed host line is filtered, so a scenario's own "panic" word does not
+        # reach it; the default forbidden output catches the abort instead.
+        res = self.check(log=self.LOG + hit, forbid=["panic"])
+        self.assertTrue(res)
+        self.assertFalse(any("panic" in r for r in res))
+
     def test_heap_gate(self):
         self.assertTrue(self.check(heap_min=400000))
         self.assertTrue(self.check(log="boot: ui_ready\n", heap_min=1))
@@ -337,6 +365,14 @@ class ExpectRe(unittest.TestCase):
 class EmuCommand(unittest.TestCase):
     class A:
         emu = "/emu"
+
+    def test_elf_flag_for_ble_interception(self):
+        class WithElf:
+            emu = "/emu"
+            elf = "/p/build/akn-one.elf"
+        cmd = emu.emu_command(WithElf, {"name": "t"}, "fw", 1, 2, 60, False)
+        self.assertEqual(cmd[cmd.index("--elf") + 1], "/p/build/akn-one.elf")
+        self.assertNotIn("--elf", emu.emu_command(self.A, {"name": "t"}, "fw", 1, 2, 60, False))
 
     def test_loopback_flag(self):
         cmd = emu.emu_command(self.A, {"name": "t", "rmt_loopback": "0:2"}, "fw", 1, 2, 60, False)

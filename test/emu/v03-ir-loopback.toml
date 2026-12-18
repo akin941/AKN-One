@@ -43,7 +43,12 @@ expect = [
     "ir: rx off",
     "apptest: ir self-test done 7/7",
 ]
-forbid = ["mismatch", "timeout", "ir: tx failed"]
+# "timeout" is not forbidden as a bare substring: akn_ir waits for TX-done in
+# 20 ms slices so a stop request is prompt, and ESP-IDF's rmt_tx_wait_all_done
+# logs `E (...) rmt: ... flush timeout` for every slice of a longer frame
+# (normal NEC is 68 ms). The seven `ok` expectations and `done 7/7` above are
+# the real result; only an application-level failure is forbidden.
+forbid = ["mismatch", "ir: tx failed"]
 # the confirmation precedes every transmission
 forbid_between = [
     { after = "app: start apptest", before = "dialog: ok", text = "ir: tx " },

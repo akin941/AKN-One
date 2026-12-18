@@ -7,6 +7,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "ir_tx_guard.h"
 #include "irapp.h"
 #include "akn_ir.h"
@@ -14,7 +15,7 @@
 #include "ui_dialog.h"
 
 static char s_name[IR_PROFILE_NAME_MAX + 1]; /* what is being sent, for the log */
-static ir_signal_t s_pending;                /* what confirmation will send */
+static EXT_RAM_BSS_ATTR ir_signal_t s_pending; /* what confirmation will send */
 static char s_status[24] = "idle";
 static bool s_sending;
 

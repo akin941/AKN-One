@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_storage.h"
 
 static const char k_prefix[] = "node_pmkid_";
@@ -85,7 +86,7 @@ static akn_err_t validate_file(const node_link_pmkid_t *pmkid, const char *name)
     if (err != AKN_OK) {
         return err;
     }
-    static char buf[NODE_PROTO_PMKID_LINE_MAX + 1u];
+    static EXT_RAM_BSS_ATTR char buf[NODE_PROTO_PMKID_LINE_MAX + 1u];
     for (uint8_t i = 0u; i < pmkid->count && err == AKN_OK; i++) {
         const node_link_pmkid_finding_t *fd = &pmkid->findings[i];
         size_t got = 0u;

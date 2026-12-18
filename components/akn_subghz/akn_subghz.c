@@ -10,6 +10,7 @@
  */
 #include "akn_subghz.h"
 #include <stdatomic.h>
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -23,7 +24,7 @@
 
 #define SUBGHZ_CORE 0 /* the UI task runs on core 1 */
 
-static subghz_svc_t s_svc;
+static EXT_RAM_BSS_ATTR subghz_svc_t s_svc; /* service state in PSRAM (ADR-0031) */
 static atomic_bool s_ready;
 static StackType_t s_stack[CONFIG_AKN_SUBGHZ_TASK_STACK / sizeof(StackType_t)];
 static StaticTask_t s_tcb;

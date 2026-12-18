@@ -1,7 +1,8 @@
 # AKN-0405 on the storage test image with the fake PN532 transport: an
 # NTAG213 is dumped page by page and saved as captures/nfc_0001.nfc; a MIFARE
-# Classic, identified only, saves a dump without pages (nfc_0002.nfc). The
-# `akn-nfc 1` format round-trip is host-tested (test_nfc_dump.c).
+# Classic is identified only (its MIFARE tools row is RC522-only and disabled
+# on the PN532, so nothing is offered to dump). The `akn-nfc 1` format
+# round-trip is host-tested (test_nfc_dump.c).
 name = "emu-v04-dump"
 image = "storage"
 heap_min = 200000
@@ -17,7 +18,6 @@ presses = [
     { key = "OK", at_ms = 1300, hold_ms = 60 },
     { key = "DOWN", at_ms = 2800, hold_ms = 60 },  # Write URI -> Save dump
     { key = "OK", at_ms = 3100, hold_ms = 60 },
-    { key = "OK", at_ms = 5300, hold_ms = 60 },  # Save dump (Write is disabled)
     { key = "BACK", at_ms = 7000, hold_ms = 60 },
 ]
 expect = [
@@ -25,8 +25,6 @@ expect = [
     "nfc: dump 45 pages",
     "nfcapp: saved nfc_0001.nfc",
     "nfc: tag CLASSIC_1K uid=DEADBEEF atqa=0004 sak=08",
-    "nfc: dump 0 pages",
-    "nfcapp: saved nfc_0002.nfc",
     "app: stop nfc",
 ]
 forbid = ["nfc: dump failed", "nfcapp: save failed", "nfcapp: save refused"]

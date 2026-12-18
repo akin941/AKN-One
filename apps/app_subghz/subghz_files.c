@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_log.h"
 #include "akn_storage.h"
@@ -24,7 +25,7 @@ static bool s_busy; /* a worker owns the buffer, the save description and the li
 static subghz_raw_t s_save_raw;
 static char s_pending_name[16]; /* what the worker saved; s_saved follows on the notification */
 static char s_saved[16];
-static sgfile_entry_t s_list[SGAPP_LIST_MAX];
+static EXT_RAM_BSS_ATTR sgfile_entry_t s_list[SGAPP_LIST_MAX];
 static size_t s_count;
 static size_t s_pick;
 static subghz_raw_t s_loaded;

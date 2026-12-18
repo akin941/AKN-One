@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_buzzer.h"
 #include "akn_event.h"
@@ -157,7 +158,7 @@ static const uint8_t k_pmkid_durations_s[] = {5u, 10u, 30u, 60u};
 static akn_screen_t s_screen;
 static app_mode_t s_mode;
 static app_mode_t s_edit_origin;
-static node_link_t s_link;
+static EXT_RAM_BSS_ATTR node_link_t s_link; /* ~27 kB: findings lines in PSRAM (ADR-0031) */
 static bool s_port_open;
 static bool s_tick_started;
 static op_kind_t s_op;
@@ -197,7 +198,7 @@ static node_link_pmkid_cfg_t s_pending_pmkid;
 static node_link_pmkid_cfg_t s_last_pmkid_cfg;
 static bool s_pmkid_tuned;
 static size_t s_pmkid_top;
-static char s_pmkid_saved_path[NODE_PMKID_SAVE_PATH_MAX];
+static EXT_RAM_BSS_ATTR char s_pmkid_saved_path[NODE_PMKID_SAVE_PATH_MAX];
 static uint32_t s_pmkid_saved_count;
 
 static char s_edit_buf[EDIT_SSID_MAX + 1u];
@@ -206,7 +207,7 @@ static uint8_t s_edit_cursor;
 static uint8_t s_edit_max;
 static edit_field_t s_edit_field;
 
-static char s_res_lines[RESULT_LINES][48];
+static EXT_RAM_BSS_ATTR char s_res_lines[RESULT_LINES][48];
 static size_t s_res_count;
 static uint16_t s_res_color;
 

@@ -117,6 +117,14 @@ whose scenarios live in test/emu/fwupdate/. A scenario run
 against another image fails. Memory figures from a test image are integration
 evidence for that image only, never for production (ADR-0031 §6).
 
+esp-emu 1.5 needs the application ELF on its command line (`--elf`) to intercept
+the BLE controller symbols and provide the emulated radio; without it the
+controller spins until the task watchdog fires. `--elf` defaults to the image's
+ELF (see IMAGES); the stub in test/host keeps the host build free of emulator
+code. esp-emu's own bracketed host diagnostics (`[INFO  cli::run] ...`) are
+dropped before scenario assertions; a runtime firmware abort emits an
+unbracketed `Firmware abort:` line that stays forbidden.
+
 Usage:
   test_emu.py [--image production|storage|radio|lf|usb|fwupdate] [--emu PATH] [--gdb PATH]
               [--firmware BIN] [--elf ELF] [--log-dir DIR] [scenario.toml ...]
@@ -141,8 +149,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = ("UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK")  # akn_key_t order = bit order
 DEFAULT_FORBID = ("panic:", "Guru Meditation", "ui: render failed", "abort() was called",
-                  "Backtrace:")
+                  "Backtrace:", "Firmware abort")
 END_MARK = "AKN-EMU-END"
+# esp-emu writes its own host diagnostics to the same stream as the firmware's
+# serial output: "[INFO  cli::run] ...", "[WARN  machine] ...", etc. They are
+# never firmware output; the emulator may print one in the middle of a UART
+# line (both share stdout), so the whole diagnostic including its newline is
+# removed, which rejoins the serial fragments. The emulator's runtime abort
+# line "Firmware abort: ..." is unbracketed and still forbidden.
+EMU_HOST_DIAG_RE = re.compile(
+    r"\[(?:INFO|WARN|ERROR|DEBUG|TRACE)\s+\S+\][^\r\n]*(?:\r?\n)?")
 INJECT_SOURCE = ROOT / "components/akn_input/input_core.c"
 WALL_LIMIT_S = 600
 IMAGES = {
@@ -372,6 +388,11 @@ def emu_command(args, scenario, firmware, port, control_port, wall, save_state, 
     cmd = [args.emu, "--chip", "esp32s3", "--firmware", firmware,
            "--log-color", "never", "--gdb", str(port), "--gdb-halt",
            "--control-tcp", "127.0.0.1:%d" % control_port, "--timeout", "%ds" % wall]
+    # esp-emu 1.5 models the BLE controller by intercepting the ELF's BT
+    # symbols; without it btdm_controller spins until the task watchdog fires.
+    elf = getattr(args, "elf", None)
+    if elf:
+        cmd += ["--elf", elf]
     loop = scenario.get("rmt_loopback")
     if loop is not None:
         if not re.match(r"^\d+:\d+$", str(loop)):
@@ -401,7 +422,7 @@ def check_log(scenario, log, gdb_log):
     if gdb_log is not None and END_MARK not in gdb_log:
         failures.append("GDB schedule did not reach end_ms=%s (gdb log tail: %s)"
                         % (scenario["end_ms"], gdb_log.strip().splitlines()[-3:]))
-    lines = log.splitlines()
+    lines = EMU_HOST_DIAG_RE.sub("", log).splitlines()
     pos = 0
     for want in scenario.get("expect", []):
         for i in range(pos, len(lines)):

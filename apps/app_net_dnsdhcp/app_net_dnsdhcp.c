@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_buzzer.h"
 #include "akn_diag.h"
@@ -111,7 +112,7 @@ static bool s_running;
 
 /* Survey snapshot (PSRAM, linker.lf) and bounded channel list. */
 static wifi_survey_t s_survey;
-static chan_entry_t s_chan_entries[WIFI_SURVEY_MAX_AP + 1u];
+static EXT_RAM_BSS_ATTR chan_entry_t s_chan_entries[WIFI_SURVEY_MAX_AP + 1u];
 static size_t s_chan_count;
 static size_t s_chan_sel;
 static size_t s_chan_top;
@@ -136,13 +137,16 @@ static uint8_t s_edit_len;
 static uint8_t s_edit_cursor;
 static uint8_t s_edit_max;
 
-static net_arp_cfg_t s_pending_arp;
-static net_dns_spoof_rules_t s_pending_rules;
-static net_dns_ctrl_t s_dns;
-static net_dhcp_cfg_t s_pending_dhcp;
-static net_dhcp_ctrl_t s_dhcp;
+static EXT_RAM_BSS_ATTR net_arp_cfg_t s_pending_arp;
+static EXT_RAM_BSS_ATTR net_dns_spoof_rules_t s_pending_rules;
+static EXT_RAM_BSS_ATTR net_dns_ctrl_t s_dns;
+static EXT_RAM_BSS_ATTR net_dhcp_cfg_t s_pending_dhcp;
+static EXT_RAM_BSS_ATTR net_dhcp_ctrl_t s_dhcp;
 static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
+/* RX staging frame for the UI task's poll loop: ~2.3 kB, too large for the UI
+ * task stack (PSRAM, ADR-0031). */
+static EXT_RAM_BSS_ATTR akn_net_attack_rx_frame_t s_rx_frame;
 
 /* ---- helpers ----------------------------------------------------------------------------- */
 
@@ -1046,11 +1050,10 @@ static void step_run(void)
             AKN_LOGW("dnsdhcp", "tick failed: %s", akn_err_str(err));
         }
         for (unsigned i = 0; i < RX_BATCH; i++) {
-            akn_net_attack_rx_frame_t f;
-            if (!akn_net_attack_rx_poll(&f)) {
+            if (!akn_net_attack_rx_poll(&s_rx_frame)) {
                 break;
             }
-            akn_err_t ferr = net_dns_ctrl_rx(&s_dns, f.data, f.len, app_tx, NULL);
+            akn_err_t ferr = net_dns_ctrl_rx(&s_dns, s_rx_frame.data, s_rx_frame.len, app_tx, NULL);
             if (ferr != AKN_OK) {
                 AKN_LOGW("dnsdhcp", "dns rx failed: %s", akn_err_str(ferr));
             }

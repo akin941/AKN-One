@@ -17,6 +17,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "gfx_font.h"
 #include "akn_app.h"
 #include "akn_event.h"
@@ -48,7 +49,7 @@ enum { LOOP_RUN, LOOP_BAUD, LOOP_FORMAT, LOOP_LINE, LOOP_ROWS };
 static view_t s_view;
 static ui_menu_t s_menu;
 static bool (*s_menu_event)(akn_screen_t *self, const akn_event_t *e);
-static ui_menu_item_t s_items[UARTAPP_ROWS_MAX];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_items[UARTAPP_ROWS_MAX];
 static size_t s_item_count;
 
 static size_t s_baud; /* indices into the lists */
@@ -61,7 +62,7 @@ static akn_lab_loop_t s_loop; /* the last result, for the line row */
 static bool s_have_loop;
 
 static uartapp_send_cfg_t s_cfg;
-static uartrow_t s_rows[UARTAPP_ROWS_MAX];
+static EXT_RAM_BSS_ATTR uartrow_t s_rows[UARTAPP_ROWS_MAX];
 static size_t s_row_count;
 static char s_status[24];
 static uartrow_t s_status_row;

@@ -17,6 +17,7 @@
 
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_now.h"
@@ -38,7 +39,9 @@ static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
 static uint32_t s_rx_count;
 static QueueHandle_t s_queue;
-static akn_node_link_rx_t s_rx_stage;
+/* Receive staging copied to the queue: zero-init PSRAM keeps ~2.4 KB out of internal BSS
+ * (AKN-0033, ADR-0080); the callback copies it with xQueueSend, no DMA. */
+static EXT_RAM_BSS_ATTR akn_node_link_rx_t s_rx_stage;
 
 /* Known peers, including the broadcast peer at index 0 while open. */
 static uint8_t s_peers[AKN_NODE_LINK_MAX_PEERS][6];

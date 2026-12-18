@@ -45,7 +45,7 @@ static size_t s_replay_row = NO_ROW;
 static sgapp_mode_t s_mode;
 static char s_file_name[16];
 static subghz_raw_t s_file;
-static subghz_dec_result_t s_dec; /* 232 B: what the analysis shows */
+static EXT_RAM_BSS_ATTR subghz_dec_result_t s_dec; /* 232 B: what the analysis shows */
 static akn_err_t s_dec_err = AKN_OK;
 static bool s_dec_from_file;
 

@@ -10,13 +10,14 @@
 # six injected keys, then the operator answers the display, buzzer and LED questions with OK. The
 # three answers are `attested`, never `pass`, and the summary reads 7 pass, 3 attested, 0 fail, 0
 # skip. The heap after leaving the app is the heap before it (`heap_delta_max`): the 1.2 kB of menu
-# state is freed by on_stop, the 27.5 kB RAM block and the transient buffers by the checks. The
-# flash check passing here shows the check's logic against the emulated flash, not the chip's (V1).
+# state is freed by on_stop, the 32 KiB RAM block and the transient buffers by the checks. The
+# 10 s diag sample period means end_ms also covers the first periodic line after the app stops.
+# The flash check passing here shows the check's logic against the emulated flash, not the chip's (V1).
 # Launcher: UP x3 to System, OK; UP wraps to About then Self-Test. The app is opened after
 # the first `diag:` line (the heap baseline at 1 s), so the gate compares the heap with the app
 # closed against the heap before it was ever opened.
 name = "emu-v07-selftest-prod"
-end_ms = 15500
+end_ms = 23000
 heap_min = 200000
 heap_delta_max = 1024
 presses = [
@@ -28,19 +29,22 @@ presses = [
     { key = "UP", at_ms = 2200, hold_ms = 60 },
     { key = "OK", at_ms = 2300, hold_ms = 60 },
     { key = "OK", at_ms = 2900, hold_ms = 60 },
-    { key = "UP", at_ms = 6400, hold_ms = 60  },  # Buttons: UP
-    { key = "DOWN", at_ms = 6700, hold_ms = 60  },  # DOWN
-    { key = "LEFT", at_ms = 7000, hold_ms = 60  },  # LEFT
-    { key = "RIGHT", at_ms = 7300, hold_ms = 60  },  # RIGHT
-    { key = "OK", at_ms = 7600, hold_ms = 60  },  # OK
-    { key = "BACK", at_ms = 7900, hold_ms = 60  },  # BACK: the sixth key, observed, nothing leaves
-    { key = "OK", at_ms = 8600, hold_ms = 60  },  # Display: "looks right"
-    { key = "OK", at_ms = 9300, hold_ms = 60  },  # Buzzer: "heard"
-    { key = "OK", at_ms = 10000, hold_ms = 60  },  # Status LED: "blinks"
-    { key = "BACK", at_ms = 11200, hold_ms = 60  },  # leave the app
+    # The automated checks (including the 32 KiB RAM pattern pass and two
+    # SHA-256 passes over the image) finish in emulated time around 7.4 s;
+    # the operator walk starts after them, so its keys begin at 10.1 s.
+    { key = "UP", at_ms = 10100, hold_ms = 60  },  # Buttons: UP
+    { key = "DOWN", at_ms = 10400, hold_ms = 60  },  # DOWN
+    { key = "LEFT", at_ms = 10700, hold_ms = 60  },  # LEFT
+    { key = "RIGHT", at_ms = 11000, hold_ms = 60  },  # RIGHT
+    { key = "OK", at_ms = 11300, hold_ms = 60  },  # OK
+    { key = "BACK", at_ms = 11600, hold_ms = 60  },  # BACK: the sixth key, observed, nothing leaves
+    { key = "OK", at_ms = 12300, hold_ms = 60  },  # Display: "looks right"
+    { key = "OK", at_ms = 13000, hold_ms = 60  },  # Buzzer: "heard"
+    { key = "OK", at_ms = 13700, hold_ms = 60  },  # Status LED: "blinks"
+    { key = "BACK", at_ms = 14900, hold_ms = 60  },  # leave the app
 ]
 expect = [
-    "app: registry n=29 ",
+    "app: registry n=32 ",
     'menu: sel=6 "Developer (5)"',
     'menu: sel=5 "Tools (5)"',
     'menu: sel=4 "System (8)"',

@@ -5,6 +5,7 @@
  * for Browse — both on the app worker; the card is never touched from the
  * UI task.
  */
+#include "esp_attr.h"
 #include "ir_names.h"
 #include "ir_raw.h"
 #include "irapp.h"
@@ -12,7 +13,7 @@
 #include "akn_log.h"
 #include "akn_storage.h"
 
-irapp_work_t irapp_work; /* the UI task fills .signal before the worker starts */
+EXT_RAM_BSS_ATTR irapp_work_t irapp_work; /* the UI task fills .signal before the worker starts */
 
 static bool scan(const char *name, uint32_t size, void *ctx)
 {

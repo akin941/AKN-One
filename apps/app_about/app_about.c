@@ -5,6 +5,7 @@
  */
 #include <inttypes.h>
 #include <stdio.h>
+#include "esp_attr.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -24,7 +25,7 @@
 #define ROW_UP   6
 #define N_ROWS   7
 
-static char s_rows[N_ROWS][48]; /* "Firmware  " + a 31-char app version fits */
+static EXT_RAM_BSS_ATTR char s_rows[N_ROWS][48]; /* "Firmware  " + a 31-char app version fits */
 
 /* Each row's label with its padding. NOTE: a 240-px panel holds 28 cells, so its labels are
  * shorter and a 21-character version ("v1.0-3-gabc1234-dirty") still fits (AKN-1602). */

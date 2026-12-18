@@ -6,6 +6,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "gfx_font.h"
 #include "akn_input.h"
 #include "akn_log.h"
@@ -27,7 +28,7 @@ static size_t s_len;
 static size_t s_cursor;
 static char s_error[24];
 static bool s_open;
-static ir_signal_t s_pending_sig;
+static EXT_RAM_BSS_ATTR ir_signal_t s_pending_sig;
 static char s_rename_from[IR_PROFILE_NAME_MAX + 1];
 
 static int alphabet_index(char c)

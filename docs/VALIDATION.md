@@ -75,7 +75,9 @@ bump is a deliberate change with a full emulator run — never "latest".
 | UART0 console at the IDF log format | ✅ every `boot:`/`board:`/`display:`/`app:`/`diag:` line |
 | FreeRTOS tasks, `esp_timer` (5 ms input sampling), event bus across tasks | ✅ key actions published by the timer task, dispatched by the UI task |
 | GP-SPI + GDMA transfers complete (the band pipeline's DMA/ISR handshake) | ✅ `display: full refresh` returns — transfers finish, no timeout |
-| Heap accounting | ✅ `diag: heap=315352`, identical to the Wokwi figure for the same build |
+| Heap accounting | ✅ current production boot baseline `diag: heap=214108` (internal RAM; `heap_min`/`mem_min` gate ≥ 200 000 B, ADR-0031/ADR-0080); earlier builds reported 315352 |
+| BLE controller model (esp-emu 1.5, AKN-0033) | ✅ with the application ELF (`--elf`, passed automatically by `scripts/test_emu.py`): `esp_bt_controller_*`/VHCI symbols are intercepted, so NimBLE starts and a WiFi app starts and stops without a task-watchdog hang (`v0-boot-and-menu`, `v1-smoke-core`). Without `--elf` the controller task spins and the WDT fires; no firmware conditional disables BT |
+| Host diagnostics in the serial stream (AKN-0033) | ✅ bracketed esp-emu lines (`[INFO  cli::run]`, `[WARN  machine]`, `[INFO  host::net_user]`) are removed before scenario assertions, including when interleaved mid-UART-line (removing the host line rejoins the fragments); unbracketed `Firmware abort:` stays forbidden |
 | GPIO controller: inputs with pull-ups read released | ✅ `GPIO_IN` reads `0xffd9ffff` with the six keys high; no spurious key events |
 | GDB remote stub (breakpoint, `set var`, continue) on core 0 | ✅ used for key injection (below) |
 | Emulated-time scheduling independent of host speed | ✅ presses land at the same `now_ms` on every run |
@@ -1482,3 +1484,18 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
   node_link 10→12, ui_node 9→11, narrow 2→3; policy unit tests 19→25); `scripts/check.sh`
   **31/31**; AKN production and `--kit` builds green; emu-radio build green; node build
   green. **HIL-39 not run** (needs C3 + S3 + owned WPA2 AP/client + PC hashcat).
+* **Emulator suite repair (AKN-0033, ADR-0080).** After the V1/V2 growth the Tier 3 production suite
+  was re-run for real (`bash scripts/test_emu.sh`, esp-emu 1.5.0, ELF passed via `--elf`): it was
+  **0/30** — not stale fixtures only. Findings: boot internal heap had fallen to 115 180 B (< 200 000 B
+  floor) because V1/V2 apps put large zero-init statics in internal `.bss` (fixed by
+  `EXT_RAM_BSS_ATTR` placement in PSRAM, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`; floor
+  unchanged); the harness never passed `--elf`, so the emulated BLE controller spun into the task
+  watchdog on Wi-Fi app start; esp-emu host diagnostics were parsed as firmware output (filtered by
+  `^\[(INFO|WARN|ERROR|DEBUG|TRACE)\s+\S+\]`, `Firmware abort` still forbidden); the IR scenario
+  forbade the driver's normal RMT `flush timeout` log; two real defects surfaced (`akn_storage`
+  notify before task handle; 2.3 KB receive frames on the UI task stack in raw-L2/DNS/DHCP apps, now
+  PSRAM statics). Scenario baselines updated to the two-level launcher and `n=32` registry.
+  **Result: production emulator 30/30 PASS** (`Emulator scenarios: 30 passed, 0 failed`); host
+  **183/183**; `scripts/check.sh` **31/31**; production and kit builds green. Other image packages
+  (radio/storage/lf/usb/fwupdate) were not re-run in this pass — see TASKS AKN-0033 for the exact
+  list of what remains.

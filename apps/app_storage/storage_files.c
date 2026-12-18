@@ -30,17 +30,17 @@
 /* ---- dirs screen ------------------------------------------------------------------------- */
 
 static ui_menu_t s_dirs_menu;
-static ui_menu_item_t s_dirs_items[6];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_dirs_items[6];
 static char s_dirs_status[40];
 static bool (*s_dirs_menu_event)(akn_screen_t *self, const akn_event_t *e);
 
 /* ---- list screen ------------------------------------------------------------------------- */
 
 static ui_menu_t s_list_menu;
-static ui_menu_item_t s_list_items[FM_MAX_ENTRIES + 2];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_list_items[FM_MAX_ENTRIES + 2];
 static char s_list_status[48];
-static char s_list_sizes[FM_MAX_ENTRIES][FM_VALUE_CHARS];
-static fm_entry_t s_list_entries[FM_MAX_ENTRIES];
+static EXT_RAM_BSS_ATTR char s_list_sizes[FM_MAX_ENTRIES][FM_VALUE_CHARS];
+static EXT_RAM_BSS_ATTR fm_entry_t s_list_entries[FM_MAX_ENTRIES];
 static size_t s_list_count;
 static bool s_list_overflow;
 static akn_dir_t s_list_dir;
@@ -50,7 +50,7 @@ static akn_err_t s_list_err;
 /* ---- file action screen ------------------------------------------------------------------ */
 
 static ui_menu_t s_file_menu;
-static ui_menu_item_t s_file_items[4];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_file_items[4];
 static char s_file_name[FM_ENTRY_NAME_MAX + 1];
 static char s_file_size_text[FM_VALUE_CHARS];
 static akn_dir_t s_file_dir;

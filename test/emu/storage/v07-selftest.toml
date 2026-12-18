@@ -12,7 +12,7 @@
 # logic, and the walk's answers are the injected keys of this scenario.
 name = "emu-v07-selftest"
 image = "storage"
-end_ms = 22000
+end_ms = 24000
 heap_min = 200000
 heap_delta_max = 1024
 presses = [
@@ -24,21 +24,23 @@ presses = [
     { key = "UP", at_ms = 2050, hold_ms = 60 },
     { key = "OK", at_ms = 2150, hold_ms = 60 },
     { key = "OK", at_ms = 2850, hold_ms = 60  },  # Run all: the six automated checks, then the walk
-    { key = "UP", at_ms = 6700, hold_ms = 60  },  # Buttons: UP (the flash check hashes the 1.3 MB radio-linked image first, AKN-1007)
-    { key = "DOWN", at_ms = 6950, hold_ms = 60  },  # DOWN
-    { key = "LEFT", at_ms = 7200, hold_ms = 60  },  # LEFT
-    { key = "RIGHT", at_ms = 7450, hold_ms = 60  },  # RIGHT
-    { key = "OK", at_ms = 7700, hold_ms = 60  },  # OK
-    { key = "BACK", at_ms = 7950, hold_ms = 60  },  # BACK
-    { key = "OK", at_ms = 8400, hold_ms = 60  },  # Display: "looks right"
-    { key = "OK", at_ms = 8900, hold_ms = 60  },  # Buzzer: "heard"
-    { key = "OK", at_ms = 9400, hold_ms = 60  },  # Status LED: "blinks"
-    { key = "UP", at_ms = 9900, hold_ms = 60  },  # wraps to the last row: Export report
-    { key = "OK", at_ms = 10300, hold_ms = 60  },  # export: report_0001.txt
-    { key = "OK", at_ms = 10800, hold_ms = 60  },  # close the "Report saved" alert
-    { key = "OK", at_ms = 11200, hold_ms = 60  },  # export again: report_0002.txt
-    { key = "OK", at_ms = 11700, hold_ms = 60  },  # close the alert
-    { key = "BACK", at_ms = 12000, hold_ms = 60  },  # leave the app (the last diag line, at 21 s, is at the root)
+    # The automated checks finish at ~7.5 s in emulated time (32 KiB RAM
+    # pass, two SHA-256 passes and the storage check); walk keys start after.
+    { key = "UP", at_ms = 9700, hold_ms = 60  },  # Buttons: UP
+    { key = "DOWN", at_ms = 9950, hold_ms = 60  },  # DOWN
+    { key = "LEFT", at_ms = 10200, hold_ms = 60  },  # LEFT
+    { key = "RIGHT", at_ms = 10450, hold_ms = 60  },  # RIGHT
+    { key = "OK", at_ms = 10700, hold_ms = 60  },  # OK
+    { key = "BACK", at_ms = 10950, hold_ms = 60  },  # BACK
+    { key = "OK", at_ms = 11400, hold_ms = 60  },  # Display: "looks right"
+    { key = "OK", at_ms = 11900, hold_ms = 60  },  # Buzzer: "heard"
+    { key = "OK", at_ms = 12400, hold_ms = 60  },  # Status LED: "blinks"
+    { key = "UP", at_ms = 12900, hold_ms = 60  },  # wraps to the last row: Export report
+    { key = "OK", at_ms = 13300, hold_ms = 60  },  # export: report_0001.txt
+    { key = "OK", at_ms = 13800, hold_ms = 60  },  # close the "Report saved" alert
+    { key = "OK", at_ms = 14300, hold_ms = 60  },  # export again: report_0002.txt
+    { key = "OK", at_ms = 14800, hold_ms = 60  },  # close the alert
+    { key = "BACK", at_ms = 15100, hold_ms = 60  },  # leave the app (the last diag line, at 21 s, is at the root)
 ]
 expect = [
     "storage: mounted emu-flashfat",

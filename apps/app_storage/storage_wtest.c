@@ -8,6 +8,7 @@
  */
 #include "storage_wtest.h"
 #include <stdbool.h>
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_event.h"
 #include "akn_log.h"
@@ -17,7 +18,7 @@
 #define WTEST_NAME "wtest.bin"
 #define WTEST_SEED 0x5354524Bu /* "STRK" */
 
-static uint8_t s_buf[WTEST_CHUNK];
+static EXT_RAM_BSS_ATTR uint8_t s_buf[WTEST_CHUNK];
 
 uint32_t storage_wtest_crc32(uint32_t crc, const uint8_t *p, size_t n)
 {

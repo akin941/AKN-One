@@ -39,8 +39,8 @@ presses = [
 expect = [
     'menu: sel=3 "Network (4)"',
     'menu: sel=1 "Net: ARP Spoof"',
-    "app: start arpspoof",
     "arpspoof: open ch=6 survey=on",
+    "app: start arpspoof",
     "arpspoof: channel 6 source=manual",
     "arpspoof: confirm mode=poison-only ch=6 interval=1000 duration=10000",
     "emu-wifi: close opens=1 closes=1",

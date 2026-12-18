@@ -38,14 +38,14 @@ expect = [
     "app: start nfc",
     "nfc: field on",
     "nfc: tag NTAG213 uid=04303B46515C67 atqa=0044 sak=00",
-    "nfc: ndef 22 B",
+    "nfc: ndef 20 B",
     "nfc: tag left",
     "nfc: tag NTAG215 uid=0455606B76818C atqa=0044 sak=00",
     "nfc: ndef 0 B",
     "nfcapp: confirm 0455606B76818C: URI https://example.com/akn (20 B of 491). Own tags only.",
     'dialog: open "Write NFC tag?"',
     "dialog: ok",
-    "nfc: write ok 7 pages",
+    "nfc: write ok 6 pages",
     "nfcapp: wrote 0455606B76818C",
     # NOTE: the post-write re-read "nfc: tag"/"nfc: ndef" lines are emitted by the
     # async NFC poll task and race the app task's "nfcapp: wrote" log — their

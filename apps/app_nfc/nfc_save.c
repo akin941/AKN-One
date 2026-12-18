@@ -6,12 +6,13 @@
  * a dump back onto a tag (ADR-0020 §5).
  */
 #include <stdatomic.h>
+#include "esp_attr.h"
 #include "nfcapp.h"
 #include "akn_app.h"
 #include "akn_log.h"
 #include "akn_storage.h"
 
-static nfc_dump_t s_dump;  /* the NFC task fills it, then the worker reads it */
+static EXT_RAM_BSS_ATTR nfc_dump_t s_dump; /* the NFC task fills it, then the worker reads it */
 static atomic_bool s_busy; /* a dump or its save holds s_dump (UI task and worker) */
 
 static bool scan(const char *name, uint32_t size, void *ctx)

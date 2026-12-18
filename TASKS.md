@@ -543,7 +543,18 @@ CC1101, microSD card, battery, SDR) are out of V2 existing-hardware scope.
 5. Emulator fake seam PMKID replies + `v2-node-pmkid.toml` (run PASS or recorded honestly).
 6. Docs (node-protocol, V2_PLAN V2.3 + dual-radio recipe, user guide, HIL-39, security, validation, architecture, README), ADR-0079; regression green (no existing Wi-Fi/BLE message broken).
 **Tests.** HOST · UI · NARROW · NODE BUILD · EMU (PASS) · HIL (written, not run).
-**Out of scope.** Deauth/trigger from the node (passive capture only); on-device cracking; orchestrated "S3 evil twin triggers, C3 captures and returns results while the S3 runs the AP" (documented as a future step because ESP-NOW results need the Node app open on the capture channel); RC522/IR on a C3; purchases.
+**Out of scope.** Deauth/trigger from the node (passive capture only); on-device cracking; orchestrated "S3 evil twin triggers, C3 captures and returns results" auto-flow (recipe in docs/V2_PLAN.md §8).
+
+---
+
+### AKN-0033 — Emulator suite repair after V1/V2 (ADR-0080)
+
+**Status.** EMU_VERIFIED (production) + HOST_VERIFIED — production emulator **30/30 PASS** (`Emulator scenarios: 30 passed, 0 failed`), host 183/183, check 31/31, prod + kit builds green. Other image packages (radio/storage/lf/usb/fwupdate): scenarios touched where they were read, not re-run in this pass.
+**Goal.** Bring the Tier 3 emulator suite back to truth after V1/V2 growth, distinguishing real firmware regressions from harness gaps and stale scenarios.
+**Root causes found.** (1) boot internal heap 115 180 B < 200 000 B floor — real regression: large zero-init statics of V1/V2 apps in internal `.bss` (fixed by `EXT_RAM_BSS_ATTR`, PSRAM; floor unchanged); (2) `btController` task watchdog hang — harness never passed `--elf` to esp-emu, so the emulated BLE controller had no backend; (3) esp-emu `[INFO …]` host diagnostics parsed as firmware output; (4) IR RMT `flush timeout` driver log was in the forbidden bare word; (5) two real defects exposed: `akn_storage` notify before task handle, 2.3 KB receive frames on the UI task stack (raw-L2/DNS/DHCP apps → PSRAM statics); (6) stale baselines (registry n=32, two-level launcher rows, selftest RAM block, BLE flood list refresh, DNS fake response counting).
+**Files.** `sdkconfig.defaults`, `scripts/test_emu.py`, `scripts/test_emu_harness.py`, apps/components statics (`app_net_toolkit`, `app_node`, `app_ir`, `app_net_attack`, `app_net_dnsdhcp`, `akn_storage`, `akn_nfc`, `akn_subghz`, …), `test/emu/**` TOMLs, `test/emu/radio_image/**` fake seam, docs (VALIDATION, TESTING, DEVELOPMENT), ADR-0080.
+**AC.** 1) production scenarios pass (30/30); 2) host/check/build green; 3) real defects fixed in code, harness gaps fixed in harness, stale expectations updated with honest reasons; 4) ADR-0080 + VALIDATION record root causes and the exact pass count.
+**Tests.** EMU (production 30/30 PASS) · HOST 183/183 · CHECK 31/31 · BUILD prod/kit.
 
 ---
 

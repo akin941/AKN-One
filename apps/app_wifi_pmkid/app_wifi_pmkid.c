@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_buzzer.h"
 #include "akn_diag.h"
@@ -111,10 +112,10 @@ static capture_mode_t s_run_mode;
 static uint32_t s_run_trigger_ms;
 static bool s_run_has_client;
 static uint64_t s_listen_until_us;
-static trigger_ctrl_t s_trigger;
+static EXT_RAM_BSS_ATTR trigger_ctrl_t s_trigger;
 static bool s_trigger_active;
 static bool s_port_open;
-static eapol_handshake_t s_hs;
+static EXT_RAM_BSS_ATTR eapol_handshake_t s_hs;
 static uint64_t s_last_ring_ts;
 static uint32_t s_frames_seen;
 static uint32_t s_eapol_seen;

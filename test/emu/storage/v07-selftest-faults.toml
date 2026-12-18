@@ -14,7 +14,7 @@
 # nothing in the emulator can inject them.
 name = "emu-v07-selftest-faults"
 image = "storage"
-end_ms = 13000
+end_ms = 19000
 heap_min = 200000
 pokes = [
     { at_ms = 2200, var = "emu_medium_present", value = 0 },  # the card is pulled ...
@@ -30,14 +30,15 @@ presses = [
     { key = "OK", at_ms = 2200, hold_ms = 60 },
     { key = "OK", at_ms = 3100, hold_ms = 60 },
     { key = "OK", at_ms = 3600, hold_ms = 60 },
-    { key = "UP", at_ms = 7000, hold_ms = 60  },  # Buttons: UP
-    { key = "DOWN", at_ms = 7250, hold_ms = 60  },  # DOWN
-    { key = "LEFT", at_ms = 7500, hold_ms = 60  },  # LEFT
-    { key = "RIGHT", at_ms = 7750, hold_ms = 60  },  # RIGHT
-    { key = "OK", at_ms = 8000, hold_ms = 60  },  # OK
-    { key = "BACK", at_ms = 8250, hold_ms = 60  },  # BACK
-    { key = "BACK", at_ms = 8800, hold_ms = 60  },  # Display: "not right": the walk ends
-    { key = "BACK", at_ms = 9500, hold_ms = 60  },  # leave the app
+    # The automated checks finish at ~8 s in emulated time; the walk starts after.
+    { key = "UP", at_ms = 10500, hold_ms = 60  },  # Buttons: UP
+    { key = "DOWN", at_ms = 10800, hold_ms = 60  },  # DOWN
+    { key = "LEFT", at_ms = 11100, hold_ms = 60  },  # LEFT
+    { key = "RIGHT", at_ms = 11400, hold_ms = 60  },  # RIGHT
+    { key = "OK", at_ms = 11700, hold_ms = 60  },  # OK
+    { key = "BACK", at_ms = 12000, hold_ms = 60  },  # BACK
+    { key = "BACK", at_ms = 12600, hold_ms = 60  },  # Display: "not right": the walk ends
+    { key = "BACK", at_ms = 13500, hold_ms = 60  },  # leave the app
 ]
 expect = [
     'menu: sel=7 "Developer (5)"',

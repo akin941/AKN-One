@@ -7,6 +7,7 @@
  * manager; OK on a capture opens its detail/raw-timing view.
  */
 #include <stdio.h>
+#include "esp_attr.h"
 #include "ir_codec.h"
 #include "irapp.h"
 #include "akn_hal.h"
@@ -19,11 +20,11 @@ enum { ROW_LEARN, ROW_SAVE_LAST, ROW_SAVE_AS, ROW_BROWSE, ROW_ACTIONS };
 
 typedef enum { LEARN_IDLE, LEARN_LISTENING, LEARN_TIMEOUT, LEARN_NO_RX } learn_state_t;
 
-static ir_signal_t s_caps[IRAPP_RECENT]; /* [0] is the newest */
+static EXT_RAM_BSS_ATTR ir_signal_t s_caps[IRAPP_RECENT]; /* [0] is the newest */
 static size_t s_count;
-static char s_labels[IRAPP_RECENT][24];
-static char s_values[IRAPP_RECENT][16];
-static ui_menu_item_t s_items[ROW_ACTIONS + 4 + IRAPP_RECENT];
+static EXT_RAM_BSS_ATTR char s_labels[IRAPP_RECENT][24];
+static EXT_RAM_BSS_ATTR char s_values[IRAPP_RECENT][16];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_items[ROW_ACTIONS + 4 + IRAPP_RECENT];
 static learn_state_t s_learn;
 static uint32_t s_deadline_ms;
 

@@ -129,12 +129,16 @@ static bool env_exported(void *ctx)
     return s_core.state == AKN_STORAGE_EXPORTED;
 }
 
-/* Called by a helper (any task) under the lock: probe at once. */
+/* Called by a helper (any task) under the lock: probe at once. The storage task
+ * itself can hit an I/O error during the first mount, before the create call
+ * has stored its handle; the next run iteration still picks up s_io_error. */
 static void env_io_error(void *ctx)
 {
     (void)ctx;
     atomic_store(&s_io_error, true);
-    xTaskNotifyGive(s_task);
+    if (s_task != NULL) {
+        xTaskNotifyGive(s_task);
+    }
 }
 
 /* Runs one input through the core and every action that follows from it. */

@@ -14,7 +14,7 @@ presses = [
     { key = "BACK", at_ms = 4200, hold_ms = 60 },
 ]
 expect = [
-    "app: registry n=29 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,wifi_attack,wifi_beacon,wifi_evil_t...",
+    "app: registry n=32 about,diagnostics,selftest,inputtest,displaytest,buzzertest,apptest,hello,hid,fwupdate,gpio,i2c,spi,uart,nfc,ir,subghz,wifi,deauth,beacon,eviltwin,pmkid,ble,lf...",
     'menu: sel=6 "Developer (5)"',
     'menu: sel=4 "Input Test"',
     'menu: sel=3 "Hello"',

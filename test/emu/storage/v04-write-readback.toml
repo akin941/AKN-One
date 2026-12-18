@@ -42,7 +42,7 @@ expect = [
     "nfcapp: record Text en: AKN ONE lab",
     "nfcapp: confirm 04C4CFDAE5F0FB: URI https://example.com/akn (20 B of 45). Own tags only.",
     "dialog: ok",
-    "nfc: write ok 7 pages",
+    "nfc: write ok 6 pages",
     "nfcapp: wrote 04C4CFDAE5F0FB",
     # NOTE: same async re-read race as above — the post-write "nfc: tag" line is
     # not asserted; "record URI" below covers the read-back.

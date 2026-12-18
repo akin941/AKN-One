@@ -8,17 +8,20 @@ name = "emu-v04-nfc-absent"
 end_ms = 3250
 heap_min = 200000
 presses = [
+    # Eleven distinct presses (100 ms apart: the input debounce needs the
+    # release) walk every visible two-level category and wrap back: the
+    # NFC/RFID category must never appear.
     { key = "DOWN", at_ms = 400, hold_ms = 60 },
-    { key = "DOWN", at_ms = 470, hold_ms = 60 },
-    { key = "DOWN", at_ms = 540, hold_ms = 60 },
-    { key = "DOWN", at_ms = 610, hold_ms = 60 },
-    { key = "DOWN", at_ms = 680, hold_ms = 60 },
-    { key = "DOWN", at_ms = 750, hold_ms = 60 },
-    { key = "DOWN", at_ms = 820, hold_ms = 60 },
-    { key = "DOWN", at_ms = 890, hold_ms = 60 },
-    { key = "DOWN", at_ms = 960, hold_ms = 60 },
-    { key = "DOWN", at_ms = 1030, hold_ms = 60 },
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 900, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 },
     { key = "DOWN", at_ms = 1100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1400, hold_ms = 60 },
 ]
 expect = [
     "nfc: no module (Not found)",

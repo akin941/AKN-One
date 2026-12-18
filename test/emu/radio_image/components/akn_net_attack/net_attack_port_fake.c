@@ -104,7 +104,7 @@ static void classify_tx(const uint8_t *frame, size_t len)
     if (!net_ipudp_parse(ip.payload, ip.payload_len, ip.src, ip.dst, &udp)) {
         return;
     }
-    if (udp.dport == 53u) {
+    if (udp.dport == 53u || udp.sport == 53u) {
         s_dns_tx++;
     } else if (udp.dport == 67u) {
         s_dhcp_tx++;

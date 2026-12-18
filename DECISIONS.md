@@ -6295,3 +6295,96 @@ selected channel.
 ADR-0079; docs updates. Verified: host 183/183 (cases increased), `scripts/check.sh` 31/31,
 node build, AKN prod + kit + emu-radio builds, emulator v2-node-pmkid PASS. **HIL-39 is not
 run** (owned C3 + S3 + WPA2 AP/client + PC hashcat).
+
+---
+
+## ADR-0080 — Emulator compatibility after V1/V2 (AKN-0033): PSRAM placement for boot heap, `--elf` BLE controller model, host diagnostic filter, IR RMT timeout and scenario baseline
+
+**Status.** Accepted (AKN-0033, V2 maintenance).
+
+**Context.** The Tier 3 emulator suite (30 production scenarios) had fallen to 0/30 as the
+V1/V2 apps, BLE/NimBLE libraries and launcher grew. The failures were a mix of real firmware
+regressions exposed by the emulator, an emulator harness gap, and stale scenario expectations:
+
+1. **Boot internal heap 115 180 B < 200 000 B floor.** Not BT boot init: V1/V2 apps added
+   large zero-initialised statics to internal `.bss` (`app_node` link/PMKID state ~27.5 KB,
+   `app_net_toolkit` buffers ~26 KB, `app_ir` ~12.2 KB, DNS/DHCP and attack receive frames
+   ~2.3 KB, etc.). The board has 8 MB PSRAM enabled under ADR-0031; the 200 000 B internal
+   floor stays the acceptance gate, so lowering it would hide a real regression.
+2. **`btController` task watchdog hang on WiFi app start.** esp-emu 1.5 models the BLE
+   controller by intercepting the application ELF's BT symbols; `scripts/test_emu.py` did
+   not pass `--elf`, so the controller never got its emulated backend and spun until the task
+   watchdog fired (`v0-boot-and-menu`, `v1-smoke-core` schedule never reached `end_ms`).
+3. **esp-emu host diagnostics in the UART stream.** esp-emu writes `[INFO  module]` /
+   `[WARN  module]` lines (e.g. `Panic intercept: ...`, DNS upstream `192.168...`) to the same
+   stream as the firmware serial log, causing forbidden-word false positives; a real firmware
+   abort still emits unbracketed `Firmware abort:` plus `Backtrace:`.
+4. **IR RMT TX `flush timeout` error logs.** `akn_ir` slices `rmt_tx_wait_all_done` waits in
+   20 ms steps; ESP-IDF's driver logs `E rmt: rmt_tx_wait_all_done(...): flush timeout` for
+   frames longer than one slice (normal NEC ~68 ms), also on hardware. The loopback still
+   decodes 7/7 protocols; there is no TX failure or mismatch. The scenario forbade the bare
+   word `timeout`, turning the driver's informational error log into a failure.
+5. **Self-test RAM check and heap delta.** The RAM block/floor logic was correct (32 KiB
+   block, 128 KiB floor); it failed only because the boot heap was low. Walk keys landed
+   during the automated checks, so the app never stopped and its 1.2 KB state leaked into the
+   `heap_delta_max` window.
+6. **Stale scenario baselines.** Registry is now `n=32`; launcher is two-level (category row
+   indices differ between production and storage image, hidden/dimmed rows skipped); NFC
+   NDEF bytes/pages and Classic dump availability changed; radio fake classified only DNS
+   queries (`dport 53`) not responses (`sport 53`); BLE flood device list refreshes on the 1 s
+   diag tick; some expected log orders were wrong.
+7. **Real firmware defects exposed while fixing scenarios.** `akn_storage` could call
+   `xTaskNotifyGive(s_task)` from an I/O error before the storage task handle assignment
+   (boot-time assert), now guarded; DNS/DHCP and raw-L2 attack apps put a ~2.3 KB receive
+   frame on the UI task stack (`A stack overflow in task akn_ui`), now a PSRAM static; the
+   radio fake's DNS counting was fixed for responses.
+
+**Decision.**
+
+1. **Large zero-init statics live in PSRAM via `EXT_RAM_BSS_ATTR`.** App/component buffers
+   that are zero-initialised and not needed by DMA/IRAM code use the ESP-IDF
+   `.ext_ram.bss` section attribute (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y` in
+   `sdkconfig.defaults`, inherited by production, kit and every emulator image). ESP-IDF v6.1
+   defines the macro as an empty macro when that config is off, so a PSRAM-less build still
+   compiles safely (the statics remain in internal `.bss` and the internal heap floor is then
+   not guaranteed). The host shim (`test/host/port/include/esp_attr.h`) keeps it empty. Other
+   components/apps with big zero-initialised display/IR/UI buffers follow the same placement
+   where safe. The 200 000 B internal RAM floor (ADR-0031) is unchanged.
+2. **The harness passes the image ELF to esp-emu.** `scripts/test_emu.py` always adds
+   `--elf <image.elf>` for production and test images; no firmware conditional disables BT.
+   BLE/NimBLE continues to start on the production path under emulation; RF still uses the
+   radio image's substituted transports. Esp-emu host lines matching `^\[(INFO|WARN|ERROR|
+   DEBUG|TRACE)\s+\S+\]` are dropped before scenario assertions; `Firmware abort` is added to
+   the default forbidden output so runtime aborts still fail.
+3. **IR timeout interpretation.** `v03-ir-loopback` no longer forbids the bare word
+   `timeout`; it keeps `mismatch`, `ir: tx failed`, all 7 decoded `ok` lines and `done 7/7`.
+   The ESP-IDF driver error log on sliced waits is documented as normal for long frames.
+4. **Scenario baselines updated honestly, not weakened.** Registry expectations match `n=32`
+   and current order; `heap_min`/`mem_min` stay 200 000; selftest walk timings start after
+   automated checks finish (~7.4 s emulated) and `end_ms` covers the first periodic diag line
+   after app stop (heap delta 0); two-level menu navigation, NFC NDEF/page counts, radio
+   ordering, fake DNS counter and BLE flood timing are corrected. Storage/fwupdate images
+   keep their own scenario baselines.
+5. **Test-image-only FAT formatting fix.** The fwupdate image's 4 MB `fwstage` seed (two
+   2 026 192 B app copies + 65 536 B bad-project file) did not fit IDF's default two-FAT /
+   512-root-entry FAT layout (`NoFreeClusterException`). The test image now formats that
+   volume with one FAT table and 128 root entries (same 512-byte sectors, wear levelling,
+   partition table and sdkconfig); production partitions and firmware are untouched.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Lower `heap_min` below 200 000 or delete the gate | Hides a real 95 KB internal-RAM regression on a board with PSRAM (ADR-0031); moving large zero-init statics to PSRAM restores the baseline with no functional change. |
+| Disable BT/NimBLE in emulator builds or skip the WiFi app | Changes the firmware under test and stops exercising the real startup path; esp-emu 1.5 models BLE when given `--elf`. |
+| Ban `timeout` from all logs or change `akn_ir` to one long blocking wait | The driver log is normal ESP-IDF behaviour for long RMT frames; splitting the wait is deliberate responsiveness for UI. Assert the real outcomes (7/7 decode, no tx failure) instead. |
+| Add a sixth/more substitutions or alter production partition table for fwstage | Violates ADR-0023/ADR-0044 image contracts; only the test volume's FAT formatting changed. |
+| Make `EXT_RAM_BSS_ATTR` unconditional in firmware | Would produce `.ext_ram.bss` without PSRAM and break link/placement; rely on the IDF-provided conditional macro. |
+
+**Consequences.** AKN-0033 moves large zero-init app/component statics to PSRAM (boot heap
+`115 180 -> 211 452 B`, internal `int_min 211 300 B` on production; storage ~204.9 KB, radio
+~216.5 KB), adds `--elf` and host-diagnostic filtering to `scripts/test_emu.py` (harness tests
+updated), fixes the storage boot notification race and UI-stack receive-frame overflow, fixes
+the radio fake DNS response count, updates production/radio/storage scenarios and the
+fwupdate test-image FAT layout, and adds this ADR plus TESTS/VALIDATION/TASKS/docs notes.
+Final verified results are recorded in `docs/VALIDATION.md` §3.26 and TASKS.md AKN-0033.

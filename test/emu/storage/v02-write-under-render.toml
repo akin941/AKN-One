@@ -23,10 +23,10 @@ expect = [
     "storage: mounted emu-flashfat",
     'menu: sel=3 "Write test (100 kB)"',
     "storageapp: wtest start",
-    'menu: sel=1 "Eject"',      # input handled while the worker writes
+    'menu: sel=4 "USB export"',      # input handled while the worker writes
     "storageapp: wtest ok bytes=102400 crc=f9541b81 frames=",
 ]
 forbid = ["wtest failed", "storage: card removed"]
 forbid_between = [
-    { after = "storageapp: wtest start", before = 'menu: sel=1 "Eject"', text = "wtest ok" },
+    { after = "storageapp: wtest start", before = 'menu: sel=4 "USB export"', text = "wtest ok" },
 ]

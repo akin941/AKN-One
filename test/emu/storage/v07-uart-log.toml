@@ -19,7 +19,7 @@ presses = [
     { key = "UP", at_ms = 1150, hold_ms = 60 },
     { key = "UP", at_ms = 1250, hold_ms = 60 },
     { key = "OK", at_ms = 1350, hold_ms = 60 },
-    { key = "UP", at_ms = 1450, hold_ms = 60 },
+    { key = "DOWN", at_ms = 1450, hold_ms = 60 },  # Crypto -> UART (Sub-GHz dimmed)
     { key = "OK", at_ms = 1550, hold_ms = 60 },
     { key = "DOWN", at_ms = 2050, hold_ms = 60 },  # toward Log (1 of 4)
     { key = "DOWN", at_ms = 2200, hold_ms = 60 },  # toward Log (2 of 4)
@@ -37,11 +37,9 @@ presses = [
     { key = "OK", at_ms = 8350, hold_ms = 60 },  # Monitor again: the next file
     { key = "BACK", at_ms = 10850, hold_ms = 60 },  # close it
     { key = "BACK", at_ms = 11550, hold_ms = 60 },  # leave the app
-    { key = "UP", at_ms = 12250, hold_ms = 60 },  # SPI (AKN-0706): the new row, between NFC and Sub-GHz
-    { key = "UP", at_ms = 12400, hold_ms = 60 },  # NFC
-    { key = "UP", at_ms = 12550, hold_ms = 60 },  # IR
-    { key = "UP", at_ms = 12700, hold_ms = 60 },  # I2C
-    { key = "UP", at_ms = 12850, hold_ms = 60 },  # GPIO
+    { key = "DOWN", at_ms = 12250, hold_ms = 60 },  # UART -> I2C
+    { key = "DOWN", at_ms = 12400, hold_ms = 60 },  # -> SPI
+    { key = "DOWN", at_ms = 12550, hold_ms = 60 },  # -> GPIO
     { key = "OK", at_ms = 13200, hold_ms = 60 },  # GPIO: both lab pins are free again
     { key = "OK", at_ms = 13800, hold_ms = 60 },  # open pin 38 (LAB_UART_TX): the tool released it
     { key = "BACK", at_ms = 14400, hold_ms = 60 },  # release it
@@ -50,7 +48,7 @@ presses = [
 expect = [
     'menu: sel=7 "Developer (5)"',
     'menu: sel=6 "Tools (5)"',
-    'menu: sel=5 "GPIO"',
+    'menu: sel=2 "UART"',
     "uartapp: log on",
     "lab: uart open 115200 8N1",
     "uartapp: monitor 115200 8N1",

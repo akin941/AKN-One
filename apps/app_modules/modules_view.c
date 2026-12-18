@@ -5,6 +5,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "gfx_font.h"
 #include "modulesapp.h"
 #include "akn_log.h"
@@ -21,11 +22,11 @@ static const struct {
     {AKN_CAP_MOD_IRQ, "IRQ lines"}, {AKN_CAP_SUBGHZ, "Sub-GHz"},
 };
 
-static akn_module_entry_t s_list[AKN_MODULE_ENTRIES];
+static EXT_RAM_BSS_ATTR akn_module_entry_t s_list[AKN_MODULE_ENTRIES];
 static size_t s_order[AKN_MODULE_ENTRIES]; /* list row -> s_list */
-static char s_labels[AKN_MODULE_ENTRIES][16];
-static char s_values[MODULES_DETAIL_ROWS][VALUE_MAX];
-static ui_menu_item_t s_items[MODULES_DETAIL_ROWS];
+static EXT_RAM_BSS_ATTR char s_labels[AKN_MODULE_ENTRIES][16];
+static EXT_RAM_BSS_ATTR char s_values[MODULES_DETAIL_ROWS][VALUE_MAX];
+static EXT_RAM_BSS_ATTR ui_menu_item_t s_items[MODULES_DETAIL_ROWS];
 static size_t s_count;
 
 /* Providers first: they are what the device has without any module. */

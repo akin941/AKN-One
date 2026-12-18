@@ -8,6 +8,7 @@
  */
 #include "akn_nfc.h"
 #include <stdatomic.h>
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include <stdio.h>
 #include <string.h>
@@ -28,7 +29,7 @@
 
 #define NFC_CORE 0 /* the UI task runs on core 1 */
 
-static pn532_t s_pn532;
+static EXT_RAM_BSS_ATTR pn532_t s_pn532;
 static rc522_t s_rc522;
 static nfc_frontend_t s_fe; /* the PN532's, or the RC522's once one was found instead */
 static bool s_rc522_active;
@@ -40,16 +41,16 @@ static StaticTask_t s_tcb;
 static TaskHandle_t s_task;
 static StaticSemaphore_t s_lock_buf;
 static SemaphoreHandle_t s_lock; /* guards s_snap and s_has_tag */
-static akn_nfc_read_t s_snap;
+static EXT_RAM_BSS_ATTR akn_nfc_read_t s_snap;
 static bool s_has_tag;
-static akn_nfc_read_t s_work; /* the NFC task's own read */
+static EXT_RAM_BSS_ATTR akn_nfc_read_t s_work; /* the NFC task's own read */
 static nfc_poll_t s_poll;
 static nfc_idle_t s_idle;
 static akn_err_t s_idle_err = AKN_OK; /* the last failed detection, logged once */
 static bool s_field;
 static atomic_bool s_write_pending; /* the request below belongs to the task while set */
 static nfc_tag_t s_write_tag;
-static uint8_t s_write_msg[NFC_NDEF_MAX];
+static EXT_RAM_BSS_ATTR uint8_t s_write_msg[NFC_NDEF_MAX];
 static size_t s_write_len;
 static _Atomic int s_write_err = AKN_OK;
 static atomic_bool s_dump_pending; /* *s_dump_out belongs to the task while set */

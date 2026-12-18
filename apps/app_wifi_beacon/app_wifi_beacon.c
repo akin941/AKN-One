@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "akn_app.h"
 #include "akn_buzzer.h"
 #include "akn_diag.h"
@@ -93,8 +94,8 @@ static size_t s_ssid_sel;
 static size_t s_channel_sel;
 static size_t s_rate_sel;
 static size_t s_duration_sel;
-static flood_cfg_t s_pending_cfg;
-static flood_ctrl_t s_ctrl;
+static EXT_RAM_BSS_ATTR flood_cfg_t s_pending_cfg;
+static EXT_RAM_BSS_ATTR flood_ctrl_t s_ctrl;
 static uint32_t s_tx_ok;
 static uint32_t s_tx_err;
 static bool s_tx_warn;

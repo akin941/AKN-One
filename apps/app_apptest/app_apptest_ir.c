@@ -13,6 +13,7 @@
  * per protocol, then `apptest: ir self-test done <ok>/<total>`.
  */
 #include "apptest.h"
+#include "esp_attr.h"
 #include "ir_codec.h"
 #include "akn_app.h"
 #include "akn_hal.h"
@@ -33,7 +34,8 @@ static const lab_frame_t k_frames[] = {
 
 #define N_FRAMES (sizeof k_frames / sizeof k_frames[0])
 
-static ir_signal_t s_tx, s_rx; /* worker only */
+static EXT_RAM_BSS_ATTR ir_signal_t s_tx;
+static EXT_RAM_BSS_ATTR ir_signal_t s_rx; /* worker only */
 
 /* Transmit, retrying while the gate's interval runs; then wait for the echo. */
 static const char *one(const lab_frame_t *f)
