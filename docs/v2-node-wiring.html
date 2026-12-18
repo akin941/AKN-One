@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>AKN ONE — ESP32-C3 yardımcı düğüm bağlantıları</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  body { font: 13px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; border-bottom: 1.5px solid #111; padding-bottom: 2px; }
+  .sub { color: #444; margin: 0 0 12px; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
+  th, td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  code { font: 12px Menlo, monospace; background: #f2f2f2; padding: 0 3px; border-radius: 3px; }
+  .warn { border: 1.5px solid #111; padding: 8px 10px; margin: 10px 0; }
+  .fig { border: 1px solid #999; padding: 8px; margin: 8px 0 12px; font: 11.5px Menlo, monospace; white-space: pre; line-height: 1.35; }
+  ul { margin: 4px 0 8px 18px; padding: 0; }
+  li { margin: 2px 0; }
+  .small { font-size: 11.5px; color: #333; }
+  .pagebreak { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>AKN ONE — ESP32-C3 Super Mini yardımcı düğüm (V2)</h1>
+<p class="sub">İkinci 2.4 GHz radyo · ESP-NOW kontrol kanalı 1 · Firmware: <code>node/build/akn-node.bin</code> (esp32c3) · Durum: bu sayfadaki bağlantılar yalnız <b>isteğe bağlı</b> NFC/IR içindir; düğümün Wi-Fi/BLE/PMKID araçları için <b>hiçbir kablo gerekmez</b>.</p>
+
+<h2>1. Zorunlu olanlar (yalnız bunlarla düğüm çalışır)</h2>
+<table>
+<tr><th>Ne</th><th>Nasıl</th><th>Not</th></tr>
+<tr><td>Besleme + flash</td><td>C3 Super Mini'nin kendi <b>USB-C</b> portu → bilgisayar (veri kablosu) veya 5 V USB adaptör</td><td>Yükleme ve konsol aynı USB-C üzerinden (yerel USB seri/JTAG). Harici USB-UART gerekmez.</td></tr>
+<tr><td>Flash komutu</td><td><code>esptool.py --chip esp32c3 -p &lt;PORT&gt; write_flash @flash_args</code></td><td><code>node/build/flash_args</code> içinde: 0x0 bootloader, 0x8000 partition-table, 0x10000 akn-node.bin. Bağlanmazsa: BOOT basılı → RST → BOOT bırak.</td></tr>
+<tr><td>Ana kartla haberleşme</td><td>Kablo yok — ESP-NOW (2.4 GHz)</td><td>İki kart aynı odada; kontrol kanalı 1. S3'te <code>Network → Node: Link → Discover</code> düğümü listeler.</td></tr>
+</table>
+
+<div class="warn">
+<b>Altın kurallar.</b> (1) Kablolarken USB'yi çıkar. (2) RC522 <b>yalnız 3,3 V</b> — 5 V'a bağlama, modül bozulur; C3 pinleri 5 V toleranslı değildir. (3) C3'ü S3'ün 3V3 pininden besleme (Wi-Fi akımı brownout yapar); kendi USB-C'si ile besle. (4) Ortak GND: RC522 GND, IR alıcı GND, BC337 emiter GND ve LED sürücüsü GND'si C3'ün GND'sine.
+</div>
+
+<h2>2. C3 Super Mini pin tablosu (firmware'de sabit: node_pins.h)</h2>
+<table>
+<tr><th>Sinyal</th><th>C3 GPIO</th><th>Modül pini</th><th>Not</th></tr>
+<tr><td>RC522 SCK</td><td>4</td><td>SCK</td><td>SPI2, 4 MHz</td></tr>
+<tr><td>RC522 MOSI</td><td>6</td><td>MOSI</td><td>SPI2</td></tr>
+<tr><td>RC522 MISO</td><td>5</td><td>MISO</td><td>SPI2</td></tr>
+<tr><td>RC522 CS</td><td>7</td><td>SDA (SS)</td><td>Modüldeki "SDA" I²C değildir, chip select'tir</td></tr>
+<tr><td>RC522 RST</td><td>3</td><td>RST</td><td>Aktif düşük; çalışırken yüksek</td></tr>
+<tr><td>RC522 IRQ</td><td>—</td><td>IRQ</td><td>Bağlanmaz</td></tr>
+<tr><td>RC522 güç</td><td>3V3</td><td>3.3V</td><td>GND → C3 GND. <b>Asla 5 V değil.</b></td></tr>
+<tr><td>IR alıcı (38 kHz)</td><td>1</td><td>S (OUT)</td><td>Modül tipi: VCC → 3V3, GND → GND. Çıplak alıcı (VS1838B/TSOP): OUT→GPIO1, VCC→3V3 (100 Ω + 4,7–10 µF + 100 nF filtre), GND→GND</td></tr>
+<tr><td>IR verici</td><td>0</td><td>—</td><td>GPIO0 → 1 kΩ → BC337-40 baz; BC337 emiter → GND; 10 kΩ baz–GND; IR LED anot → LED seri direnç 100–330 Ω → <b>3V3</b>, katot → BC337 kollektör</td></tr>
+<tr><td>Boş / yedek</td><td>10</td><td>—</td><td>Serbest</td></tr>
+<tr><td>Kullanılmaz</td><td>2, 8, 9</td><td>—</td><td>Strapping/boot</td></tr>
+<tr><td>Kullanılmaz</td><td>18, 19</td><td>—</td><td>Yerel USB (D−/D+)</td></tr>
+<tr><td>Kullanılmaz</td><td>20, 21</td><td>—</td><td>UART0 (konsol/log)</td></tr>
+</table>
+
+<h2>3. RC522 bağlantı şeması (SPI2)</h2>
+<div class="fig">   ESP32-C3 Super Mini                         RC522 (MFRC522)
+   ┌───────────────────────┐                   ┌──────────────────┐
+   │ 3V3  ●────────────────┼───────────────────┤ 3.3V             │
+   │ GND  ●────────────────┼───────────────────┤ GND              │
+   │ GPIO4 ●───────────────┼───────────────────┤ SCK              │
+   │ GPIO6 ●───────────────┼───────────────────┤ MOSI             │
+   │ GPIO5 ●───────────────┼───────────────────┤ MISO             │
+   │ GPIO7 ●───────────────┼───────────────────┤ SDA (CS/SS)      │
+   │ GPIO3 ●───────────────┼───────────────────┤ RST              │
+   │                       │         (IRQ boş) ─┤ IRQ              │
+   └───────────────────────┘                   └──────────────────┘
+   Kartın üstündeki yazıya bak: bazı klonlarda pin sırası farklıdır.</div>
+
+<h2>4. IR alıcı ve verici</h2>
+<h3>Alıcı (modül tipi — 3 pin: S, +, −)</h3>
+<div class="fig">   C3 3V3 ●────────── + (VCC)
+   C3 GND ●────────── − (GND)
+   C3 GPIO1 ●──────── S (OUT, aktif düşük)</div>
+<p class="small">Bazı modüllerde orta pin "+" olur; modül üzerindeki etikete bak. Çıplak 3 bacaklı alıcıda (kubbe sana bakarken, soldan 1 OUT / 2 GND / 3 VCC) beslemeye 100 Ω + 4,7–10 µF elektrolitik + 100 nF seramik filtre gerekir.</p>
+<h3>Verici (BC337-40 sürücü)</h3>
+<div class="fig">   C3 GPIO0 ●── 1 kΩ ──┬── BC337-40 B (baz, orta bacak)
+                        │
+                       10 kΩ
+                        │
+   C3 GND ●──────────────┴── BC337 E (emiter)
+
+   3V3 ●── 100–330 Ω ── IR LED anot (uzun bacak)
+                         IR LED katot (kısa bacak) ── BC337 C (kollektör)
+   (BC337 yazılı düz yüzü sana bakarken, bacaklar aşağıda soldan: C, B, E)</div>
+<p class="small">Sadece IR LED dalı 3V3'ten akım çeker; hiçbir GPIO'ya bu gerilim gitmez. Menzil ve kalibrasyon gerçek donanıma bağlıdır (HIL-39).</p>
+
+<h2 class="pagebreak">5. Test (HIL-39)</h2>
+<ol>
+<li>C3 USB'de açık, S3'te <code>Network → Node: Link → Discover</code>: düğüm listelenir.</li>
+<li><code>NFC read</code>: kendi kartını/etiketini RC522'ye yaklaştır (≤2 cm) → UID, ATQA/SAK, tip görünür; kart yoksa "no tag".</li>
+<li><code>IR capture</code> (2–10 s): kendi kumandanın tuşuna bas → protokol + adres/komut (ör. NEC 0x20DF…).</li>
+<li><code>IR send</code>: son yakalanan kodu 1–3 tekrar gönder (onay) → telefon kamerasıyla IR LED'e bak, mor/beyaz yanıp sönmeli; hedef cihazda tepki.</li>
+<li>Hatalar: RC522 yanıt yok → 3V3/GND/SCK/MOSI/MISO/CS/RST kontrolü (SDA = CS!); IR yok → alıcı OUT'ta 3V3 uçta 3,3 V ölç, kabloyu GPIO1'e al.</li>
+</ol>
+
+<h2>6. Bu ay için HIL kontrol listesi (doldur)</h2>
+<table>
+<tr><th>#</th><th>Kontrol</th><th>Beklenen</th><th>Sonuç</th></tr>
+<tr><td>1</td><td>C3 USB portu görülür, chip-id</td><td>ESP32-C3</td><td></td></tr>
+<tr><td>2</td><td>akn-node.bin yüklendi</td><td>hash verified, reset</td><td></td></tr>
+<tr><td>3</td><td>Node: Link → Discover</td><td>düğüm listede</td><td></td></tr>
+<tr><td>4</td><td>Status / Ping</td><td>uptime, kanal 1, tx sayacı</td><td></td></tr>
+<tr><td>5</td><td>NFC read (RC522)</td><td>UID/ATQA/SAK</td><td></td></tr>
+<tr><td>6</td><td>IR capture + IR send</td><td>protokol + kod, LED yanıp söner</td><td></td></tr>
+</table>
+
+<p class="small">Kaynaklar: AKN-0036 (protokol v3, node pinleri: <code>node/components/akn_node/include/node_pins.h</code>), HARDWARE.md §4.1, docs/HIL_CHECKLIST.md (HIL-39). Bu kılavuz sitenin değil, senin laboratuvarındaki kendi donanımın içindir.</p>
+
+</body>
+</html>

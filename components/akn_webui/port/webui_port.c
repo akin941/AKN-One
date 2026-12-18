@@ -22,6 +22,7 @@
 #include "akn_board.h"
 #include "akn_log.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
@@ -58,7 +59,9 @@ static TaskHandle_t s_task;
 static SemaphoreHandle_t s_task_done;
 static char *s_req_bufs;
 static char *s_resp_buf;
-static web_server_t s_server;
+/* Large zero-initialised server state lives in PSRAM (ADR-0080 pattern; keeps the
+ * internal-RAM floor for the production heap check, AKN-0039 fix). */
+static EXT_RAM_BSS_ATTR web_server_t s_server;
 static char s_password[AKN_WEBUI_PASSWORD_LEN + 1u];
 static uint32_t s_last_logged_requests;
 
