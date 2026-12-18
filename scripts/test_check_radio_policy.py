@@ -71,6 +71,27 @@ static void sta(void)
     (void)esp_ping_new_session(&c, &cb, &h);
 }
 """
+NODE_LINK_OK = """
+static void link(void)
+{
+    (void)esp_wifi_init(&cfg);
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_set_mode(WIFI_MODE_STA);
+    (void)esp_wifi_start();
+    (void)esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
+    (void)esp_now_init();
+    (void)esp_now_register_recv_cb(recv_cb);
+    (void)esp_now_register_send_cb(send_cb);
+    (void)esp_now_add_peer(&peer);
+    (void)esp_now_send(addr, frame, len);
+    (void)esp_now_del_peer(addr);
+    (void)esp_now_unregister_send_cb();
+    (void)esp_now_unregister_recv_cb();
+    (void)esp_now_deinit();
+    (void)esp_wifi_stop();
+    (void)esp_wifi_deinit();
+}
+"""
 
 
 class Tree:
@@ -84,6 +105,7 @@ class Tree:
         self.put("components/akn_wifi_attack/dot11_mgmt.c", WIFI_ATTACK_CORE_OK)
         self.put("components/akn_net_toolkit/port/net_toolkit_port.c", WIFI_STA_OK)
         self.put("components/akn_net_attack/port/net_attack_port.c", NET_ATTACK_OK)
+        self.put("components/akn_node_link/port/node_link_port.c", NODE_LINK_OK)
 
     def put(self, rel, text):
         p = self.root / rel
@@ -329,6 +351,32 @@ class CheckRadioPolicy(unittest.TestCase):
         self.t.put("apps/app_wifi/app.c", "void f(void) { esp_wifi_set_channel(6, 0); }\n")
         self.assertTrue(any("outside components/akn_wifi_transport" in f
                             for f in self.t.findings()))
+
+    def test_node_link_calls_allowed_only_in_node_link_port(self):
+        self.assertEqual(self.t.findings(), [])
+        self.t.put("apps/app_node/node.c", "void f(void) { (void)esp_now_send(a, b, c); }\n")
+        self.assertTrue(any("node link call 'esp_now_send' outside "
+                            "components/akn_node_link/port" in f for f in self.t.findings()))
+
+    def test_node_link_port_must_be_station_mode(self):
+        self.t.put("components/akn_node_link/port/node_link_port.c",
+                   "void f(void) { (void)esp_wifi_set_mode(WIFI_MODE_AP); }\n")
+        self.assertTrue(any("node_link_port.c: esp_wifi_set_mode must be WIFI_MODE_STA only" in f
+                            for f in self.t.findings()))
+
+    def test_node_link_pure_core_must_not_include_esp_headers_or_call_radio(self):
+        self.t.put("components/akn_node_link/core_bad.c",
+                   '#include "esp_now.h"\nvoid f(void) { (void)esp_wifi_start(); }\n')
+        findings = self.t.findings()
+        self.assertTrue(any("pure node link core includes an ESP-IDF header" in f
+                            for f in findings))
+        self.assertTrue(any("pure node link core calls radio API" in f for f in findings))
+
+    def test_node_link_port_cannot_call_raw_80211_tx(self):
+        self.t.put("components/akn_node_link/port/node_link_port.c",
+                   NODE_LINK_OK + "\nvoid tx(void) { (void)esp_wifi_80211_tx(WIFI_IF_STA, f, n, "
+                   "true); }\n")
+        self.assertTrue(any("esp_wifi_80211_tx" in f for f in self.t.findings()))
 
     def test_station_mode_refused(self):
         self.t.put("components/akn_wifi_transport/wifi_transport.c",

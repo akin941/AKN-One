@@ -1,0 +1,98 @@
+# AKN-0030 on the radio test image (ADR-0077): the Node: Link app with the
+# fake ESP-NOW port (test/emu/radio_image/components/akn_node_link). The fake
+# answers discovery PING/PONG, STATUS, two SCAN_RESULT chunks, DEAUTH_DONE and
+# BEACON_START/STOP ACK from canned node id 1. The scenario enters
+# Network (4) -> Node: Link, accepts the lab-only warning, discovers the node,
+# runs Ping, Status, Scan APs, Deauth and Beacon spam (stop), then exits.
+# Integration evidence only: no ESP-NOW frame is on the air and no RF/channel
+# behavior is modelled; real two-board behavior is HIL-39. No SSID or MAC
+# reaches the console log.
+name = "emu-v2-node-link"
+image = "radio"
+end_ms = 15000
+presses = [
+    { key = "DOWN", at_ms = 500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 700, hold_ms = 60 },  # Network (4)
+    { key = "OK", at_ms = 800, hold_ms = 60 },    # enter Network
+    { key = "DOWN", at_ms = 1000, hold_ms = 60 }, # Net: Toolkit -> Net: ARP Spoof
+    { key = "DOWN", at_ms = 1100, hold_ms = 60 }, # -> Net: DNS/DHCP
+    { key = "DOWN", at_ms = 1200, hold_ms = 60 }, # -> Node: Link
+    { key = "OK", at_ms = 1300, hold_ms = 60 },   # launch
+    { key = "OK", at_ms = 1500, hold_ms = 60 },   # warning -> open link
+    { key = "OK", at_ms = 1800, hold_ms = 60 },   # Discover nodes (3 s window)
+    { key = "DOWN", at_ms = 5300, hold_ms = 60 }, # Discover -> node 1
+    { key = "OK", at_ms = 5500, hold_ms = 60 },   # select node -> command menu
+    { key = "OK", at_ms = 5800, hold_ms = 60 },   # Ping
+    { key = "OK", at_ms = 6300, hold_ms = 60 },   # result -> command menu
+    { key = "DOWN", at_ms = 6500, hold_ms = 60 }, # Status
+    { key = "OK", at_ms = 6700, hold_ms = 60 },   # Status
+    { key = "OK", at_ms = 7200, hold_ms = 60 },   # result -> command menu
+    { key = "DOWN", at_ms = 7400, hold_ms = 60 }, # Scan APs
+    { key = "DOWN", at_ms = 7500, hold_ms = 60 },
+    { key = "OK", at_ms = 7700, hold_ms = 60 },   # Scan APs
+    { key = "BACK", at_ms = 8300, hold_ms = 60 }, # scan list -> command menu
+    { key = "DOWN", at_ms = 8500, hold_ms = 60 }, # Deauth
+    { key = "DOWN", at_ms = 8600, hold_ms = 60 },
+    { key = "DOWN", at_ms = 8700, hold_ms = 60 },
+    { key = "OK", at_ms = 8900, hold_ms = 60 },   # deauth setup
+    { key = "DOWN", at_ms = 9100, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9200, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 9500, hold_ms = 60 }, # Start deauth
+    { key = "OK", at_ms = 9700, hold_ms = 60 },   # confirm dialog
+    { key = "OK", at_ms = 9900, hold_ms = 60 },   # confirm -> run
+    { key = "OK", at_ms = 10400, hold_ms = 60 },  # result -> command menu
+    { key = "DOWN", at_ms = 10600, hold_ms = 60 }, # Beacon spam
+    { key = "DOWN", at_ms = 10700, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10800, hold_ms = 60 },
+    { key = "DOWN", at_ms = 10900, hold_ms = 60 },
+    { key = "OK", at_ms = 11100, hold_ms = 60 },  # beacon setup
+    { key = "DOWN", at_ms = 11300, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11400, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11500, hold_ms = 60 },
+    { key = "DOWN", at_ms = 11600, hold_ms = 60 }, # Start beacon
+    { key = "OK", at_ms = 11800, hold_ms = 60 },  # confirm dialog
+    { key = "OK", at_ms = 12000, hold_ms = 60 },  # confirm -> running
+    { key = "BACK", at_ms = 13300, hold_ms = 60 }, # Stop -> BEACON_STOP
+    { key = "OK", at_ms = 14000, hold_ms = 60 },  # result -> command menu
+    { key = "BACK", at_ms = 14300, hold_ms = 60 }, # -> node list
+    { key = "BACK", at_ms = 14600, hold_ms = 60 }, # leave the app
+]
+expect = [
+    'menu: sel=3 "Network (4)"',
+    'menu: sel=3 "Node: Link"',
+    "node: start",
+    "app: start node",
+    "emu-node: open ch=1",
+    "node: open ch=1 single radio: node link owns Wi-Fi",
+    "emu-node: tx type=1 seq=1",
+    "node: discover start window=3000",
+    "node: discover done count=1 result=ok",
+    "node: select node=1",
+    "emu-node: tx type=1 seq=2",
+    "node: ping start node=1",
+    "node: ping done uptime=12",
+    "emu-node: tx type=3",
+    "node: status start node=1",
+    "node: status done ch=1 tx_ok=42 tx_err=3 last_err=0",
+    "emu-node: tx type=5",
+    "node: scan start node=1",
+    "node: scan done chunks=2 aps=3",
+    "node: deauth confirm ch=6 dur=500 broadcast=1",
+    "emu-node: tx type=7",
+    "node: deauth start node=1 ch=6 dur=500 broadcast=1",
+    "node: deauth done sent=5 tx_ok=5 tx_err=0 reason=completed",
+    "node: beacon confirm ch=6 int=100 dur=30000 ssid_len=7",
+    "emu-node: tx type=9",
+    "node: beacon start node=1 ch=6 int=100 dur=30000",
+    "emu-node: tx type=10",
+    "node: beacon stop requested",
+    "node: beacon done reason=user auto=0",
+    "emu-node: close opens=1 closes=1 tx=",
+    "node: closed",
+    "app: stop node",
+]
+expect_re = []
+forbid = [ "02:41", "00:11:22", "44:55", "44:66", "LabNet", "OpenLab", "AKN-Lab", "AKN-Test", "task_wdt", "app: fault" ]

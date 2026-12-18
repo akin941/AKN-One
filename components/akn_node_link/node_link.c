@@ -1,0 +1,971 @@
+/*
+ * node_link.c — pure AKN main-side Node Link core (TASKS.md AKN-0030,
+ * ADR-0077). Pure state machines over node_proto; no ESP-IDF header, no
+ * clock, no radio call. See node_link.h for the state model.
+ */
+#include "node_link.h"
+
+#include <string.h>
+
+#define US_PER_MS 1000u
+
+static uint64_t ms_to_us(uint32_t ms)
+{
+    return (uint64_t)ms * (uint64_t)US_PER_MS;
+}
+
+static uint16_t next_seq(node_link_t *l)
+{
+    l->next_seq = (uint16_t)(l->next_seq + 1u);
+    if (l->next_seq == 0u) {
+        l->next_seq = 1u;
+    }
+    return l->next_seq;
+}
+
+/* ---- outbound queue --------------------------------------------------------------------- */
+
+static void tx_push(node_link_t *l, const uint8_t *dst_mac, const uint8_t *frame, size_t len)
+{
+    if (l == NULL || frame == NULL || len == 0u || len > NODE_PROTO_MAX_FRAME) {
+        return;
+    }
+    if (l->tx_count >= NODE_LINK_TX_QUEUE_LEN) {
+        l->send_errors++;
+        return;
+    }
+    size_t idx = (l->tx_head + l->tx_count) % NODE_LINK_TX_QUEUE_LEN;
+    node_link_tx_item_t *it = &l->txq[idx];
+    memset(it, 0, sizeof(*it));
+    it->len = len;
+    memcpy(it->data, frame, len);
+    it->has_dst = dst_mac != NULL;
+    if (dst_mac != NULL) {
+        memcpy(it->dst, dst_mac, 6u);
+    }
+    l->tx_count++;
+}
+
+static void tx_flush(node_link_t *l)
+{
+    while (l->tx_count > 0u) {
+        node_link_tx_item_t *it = &l->txq[l->tx_head];
+        akn_err_t err = AKN_ERR_STATE;
+        if (l->send != NULL) {
+            err = l->send(l->send_ctx, it->has_dst ? it->dst : NULL, it->data, it->len);
+        }
+        if (err == AKN_OK) {
+            l->tx_frames++;
+        } else {
+            l->send_errors++;
+        }
+        l->tx_head = (l->tx_head + 1u) % NODE_LINK_TX_QUEUE_LEN;
+        l->tx_count--;
+    }
+}
+
+static void clear_tx(node_link_t *l)
+{
+    l->tx_head = 0u;
+    l->tx_count = 0u;
+}
+
+static void set_pending(node_link_t *l, const uint8_t *dst_mac, const uint8_t *frame, size_t len)
+{
+    l->pending_len = 0u;
+    l->pending_has_dst = false;
+    if (frame == NULL || len == 0u || len > NODE_PROTO_MAX_FRAME) {
+        return;
+    }
+    if (dst_mac != NULL) {
+        memcpy(l->pending_dst, dst_mac, 6u);
+        l->pending_has_dst = true;
+    }
+    memcpy(l->pending_frame, frame, len);
+    l->pending_len = len;
+}
+
+static void resend_pending(node_link_t *l)
+{
+    if (l->pending_len == 0u) {
+        return;
+    }
+    tx_push(l, l->pending_has_dst ? l->pending_dst : NULL, l->pending_frame, l->pending_len);
+    tx_flush(l);
+}
+
+static void flush_pending(node_link_t *l)
+{
+    if (l->pending_len == 0u) {
+        return;
+    }
+    tx_push(l, l->pending_has_dst ? l->pending_dst : NULL, l->pending_frame, l->pending_len);
+    tx_flush(l);
+}
+
+/* ---- state helpers ---------------------------------------------------------------------- */
+
+static void finish(node_link_t *l, node_link_done_t done, node_link_stop_reason_t reason)
+{
+    l->state = NODE_LINK_STATE_IDLE;
+    l->done = done;
+    l->stop_reason = reason;
+    l->pending_len = 0u;
+    l->pending_has_dst = false;
+    l->deadline_us = 0u;
+    l->attempt_deadline_us = 0u;
+    l->retries_left = 0u;
+}
+
+static void finish_local_error(node_link_t *l, akn_err_t err)
+{
+    l->node_error = (uint16_t)NODE_ERR_NONE;
+    l->last_err = err;
+    finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+}
+
+static bool is_busy(const node_link_t *l)
+{
+    return l->state != NODE_LINK_STATE_IDLE;
+}
+
+static node_link_node_t *find_node(node_link_t *l, uint16_t node_id)
+{
+    for (size_t i = 0u; i < NODE_LINK_MAX_NODES; i++) {
+        if (l->nodes[i].used && l->nodes[i].node_id == node_id) {
+            return &l->nodes[i];
+        }
+    }
+    return NULL;
+}
+
+static node_link_node_t *touch_node(node_link_t *l, uint16_t node_id, const uint8_t *src_mac,
+                                    uint64_t now_us, int8_t rssi, bool has_rssi)
+{
+    if (node_id == 0u) {
+        return NULL;
+    }
+    node_link_node_t *n = find_node(l, node_id);
+    if (n == NULL) {
+        if (l->node_count >= NODE_LINK_MAX_NODES) {
+            return NULL;
+        }
+        for (size_t i = 0u; i < NODE_LINK_MAX_NODES; i++) {
+            if (!l->nodes[i].used) {
+                n = &l->nodes[i];
+                break;
+            }
+        }
+        if (n == NULL) {
+            return NULL;
+        }
+        memset(n, 0, sizeof(*n));
+        n->used = true;
+        n->node_id = node_id;
+        l->node_count++;
+    }
+    if (src_mac != NULL) {
+        memcpy(n->mac, src_mac, 6u);
+        n->has_mac = true;
+    }
+    n->last_seen_us = now_us;
+    if (has_rssi) {
+        n->has_rssi = true;
+        n->rssi = rssi;
+    }
+    return n;
+}
+
+static void select_target(node_link_t *l, uint16_t node_id)
+{
+    l->target_node = node_id;
+    l->has_target_mac = false;
+    memset(l->target_mac, 0, sizeof(l->target_mac));
+    const node_link_node_t *n = node_link_find(l, node_id);
+    if (n != NULL && n->has_mac) {
+        memcpy(l->target_mac, n->mac, 6u);
+        l->has_target_mac = true;
+    }
+}
+
+static void arm_request(node_link_t *l, node_link_state_t state, uint32_t timeout_ms,
+                        uint8_t retries)
+{
+    l->state = state;
+    l->done = NODE_LINK_DONE_NONE;
+    l->stop_reason = NODE_LINK_STOP_NONE;
+    l->last_err = AKN_OK;
+    l->node_error = (uint16_t)NODE_ERR_NONE;
+    l->attempt_timeout_ms = timeout_ms;
+    l->retries_left = retries;
+    l->attempts = 1u;
+}
+
+/* ---- config validation ------------------------------------------------------------------ */
+
+akn_err_t node_link_validate_deauth(const node_link_deauth_cfg_t *cfg)
+{
+    if (cfg == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_deauth_req_t req;
+    memset(&req, 0, sizeof(req));
+    memcpy(req.bssid, cfg->bssid, 6u);
+    memcpy(req.client, cfg->client, 6u);
+    req.broadcast = cfg->broadcast;
+    req.channel = cfg->channel;
+    req.reason = cfg->reason;
+    req.duration_ms = cfg->duration_ms;
+    req.interval_ms = cfg->interval_ms;
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_deauth_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 1u, 1u, &req);
+    return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
+}
+
+akn_err_t node_link_validate_beacon(const node_link_beacon_cfg_t *cfg)
+{
+    if (cfg == NULL || cfg->ssid_len > NODE_PROTO_SSID_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (cfg->duration_ms < NODE_LINK_BEACON_MIN_DURATION_MS ||
+        cfg->duration_ms > NODE_LINK_BEACON_MAX_DURATION_MS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_beacon_start_t req;
+    memset(&req, 0, sizeof(req));
+    req.channel = cfg->channel;
+    req.interval_ms = cfg->interval_ms;
+    req.ssid_count = 1u;
+    req.ssid_len[0] = cfg->ssid_len;
+    if (cfg->ssid_len > 0u) {
+        memcpy(req.ssids[0], cfg->ssid, (size_t)cfg->ssid_len);
+    }
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_beacon_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 1u, 1u, &req);
+    return n == 0u ? AKN_ERR_INVALID_ARG : AKN_OK;
+}
+
+/* ---- public: init ----------------------------------------------------------------------- */
+
+void node_link_init(node_link_t *l, node_link_send_fn send, void *ctx)
+{
+    if (l == NULL) {
+        return;
+    }
+    memset(l, 0, sizeof(*l));
+    l->send = send;
+    l->send_ctx = ctx;
+    l->state = NODE_LINK_STATE_IDLE;
+    l->done = NODE_LINK_DONE_NONE;
+    l->stop_reason = NODE_LINK_STOP_NONE;
+    l->last_err = AKN_OK;
+}
+
+/* ---- public: operations ---------------------------------------------------------------- */
+
+akn_err_t node_link_discover(node_link_t *l, uint64_t now_us, uint32_t window_ms)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (window_ms < NODE_LINK_DISCOVER_MIN_WINDOW_MS ||
+        window_ms > NODE_LINK_DISCOVER_MAX_WINDOW_MS) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    memset(l->nodes, 0, sizeof(l->nodes));
+    l->node_count = 0u;
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = node_encode_ping(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, 0u, seq);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    l->seq = seq;
+    l->target_node = 0u;
+    l->has_target_mac = false;
+    l->op_start_us = now_us;
+    l->window_ms = window_ms;
+    l->deadline_us = now_us + ms_to_us(window_ms);
+    arm_request(l, NODE_LINK_STATE_DISCOVER, NODE_LINK_REPLY_TIMEOUT_MS, NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    set_pending(l, NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+static akn_err_t begin_single(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                              node_link_state_t state, uint8_t msg_type)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = 0u;
+    switch (msg_type) {
+        case NODE_MSG_PING:
+            n = node_encode_ping(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq);
+            break;
+        case NODE_MSG_STATUS_REQ:
+            n = node_encode_status_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq);
+            break;
+        case NODE_MSG_SCAN_REQ:
+            n = node_encode_scan_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq);
+            break;
+        default:
+            return AKN_ERR_INVALID_ARG;
+    }
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->op_start_us = now_us;
+    uint32_t timeout = state == NODE_LINK_STATE_SCAN ? NODE_LINK_SCAN_REPLY_TIMEOUT_MS
+                                                     : NODE_LINK_REPLY_TIMEOUT_MS;
+    uint8_t retries = state == NODE_LINK_STATE_SCAN ? 1u : NODE_LINK_MAX_RETRIES;
+    arm_request(l, state, timeout, retries);
+    l->attempt_deadline_us = now_us + ms_to_us(timeout);
+    l->deadline_us = state == NODE_LINK_STATE_SCAN ? now_us + ms_to_us(NODE_LINK_SCAN_WINDOW_MS)
+                                                   : 0u;
+    if (state == NODE_LINK_STATE_PING) {
+        l->has_pong = false;
+    } else if (state == NODE_LINK_STATE_STATUS) {
+        l->has_status = false;
+    } else if (state == NODE_LINK_STATE_SCAN) {
+        memset(&l->scan, 0, sizeof(l->scan));
+    }
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_ping(node_link_t *l, uint64_t now_us, uint16_t node_id)
+{
+    return begin_single(l, now_us, node_id, NODE_LINK_STATE_PING, NODE_MSG_PING);
+}
+
+akn_err_t node_link_status(node_link_t *l, uint64_t now_us, uint16_t node_id)
+{
+    return begin_single(l, now_us, node_id, NODE_LINK_STATE_STATUS, NODE_MSG_STATUS_REQ);
+}
+
+akn_err_t node_link_scan(node_link_t *l, uint64_t now_us, uint16_t node_id)
+{
+    return begin_single(l, now_us, node_id, NODE_LINK_STATE_SCAN, NODE_MSG_SCAN_REQ);
+}
+
+akn_err_t node_link_deauth(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                           const node_link_deauth_cfg_t *cfg)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || node_link_validate_deauth(cfg) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_deauth_req_t req;
+    memset(&req, 0, sizeof(req));
+    memcpy(req.bssid, cfg->bssid, 6u);
+    memcpy(req.client, cfg->client, 6u);
+    req.broadcast = cfg->broadcast;
+    req.channel = cfg->channel;
+    req.reason = cfg->reason;
+    req.duration_ms = cfg->duration_ms;
+    req.interval_ms = cfg->interval_ms;
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_deauth_req(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->deauth_cfg = *cfg;
+    l->has_deauth_done = false;
+    memset(&l->deauth_done, 0, sizeof(l->deauth_done));
+    l->op_start_us = now_us;
+    uint32_t timeout_ms = (uint32_t)cfg->duration_ms + NODE_LINK_DEAUTH_TIMEOUT_MARGIN_MS;
+    arm_request(l, NODE_LINK_STATE_DEAUTH, timeout_ms, 0u);
+    l->deadline_us = now_us + ms_to_us(timeout_ms);
+    l->attempt_deadline_us = l->deadline_us;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_beacon_start(node_link_t *l, uint64_t now_us, uint16_t node_id,
+                                 const node_link_beacon_cfg_t *cfg)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (is_busy(l)) {
+        return AKN_ERR_BUSY;
+    }
+    if (node_id == 0u || node_link_validate_beacon(cfg) != AKN_OK) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_beacon_start_t req;
+    memset(&req, 0, sizeof(req));
+    req.channel = cfg->channel;
+    req.interval_ms = cfg->interval_ms;
+    req.ssid_count = 1u;
+    req.ssid_len[0] = cfg->ssid_len;
+    if (cfg->ssid_len > 0u) {
+        memcpy(req.ssids[0], cfg->ssid, (size_t)cfg->ssid_len);
+    }
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_beacon_start(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, node_id, seq, &req);
+    if (n == 0u) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    select_target(l, node_id);
+    l->seq = seq;
+    l->beacon_cfg = *cfg;
+    memset(l->beacon_cfg.ssid, 0, sizeof(l->beacon_cfg.ssid));
+    if (cfg->ssid_len > 0u) {
+        memcpy(l->beacon_cfg.ssid, cfg->ssid, (size_t)cfg->ssid_len);
+    }
+    l->beacon_stop_reason = NODE_LINK_STOP_NONE;
+    l->beacon_auto_stopped = false;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_BEACON_START, NODE_LINK_REPLY_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    l->deadline_us = 0u;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+static akn_err_t start_beacon_stop(node_link_t *l, uint64_t now_us,
+                                   node_link_stop_reason_t reason)
+{
+    uint16_t seq = next_seq(l);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n =
+        node_encode_beacon_stop(frame, sizeof(frame), NODE_PROTO_FLAG_NONE, l->target_node, seq);
+    if (n == 0u) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return AKN_ERR_INVALID_ARG;
+    }
+    l->seq = seq;
+    l->beacon_stop_reason = reason;
+    l->op_start_us = now_us;
+    arm_request(l, NODE_LINK_STATE_BEACON_STOP, NODE_LINK_REPLY_TIMEOUT_MS,
+                NODE_LINK_MAX_RETRIES);
+    l->attempt_deadline_us = now_us + ms_to_us(NODE_LINK_REPLY_TIMEOUT_MS);
+    l->deadline_us = 0u;
+    set_pending(l, l->has_target_mac ? l->target_mac : NULL, frame, n);
+    flush_pending(l);
+    return AKN_OK;
+}
+
+akn_err_t node_link_beacon_stop(node_link_t *l, uint64_t now_us)
+{
+    if (l == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (l->state != NODE_LINK_STATE_BEACON_ACTIVE) {
+        return AKN_ERR_STATE;
+    }
+    return start_beacon_stop(l, now_us, NODE_LINK_STOP_USER);
+}
+
+/* ---- inbound frames -------------------------------------------------------------------- */
+
+static void handle_error_frame(node_link_t *l, const node_frame_t *f)
+{
+    node_error_t msg;
+    if (node_decode_error(f, &msg) != AKN_OK) {
+        l->dropped++;
+        return;
+    }
+    l->node_error = msg.code;
+    l->last_err = node_link_error_to_err(msg.code);
+    finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+}
+
+static void handle_scan_chunk(node_link_t *l, const node_frame_t *f, node_link_node_t *node,
+                              uint64_t now_us)
+{
+    node_scan_result_t res;
+    if (node_decode_scan_result(f, &res) != AKN_OK) {
+        l->dropped++;
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (res.chunk_total > 32u) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (l->scan.chunks_total == 0u) {
+        l->scan.chunks_total = res.chunk_total;
+        l->scan.chunk_mask = 0u;
+        l->scan.chunks_received = 0u;
+        l->scan.count = 0u;
+        l->scan.complete = false;
+    } else if (res.chunk_total != l->scan.chunks_total) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if (res.chunk_idx >= l->scan.chunks_total) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    uint32_t bit = (uint32_t)1u << res.chunk_idx;
+    if ((l->scan.chunk_mask & bit) != 0u) {
+        /* Duplicate/overlapping chunk: report an error instead of merging. */
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    if ((uint32_t)l->scan.count + (uint32_t)res.count > (uint32_t)NODE_PROTO_SCAN_MAX_APS) {
+        finish_local_error(l, AKN_ERR_INVALID_ARG);
+        return;
+    }
+    for (size_t i = 0u; i < (size_t)res.count; i++) {
+        l->scan.aps[l->scan.count] = res.aps[i];
+        l->scan.count++;
+    }
+    l->scan.chunk_mask |= bit;
+    l->scan.chunks_received++;
+    if (node != NULL) {
+        node->last_seen_us = now_us;
+    }
+    if (l->scan.chunks_received == l->scan.chunks_total) {
+        l->scan.complete = true;
+        finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+        return;
+    }
+    /* Wait for the remaining chunks until the scan window closes. */
+    l->retries_left = 0u;
+    l->attempt_deadline_us = 0u;
+}
+
+void node_link_on_frame(node_link_t *l, const uint8_t *data, size_t len, uint64_t now_us,
+                        const uint8_t *src_mac, int8_t rssi, bool has_rssi)
+{
+    if (l == NULL || data == NULL || len == 0u) {
+        return;
+    }
+    node_frame_t f;
+    if (node_frame_decode(data, len, &f) != AKN_OK) {
+        l->dropped++;
+        return;
+    }
+    l->rx_frames++;
+    if ((f.flags & NODE_PROTO_FLAG_REPLY) == 0u || f.node_id == 0u) {
+        l->dropped++;
+        return;
+    }
+    switch (f.type) {
+        case NODE_MSG_PONG:
+        case NODE_MSG_STATUS:
+        case NODE_MSG_SCAN_RESULT:
+        case NODE_MSG_DEAUTH_DONE:
+        case NODE_MSG_ACK:
+        case NODE_MSG_ERROR:
+            break;
+        default:
+            l->dropped++;
+            return;
+    }
+    if (l->state == NODE_LINK_STATE_IDLE) {
+        l->late_replies++;
+        return;
+    }
+    if (f.seq != l->seq) {
+        l->late_replies++;
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_BEACON_ACTIVE) {
+        l->late_replies++;
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_DISCOVER) {
+        if (f.type == NODE_MSG_PONG) {
+            node_pong_t p;
+            if (node_decode_pong(&f, &p) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            node_link_node_t *n = touch_node(l, f.node_id, src_mac, now_us, rssi, has_rssi);
+            if (n != NULL) {
+                n->has_uptime = true;
+                n->uptime_ms = p.uptime_ms;
+            }
+            l->last_pong = p;
+            l->has_pong = true;
+            return;
+        }
+        if (f.type == NODE_MSG_ERROR) {
+            handle_error_frame(l, &f);
+            return;
+        }
+        l->dropped++;
+        return;
+    }
+    if (l->target_node != 0u && f.node_id != l->target_node) {
+        l->dropped++;
+        return;
+    }
+    if (f.type == NODE_MSG_ERROR) {
+        handle_error_frame(l, &f);
+        return;
+    }
+    node_link_node_t *node = touch_node(l, f.node_id, src_mac, now_us, rssi, has_rssi);
+    switch (l->state) {
+        case NODE_LINK_STATE_PING: {
+            if (f.type != NODE_MSG_PONG) {
+                l->dropped++;
+                return;
+            }
+            node_pong_t p;
+            if (node_decode_pong(&f, &p) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            l->last_pong = p;
+            l->has_pong = true;
+            if (node != NULL) {
+                node->has_uptime = true;
+                node->uptime_ms = p.uptime_ms;
+            }
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+            return;
+        }
+        case NODE_LINK_STATE_STATUS: {
+            if (f.type != NODE_MSG_STATUS) {
+                l->dropped++;
+                return;
+            }
+            node_status_t st;
+            if (node_decode_status(&f, &st) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            l->last_status = st;
+            l->has_status = true;
+            if (node != NULL) {
+                node->has_status = true;
+                node->status = st;
+                node->has_uptime = true;
+                node->uptime_ms = st.uptime_ms;
+            }
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+            return;
+        }
+        case NODE_LINK_STATE_SCAN:
+            if (f.type != NODE_MSG_SCAN_RESULT) {
+                l->dropped++;
+                return;
+            }
+            handle_scan_chunk(l, &f, node, now_us);
+            return;
+        case NODE_LINK_STATE_DEAUTH: {
+            if (f.type != NODE_MSG_DEAUTH_DONE) {
+                l->dropped++;
+                return;
+            }
+            node_deauth_done_t done;
+            if (node_decode_deauth_done(&f, &done) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            l->deauth_done = done;
+            l->has_deauth_done = true;
+            if (done.reason == (uint8_t)NODE_DEAUTH_DONE_ERROR) {
+                l->last_err = AKN_ERR_IO;
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+            } else if (done.reason == (uint8_t)NODE_DEAUTH_DONE_ABORTED) {
+                finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_USER);
+            } else {
+                finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+            }
+            return;
+        }
+        case NODE_LINK_STATE_BEACON_START: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_BEACON_START) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status != (uint8_t)NODE_ERR_NONE) {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+                return;
+            }
+            l->done = NODE_LINK_DONE_NONE;
+            l->stop_reason = NODE_LINK_STOP_NONE;
+            l->last_err = AKN_OK;
+            l->node_error = (uint16_t)NODE_ERR_NONE;
+            l->state = NODE_LINK_STATE_BEACON_ACTIVE;
+            l->op_start_us = now_us;
+            l->pending_len = 0u;
+            l->pending_has_dst = false;
+            l->attempt_deadline_us = 0u;
+            l->deadline_us = now_us + ms_to_us(NODE_PROTO_BEACON_MAX_DURATION_MS);
+            l->next_duration_us = now_us + ms_to_us(l->beacon_cfg.duration_ms);
+            return;
+        }
+        case NODE_LINK_STATE_BEACON_STOP: {
+            if (f.type != NODE_MSG_ACK) {
+                l->dropped++;
+                return;
+            }
+            node_ack_t ack;
+            if (node_decode_ack(&f, &ack) != AKN_OK) {
+                l->dropped++;
+                return;
+            }
+            if (ack.acked_type != (uint8_t)NODE_MSG_BEACON_STOP) {
+                finish_local_error(l, AKN_ERR_INVALID_ARG);
+                return;
+            }
+            if (ack.status == (uint8_t)NODE_ERR_NONE) {
+                node_link_stop_reason_t reason = l->beacon_stop_reason;
+                if (reason == NODE_LINK_STOP_NONE) {
+                    reason = NODE_LINK_STOP_DONE;
+                }
+                finish(l, NODE_LINK_DONE_OK, reason);
+            } else if (ack.status == (uint8_t)NODE_ERR_NOT_RUNNING) {
+                l->beacon_auto_stopped = true;
+                finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_AUTO_STOP);
+            } else {
+                l->node_error = ack.status;
+                l->last_err = node_link_error_to_err(ack.status);
+                finish(l, NODE_LINK_DONE_ERROR, NODE_LINK_STOP_ERROR);
+            }
+            return;
+        }
+        case NODE_LINK_STATE_IDLE:
+        case NODE_LINK_STATE_DISCOVER:
+        case NODE_LINK_STATE_BEACON_ACTIVE:
+            l->dropped++;
+            return;
+    }
+}
+
+/* ---- tick ------------------------------------------------------------------------------ */
+
+void node_link_tick(node_link_t *l, uint64_t now_us)
+{
+    if (l == NULL) {
+        return;
+    }
+    tx_flush(l);
+    if (l->state == NODE_LINK_STATE_IDLE) {
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_DISCOVER) {
+        if (now_us >= l->deadline_us) {
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_DONE);
+            return;
+        }
+        if (l->attempt_deadline_us != 0u && now_us >= l->attempt_deadline_us) {
+            if (l->retries_left > 0u) {
+                l->retries_left--;
+                l->retries_sent++;
+                l->attempts++;
+                resend_pending(l);
+                l->attempt_deadline_us = now_us + ms_to_us(l->attempt_timeout_ms);
+            } else {
+                l->attempt_deadline_us = 0u;
+            }
+        }
+        return;
+    }
+    if (l->state == NODE_LINK_STATE_BEACON_ACTIVE) {
+        if (now_us >= l->deadline_us) {
+            l->beacon_auto_stopped = true;
+            finish(l, NODE_LINK_DONE_OK, NODE_LINK_STOP_AUTO_STOP);
+            return;
+        }
+        if (l->beacon_cfg.duration_ms < NODE_LINK_BEACON_MAX_DURATION_MS &&
+            now_us >= l->next_duration_us) {
+            (void)start_beacon_stop(l, now_us, NODE_LINK_STOP_DURATION);
+        }
+        return;
+    }
+    if (l->deadline_us != 0u && now_us >= l->deadline_us) {
+        l->last_err = AKN_ERR_TIMEOUT;
+        finish(l, NODE_LINK_DONE_TIMEOUT, NODE_LINK_STOP_TIMEOUT);
+        return;
+    }
+    if (l->attempt_deadline_us != 0u && now_us >= l->attempt_deadline_us) {
+        if (l->retries_left > 0u && l->state != NODE_LINK_STATE_DEAUTH) {
+            l->retries_left--;
+            l->retries_sent++;
+            l->attempts++;
+            resend_pending(l);
+            l->attempt_deadline_us = now_us + ms_to_us(l->attempt_timeout_ms);
+        } else {
+            l->last_err = AKN_ERR_TIMEOUT;
+            finish(l, NODE_LINK_DONE_TIMEOUT, NODE_LINK_STOP_TIMEOUT);
+        }
+    }
+}
+
+bool node_link_stop(node_link_t *l, uint64_t now_us)
+{
+    (void)now_us;
+    if (l == NULL || l->state == NODE_LINK_STATE_IDLE) {
+        return false;
+    }
+    clear_tx(l);
+    finish(l, NODE_LINK_DONE_ABORTED, NODE_LINK_STOP_ABORTED);
+    return true;
+}
+
+bool node_link_busy(const node_link_t *l)
+{
+    return l != NULL && l->state != NODE_LINK_STATE_IDLE;
+}
+
+const node_link_node_t *node_link_find(const node_link_t *l, uint16_t node_id)
+{
+    if (l == NULL) {
+        return NULL;
+    }
+    for (size_t i = 0u; i < NODE_LINK_MAX_NODES; i++) {
+        if (l->nodes[i].used && l->nodes[i].node_id == node_id) {
+            return &l->nodes[i];
+        }
+    }
+    return NULL;
+}
+
+/* ---- labels ---------------------------------------------------------------------------- */
+
+const char *node_link_state_str(node_link_state_t state)
+{
+    switch (state) {
+        case NODE_LINK_STATE_IDLE:
+            return "idle";
+        case NODE_LINK_STATE_DISCOVER:
+            return "discover";
+        case NODE_LINK_STATE_PING:
+            return "ping";
+        case NODE_LINK_STATE_STATUS:
+            return "status";
+        case NODE_LINK_STATE_SCAN:
+            return "scan";
+        case NODE_LINK_STATE_DEAUTH:
+            return "deauth";
+        case NODE_LINK_STATE_BEACON_START:
+            return "beacon start";
+        case NODE_LINK_STATE_BEACON_ACTIVE:
+            return "beacon active";
+        case NODE_LINK_STATE_BEACON_STOP:
+            return "beacon stop";
+    }
+    return "unknown";
+}
+
+const char *node_link_done_str(node_link_done_t done)
+{
+    switch (done) {
+        case NODE_LINK_DONE_NONE:
+            return "none";
+        case NODE_LINK_DONE_OK:
+            return "ok";
+        case NODE_LINK_DONE_TIMEOUT:
+            return "timeout";
+        case NODE_LINK_DONE_ERROR:
+            return "error";
+        case NODE_LINK_DONE_ABORTED:
+            return "aborted";
+    }
+    return "unknown";
+}
+
+const char *node_link_stop_reason_str(node_link_stop_reason_t reason)
+{
+    switch (reason) {
+        case NODE_LINK_STOP_NONE:
+            return "none";
+        case NODE_LINK_STOP_DONE:
+            return "done";
+        case NODE_LINK_STOP_TIMEOUT:
+            return "timeout";
+        case NODE_LINK_STOP_USER:
+            return "user";
+        case NODE_LINK_STOP_DURATION:
+            return "duration";
+        case NODE_LINK_STOP_AUTO_STOP:
+            return "auto-stop";
+        case NODE_LINK_STOP_ERROR:
+            return "error";
+        case NODE_LINK_STOP_ABORTED:
+            return "aborted";
+    }
+    return "unknown";
+}
+
+const char *node_link_error_str(uint16_t code)
+{
+    switch (code) {
+        case NODE_ERR_NONE:
+            return "none";
+        case NODE_ERR_BAD_FRAME:
+            return "bad frame";
+        case NODE_ERR_INVALID_ARG:
+            return "invalid arg";
+        case NODE_ERR_BUSY:
+            return "busy";
+        case NODE_ERR_RADIO:
+            return "radio";
+        case NODE_ERR_UNSUPPORTED:
+            return "unsupported";
+        case NODE_ERR_NOT_RUNNING:
+            return "not running";
+        default:
+            return "unknown";
+    }
+}
+
+akn_err_t node_link_error_to_err(uint16_t code)
+{
+    switch (code) {
+        case NODE_ERR_NONE:
+            return AKN_OK;
+        case NODE_ERR_BAD_FRAME:
+        case NODE_ERR_INVALID_ARG:
+            return AKN_ERR_INVALID_ARG;
+        case NODE_ERR_BUSY:
+            return AKN_ERR_BUSY;
+        case NODE_ERR_RADIO:
+            return AKN_ERR_IO;
+        case NODE_ERR_UNSUPPORTED:
+            return AKN_ERR_NOT_SUPPORTED;
+        case NODE_ERR_NOT_RUNNING:
+            return AKN_ERR_STATE;
+        default:
+            return AKN_ERR_IO;
+    }
+}

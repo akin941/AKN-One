@@ -8,7 +8,7 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 - Stack: ESP-IDF v6.1 (pinned), C11, FreeRTOS, CMake; board: ESP32-S3 N16R8 kit with 1.3" ST7789 240×240 TFT
 
 > **Status: V1 delivered as HOST_VERIFIED; physical HIL is open.** Reusable infrastructure and
-> the V1 apps exist: 41 reusable components and 31 apps (UI, display, input, event bus, storage, settings, log,
+> the V1 apps exist: 42 reusable components and 32 apps (UI, display, input, event bus, storage, settings, log,
 > diagnostics, lab, board, IR, NFC Type 2, Wi-Fi survey, BLE scan, Wi-Fi deauth, etc.), plus the `wifi_attack`
 > and `ble_attack` attack components (AKN-0001, AKN-0010). V1 infrastructure now includes
 > internal-flash storage with USB MSC export (AKN-0002/0003), the full-frame promiscuous RX
@@ -45,17 +45,21 @@ network and hardware-lab testing on the operator's own or explicitly permitted s
 > PIN checksum, split-PIN iterator and lockout/backoff scanner; `docs/wps-format.md`) is
 > host-verified as a pure core with **no crypto, no radio/on-air port and no UI**; the on-air
 > port remains PLANNED AKN-0028 (ADR-0074, HIL-gated).
-> **V2 started (AKN-0029, ADR-0076) without purchases:** the owned ESP32-C3 Super Mini boards
-> are ESP-NOW helper nodes (second 2.4 GHz radio); the pure node protocol, the separate ESP32-C3
-> node firmware (`node/`, builds to `node/build/akn-node.bin`), its build script and policy
-> check are delivered and build-verified. The AKN main-side Node Link and **Node** app are
-> PLANNED AKN-0030 — the main firmware has no `esp_now` caller yet. See
-> [docs/V2_PLAN.md](docs/V2_PLAN.md) and [docs/node-protocol.md](docs/node-protocol.md).
+> **V2 started without purchases (AKN-0029, ADR-0076; AKN-0030, ADR-0077):** the owned
+> ESP32-C3 Super Mini boards are ESP-NOW helper nodes (second 2.4 GHz radio); the pure node
+> protocol, the separate ESP32-C3 node firmware (`node/`, builds to `node/build/akn-node.bin`),
+> its build script and policy check are delivered and build-verified. The AKN main-side Node
+> Link port (`components/akn_node_link`, the only `esp_now_*` caller, unassociated
+> `WIFI_MODE_STA`, single radio, nothing at boot) and the **Node: Link** app (`apps/app_node`,
+> Network 4th, 32 apps total: discovery, Ping, Status, Scan APs, Deauth, Beacon spam) are
+> host-verified and have their radio-emulator scenario. HIL-39 (two C3 boards + S3 over real
+> ESP-NOW) is not run. See [docs/V2_PLAN.md](docs/V2_PLAN.md) and
+> [docs/node-protocol.md](docs/node-protocol.md).
 > Earlier history is legacy/dormant (archive: `docs/archive/`). Documentation is updated for the
 > new V1 scope; the authoritative inventory is [HARDWARE.md](HARDWARE.md) (quotes
 > [Baslangıc.md](Baslangıc.md) §3 and the board source).
 >
-> **Verification labels:** `HOST_VERIFIED` = host tests pass (180/180, repository checks
+> **Verification labels:** `HOST_VERIFIED` = host tests pass (183/183, repository checks
 > 31/31); `EMU` = emulator scenarios written/remapped but **not executed in this environment**;
 > `HIL_OPEN` = physical hardware check not yet run. V1 apps are host-verified and emulator
 > scenarios are provided; **no physical HIL check has been run** — execute
@@ -115,7 +119,7 @@ Flashing and kit details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Applications
 
-### V1 apps (30 in the launcher)
+### Apps (32 in the launcher)
 
 The launcher groups apps under fixed categories in this order: **WiFi, Bluetooth,
 NFC/RFID, Infrared, Network, System, Tools, Developer**. Test/example apps (App Test,
@@ -125,7 +129,8 @@ The launcher is two-level (AKN-0026, ADR-0070): the top-level **AKN ONE** list s
 those categories in that fixed order with the number of available apps (`WiFi (5)`,
 `System (8)`), hiding a category whose apps are all unavailable. OK opens the selected
 category's app list in priority order (WiFi: Deauth, Beacon/Probe, Evil Twin,
-PMKID/Handshake, WiFi: Survey; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP; System: Storage,
+PMKID/Handshake, WiFi: Survey; Network: Net: Toolkit, Net: ARP Spoof, Net: DNS/DHCP,
+Node: Link; System: Storage,
 Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About; Tools:
 Crypto, Sub-GHz, UART, I2C, SPI, GPIO; Developer alphabetical); OK launches, BACK returns with the category and app
 selection kept, and unavailable apps are dimmed.
@@ -162,6 +167,7 @@ selection kept, and unavailable apps are dimmed.
 | Crypto | Local crypto utilities (feature 11, AKN-0018): SHA-256, SHA-512, MD5 labelled `MD5 (legacy)`, Base64 encode/decode, HEX encode/decode with ASCII, and random bytes from the platform RNG (`esp_fill_random`); mask editor input and wrapped result lines; pure host-tested cores |
 | Net: Toolkit | Station-mode network discovery (feature 10, AKN-0016/AKN-0017): SSID/password entry, explicit confirmation with the single-radio STA-only note, visible connect state/errors/IP, ping sweep (subnet, 254-host /24 bound, live list, stop), ARP table IP/MAC view, bounded TCP port scan (1–1024 ports, 300 ms, service hints, stop), DNS A/AAAA/PTR lookup, bounded HTTP GET/HEAD (URL/host, confirmation `authorised endpoints only`, status/headers/size-limited preview, binary/long-body marking, stop, 5 s connect/read timeouts), TLS certificate inspection (host:port, subject/issuer/validity/SAN/key/chain, verification off visibly labelled `verify: not verified (inspection)`, no trust changes, stop), subnet calculator (CIDR/mask), results saved as `captures/net_NNNN.txt` (`akn-net 1`, `docs/net-format.md`); disconnect/app exit returns the radio to idle |
 | Net: ARP Spoof | Raw-L2 ARP spoofing/poisoning on an authorised lab network (V1.1, AKN-0022, ADR-0071): lab-authorisation warning, channel picker (survey AP or manual 1–14), victim/gateway IP+MAC and attacker MAC editors, poison-only (`POISON ONLY: traffic disrupted`) or `forward` mode (simple bounded victim→gateway rewrite with the attacker MAC), interval 0.5–5 s, duration 5–60 s, explicit confirmation naming targets/parameters and `authorised lab network only`, running counters (poison sent, RX, forwarded, remaining time, `BACK stops and restores`), 802.11 data + LLC/SNAP + ARP codecs and unassociated `WIFI_MODE_STA` raw TX/promiscuous RX port; stop/duration/exit sends restore frames with the real victim/gateway mappings (3 repeats each) and reports `restore: ok`/`err`; no stealth, no autorun, no IP/MAC in logs; formats in `docs/net-attack-format.md` |
+| Node: Link | ESP-NOW helper node client (V2, AKN-0030, ADR-0077): lab-only + unencrypted warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (broadcast PING, 3 s window, node list) -> Ping / Status (uptime/channel/tx ok/err/last error) / Scan APs (SSID/channel/RSSI/BSSID from chunks) / Deauth (broadcast or BSSID+client editor, channel, 100-3000 ms, confirm, "waiting for node...", DEAUTH_DONE counters) / Beacon spam (channel, 1 SSID, 20-1000 ms, 5-60 s, confirm with "node will auto-stop at 60 s", elapsed, Stop); leaving the app closes the port and logs "node keeps running; radio released" while a node command finishes its own bound; logs numbers/state only, no SSID/MAC |
 | Net: DNS/DHCP | Two lab tools in one app on the raw-L2 MITM position (V1.1, AKN-0023, ADR-0072; `Net: DNS/DHCP`): **DNS Spoof (MITM)** — lab warning, channel picker, victim/gateway IP+MAC and attacker MAC, domain→IPv4 rule list editor (1–8 exact case-insensitive rules, 60 s TTL), duration 5–60 s, explicit confirmation, ARP poison + forward run that answers matching victim UDP/53 A queries with a spoofed response from the gateway MAC and forwards unmatched traffic, counters (poison, RX, DNS answers/errors, forward, remaining time, `BACK stops and restores`), stop/duration/exit restores ARP mappings; **DHCP Starve** — lab warning, channel, rate 5–50 pps (200 ms bursts), duration 5–60 s, explicit confirmation, broadcast 802.11 DHCPDISCOVER flood with fresh locally-administered MACs from a 32-entry no-repeat ring, sent/unique-MAC/remaining counters, `BACK stops`; honest note that the DHCP pool may stay full briefly after stop; no rogue DHCP server, no stealth, no autorun, no IP/MAC/domain in logs; formats and limits in `docs/net-attack-format.md` |
 
 ### V1 feature delivery status (priority order)
@@ -230,15 +236,24 @@ and the CP2102 is the 3.3 V TTL flash/log adapter ([HARDWARE.md](HARDWARE.md) §
   (unassociated `WIFI_MODE_STA`, never connects, no TX at boot; PING/PONG, STATUS,
   SCAN_REQ, bounded DEAUTH_REQ, BEACON_START/STOP), `scripts/build_node.sh`,
   `scripts/check_node_policy.py` (+ unit tests, check.sh 31 checks), ADR-0076, HIL-39 written.
-- **AKN-0030 (PLANNED):** AKN main-side Node Link port (`esp_now_*` allowlist) + **Node** app.
-  The main firmware has no `esp_now` caller yet.
+- **AKN-0030 (done, HIL not run):** `components/akn_node_link` (pure node table/discovery/
+  request-retry/scan chunk/deauth/beacon state machines + the only `esp_now_*` port:
+  unassociated `WIFI_MODE_STA`, broadcast/unicast peers <=20, RX queue, symmetric close,
+  nothing at boot; radio policy allowlist + `WIFI_MODE_STA` pin), **Node: Link** app
+  (`apps/app_node`: discovery, Ping, Status, Scan APs, Deauth, Beacon spam, auto-stop notice,
+  fire-and-forget exit message), host/UI/narrow tests, radio-emulator fake seam +
+  `test/emu/radio/v2-node-link.toml`, ADR-0077. Host 183/183, check.sh 31/31, prod/kit/
+  emu-radio builds green, emulator scenario PASS; HIL-39 not run.
 
 Build/flash the node: `scripts/build_node.sh --docker` → `node/build/akn-node.bin` and
 `node/build/flash_args`; flash with `esptool.py --chip esp32c3 -p <port> -b 460800 write_flash
 @node/build/flash_args`. The node boots on control channel 1 with node id 1 and does nothing
 until it receives a valid command.
 
-**Honest limits:** ESP-NOW shares the node's 2.4 GHz Wi-Fi radio/channel (the node saves its
+**Honest limits:** the S3 has one Wi-Fi radio - while the Node app is open the Node link
+owns it (no survey/attack/STA port concurrently); leaving the app releases it, and the C3
+keeps running any already-started command to its own bound (deauth duration, beacon 60 s
+auto-stop). ESP-NOW shares the node's 2.4 GHz Wi-Fi radio/channel (the node saves its
 control channel, switches to the operation channel and restores it afterwards, so the S3 cannot
 talk to it on another channel mid-operation); ESP-NOW here is **plain/unencrypted with no
 session** — lab network and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı

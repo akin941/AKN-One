@@ -7,7 +7,7 @@
 > [V1_USER_GUIDE.md](V1_USER_GUIDE.md). The **current physical checklist** is
 > [HIL_CHECKLIST.md](HIL_CHECKLIST.md); archived checklists under `docs/archive/legacy-bringup/`
 > are historical and not current requirements. The AKN-0001…0029 evidence matrix is §3.17
-> (V2.0 evidence in §3.22).
+> (V2.0 evidence in §3.22, V2.1 evidence in §3.23).
 
 **Status labels (AKN-0020/0021).** Every feature is labelled with the evidence it has:
 `HOST_VERIFIED` (host tests pass — current snapshot **180/180**, `scripts/check.sh` **31/31**,
@@ -1309,3 +1309,47 @@ the `wokwi` label / manual dispatch of `.github/workflows/wokwi.yml`.
 * **Verified snapshot:** host **180/180**, node firmware build green, firmware + kit builds,
   `scripts/check.sh` **31/31**. ADR-0076. Docs: `V2_PLAN.md`, `node-protocol.md`, README,
   ROADMAP, ARCHITECTURE, HARDWARE §4.1, HIL-39, TASKS AKN-0029/0030, V1_PLAN link.
+
+
+---
+
+### 3.23 V2.1 — main-side Node Link port and Node: Link app (AKN-0030)
+
+**Status: HOST_VERIFIED + UI + emulator radio scenario PASS; HIL_OPEN (HIL-39 not run).**
+
+* **Pure core.** `components/akn_node_link` (`node_link.c/h`, no ESP-IDF headers, layer L3):
+  node table <=8 (node_id, MAC, last-seen, PONG uptime, last STATUS uptime/channel/tx ok/err/
+  last error, optional RSSI), outbound tx queue, seq allocation, reply matching with 1 s
+  timeout and 2 retries (scan 4 s attempt/5 s window, deauth no retry), late/duplicate reply
+  rejection, discovery broadcast PING window 2-5 s, STATUS, SCAN chunk assembly (<=32 APs;
+  duplicate/overlap/chunk-total mismatch/missing-chunk errors), DEAUTH (100-3000 ms, interval
+  20-500 ms, DEAUTH_DONE counters, timeout), BEACON_START/STOP (1 SSID, 20-1000 ms, 5-60 s;
+  requested-duration stop; node 60 s auto-stop info), ERROR -> `akn_err_t`/string, local stop
+  from any state.
+* **Port.** `components/akn_node_link/port/node_link_port.c` — the only `esp_now_*` caller in
+  the main firmware: lazy open, unassociated `WIFI_MODE_STA` (RAM storage, no connect/config),
+  broadcast + unicast peers <=20, RX queue, send <=250 B, send-status counters, symmetric
+  close (ESP-NOW deinit + Wi-Fi stop/deinit); nothing at boot. Radio policy
+  `scripts/check_radio_policy.py`: 16 `NODE_LINK_CALLS` in that port only, `WIFI_MODE_STA`
+  only, pure core free of ESP-IDF headers/radio calls; 35 policy unit tests.
+* **App.** `apps/app_node` (`Node: Link`, id `node`, Network 4th, 32 apps total): warning
+  (lab only + ESP-NOW unencrypted) -> open -> Discover nodes (3 s) -> node list -> Ping /
+  Status / Scan APs / Deauth (broadcast or BSSID+client editor, channel, duration preset,
+  confirm summary, `waiting for node...`, DEAUTH_DONE counters) / Beacon spam (channel, SSID,
+  interval, duration, confirm `node will auto-stop at 60 s`, elapsed, Stop). Exit closes the
+  port; leaving while a node command is active logs `node keeps running; radio released`.
+  Logs contain no SSID/MAC. `test_ui_node` (320x240) and `test_ui_narrow_node` (240x240)
+  cover every screen, editor, dialog, timeout, open failure and fire-and-forget exit.
+* **Host tests.** `test/host/test_node_link.c` (8 Unity tests: discovery/retries/node table,
+  8-node cap, ping retry/late-duplicate, status/error mapping, scan chunks/errors/empty,
+  deauth bounds/DONE/timeout, beacon start/stop/duration/auto-stop/error, stop-from-any-state)
+  plus the UI suites — host **183/183**.
+* **Emulator.** Radio test image substitutes `akn_node_link` with
+  `test/emu/radio_image/components/akn_node_link` (fake port answering PONG, STATUS, two
+  SCAN_RESULT chunks, DEAUTH_DONE, BEACON ACK), allowlist now 8 substitutions checked by
+  `check_emu_image.py` (`ADR-0077`); `test/emu/radio/v2-node-link.toml` drives the full app
+  flow and passes locally (`PASS: emu-v2-node-link`). Existing radio/smoke scenarios updated
+  for `Network (4)`. Integration evidence only: no RF/channel behavior is modelled.
+* **Builds/checks.** Production, kit and `--emu-radio` builds green; `scripts/check.sh`
+  **31/31**; radio image contract check OK; ADR-0077. **HIL-39 not run** (needs two C3 boards
+  + S3 over real ESP-NOW). AKN-0028 (WPS on-air) remains PLANNED.

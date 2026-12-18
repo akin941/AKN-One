@@ -33,6 +33,13 @@ every transmit primitive in the tree. The policy is:
     `ble_gap_terminate`, `ble_gap_conn_cancel`, `ble_gap_disc*`, `ble_gattc_*` and the
     identity/host helpers that connection setup needs. The GATT component's pure core and
     every other component stay free of them; the receive transports stay unchanged.
+  * The Node Link ESP-NOW port (`components/akn_node_link/port/`, AKN-0030,
+    ADR-0077) is the only place allowed to call the ESP-NOW primitives
+    (`esp_now_*`) and its shared Wi-Fi/start/channel calls (`esp_wifi_init/deinit/
+    set_storage/set_mode/start/stop/set_channel`), and it must stay in
+    `WIFI_MODE_STA` as an unassociated station interface (no connect). The
+    component's pure core carries no ESP-IDF header and no radio call; every
+    other component/app stays free of `esp_now_*`.
   * The Network Toolkit station port (`components/akn_net_toolkit/port/`, AKN-0016,
     ADR-0065) is the only place allowed to call the station/connection primitives:
     `esp_wifi_connect`/`esp_wifi_disconnect`/`esp_wifi_scan_start`, the shared Wi-Fi start
@@ -66,6 +73,9 @@ GATT_DIR = "components/akn_ble_gatt"
 GATT_PORT = GATT_DIR + "/port"
 NET_TOOLKIT_DIR = "components/akn_net_toolkit"
 NET_TOOLKIT_PORT = NET_TOOLKIT_DIR + "/port"
+NODE_LINK_DIR = "components/akn_node_link"
+NODE_LINK_PORT = NODE_LINK_DIR + "/port"
+NODE_LINK_PORT_FILE = NODE_LINK_PORT + "/node_link_port.c"
 ATTACK_STA_PORT = ATTACK_DIRS[0] + "/port/wifi_attack_port.c"
 ATTACK_AP_PORT = ATTACK_DIRS[0] + "/port/wifi_ap_port.c"
 NET_ATTACK_PORT = "components/akn_net_attack/port"
@@ -180,6 +190,29 @@ STA_CALLS = {
     "esp_ping_get_profile": NET_TOOLKIT_PORT,
 }
 
+# Node Link ESP-NOW port (AKN-0030, ADR-0077): the only esp_now_* caller in the
+# main firmware plus the unassociated-STA Wi-Fi calls it shares with its own
+# control channel; WIFI_MODE_STA only (checked below). Nothing else may call
+# esp_now_*.
+NODE_LINK_CALLS = {
+    "esp_now_init": NODE_LINK_PORT,
+    "esp_now_deinit": NODE_LINK_PORT,
+    "esp_now_register_recv_cb": NODE_LINK_PORT,
+    "esp_now_unregister_recv_cb": NODE_LINK_PORT,
+    "esp_now_register_send_cb": NODE_LINK_PORT,
+    "esp_now_unregister_send_cb": NODE_LINK_PORT,
+    "esp_now_add_peer": NODE_LINK_PORT,
+    "esp_now_del_peer": NODE_LINK_PORT,
+    "esp_now_send": NODE_LINK_PORT,
+    "esp_wifi_init": NODE_LINK_PORT,
+    "esp_wifi_deinit": NODE_LINK_PORT,
+    "esp_wifi_set_storage": NODE_LINK_PORT,
+    "esp_wifi_set_mode": NODE_LINK_PORT,  # WIFI_MODE_STA only (checked below)
+    "esp_wifi_start": NODE_LINK_PORT,
+    "esp_wifi_stop": NODE_LINK_PORT,
+    "esp_wifi_set_channel": NODE_LINK_PORT,
+}
+
 # Client-side GATT calls and discovery-group calls are allowed only in the GATT port;
 # the port's exact list above covers the connect/terminate/identity calls, and any
 # ble_gattc_* / ble_gap_disc* name is permitted in that directory alone (AKN-0012).
@@ -255,6 +288,10 @@ def is_net_toolkit_core(rel):
     return in_dir(rel, NET_TOOLKIT_DIR) and "/port/" not in rel
 
 
+def is_node_link_core(rel):
+    return in_dir(rel, NODE_LINK_DIR) and "/port/" not in rel
+
+
 def check(root):
     """Return a list of findings (strings); empty means the tree follows the radio policy."""
     findings = []
@@ -288,6 +325,13 @@ def check(root):
             for m in RADIO_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: pure net toolkit core calls "
                                 f"radio API '{m.group(1)}' (calls belong in port/)")
+        if is_node_link_core(rel):
+            for m in ESP_HEADER.finditer(raw):
+                findings.append(f"{rel}:{line_of(raw, m.start())}: pure node link core includes "
+                                f"an ESP-IDF header")
+            for m in RADIO_CALL.finditer(code):
+                findings.append(f"{rel}:{line_of(code, m.start())}: pure node link core calls "
+                                f"radio API '{m.group(1)}' (calls belong in port/)")
         if not in_dir(rel, NET_TOOLKIT_PORT):
             for m in TLS_CALL.finditer(code):
                 findings.append(f"{rel}:{line_of(code, m.start())}: TLS call '{m.group(1)}' "
@@ -302,9 +346,10 @@ def check(root):
             ok_tx = name in TX_CALLS and in_dir(rel, TX_CALLS[name])
             ok_sta = name in STA_CALLS and in_dir(rel, STA_CALLS[name])
             ok_net_attack = name in NET_ATTACK_CALLS and in_dir(rel, NET_ATTACK_CALLS[name])
+            ok_node = name in NODE_LINK_CALLS and in_dir(rel, NODE_LINK_CALLS[name])
             ok_gatt = (in_dir(rel, GATT_PORT) and
                        (name in GATT_CALLS or is_gatt_call(name)))
-            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_gatt:
+            if ok_rx or ok_tx or ok_sta or ok_net_attack or ok_node or ok_gatt:
                 continue
             if name in RX_CALLS:
                 findings.append(f"{where}: radio call '{name}' outside {RX_CALLS[name]}")
@@ -315,6 +360,9 @@ def check(root):
             elif name in NET_ATTACK_CALLS:
                 findings.append(f"{where}: raw-L2 attack call '{name}' outside "
                                 f"{NET_ATTACK_CALLS[name]}")
+            elif name in NODE_LINK_CALLS:
+                findings.append(f"{where}: node link call '{name}' outside "
+                                f"{NODE_LINK_CALLS[name]}")
             elif name in GATT_CALLS or is_gatt_call(name):
                 findings.append(f"{where}: GATT client call '{name}' outside {GATT_PORT}")
             else:
@@ -344,6 +392,15 @@ def check(root):
             findings.append(f"{BLE_RX}/ble_transport.c: an active discovery (passive = 0)")
     else:
         findings.append(f"{BLE_RX}/ble_transport.c: missing")
+    node_link_port = root / NODE_LINK_PORT_FILE
+    if node_link_port.is_file():
+        code = strip(node_link_port.read_text(encoding="utf-8"))
+        modes = re.findall(r"esp_wifi_set_mode\s*\(\s*([A-Za-z0-9_]+)\s*\)", code)
+        if not modes or any(m != "WIFI_MODE_STA" for m in modes):
+            findings.append(f"{NODE_LINK_PORT_FILE}: esp_wifi_set_mode must be WIFI_MODE_STA only "
+                            f"(found {modes or 'none'})")
+    else:
+        findings.append(f"{NODE_LINK_PORT_FILE}: missing")
     net_port = root / NET_TOOLKIT_PORT / "net_toolkit_port.c"
     if net_port.is_file():
         code = strip(net_port.read_text(encoding="utf-8"))
@@ -380,9 +437,11 @@ def main(argv=None):
           f"{len(TX_CALLS)} transmit calls in the attack ports only, "
           f"{len(STA_CALLS)} station calls in the net toolkit port only, "
           f"{len(NET_ATTACK_CALLS)} raw-L2 attack calls in the net attack port only, "
+          f"{len(NODE_LINK_CALLS)} node link ESP-NOW/STA calls in the node link port only, "
           f"{len(GATT_CALLS)}+ GATT client calls in the GATT port only; "
           f"modes: rx=WIFI_MODE_NULL, attack_tx=WIFI_MODE_STA, "
-          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA, net_attack=WIFI_MODE_STA).")
+          f"attack_ap=WIFI_MODE_AP, net=WIFI_MODE_STA, net_attack=WIFI_MODE_STA, "
+          f"node_link=WIFI_MODE_STA).")
     return 0
 
 

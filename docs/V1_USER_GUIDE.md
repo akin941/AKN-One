@@ -5,7 +5,9 @@ apps. This guide is the operator-facing companion to
 [SECURITY_SCOPE.md](SECURITY_SCOPE.md), [V1_PLAN.md](V1_PLAN.md) and
 [TASKS.md](../TASKS.md). The physical checklist is [HIL_CHECKLIST.md](HIL_CHECKLIST.md).
 
-> **Status.** Every V1 app is `HOST_VERIFIED` (host tests 177/177, repository checks 30/30).
+> **Status.** Every V1 app is `HOST_VERIFIED` (current tree: host tests 183/183, repository
+> checks 31/31, including the V2 Node Link core/app; V1's own handoff evidence is
+> [VALIDATION.md](VALIDATION.md) §3.17).
 > Emulator scenarios were written/remapped but were **not executed in this environment**
 > (`EMU` pending), and **no physical HIL check has been run** (`HIL_OPEN`). See
 > [VALIDATION.md](VALIDATION.md) §3.17.
@@ -17,7 +19,7 @@ target, has a duration limit and a visible stop path. See
 
 ## 1. Navigation and the in-app scope text
 
-The launcher is a two-level plain list for the 31 apps (AKN-0026, ADR-0070; the V1.1
+The launcher is a two-level plain list for the 32 apps (AKN-0026, ADR-0070; the V1.1
 `Net: ARP Spoof` and `Net: DNS/DHCP` apps are AKN-0022 and AKN-0023). The top level,
 titled **AKN ONE**, lists the fixed categories in this order, each labelled with its count of
 available apps:
@@ -38,7 +40,7 @@ alphabetically):
 - **Bluetooth:** BLE Scanner/Spam
 - **NFC/RFID:** NFC, RFID/1-Wire
 - **Infrared:** IR
-- **Network:** Net Toolkit, Net: ARP Spoof, Net: DNS/DHCP
+- **Network:** Net Toolkit, Net: ARP Spoof, Net: DNS/DHCP, Node: Link
 - **System:** Storage, Settings, Diagnostics, Modules, HID Keyboard, Update firmware, Self-Test, About
 - **Tools:** Crypto, Sub-GHz, UART, I2C, SPI, GPIO
 - **Developer:** App Test, Buzzer Test, Display Test, Hello, Input Test (alphabetical)
@@ -517,9 +519,9 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
 
 ## 16. Verification and physical bring-up
 
-- Host tests: **177/177** (`scripts/test_host.sh`).
-- Repository checks: **30/30** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
-- Apps in the registry/launcher: **31**; reusable components: **41**.
+- Host tests: **183/183** (`scripts/test_host.sh`).
+- Repository checks: **31/31** (`scripts/check.sh`), formatting clean (`scripts/fmt.sh --check`).
+- Apps in the registry/launcher: **32**; reusable components: **42**.
 - Launcher tests: `test_app_catalog` (category order, within-category priority, naming,
   empty-category hiding) and `test_ui_narrow_launcher` (8 top rows, WiFi order, Bluetooth
   list, BACK/app-exit selection preservation at 240×240).
@@ -529,3 +531,42 @@ exports on the PC during HIL ([HIL_CHECKLIST.md](HIL_CHECKLIST.md)).
   executed in this environment** (`EMU` pending).
 - Physical: **HIL_OPEN** — follow [HIL_CHECKLIST.md](HIL_CHECKLIST.md) on the real kit. No
   physical check is claimed by host tests, builds or documentation review.
+
+
+## 17. V2 — Node: Link (ESP-NOW helper node)
+
+**App / menu path:** Launcher -> **Network** -> **Node: Link** (fourth row, after Net: DNS/DHCP;
+AKN-0030, ADR-0077). The app talks to a separate ESP32-C3 helper node (firmware `node/`,
+AKN-0029) over unencrypted ESP-NOW on its control channel (default channel 1, node id 1).
+
+**Flow:** warning (`authorised lab only`, `ESP-NOW is unencrypted`, `Single radio: node link
+owns the Wi-Fi radio while open`) -> OK opens the link -> **Discover nodes** (broadcast PING,
+3 s collection window; found nodes listed as node id + MAC + uptime) -> select a node ->
+command menu:
+
+- **Ping** — PONG with node uptime.
+- **Status** — uptime, channel, TX ok/err counters and last error.
+- **Scan APs** — SCAN_RESULT chunks assembled (<=32 APs, 5 s window); list shows SSID,
+  channel, RSSI and BSSID; UP/DOWN scrolls.
+- **Deauth** — target `broadcast` or `client` (BSSID and, for client mode, client MAC hex
+  editors), channel 1-14, duration 100/500/1000/2000/3000 ms (100 ms interval), explicit
+  confirmation summary -> running screen `waiting for node...` -> result from `DEAUTH_DONE`
+  (`sent`, `tx_ok`, `tx_err`, reason) or an honest timeout/cancel (`node may still run`).
+  PMF-capable clients ignore deauth; PMF is not bypassed.
+- **Beacon spam** — channel, one SSID (editor, 1-32), interval 20/100/500/1000 ms, duration
+  5/10/30/60 s -> confirmation stating `node will auto-stop at 60 s` -> running screen
+  (channel/interval/duration, elapsed, `OK/BACK: stop`) -> result `Beacon stopped: user/
+  duration` or `Beacon auto-stop at 60 s`. The node always stops itself at 60 s.
+
+**Single radio and fire-and-forget:** while the Node app is open the Node link owns the
+ESP32-S3 Wi-Fi radio, so no Wi-Fi survey/attack/STA app can run at the same time. Pressing
+BACK/OK on the running screen stops a beacon (`BEACON_STOP`) or aborts the local deauth wait.
+Leaving the app (long BACK) closes the port and shows/logs `exit: node keeps running; radio
+released`: the S3 radio is free immediately (e.g. for the Evil Twin app) while the C3 keeps
+sending the bounded deauth or beacon until its own duration/60 s auto-stop. The node's future
+commands need the app reopened (the link is not kept open in the background).
+
+**Limits / security:** ESP-NOW is plain/unencrypted with no session, key or replay window —
+isolated lab channel and owned devices only (*"ESP-NOW şifresizdir; lab ağı, yabancı
+cihazla çalıştırma"*). Console logs carry numbers and state labels only, never SSIDs or MACs.
+HIL-39 covers the real two-board run; it has not been run in this environment (HIL_OPEN).

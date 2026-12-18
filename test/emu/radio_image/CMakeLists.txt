@@ -3,13 +3,14 @@
 # esp-emu models no BLE controller and no 802.11 RF (ADR-0031 §6), so the radio
 # scenarios (test/emu/radio/*.toml) run this image instead of the production one.
 # It builds the repository's own main, every app and every component — with
-# exactly seven substitutions: akn_wifi_transport and akn_ble_transport from
+# exactly eight substitutions: akn_wifi_transport and akn_ble_transport from
 # ./components (test-only fakes that inject spec-derived frames and adverts),
 # akn_ble_attack from ./components (the BLE advertising port's fake seam,
 # ADR-0053), akn_ble_gatt from ./components (the GATT client port's fake seam,
 # ADR-0062), akn_net_toolkit from ./components (the station/lwIP port's fake
 # socket seam, ADR-0065), akn_net_attack from ./components (the raw-L2 ARP
-# attack port's fake seam, ADR-0071), and akn_storage_medium (ADR-0033) built
+# attack port's fake seam, ADR-0071), akn_node_link from ./components (the ESP-NOW
+# Node Link port's fake seam, ADR-0077), and akn_storage_medium (ADR-0033) built
 # from the storage image's own directory, so the Wi-Fi capture's card path runs
 # end to end on one source of that fake. It is a separate image from the storage
 # test image on purpose: the storage image's five-substitution contract
@@ -29,6 +30,7 @@ list(FILTER akn_components EXCLUDE REGEX "/akn_ble_attack$")     # substitution 
 list(FILTER akn_components EXCLUDE REGEX "/akn_ble_gatt$")       # substitution 5 (ADR-0062)
 list(FILTER akn_components EXCLUDE REGEX "/akn_net_toolkit$")    # substitution 6 (ADR-0065)
 list(FILTER akn_components EXCLUDE REGEX "/akn_net_attack$")     # substitution 7 (ADR-0071)
+list(FILTER akn_components EXCLUDE REGEX "/akn_node_link$")      # substitution 8 (ADR-0077)
 list(FILTER akn_components EXCLUDE REGEX "/akn_storage_medium$") # substitution 4 (ADR-0033)
 set(EXTRA_COMPONENT_DIRS
     ${akn_components}
@@ -40,6 +42,7 @@ set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_ble_gatt"
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_net_toolkit"
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_net_attack"
+    "${CMAKE_CURRENT_LIST_DIR}/components/akn_node_link"
     "${CMAKE_CURRENT_LIST_DIR}/../storage_image/components/akn_storage_medium"
 )
 set(SDKCONFIG_DEFAULTS "${AKN_ROOT}/sdkconfig.defaults")
@@ -57,5 +60,6 @@ set(AKN_EXTRA_STRICT_DIRS "${CMAKE_CURRENT_LIST_DIR}/components/akn_wifi_transpo
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_ble_gatt"
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_net_toolkit"
     "${CMAKE_CURRENT_LIST_DIR}/components/akn_net_attack"
+    "${CMAKE_CURRENT_LIST_DIR}/components/akn_node_link"
     "${CMAKE_CURRENT_LIST_DIR}/../storage_image/components/akn_storage_medium")
 include(${AKN_ROOT}/cmake/akn_flags.cmake)

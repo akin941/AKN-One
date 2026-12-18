@@ -6,11 +6,12 @@ Super Mini** boards, the HW-131 USB power board and the CP2102 USB-UART adapter 
 spare RC522 and IR parts if a later phase puts them on a C3). Anything that needs a purchase
 is listed separately and is **not** part of the existing-hardware V2 scope.
 
-The first step is AKN-0029 (this task): the plan, the pure protocol
+AKN-0029 delivered the plan, the pure protocol
 ([node-protocol.md](node-protocol.md), `components/akn_node_proto`), the separate ESP32-C3
 node firmware (`node/`, ESP-IDF target `esp32c3`), `scripts/build_node.sh` and the node radio
-policy (`scripts/check_node_policy.py`). The AKN main-side Node Link port and **Node** app are
-AKN-0030 and are deliberately **not** part of the main firmware yet.
+policy (`scripts/check_node_policy.py`). AKN-0030 now delivers the AKN main-side Node Link
+port (`components/akn_node_link`) and the **Node** app (`apps/app_node`, `Node: Link`) —
+host-verified and emulator-verified; real two-board behavior remains HIL-39.
 
 ---
 
@@ -88,8 +89,8 @@ checklist.
 
 | Phase | Task | Content | Status |
 | --- | --- | --- | --- |
-| V2.0 | **AKN-0029** | V2 plan; pure protocol v1 `components/akn_node_proto` + host tests; separate C3 node firmware `node/` with ESP-NOW transport, radio port and command handler; `scripts/build_node.sh`; `scripts/check_node_policy.py` + unit tests + check.sh (30→31); docs, ADR-0076; HIL-39 written | this task |
-| V2.1 | **AKN-0030** | AKN main-side **Node Link** port (`esp_now_*` in a new port, radio-policy allowlist) + **Node** app: ESP-NOW discovery/ping, status, channel, scan, deauth, beacon start/stop, results; host/UI/emulator tests; main firmware stays free of `esp_now` until then | PLANNED |
+| V2.0 | **AKN-0029** | V2 plan; pure protocol v1 `components/akn_node_proto` + host tests; separate C3 node firmware `node/` with ESP-NOW transport, radio port and command handler; `scripts/build_node.sh`; `scripts/check_node_policy.py` + unit tests + check.sh (30→31); docs, ADR-0076; HIL-39 written | delivered (AKN-0029) |
+| V2.1 | **AKN-0030** | AKN main-side **Node Link** port (`components/akn_node_link`: pure core + the only `esp_now_*` port, radio-policy allowlist + `WIFI_MODE_STA` pin) + **Node** app (`Node: Link`): discovery/ping, status, scan chunk assembly, deauth, beacon start/stop, results; host/UI/emulator tests; ADR-0077 | delivered, HOST_VERIFIED + EMU scenario; HIL-39 not run |
 | V2.2 | AKN-0031 (future) | Orchestrated second-radio operations: evil twin on S3 + node deauth/PMKID trigger; scan assist; honest UI/limits; expiring commands | planned |
 | V2.3 | AKN-0032 (future) | C3 BLE second radio (NimBLE, passive scan/observer), then optional RC522/IR on a C3 node | planned |
 | Purchase phases | separate ADRs | PN532/PN7160, CC1101, microSD, battery, SDR — each with its own ADR, SECURITY_SCOPE review and HIL | out of scope |
@@ -155,10 +156,14 @@ checklist.
    most 6 records and ≤ 235 payload octets (6 full-32-byte SSIDs do not fit one chunk; the node
    packs greedily, so the main side must accept variable chunk counts). Hidden SSIDs appear
    with `ssid_len = 0`.
-5. **No reverse channel / no main-side code yet.** AKN-0029 does not touch the AKN main
-   firmware: there is no Node app, no `esp_now` call in components/apps/main, no discovery
-   yet. Until AKN-0030 lands, the node can only be exercised with a bench script/tool or HIL
-   test on the main side.
+5. **Main side now exists (AKN-0030), still lab-only.** The S3 has a single-owner Node Link
+   port (`components/akn_node_link/port/node_link_port.c`, unassociated `WIFI_MODE_STA`,
+   plain ESP-NOW, nothing at boot) and the **Node: Link** app (discovery, Ping, Status, Scan
+   APs, Deauth, Beacon spam). The S3 has one Wi-Fi radio: while the Node app is open the link
+   owns it; leaving the app closes the port ("node keeps running; radio released") so another
+   S3 app (e.g. evil twin) can run while an already-started node command finishes its own
+   bound (deauth duration, beacon 60 s auto-stop). There is still no session/key security;
+   HIL-39 has not been run.
 6. **Radio regulations and scope.** Deauth/beacon activity is offensive and time-bounded; it is
    permitted only on the owner's isolated lab network with owned devices. Use only where
    local radio law and the project's SECURITY_SCOPE permit it; no continuous jamming, no 5 GHz,
@@ -177,11 +182,44 @@ checklist.
 
 - Host: protocol vectors, all message round-trips, truncation/corruption/wrong CRC, boundary
   values, chunk limits (`test/host/test_node_proto.c`, ctest `akn_node_proto_tests`);
-  `scripts/test_check_node_policy.py` under the script unit-test check.
+  `scripts/test_check_node_policy.py` under the script unit-test check. AKN-0030 adds
+  `test/host/test_node_link.c` (node table/discovery/retry/late-duplicate/scan chunk errors/
+  deauth/beacon auto-stop/stop), `test/host/test_ui_node.c` (320x240 UI flows, no identifiers
+  in logs, timeout, exit-while-running) and `test/host/test_ui_narrow_node.c` (240x240).
 - Firmware build: `scripts/build_node.sh --docker` → `node/build/akn-node.bin` (separate from
   the S3 production/kit builds); `scripts/build.sh --docker` and `--kit` remain green.
 - Repository static checks: `scripts/check.sh` (31 checks after this task).
 - HIL: [HIL_CHECKLIST.md](HIL_CHECKLIST.md) **HIL-39** — one C3 flashed as node, commands from
   the S3 side; observe PING/PONG, channel, SCAN, DEAUTH, BEACON from a phone. Not run here.
-- Emulator: the node firmware is out of the S3 emulator images; no emulator scenario for the
-  node in AKN-0029.
+- Emulator: the C3 node firmware is out of the S3 emulator images. AKN-0030 adds the
+  `akn_node_link` fake seam to the radio test image and `test/emu/radio/v2-node-link.toml`
+  (canned PONG/STATUS/SCAN chunks/DEAUTH_DONE/BEACON ACK), run locally PASS; integration
+  evidence only, HIL-39 remains open.
+
+---
+
+## 7. Main-side Node Link and Node app (AKN-0030, ADR-0077)
+
+- **Pure core `components/akn_node_link/node_link.c/h`** (no ESP-IDF header, host-tested):
+  node table (<=8; node_id, MAC, last seen, PONG uptime, STATUS uptime/channel/tx ok/err/last
+  error, optional RSSI), outbound frame queue, seq allocation, reply matching with 1 s
+  timeout and 2 retries (scan 4 s attempt / 5 s window; deauth no retry), late/duplicate
+  rejection, discovery (broadcast PING, 2-5 s window), STATUS, SCAN chunk assembly (<=32 APs,
+  missing/duplicate/overlap/total mismatch errors), DEAUTH 100-3000 ms / 20-500 ms with
+  `DEAUTH_DONE` counters and timeout, BEACON_START/STOP (1 SSID, 20-1000 ms, 5-60 s; node
+  60 s auto-stop reported), ERROR -> `akn_err_t`/string, `stop()` from any state.
+- **Port `components/akn_node_link/port/node_link_port.c`**: the only `esp_now_*` caller in
+  the main firmware and the only Node Link `esp_wifi_*` caller (`init/deinit/set_storage/
+  set_mode/start/stop/set_channel`), lazy open, unassociated `WIFI_MODE_STA`, RAM storage,
+  no connect/config, broadcast + unicast peers <=20, RX queue, send <=250 B, symmetric close.
+  `scripts/check_radio_policy.py` allowlists these calls in that port only and pins
+  `WIFI_MODE_STA`.
+- **App `apps/app_node` (`Node: Link`, Network 4th, 32 apps)**: lab-only + "ESP-NOW is
+  unencrypted" warning -> open (single radio: node link owns Wi-Fi) -> Discover nodes (3 s) ->
+  node list (id + MAC + uptime) -> Ping / Status / Scan APs / Deauth (broadcast or BSSID+
+  client editor, channel, duration preset, confirm summary, "waiting for node...",
+  DEAUTH_DONE) / Beacon spam (channel, SSID, interval, duration, confirm with "node will
+  auto-stop at 60 s", running elapsed, Stop). Logs contain numbers/state labels only.
+- **Security:** ESP-NOW remains plain/unencrypted with no session; lab channel and owned
+  devices only. Single radio on the S3; the C3 keeps running its own bounded command after
+  the app exits and logs "node keeps running; radio released".

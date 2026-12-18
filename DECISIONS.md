@@ -6029,3 +6029,86 @@ beyond broadcast, a mid-operation cancel, or a different channel policy; a futur
 an encrypted/authenticated session; the node gains BLE/RC522/IR (V2.3); or real HIL shows
 ESP-NOW frame loss/channel timing needing retries or a different frame layout (protocol
 version bump).
+
+## ADR-0077 — Main-side Node Link: single-owner ESP-NOW port and single-radio policy
+
+**Status:** accepted (AKN-0030, V2.1). Builds on ADR-0076 (node protocol + C3 firmware) and
+ADR-0069 (unassociated `WIFI_MODE_STA` precondition).
+
+**Context.** AKN-0029 delivered the pure `AKN2` protocol and the separate ESP32-C3 helper-node
+firmware, leaving the AKN S3 main firmware free of `esp_now`. AKN-0030 adds the main-side
+client: discovery, ping/status, chunked scan assembly, bounded deauth and beacon controls. The
+S3 has **one Wi-Fi radio** shared with the existing receive transport, raw-L2 attack ports and
+STA/AP attack ports, so the new port needs the same single-owner discipline and an explicit
+radio-policy allowlist. ESP-NOW is plain/unencrypted and rides the S3's unassociated STA
+channel; the node's own radio also saves/restores its control channel around operations.
+
+**Decision.**
+1. **New L3 component `components/akn_node_link`** (pure core + port). `node_link.c/h` has no
+   ESP-IDF header and is host-tested: node table (≤8 entries keyed by `node_id`, source MAC,
+   last-seen, last PONG uptime, last STATUS uptime/channel/tx counters/last error, optional
+   RSSI), outbound frame queue, seq allocation and reply matching with reply timeout (1 s),
+   2 retries for single-reply requests (scan waits 4 s attempt/5 s window; deauth does not
+   retry while the node runs it), late/duplicate reply rejection, discovery (broadcast PING,
+   2–5 s window), STATUS, SCAN chunk assembly (≤32 APs, duplicate/overlap/total mismatch and
+   missing-chunk timeout are errors), bounded DEAUTH (100–3000 ms, interval 20–500 ms) with
+   `DEAUTH_DONE` counters/timeout, BEACON_START/STOP (1 SSID, 20–1000 ms, 5–60 s; main sends
+   BEACON_STOP at requested duration, at 60 s the node auto-stop is reported), ERROR code →
+   `akn_err_t`/string, and local `stop()` from any state.
+2. **Single ESP-NOW owner port `components/akn_node_link/port/node_link_port.c`.** The only
+   `esp_now_*` caller in the main firmware and the only Node-link caller of `esp_wifi_*`
+   (`init/deinit/set_storage/set_mode/start/stop/set_channel`): lazy open at app action (never
+   at boot), unassociated `WIFI_MODE_STA` with RAM storage and no connect/config, broadcast
+   peer plus unicast node MAC peers up to the 20-peer ESP-NOW limit, receive callback → queue
+   for the app tick, send ≤250 octets, send-status counters, symmetric close (`esp_now_deinit`
+   then Wi-Fi stop/deinit). `scripts/check_radio_policy.py` adds `NODE_LINK_CALLS`, pins the
+   port to `WIFI_MODE_STA` only, and keeps the pure `akn_node_link` core free of ESP-IDF
+   headers/radio calls; existing transport/port allowlists are unchanged.
+3. **Single-radio ownership at the app boundary.** One app runs at a time; the Node app opens
+   the link on accepting the warning and closes the port on exit. While open the Node link
+   owns the S3 Wi-Fi radio (no survey/attack/STA port runs concurrently on the S3; the screen
+   states "single radio: node link owns Wi-Fi"). The C3 node is a separate radio and keeps
+   running: leaving the Node app releases the S3 radio so another app (e.g. evil twin) can
+   run, while an already-started node deauth/beacon continues to its own bound (deauth
+   duration; beacon 60 s auto-stop) — logged as "node keeps running; radio released".
+4. **Node app `apps/app_node` (`Node: Link`, Network 4th, 32 apps).** Warning (authorised lab
+   only + ESP-NOW is unencrypted) → open → Discover nodes (broadcast PING, 3 s) → node list
+   (node_id + MAC + uptime) → command menu: Ping, Status, Scan APs (SSID/channel/RSSI/BSSID),
+   Deauth (broadcast or BSSID+client hex editor, channel 1–14, duration 100/500/1000/2000/
+   3000 ms, confirmation summary, "waiting for node...", DEAUTH_DONE counters), Beacon spam
+   (channel, 1 SSID, interval 20/100/500/1000 ms, duration 5/10/30/60 s, confirmation with
+   "node will auto-stop at 60 s", elapsed/status, Stop). Every result/timeout is shown; logs
+   contain numbers and state labels only (never SSID/MAC).
+5. **Emulator seam.** `test/emu/radio_image/components/akn_node_link` substitutes the port
+   with a fake answering PONG/STATUS/two SCAN_RESULT chunks/DEAUTH_DONE/BEACON ACK; the radio
+   test image allowlist becomes eight names (ADR-0032/0033/0053/0062/0065/0071/0077) checked by
+   `check_emu_image.py`; `test/emu/radio/v2-node-link.toml` drives the full app flow.
+   Integration evidence only: no RF/channel behavior is modelled; two-board behavior is
+   HIL-39.
+6. **Security stated plainly.** ESP-NOW remains unencrypted with no session/key/replay window;
+   lab channel and owned devices only. No crypto/key handling was added.
+
+**Alternatives rejected.**
+
+| Option | Why rejected |
+| --- | --- |
+| Call `esp_now_*` directly from the app | Breaks the single-owner port pattern and the radio policy: every radio call stays in one allowlisted port, and pure state machines stay host-testable. |
+| Open ESP-NOW at boot or keep it open across apps | The S3 has one Wi-Fi radio; holding it would block survey/attack/STA apps and contradict the no-TX/no-radio-at-boot rule. The link opens only on an explicit app action and closes on exit. |
+| Use the existing net_toolkit/attack port for esp_now | Their allowlists are STA/lwIP or raw-802.11 TX; adding `esp_now_*` there would widen unrelated ports. A dedicated port keeps each allowlist minimal. |
+| Block another app until the node's 60 s beacon ends | The C3 is a separate radio and keeps its bounded command; the S3 radio is free immediately for a new app. Honest on-screen/log notice states the node continues its own bound. |
+| Retry DEAUTH_REQ like single-reply requests | A retried deauth while the node runs would get `NODE_ERR_BUSY`; the operation is bounded and reports `DEAUTH_DONE` at its end, so the client waits duration + margin and reports a timeout honestly. |
+| Add ESP-NOW session encryption in v1 | Out of scope (AKN-0030 AC) and needs key provisioning/pairing; the plain lab-only posture is stated on the warning screen and docs. |
+
+**Consequences.** AKN-0030 adds `components/akn_node_link` (layer L3: pure core + ESP-NOW
+port), `apps/app_node` (32 apps; Network `Node: Link` after `dnsdhcp`), the radio-policy
+allowlist/mode pin and tests, layer classification, host tests `test_node_link.c`,
+`test_ui_node.c`, `test_ui_narrow_node.c`, the radio emulator fake component + `v2-node-link`
+scenario and the Network (4) updates in existing scenarios, and ADR-0077. Verified: host
+183/183, firmware + kit + emu-radio builds, `scripts/check.sh` 31/31, emulator scenario PASS.
+**HIL-39 is not run** (two C3 boards + S3 real ESP-NOW; see HIL_CHECKLIST). V2 purchases and
+C3 BLE remain out of scope; AKN-0028 WPS on-air remains PLANNED.
+
+**Revisit trigger.** Real HIL shows ESP-NOW frame loss needing a different retry/timeout or
+unicast-reply addressing; a mid-run node operation cancel is added; a multi-node scheduler
+replaces the one-node command table; or an encrypted/authenticated session is designed
+(protocol version bump + new ADR).

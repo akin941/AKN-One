@@ -363,10 +363,15 @@ UI (ADR-0075; `docs/wps-format.md`), and the on-air port remains PLANNED AKN-002
 [V2_PLAN.md](V2_PLAN.md)): the two owned ESP32-C3 Super Mini boards carry the separate ESP-NOW
 helper-node firmware (`node/`, AKN-0029) — bounded active scan (≤32 APs), bounded deauth
 (≤3 s) and bounded beacon flood (auto-stop ≤60 s, ≤4 SSIDs) on request, in unassociated
-`WIFI_MODE_STA`, never connecting, no IP stack, no TX at boot. ESP-NOW is plain/unencrypted
-with no session: lab channel and owned devices only; PMF blocks deauth and is not bypassed;
-the node link shares the control channel with operations (channel save/restore). The main
-firmware has no `esp_now` path until AKN-0030 (Node Link + Node app, same limits/confirmations).
+`WIFI_MODE_STA`, never connecting, no IP stack, no TX at boot. AKN-0030 adds the S3-side Node
+Link (`components/akn_node_link`, the only `esp_now_*` caller, unassociated `WIFI_MODE_STA`,
+lazy open on explicit app action, symmetric close, nothing at boot) and the **Node: Link**
+app (discovery, Ping, Status, Scan APs, Deauth, Beacon spam with explicit confirmation and
+bounded durations; single radio: while the app is open the link owns the S3 Wi-Fi radio and
+exit releases it while the node finishes its own bound). ESP-NOW is plain/unencrypted with no
+session, key or replay window: isolated lab channel and owned devices only; PMF blocks deauth
+and is not bypassed; the node link shares the control channel with operations (channel
+save/restore). Logs carry numbers/state labels, never SSID/MAC.
 Purchase-required V2+ items remain out of the existing-hardware V2 scope: PN532/PN7160 card
 emulation, CC1101 Sub-GHz, nRF/Ubertooth BLE sniffing, microSD card, LF 125 kHz/1-Wire, USB
 HID maturity, battery (V4), SDR (V3).

@@ -1,0 +1,1728 @@
+/*
+ * app_node.c — Node: Link (TASKS.md AKN-0030, ADR-0077; V2 helper node
+ * protocol docs/node-protocol.md). ESP-NOW client for the ESP32-C3 helper
+ * node:
+ *   warning (authorised lab only + ESP-NOW is unencrypted) -> open the link
+ *   (single radio: Node link owns the Wi-Fi radio) -> Discover nodes
+ *   (broadcast PING, 3 s window, node list with node_id + MAC + uptime) ->
+ *   select a node -> command menu:
+ *     Ping (PONG uptime), Status (uptime/channel/tx ok/err/last error),
+ *     Scan APs (chunk assembly, AP list SSID/channel/RSSI/BSSID),
+ *     Deauth (broadcast or unicast BSSID/client, channel, 100..3000 ms,
+ *       confirmation summary, "waiting for node...", DEAUTH_DONE counters),
+ *     Beacon spam (channel, 1 SSID, 20..1000 ms interval, 5..60 s duration,
+ *       confirmation, "node will auto-stop at 60 s", elapsed/status, Stop).
+ * Every command shows its result or timeout; BACK stops/cancels and leaving
+ * the app closes the port (a running deauth/beacon keeps running on the node
+ * to its own bound: "node keeps running; radio released"). Logs carry numbers
+ * and state labels only — never an SSID or MAC.
+ */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "akn_app.h"
+#include "akn_buzzer.h"
+#include "akn_event.h"
+#include "akn_hal.h"
+#include "akn_input.h"
+#include "akn_log.h"
+#include "akn_node_link_port.h"
+#include "akn_theme.h"
+#include "akn_ui.h"
+#include "gfx_font.h"
+#include "node_link.h"
+#include "node_tick.h"
+#include "ui_dialog.h"
+
+#define LINK_CHANNEL_DEFAULT    1u
+#define DEAUTH_CHANNEL_DEFAULT  6u
+#define DEAUTH_BSSID_DEFAULT    "00:11:22:33:44:55"
+#define DEAUTH_CLIENT_DEFAULT   "02:00:00:00:00:01"
+#define BEACON_CHANNEL_DEFAULT  6u
+#define BEACON_SSID_DEFAULT     "AKN-Lab"
+#define EDIT_MAC_MAX            17u
+#define EDIT_SSID_MAX           NODE_PROTO_SSID_MAX
+#define LIST_AP_VISIBLE         4u
+#define ALPHA_SSID "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+#define ALPHA_MAC  "0123456789abcdef:"
+
+typedef enum {
+    MODE_WARN = 0,
+    MODE_HOME,
+    MODE_DISCOVERING,
+    MODE_CMD,
+    MODE_RUNNING,
+    MODE_RESULT,
+    MODE_SCAN,
+    MODE_DEAUTH_SETUP,
+    MODE_BEACON_SETUP,
+    MODE_EDIT,
+} app_mode_t;
+
+typedef enum {
+    OP_NONE = 0,
+    OP_DISCOVER,
+    OP_PING,
+    OP_STATUS,
+    OP_SCAN,
+    OP_DEAUTH,
+    OP_BEACON,
+} op_kind_t;
+
+typedef enum {
+    ROW_D_TARGET = 0,
+    ROW_D_BSSID,
+    ROW_D_CLIENT,
+    ROW_D_CHANNEL,
+    ROW_D_DURATION,
+    ROW_D_START,
+    ROW_D_COUNT,
+} deauth_row_t;
+
+typedef enum {
+    ROW_B_CHANNEL = 0,
+    ROW_B_SSID,
+    ROW_B_INTERVAL,
+    ROW_B_DURATION,
+    ROW_B_START,
+    ROW_B_COUNT,
+} beacon_row_t;
+
+typedef enum {
+    EDIT_NONE = 0,
+    EDIT_BSSID,
+    EDIT_CLIENT,
+    EDIT_SSID,
+} edit_field_t;
+
+static const uint16_t k_deauth_durations_ms[] = {100u, 500u, 1000u, 2000u, 3000u};
+static const uint16_t k_beacon_intervals_ms[] = {20u, 100u, 500u, 1000u};
+static const uint16_t k_beacon_durations_s[] = {5u, 10u, 30u, 60u};
+#define DEAUTH_DURATION_DEFAULT 1u /* 500 ms */
+#define BEACON_INTERVAL_DEFAULT 1u /* 100 ms */
+#define BEACON_DURATION_DEFAULT 2u /* 30 s */
+#define DEAUTH_DONE_LINES       4u
+#define RESULT_LINES            6u
+
+static akn_screen_t s_screen;
+static app_mode_t s_mode;
+static app_mode_t s_edit_origin;
+static node_link_t s_link;
+static bool s_port_open;
+static bool s_tick_started;
+static op_kind_t s_op;
+
+static size_t s_home_sel;
+static size_t s_cmd_sel;
+static size_t s_scan_sel;
+static size_t s_scan_top;
+static uint16_t s_node_id;
+
+static size_t s_setup_row;
+static bool s_deauth_broadcast = true;
+static char s_bssid[EDIT_MAC_MAX + 1u] = DEAUTH_BSSID_DEFAULT;
+static char s_client[EDIT_MAC_MAX + 1u] = DEAUTH_CLIENT_DEFAULT;
+static uint8_t s_deauth_channel = DEAUTH_CHANNEL_DEFAULT;
+static size_t s_deauth_dur_sel = DEAUTH_DURATION_DEFAULT;
+static char s_ssid[EDIT_SSID_MAX + 1u] = BEACON_SSID_DEFAULT;
+static uint8_t s_ssid_len = 8u;
+static uint8_t s_beacon_channel = BEACON_CHANNEL_DEFAULT;
+static size_t s_beacon_int_sel = BEACON_INTERVAL_DEFAULT;
+static size_t s_beacon_dur_sel = BEACON_DURATION_DEFAULT;
+static node_link_deauth_cfg_t s_pending_deauth;
+static node_link_deauth_cfg_t s_last_deauth_cfg;
+static node_link_beacon_cfg_t s_pending_beacon;
+static node_link_beacon_cfg_t s_last_beacon_cfg;
+
+static char s_edit_buf[EDIT_SSID_MAX + 1u];
+static uint8_t s_edit_len;
+static uint8_t s_edit_cursor;
+static uint8_t s_edit_max;
+static edit_field_t s_edit_field;
+
+static char s_res_lines[RESULT_LINES][48];
+static size_t s_res_count;
+static uint16_t s_res_color;
+
+/* ---- helpers ----------------------------------------------------------------------------- */
+
+static void alert(const char *title, const char *text)
+{
+    (void)akn_ui_dialog_alert(title, text, NULL, NULL);
+}
+
+static void alert_error(const char *title, const char *what, akn_err_t err)
+{
+    char msg[64];
+    (void)snprintf(msg, sizeof msg, "%s: %s", what, akn_err_str(err));
+    alert(title, msg);
+}
+
+static void invalidate_all(void)
+{
+    akn_ui_invalidate(&s_screen, akn_ui_content_rect());
+}
+
+static void fit_ascii(char *text, int16_t cols)
+{
+    if (cols < 0 || strlen(text) <= (size_t)cols) {
+        return;
+    }
+    text[cols] = '\0';
+}
+
+static int16_t text_cols(void)
+{
+    return akn_ui_text_cols(gfx_font_mono10.w, false);
+}
+
+static void draw_line(gfx_surface_t *s, int16_t y, const char *text, uint16_t fg, uint16_t bg)
+{
+    char line[64];
+    (void)snprintf(line, sizeof line, "%s", text);
+    fit_ascii(line, text_cols());
+    (void)gfx_text(s, &gfx_font_mono10, AKN_THEME_TEXT_X, y, line, fg, bg, false);
+}
+
+static void sanitize_ssid(const uint8_t *ssid, uint8_t len, char *out, size_t n)
+{
+    if (len == 0u) {
+        (void)snprintf(out, n, "(hidden)");
+        return;
+    }
+    size_t o = 0u;
+    for (uint8_t i = 0u; i < len && o + 1u < n; i++) {
+        uint8_t c = ssid[i];
+        out[o++] = (c >= 0x20u && c <= 0x7Eu) ? (char)c : '.';
+    }
+    out[o] = '\0';
+}
+
+static bool hex_val(char c, uint8_t *out)
+{
+    if (c >= '0' && c <= '9') {
+        *out = (uint8_t)(c - '0');
+        return true;
+    }
+    if (c >= 'a' && c <= 'f') {
+        *out = (uint8_t)(10 + (c - 'a'));
+        return true;
+    }
+    if (c >= 'A' && c <= 'F') {
+        *out = (uint8_t)(10 + (c - 'A'));
+        return true;
+    }
+    return false;
+}
+
+static bool parse_hex_mac(const char *text, uint8_t out[6])
+{
+    if (text == NULL || strlen(text) != 17u) {
+        return false;
+    }
+    for (size_t i = 0u; i < 6u; i++) {
+        uint8_t hi = 0u;
+        uint8_t lo = 0u;
+        if (!hex_val(text[i * 3u], &hi) || !hex_val(text[i * 3u + 1u], &lo)) {
+            return false;
+        }
+        if (i < 5u && text[i * 3u + 2u] != ':') {
+            return false;
+        }
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return true;
+}
+
+static size_t node_total(void)
+{
+    size_t n = 0u;
+    for (size_t i = 0u; i < NODE_LINK_MAX_NODES; i++) {
+        if (s_link.nodes[i].used) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static const node_link_node_t *node_by_index(size_t index)
+{
+    size_t n = 0u;
+    for (size_t i = 0u; i < NODE_LINK_MAX_NODES; i++) {
+        if (s_link.nodes[i].used) {
+            if (n == index) {
+                return &s_link.nodes[i];
+            }
+            n++;
+        }
+    }
+    return NULL;
+}
+
+static size_t node_index_of(uint16_t id)
+{
+    for (size_t i = 0u; i < node_total(); i++) {
+        const node_link_node_t *n = node_by_index(i);
+        if (n != NULL && n->node_id == id) {
+            return i;
+        }
+    }
+    return 0u;
+}
+
+static void res_begin(uint16_t color)
+{
+    s_res_count = 0u;
+    s_res_color = color;
+}
+
+static void res_add(const char *fmt, ...)
+{
+    if (s_res_count >= RESULT_LINES) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    (void)vsnprintf(s_res_lines[s_res_count], sizeof s_res_lines[0], fmt, ap);
+    va_end(ap);
+    s_res_count++;
+}
+
+static const char *deauth_reason_str(uint8_t reason)
+{
+    switch (reason) {
+        case (uint8_t)NODE_DEAUTH_DONE_COMPLETED:
+            return "completed";
+        case (uint8_t)NODE_DEAUTH_DONE_ERROR:
+            return "error";
+        case (uint8_t)NODE_DEAUTH_DONE_ABORTED:
+            return "aborted";
+        default:
+            return "unknown";
+    }
+}
+
+/* ---- warning screen ---------------------------------------------------------------------- */
+
+static void warn_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    static const char *const k_lines[8] = {
+        "ESP-NOW helper node link",
+        "authorised lab only",
+        "ESP-NOW is unencrypted",
+        "Single radio: node link owns",
+        "the Wi-Fi radio while open.",
+        "Owned lab devices only.",
+        "OK: accept  BACK: exit",
+        "",
+    };
+    int16_t y = (int16_t)(c.y + 4);
+    for (size_t i = 0u; i < 7u; i++) {
+        uint16_t fg = i == 1u ? AKN_THEME_ACTIVE
+                              : (i == 6u ? AKN_THEME_ACCENT : AKN_THEME_FG);
+        draw_line(s, y, k_lines[i], fg, AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    (void)c;
+}
+
+/* ---- editor ------------------------------------------------------------------------------ */
+
+static const char *edit_alphabet(edit_field_t f)
+{
+    return f == EDIT_SSID ? ALPHA_SSID : ALPHA_MAC;
+}
+
+static char *edit_buf_for(edit_field_t f, size_t *cap)
+{
+    switch (f) {
+        case EDIT_BSSID:
+            *cap = EDIT_MAC_MAX;
+            return s_bssid;
+        case EDIT_CLIENT:
+            *cap = EDIT_MAC_MAX;
+            return s_client;
+        case EDIT_SSID:
+            *cap = EDIT_SSID_MAX;
+            return s_ssid;
+        case EDIT_NONE:
+            break;
+    }
+    *cap = 0u;
+    return s_ssid;
+}
+
+static const char *edit_title(edit_field_t f)
+{
+    switch (f) {
+        case EDIT_BSSID:
+            return "BSSID hex";
+        case EDIT_CLIENT:
+            return "Client MAC";
+        case EDIT_SSID:
+            return "SSID (1-32)";
+        case EDIT_NONE:
+            break;
+    }
+    return "";
+}
+
+static const char *edit_token(edit_field_t f)
+{
+    switch (f) {
+        case EDIT_BSSID:
+            return "bssid";
+        case EDIT_CLIENT:
+            return "client";
+        case EDIT_SSID:
+            return "ssid";
+        case EDIT_NONE:
+            break;
+    }
+    return "field";
+}
+
+static void editor_open(edit_field_t field)
+{
+    size_t cap = 0u;
+    char *buf = edit_buf_for(field, &cap);
+    size_t len = strlen(buf);
+    if (len > cap) {
+        len = cap;
+    }
+    if (len >= sizeof s_edit_buf) {
+        len = sizeof s_edit_buf - 1u;
+    }
+    memcpy(s_edit_buf, buf, len);
+    s_edit_buf[len] = '\0';
+    s_edit_len = (uint8_t)len;
+    s_edit_cursor = (uint8_t)len;
+    s_edit_max = (uint8_t)(cap < sizeof s_edit_buf - 1u ? cap : sizeof s_edit_buf - 1u);
+    s_edit_field = field;
+    s_edit_origin = s_mode;
+    s_mode = MODE_EDIT;
+    AKN_LOGI("node", "edit %s", edit_token(field));
+    invalidate_all();
+}
+
+static int alphabet_index(const char *alpha, char c)
+{
+    size_t n = strlen(alpha);
+    for (size_t i = 0u; i < n; i++) {
+        if (alpha[i] == c) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static bool editor_adjust(int dir)
+{
+    const char *alpha = edit_alphabet(s_edit_field);
+    size_t alen = strlen(alpha);
+    if (s_edit_cursor < s_edit_len) {
+        int idx = alphabet_index(alpha, s_edit_buf[s_edit_cursor]);
+        size_t base = idx < 0 ? 0u : (size_t)idx;
+        size_t next = dir > 0 ? (base + 1u) % alen : (base + alen - 1u) % alen;
+        s_edit_buf[s_edit_cursor] = alpha[next];
+        return true;
+    }
+    if (s_edit_len >= s_edit_max) {
+        return false;
+    }
+    s_edit_buf[s_edit_len++] = alpha[0];
+    s_edit_buf[s_edit_len] = '\0';
+    s_edit_cursor = (uint8_t)(s_edit_len - 1u);
+    return true;
+}
+
+static bool editor_ok(void)
+{
+    if (s_edit_cursor < s_edit_len) {
+        memmove(&s_edit_buf[s_edit_cursor], &s_edit_buf[s_edit_cursor + 1u],
+                (size_t)(s_edit_len - s_edit_cursor - 1u));
+        s_edit_len--;
+        s_edit_buf[s_edit_len] = '\0';
+        if (s_edit_cursor > s_edit_len) {
+            s_edit_cursor = s_edit_len;
+        }
+        return true;
+    }
+    if (s_edit_len >= s_edit_max) {
+        return false;
+    }
+    const char *alpha = edit_alphabet(s_edit_field);
+    s_edit_buf[s_edit_len++] = alpha[0];
+    s_edit_buf[s_edit_len] = '\0';
+    s_edit_cursor = (uint8_t)(s_edit_len - 1u);
+    return true;
+}
+
+static void editor_display(char *out, size_t n)
+{
+    size_t start = s_edit_cursor > 10u ? (size_t)s_edit_cursor - 10u : 0u;
+    size_t stop = start + 16u;
+    if (stop > s_edit_len) {
+        stop = s_edit_len;
+    }
+    size_t o = 0u;
+    for (size_t i = start; i < stop && o + 4u < n; i++) {
+        char c = s_edit_buf[i];
+        if (c < 0x20 || c > 0x7E) {
+            c = '.';
+        }
+        if (i == s_edit_cursor) {
+            out[o++] = '[';
+            out[o++] = c;
+            out[o++] = ']';
+        } else {
+            out[o++] = c;
+        }
+    }
+    if (s_edit_cursor == s_edit_len && o + 4u < n) {
+        out[o++] = '[';
+        out[o++] = '_';
+        out[o++] = ']';
+    }
+    out[o] = '\0';
+}
+
+static void editor_finish(void)
+{
+    s_edit_buf[s_edit_len] = '\0';
+    size_t cap = 0u;
+    char *buf = edit_buf_for(s_edit_field, &cap);
+    size_t len = s_edit_len;
+    if (len > cap) {
+        len = cap;
+    }
+    memcpy(buf, s_edit_buf, len);
+    buf[len] = '\0';
+    if (s_edit_field == EDIT_SSID) {
+        s_ssid_len = (uint8_t)len;
+    }
+    AKN_LOGI("node", "%s len=%u", edit_token(s_edit_field), (unsigned)len);
+    s_mode = s_edit_origin;
+    s_edit_field = EDIT_NONE;
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void editor_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[64];
+    char disp[64];
+    (void)snprintf(line, sizeof line, "%s", edit_title(s_edit_field));
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    editor_display(disp, sizeof disp);
+    draw_line(s, y, disp, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 16);
+    (void)snprintf(line, sizeof line, "len %u/%u", (unsigned)s_edit_len, (unsigned)s_edit_max);
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 16);
+    draw_line(s, y, "L/R move U/D char", AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    draw_line(s, y, "OK add/del", AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    draw_line(s, y, "BACK save", AKN_THEME_FG, AKN_THEME_BG);
+}
+
+/* ---- home / node list -------------------------------------------------------------------- */
+
+static void home_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    draw_line(s, y, "Node Link", AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    size_t total = node_total();
+    char line[48];
+    for (size_t row = 0u; row < 1u + total; row++) {
+        bool sel = row == s_home_sel;
+        uint16_t fg = sel ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+        uint16_t bg = sel ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+        if (row == 0u) {
+            draw_line(s, y, "Discover nodes", fg, bg);
+        } else {
+            const node_link_node_t *n = node_by_index(row - 1u);
+            if (n == NULL) {
+                break;
+            }
+            if (n->has_uptime) {
+                (void)snprintf(line, sizeof line, "N%u %02x:%02x:%02x:%02x:%02x:%02x up%lus",
+                               (unsigned)n->node_id, n->mac[0], n->mac[1], n->mac[2], n->mac[3],
+                               n->mac[4], n->mac[5], (unsigned long)(n->uptime_ms / 1000u));
+            } else {
+                (void)snprintf(line, sizeof line, "N%u %02x:%02x:%02x:%02x:%02x:%02x",
+                               (unsigned)n->node_id, n->mac[0], n->mac[1], n->mac[2], n->mac[3],
+                               n->mac[4], n->mac[5]);
+            }
+            draw_line(s, y, line, fg, bg);
+        }
+        y = (int16_t)(y + 14);
+    }
+    if (total == 0u) {
+        y = (int16_t)(y + 2);
+        draw_line(s, y, "No nodes yet", AKN_THEME_FG, AKN_THEME_BG);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK select  BACK exit",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+static void discovering_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    draw_line(s, y, "Discovering nodes", AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    (void)snprintf(line, sizeof line, "window %u ms", (unsigned)s_link.window_ms);
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    (void)snprintf(line, sizeof line, "found %u", (unsigned)node_total());
+    draw_line(s, y, line, AKN_THEME_FG, AKN_THEME_BG);
+    y = (int16_t)(y + 12);
+    draw_line(s, y, "broadcast PING", AKN_THEME_FG, AKN_THEME_BG);
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "BACK: cancel", AKN_THEME_FG,
+              AKN_THEME_BG);
+}
+
+/* ---- command menu ------------------------------------------------------------------------ */
+
+static const char *const k_cmd_labels[5] = {"Ping", "Status", "Scan APs", "Deauth",
+                                            "Beacon spam"};
+
+static void cmd_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    const node_link_node_t *n = node_link_find(&s_link, s_node_id);
+    if (n != NULL && n->has_uptime) {
+        (void)snprintf(line, sizeof line, "Node %u  up%lus", (unsigned)s_node_id,
+                       (unsigned long)(n->uptime_ms / 1000u));
+    } else {
+        (void)snprintf(line, sizeof line, "Node %u", (unsigned)s_node_id);
+    }
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    for (size_t i = 0u; i < 5u; i++) {
+        bool sel = i == s_cmd_sel;
+        draw_line(s, y, k_cmd_labels[i], sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                  sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK run  BACK nodes",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+/* ---- running ----------------------------------------------------------------------------- */
+
+static void running_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    char title[48];
+    switch (s_op) {
+        case OP_PING:
+            (void)snprintf(title, sizeof title, "Ping node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for PONG...", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_STATUS:
+            (void)snprintf(title, sizeof title, "Status node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for reply...", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_SCAN:
+            draw_line(s, y, "Scanning APs", AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for chunks...", AKN_THEME_FG, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 26), "window 5 s", AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_DEAUTH:
+            (void)snprintf(title, sizeof title, "Deauth node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            draw_line(s, (int16_t)(y + 14), "waiting for node...", AKN_THEME_ACTIVE,
+                      AKN_THEME_BG);
+            (void)snprintf(line, sizeof line, "ch=%u dur=%u ms",
+                           (unsigned)s_last_deauth_cfg.channel,
+                           (unsigned)s_last_deauth_cfg.duration_ms);
+            draw_line(s, (int16_t)(y + 26), line, AKN_THEME_FG, AKN_THEME_BG);
+            break;
+        case OP_BEACON:
+            (void)snprintf(title, sizeof title, "Beacon node %u", (unsigned)s_node_id);
+            draw_line(s, y, title, AKN_THEME_ACCENT, AKN_THEME_BG);
+            if (s_link.state == NODE_LINK_STATE_BEACON_STOP) {
+                draw_line(s, (int16_t)(y + 14), "Stopping beacon...", AKN_THEME_ACTIVE,
+                          AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 26), "waiting for ACK", AKN_THEME_FG, AKN_THEME_BG);
+            } else {
+                (void)snprintf(line, sizeof line, "ch=%u int=%u ms dur=%u s",
+                               (unsigned)s_last_beacon_cfg.channel,
+                               (unsigned)s_last_beacon_cfg.interval_ms,
+                               (unsigned)(s_last_beacon_cfg.duration_ms / 1000u));
+                draw_line(s, (int16_t)(y + 14), line, AKN_THEME_FG, AKN_THEME_BG);
+                uint64_t now = akn_hal_now_us();
+                uint64_t elapsed = now > s_link.op_start_us ? now - s_link.op_start_us : 0u;
+                (void)snprintf(line, sizeof line, "elapsed %lu s",
+                               (unsigned long)(elapsed / 1000000u));
+                draw_line(s, (int16_t)(y + 26), line, AKN_THEME_FG, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 38), "auto-stop at 60 s", AKN_THEME_FG, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 50), "OK/BACK: stop", AKN_THEME_ACTIVE, AKN_THEME_BG);
+                draw_line(s, (int16_t)(y + 62), "exit: node keeps running", AKN_THEME_FG,
+                          AKN_THEME_BG);
+                return;
+            }
+            break;
+        case OP_DISCOVER:
+        case OP_NONE:
+            return;
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK/BACK: stop", AKN_THEME_FG,
+              AKN_THEME_BG);
+}
+
+/* ---- result ------------------------------------------------------------------------------ */
+
+static void result_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    for (size_t i = 0u; i < s_res_count; i++) {
+        uint16_t fg = i == 0u ? s_res_color : AKN_THEME_FG;
+        draw_line(s, y, s_res_lines[i], fg, AKN_THEME_BG);
+        y = (int16_t)(y + 12);
+    }
+}
+
+/* ---- scan list --------------------------------------------------------------------------- */
+
+static void scan_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[64];
+    (void)snprintf(line, sizeof line, "APs %u  chunks %u", (unsigned)s_link.scan.count,
+                   (unsigned)s_link.scan.chunks_total);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    if (s_link.scan.count == 0u) {
+        draw_line(s, y, "No APs found", AKN_THEME_FG, AKN_THEME_BG);
+    }
+    for (size_t j = 0u; j < LIST_AP_VISIBLE; j++) {
+        size_t idx = s_scan_top + j;
+        if (idx >= s_link.scan.count) {
+            break;
+        }
+        const node_scan_ap_t *ap = &s_link.scan.aps[idx];
+        bool sel = idx == s_scan_sel;
+        uint16_t fg = sel ? AKN_THEME_SEL_FG : AKN_THEME_FG;
+        uint16_t bg = sel ? AKN_THEME_SEL_BG : AKN_THEME_BG;
+        char ssid[40];
+        sanitize_ssid(ap->ssid, ap->ssid_len, ssid, sizeof ssid);
+        draw_line(s, y, ssid, fg, bg);
+        (void)snprintf(line, sizeof line, "ch=%u rssi=%d %02x:%02x:%02x:%02x:%02x:%02x",
+                       (unsigned)ap->channel, (int)ap->rssi, ap->bssid[0], ap->bssid[1],
+                       ap->bssid[2], ap->bssid[3], ap->bssid[4], ap->bssid[5]);
+        draw_line(s, (int16_t)(y + 12), line, fg, bg);
+        y = (int16_t)(y + 26);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK/BACK menu  U/D scroll",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+/* ---- deauth setup ------------------------------------------------------------------------ */
+
+static void deauth_row_text(size_t row, char *out, size_t n)
+{
+    switch (row) {
+        case ROW_D_TARGET:
+            (void)snprintf(out, n, "Target: %s", s_deauth_broadcast ? "broadcast" : "client");
+            break;
+        case ROW_D_BSSID:
+            (void)snprintf(out, n, "BSSID: %s", s_bssid);
+            break;
+        case ROW_D_CLIENT:
+            (void)snprintf(out, n, "Client: %s", s_deauth_broadcast ? "(broadcast)" : s_client);
+            break;
+        case ROW_D_CHANNEL:
+            (void)snprintf(out, n, "Channel: %u", (unsigned)s_deauth_channel);
+            break;
+        case ROW_D_DURATION:
+            (void)snprintf(out, n, "Duration: %u ms",
+                           (unsigned)k_deauth_durations_ms[s_deauth_dur_sel]);
+            break;
+        case ROW_D_START:
+            (void)snprintf(out, n, "Start deauth");
+            break;
+        case ROW_D_COUNT:
+            out[0] = '\0';
+            break;
+    }
+}
+
+static void deauth_setup_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    (void)snprintf(line, sizeof line, "Deauth node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    for (size_t row = 0u; row < ROW_D_COUNT; row++) {
+        deauth_row_text(row, line, sizeof line);
+        bool sel = row == s_setup_row;
+        draw_line(s, y, line, sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                  sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK select  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+/* ---- beacon setup ------------------------------------------------------------------------ */
+
+static void beacon_row_text(size_t row, char *out, size_t n)
+{
+    switch (row) {
+        case ROW_B_CHANNEL:
+            (void)snprintf(out, n, "Channel: %u", (unsigned)s_beacon_channel);
+            break;
+        case ROW_B_SSID:
+            (void)snprintf(out, n, "SSID: %s", s_ssid);
+            break;
+        case ROW_B_INTERVAL:
+            (void)snprintf(out, n, "Interval: %u ms",
+                           (unsigned)k_beacon_intervals_ms[s_beacon_int_sel]);
+            break;
+        case ROW_B_DURATION:
+            (void)snprintf(out, n, "Duration: %u s",
+                           (unsigned)k_beacon_durations_s[s_beacon_dur_sel]);
+            break;
+        case ROW_B_START:
+            (void)snprintf(out, n, "Start beacon");
+            break;
+        case ROW_B_COUNT:
+            out[0] = '\0';
+            break;
+    }
+}
+
+static void beacon_setup_render(gfx_surface_t *s)
+{
+    gfx_rect_t c = akn_ui_content_rect();
+    gfx_fill(s, c, AKN_THEME_BG);
+    int16_t y = (int16_t)(c.y + 4);
+    char line[48];
+    (void)snprintf(line, sizeof line, "Beacon node %u", (unsigned)s_node_id);
+    draw_line(s, y, line, AKN_THEME_ACCENT, AKN_THEME_BG);
+    y = (int16_t)(y + 14);
+    for (size_t row = 0u; row < ROW_B_COUNT; row++) {
+        beacon_row_text(row, line, sizeof line);
+        bool sel = row == s_setup_row;
+        draw_line(s, y, line, sel ? AKN_THEME_SEL_FG : AKN_THEME_FG,
+                  sel ? AKN_THEME_SEL_BG : AKN_THEME_BG);
+        y = (int16_t)(y + 14);
+    }
+    draw_line(s, (int16_t)(c.y + c.h - gfx_font_mono10.h - 2), "OK select  BACK menu",
+              AKN_THEME_FG, AKN_THEME_BG);
+}
+
+/* ---- app render -------------------------------------------------------------------------- */
+
+static void app_render(akn_screen_t *self, gfx_surface_t *s)
+{
+    (void)self;
+    switch (s_mode) {
+        case MODE_WARN:
+            warn_render(s);
+            break;
+        case MODE_HOME:
+            home_render(s);
+            break;
+        case MODE_DISCOVERING:
+            discovering_render(s);
+            break;
+        case MODE_CMD:
+            cmd_render(s);
+            break;
+        case MODE_RUNNING:
+            running_render(s);
+            break;
+        case MODE_RESULT:
+            result_render(s);
+            break;
+        case MODE_SCAN:
+            scan_render(s);
+            break;
+        case MODE_DEAUTH_SETUP:
+            deauth_setup_render(s);
+            break;
+        case MODE_BEACON_SETUP:
+            beacon_setup_render(s);
+            break;
+        case MODE_EDIT:
+            editor_render(s);
+            break;
+    }
+}
+
+/* ---- operation result -------------------------------------------------------------------- */
+
+static const char *fail_text(node_link_done_t done, uint16_t node_err, akn_err_t last_err)
+{
+    if (done == NODE_LINK_DONE_TIMEOUT) {
+        return "timeout";
+    }
+    if (done == NODE_LINK_DONE_ABORTED) {
+        return "aborted";
+    }
+    if (node_err != (uint16_t)NODE_ERR_NONE) {
+        return node_link_error_str(node_err);
+    }
+    return akn_err_str(last_err);
+}
+
+static const char *op_name(op_kind_t op)
+{
+    switch (op) {
+        case OP_DISCOVER:
+            return "discover";
+        case OP_PING:
+            return "ping";
+        case OP_STATUS:
+            return "status";
+        case OP_SCAN:
+            return "scan";
+        case OP_DEAUTH:
+            return "deauth";
+        case OP_BEACON:
+            return "beacon";
+        case OP_NONE:
+            break;
+    }
+    return "none";
+}
+
+static void dispatch_done(uint64_t now_us)
+{
+    (void)now_us;
+    op_kind_t op = s_op;
+    s_op = OP_NONE;
+    node_link_done_t done = s_link.done;
+    node_link_stop_reason_t reason = s_link.stop_reason;
+    bool ok = done == NODE_LINK_DONE_OK;
+    switch (op) {
+        case OP_DISCOVER:
+            s_mode = MODE_HOME;
+            s_home_sel = 0u;
+            AKN_LOGI("node", "discover done count=%u result=%s", (unsigned)node_total(),
+                     node_link_done_str(done));
+            break;
+        case OP_PING:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok) {
+                res_add("PONG node %u", (unsigned)s_node_id);
+                res_add("uptime %lu s", (unsigned long)(s_link.last_pong.uptime_ms / 1000u));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ping done uptime=%lu",
+                         (unsigned long)(s_link.last_pong.uptime_ms / 1000u));
+            } else {
+                res_add("Ping %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "ping done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            break;
+        case OP_STATUS:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok && s_link.has_status) {
+                const node_status_t *st = &s_link.last_status;
+                res_add("STATUS node %u", (unsigned)s_node_id);
+                res_add("uptime %lu s", (unsigned long)(st->uptime_ms / 1000u));
+                res_add("channel %u", (unsigned)st->channel);
+                res_add("tx ok %lu err %lu", (unsigned long)st->tx_ok,
+                        (unsigned long)st->tx_err);
+                res_add("last error %s", node_link_error_str(st->last_error));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "status done ch=%u tx_ok=%lu tx_err=%lu last_err=%u",
+                         (unsigned)st->channel, (unsigned long)st->tx_ok,
+                         (unsigned long)st->tx_err, (unsigned)st->last_error);
+            } else {
+                res_add("Status %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "status done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            break;
+        case OP_SCAN:
+            if (ok) {
+                s_scan_sel = 0u;
+                s_scan_top = 0u;
+                s_mode = MODE_SCAN;
+                AKN_LOGI("node", "scan done chunks=%u aps=%u",
+                         (unsigned)s_link.scan.chunks_total, (unsigned)s_link.scan.count);
+            } else {
+                res_begin(AKN_THEME_ERROR);
+                res_add("Scan %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("OK/BACK: menu");
+                s_mode = MODE_RESULT;
+                AKN_LOGI("node", "scan done result=%s", node_link_done_str(done));
+            }
+            break;
+        case OP_DEAUTH:
+            res_begin(AKN_THEME_ACTIVE);
+            if (ok && s_link.has_deauth_done) {
+                const node_deauth_done_t *d = &s_link.deauth_done;
+                res_add("DEAUTH_DONE node %u", (unsigned)s_node_id);
+                res_add("sent %lu ok %lu err %lu", (unsigned long)d->sent,
+                        (unsigned long)d->tx_ok, (unsigned long)d->tx_err);
+                res_add("reason %s", deauth_reason_str(d->reason));
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "deauth done sent=%lu tx_ok=%lu tx_err=%lu reason=%s",
+                         (unsigned long)d->sent, (unsigned long)d->tx_ok,
+                         (unsigned long)d->tx_err, deauth_reason_str(d->reason));
+            } else if (done == NODE_LINK_DONE_ABORTED) {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("Deauth aborted");
+                res_add("node may still run");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "deauth done result=aborted");
+            } else {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("Deauth %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("node may still run");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "deauth done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            break;
+        case OP_BEACON:
+            res_begin(ok ? AKN_THEME_ACTIVE : AKN_THEME_ERROR);
+            if (ok && reason == NODE_LINK_STOP_AUTO_STOP) {
+                res_add("Beacon auto-stop at 60 s");
+                res_add("node %u", (unsigned)s_node_id);
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "beacon done reason=auto-stop auto=1");
+            } else if (ok) {
+                res_add("Beacon stopped: %s", node_link_stop_reason_str(reason));
+                res_add("node %u", (unsigned)s_node_id);
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "beacon done reason=%s auto=%u",
+                         node_link_stop_reason_str(reason),
+                         s_link.beacon_auto_stopped ? 1u : 0u);
+            } else if (done == NODE_LINK_DONE_ABORTED) {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("Beacon aborted");
+                res_add("node may still run");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "beacon done result=aborted");
+            } else {
+                s_res_color = AKN_THEME_ERROR;
+                res_add("Beacon %s", fail_text(done, s_link.node_error, s_link.last_err));
+                res_add("node may run to 60 s");
+                res_add("OK/BACK: menu");
+                AKN_LOGI("node", "beacon done result=%s", node_link_done_str(done));
+            }
+            s_mode = MODE_RESULT;
+            break;
+        case OP_NONE:
+            break;
+    }
+    invalidate_all();
+}
+
+static void app_step(void)
+{
+    uint64_t now = akn_hal_now_us();
+    bool activity = false;
+    if (s_port_open) {
+        akn_node_link_rx_t f;
+        for (unsigned i = 0u; i < AKN_NODE_LINK_RX_QUEUE_LEN; i++) {
+            if (!akn_node_link_rx_poll(&f)) {
+                break;
+            }
+            node_link_on_frame(&s_link, f.data, f.len, now, f.has_src ? f.src_mac : NULL,
+                               f.rssi, f.has_rssi);
+            activity = true;
+        }
+    }
+    if (node_link_busy(&s_link)) {
+        node_link_tick(&s_link, now);
+        activity = true;
+    }
+    if (s_op != OP_NONE && !node_link_busy(&s_link) &&
+        s_link.done != NODE_LINK_DONE_NONE) {
+        dispatch_done(now);
+        activity = true;
+    }
+    if (activity) {
+        invalidate_all();
+    }
+}
+
+/* ---- operation launch -------------------------------------------------------------------- */
+
+static void start_discover(void)
+{
+    akn_err_t err = node_link_discover(&s_link, akn_hal_now_us(),
+                                       NODE_LINK_DISCOVER_WINDOW_MS);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "discover refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_DISCOVER;
+    s_mode = MODE_DISCOVERING;
+    s_home_sel = 0u;
+    AKN_LOGI("node", "discover start window=%u", (unsigned)NODE_LINK_DISCOVER_WINDOW_MS);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void start_ping(void)
+{
+    akn_err_t err = node_link_ping(&s_link, akn_hal_now_us(), s_node_id);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "ping refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_PING;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "ping start node=%u", (unsigned)s_node_id);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void start_status(void)
+{
+    akn_err_t err = node_link_status(&s_link, akn_hal_now_us(), s_node_id);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "status refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_STATUS;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "status start node=%u", (unsigned)s_node_id);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void start_scan(void)
+{
+    akn_err_t err = node_link_scan(&s_link, akn_hal_now_us(), s_node_id);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "scan refused: %s", akn_err_str(err));
+        akn_buzzer_reject();
+        return;
+    }
+    s_op = OP_SCAN;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "scan start node=%u", (unsigned)s_node_id);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static bool build_deauth_cfg(node_link_deauth_cfg_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    if (!parse_hex_mac(s_bssid, cfg->bssid)) {
+        return false;
+    }
+    cfg->broadcast = s_deauth_broadcast;
+    if (!cfg->broadcast && !parse_hex_mac(s_client, cfg->client)) {
+        return false;
+    }
+    cfg->channel = s_deauth_channel;
+    cfg->reason = (uint8_t)NODE_LINK_DEAUTH_REASON_DEFAULT;
+    cfg->duration_ms = k_deauth_durations_ms[s_deauth_dur_sel];
+    cfg->interval_ms = (uint16_t)NODE_LINK_DEAUTH_INTERVAL_DEFAULT_MS;
+    return node_link_validate_deauth(cfg) == AKN_OK;
+}
+
+static void deauth_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("node", "deauth cancelled");
+        return;
+    }
+    akn_err_t err = node_link_deauth(&s_link, akn_hal_now_us(), s_node_id, &s_pending_deauth);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "deauth start failed: %s", akn_err_str(err));
+        alert_error("Deauth error", "start failed", err);
+        return;
+    }
+    s_last_deauth_cfg = s_pending_deauth;
+    s_op = OP_DEAUTH;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "deauth start node=%u ch=%u dur=%u broadcast=%u", (unsigned)s_node_id,
+             (unsigned)s_last_deauth_cfg.channel, (unsigned)s_last_deauth_cfg.duration_ms,
+             s_last_deauth_cfg.broadcast ? 1u : 0u);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void ask_deauth(void)
+{
+    node_link_deauth_cfg_t cfg;
+    if (!build_deauth_cfg(&cfg)) {
+        AKN_LOGW("node", "deauth refused: invalid setup");
+        alert("Invalid setup", "Check BSSID, client and channel.");
+        return;
+    }
+    s_pending_deauth = cfg;
+    char msg[160];
+    (void)snprintf(msg, sizeof msg, "ch=%u %s dur=%u ms\nBSSID %s\nclient %s\nauthorised lab only",
+                   (unsigned)cfg.channel, cfg.broadcast ? "broadcast" : "client",
+                   (unsigned)cfg.duration_ms, s_bssid,
+                   cfg.broadcast ? "broadcast" : s_client);
+    AKN_LOGI("node", "deauth confirm ch=%u dur=%u broadcast=%u", (unsigned)cfg.channel,
+             (unsigned)cfg.duration_ms, cfg.broadcast ? 1u : 0u);
+    (void)akn_ui_dialog_confirm("Start deauth?", msg, deauth_confirmed, NULL);
+}
+
+static bool build_beacon_cfg(node_link_beacon_cfg_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    if (s_ssid_len < 1u || s_ssid_len > NODE_PROTO_SSID_MAX) {
+        return false;
+    }
+    cfg->channel = s_beacon_channel;
+    cfg->ssid_len = s_ssid_len;
+    memcpy(cfg->ssid, s_ssid, (size_t)s_ssid_len);
+    cfg->interval_ms = k_beacon_intervals_ms[s_beacon_int_sel];
+    cfg->duration_ms = (uint32_t)k_beacon_durations_s[s_beacon_dur_sel] * 1000u;
+    return node_link_validate_beacon(cfg) == AKN_OK;
+}
+
+static void beacon_confirmed(akn_dialog_result_t result, void *ctx)
+{
+    (void)ctx;
+    if (result != AKN_DIALOG_OK) {
+        AKN_LOGI("node", "beacon cancelled");
+        return;
+    }
+    akn_err_t err = node_link_beacon_start(&s_link, akn_hal_now_us(), s_node_id,
+                                           &s_pending_beacon);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "beacon start failed: %s", akn_err_str(err));
+        alert_error("Beacon error", "start failed", err);
+        return;
+    }
+    s_last_beacon_cfg = s_pending_beacon;
+    s_op = OP_BEACON;
+    s_mode = MODE_RUNNING;
+    AKN_LOGI("node", "beacon start node=%u ch=%u int=%u dur=%u", (unsigned)s_node_id,
+             (unsigned)s_last_beacon_cfg.channel, (unsigned)s_last_beacon_cfg.interval_ms,
+             (unsigned)s_last_beacon_cfg.duration_ms);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static void ask_beacon(void)
+{
+    node_link_beacon_cfg_t cfg;
+    if (!build_beacon_cfg(&cfg)) {
+        AKN_LOGW("node", "beacon refused: invalid setup");
+        alert("Invalid setup", "SSID 1-32 and valid parameters.");
+        return;
+    }
+    s_pending_beacon = cfg;
+    char msg[160];
+    (void)snprintf(msg, sizeof msg,
+                   "ch=%u int=%u ms dur=%u s\nSSID %s\nnode will auto-stop at 60 s\n"
+                   "exit: node keeps running",
+                   (unsigned)cfg.channel, (unsigned)cfg.interval_ms,
+                   (unsigned)(cfg.duration_ms / 1000u), s_ssid);
+    AKN_LOGI("node", "beacon confirm ch=%u int=%u dur=%u ssid_len=%u", (unsigned)cfg.channel,
+             (unsigned)cfg.interval_ms, (unsigned)cfg.duration_ms, (unsigned)cfg.ssid_len);
+    (void)akn_ui_dialog_confirm("Start beacon spam?", msg, beacon_confirmed, NULL);
+}
+
+/* ---- input handling ---------------------------------------------------------------------- */
+
+static void open_link(void)
+{
+    akn_err_t err = akn_node_link_open(LINK_CHANNEL_DEFAULT);
+    if (err != AKN_OK) {
+        AKN_LOGW("node", "open failed: %s", akn_err_str(err));
+        alert_error("Radio error", "open failed", err);
+        return;
+    }
+    s_port_open = true;
+    s_mode = MODE_HOME;
+    s_home_sel = 0u;
+    AKN_LOGI("node", "open ch=%u single radio: node link owns Wi-Fi",
+             (unsigned)LINK_CHANNEL_DEFAULT);
+    invalidate_all();
+    akn_buzzer_click();
+}
+
+static bool edit_event(const akn_event_t *e)
+{
+    const bool press_or_repeat =
+        e->key.action == AKN_KEY_PRESS || e->key.action == AKN_KEY_REPEAT;
+    const akn_key_t key = (akn_key_t)e->key.key;
+    if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+        if (!editor_adjust(key == AKN_KEY_DOWN ? 1 : -1)) {
+            akn_buzzer_reject();
+        }
+        invalidate_all();
+        return true;
+    }
+    if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+        if (key == AKN_KEY_LEFT && s_edit_cursor > 0u) {
+            s_edit_cursor--;
+        } else if (key == AKN_KEY_RIGHT && s_edit_cursor < s_edit_len) {
+            s_edit_cursor++;
+        }
+        invalidate_all();
+        return true;
+    }
+    if (key == AKN_KEY_OK && e->key.action == AKN_KEY_SHORT) {
+        if (!editor_ok()) {
+            akn_buzzer_reject();
+        }
+        invalidate_all();
+        return true;
+    }
+    if (key == AKN_KEY_BACK && e->key.action == AKN_KEY_SHORT) {
+        editor_finish();
+        return true;
+    }
+    return true;
+}
+
+static bool adjust_deauth_row(int dir)
+{
+    switch (s_setup_row) {
+        case ROW_D_TARGET:
+            s_deauth_broadcast = !s_deauth_broadcast;
+            AKN_LOGI("node", "deauth target broadcast=%u", s_deauth_broadcast ? 1u : 0u);
+            return true;
+        case ROW_D_CHANNEL:
+            if (dir > 0) {
+                s_deauth_channel = (uint8_t)(s_deauth_channel % 14u + 1u);
+            } else {
+                s_deauth_channel = (uint8_t)((s_deauth_channel + 12u) % 14u + 1u);
+            }
+            AKN_LOGI("node", "deauth channel %u", (unsigned)s_deauth_channel);
+            return true;
+        case ROW_D_DURATION: {
+            size_t n = sizeof k_deauth_durations_ms / sizeof k_deauth_durations_ms[0];
+            s_deauth_dur_sel =
+                dir > 0 ? (s_deauth_dur_sel + 1u) % n : (s_deauth_dur_sel + n - 1u) % n;
+            AKN_LOGI("node", "deauth duration %u",
+                     (unsigned)k_deauth_durations_ms[s_deauth_dur_sel]);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static void activate_deauth_row(void)
+{
+    switch (s_setup_row) {
+        case ROW_D_TARGET:
+        case ROW_D_CHANNEL:
+        case ROW_D_DURATION:
+            if (adjust_deauth_row(1)) {
+                invalidate_all();
+                akn_buzzer_click();
+            }
+            return;
+        case ROW_D_BSSID:
+            editor_open(EDIT_BSSID);
+            return;
+        case ROW_D_CLIENT:
+            editor_open(EDIT_CLIENT);
+            return;
+        case ROW_D_START:
+            ask_deauth();
+            return;
+        case ROW_D_COUNT:
+            return;
+    }
+}
+
+static bool adjust_beacon_row(int dir)
+{
+    switch (s_setup_row) {
+        case ROW_B_CHANNEL:
+            if (dir > 0) {
+                s_beacon_channel = (uint8_t)(s_beacon_channel % 14u + 1u);
+            } else {
+                s_beacon_channel = (uint8_t)((s_beacon_channel + 12u) % 14u + 1u);
+            }
+            AKN_LOGI("node", "beacon channel %u", (unsigned)s_beacon_channel);
+            return true;
+        case ROW_B_INTERVAL: {
+            size_t n = sizeof k_beacon_intervals_ms / sizeof k_beacon_intervals_ms[0];
+            s_beacon_int_sel =
+                dir > 0 ? (s_beacon_int_sel + 1u) % n : (s_beacon_int_sel + n - 1u) % n;
+            AKN_LOGI("node", "beacon interval %u",
+                     (unsigned)k_beacon_intervals_ms[s_beacon_int_sel]);
+            return true;
+        }
+        case ROW_B_DURATION: {
+            size_t n = sizeof k_beacon_durations_s / sizeof k_beacon_durations_s[0];
+            s_beacon_dur_sel =
+                dir > 0 ? (s_beacon_dur_sel + 1u) % n : (s_beacon_dur_sel + n - 1u) % n;
+            AKN_LOGI("node", "beacon duration %u",
+                     (unsigned)k_beacon_durations_s[s_beacon_dur_sel]);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static void activate_beacon_row(void)
+{
+    switch (s_setup_row) {
+        case ROW_B_CHANNEL:
+        case ROW_B_INTERVAL:
+        case ROW_B_DURATION:
+            if (adjust_beacon_row(1)) {
+                invalidate_all();
+                akn_buzzer_click();
+            }
+            return;
+        case ROW_B_SSID:
+            editor_open(EDIT_SSID);
+            return;
+        case ROW_B_START:
+            ask_beacon();
+            return;
+        case ROW_B_COUNT:
+            return;
+    }
+}
+
+static void running_stop_key(void)
+{
+    uint64_t now = akn_hal_now_us();
+    if (s_op == OP_DEAUTH) {
+        if (node_link_stop(&s_link, now)) {
+            AKN_LOGI("node", "deauth abort");
+        }
+        app_step();
+        return;
+    }
+    if (s_op == OP_BEACON) {
+        if (s_link.state == NODE_LINK_STATE_BEACON_ACTIVE) {
+            akn_err_t err = node_link_beacon_stop(&s_link, now);
+            if (err == AKN_OK) {
+                AKN_LOGI("node", "beacon stop requested");
+                invalidate_all();
+            }
+        } else if (s_link.state == NODE_LINK_STATE_BEACON_START) {
+            if (node_link_stop(&s_link, now)) {
+                AKN_LOGI("node", "beacon abort");
+            }
+            app_step();
+        }
+        return;
+    }
+    if (s_op != OP_NONE) {
+        if (node_link_stop(&s_link, now)) {
+            AKN_LOGI("node", "%s abort", op_name(s_op));
+        }
+        app_step();
+    }
+}
+
+static bool app_event(akn_screen_t *self, const akn_event_t *e)
+{
+    (void)self;
+    if (e->type == AKN_EVT_TICK) {
+        app_step();
+        return true;
+    }
+    if (e->type != AKN_EVT_KEY) {
+        return false;
+    }
+    if (s_mode == MODE_EDIT) {
+        return edit_event(e);
+    }
+    const bool press_or_repeat =
+        e->key.action == AKN_KEY_PRESS || e->key.action == AKN_KEY_REPEAT;
+    const bool short_press = e->key.action == AKN_KEY_SHORT;
+    const akn_key_t key = (akn_key_t)e->key.key;
+
+    switch (s_mode) {
+        case MODE_WARN:
+            if (short_press && key == AKN_KEY_OK) {
+                open_link();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                return false;
+            }
+            return true;
+        case MODE_HOME:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t rows = 1u + node_total();
+                if (rows > 0u) {
+                    size_t step = key == AKN_KEY_DOWN ? 1u : rows - 1u;
+                    s_home_sel = (s_home_sel + step) % rows;
+                    invalidate_all();
+                    akn_buzzer_click();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                if (s_home_sel == 0u) {
+                    start_discover();
+                } else {
+                    const node_link_node_t *n = node_by_index(s_home_sel - 1u);
+                    if (n != NULL) {
+                        s_node_id = n->node_id;
+                        s_cmd_sel = 0u;
+                        s_mode = MODE_CMD;
+                        AKN_LOGI("node", "select node=%u", (unsigned)s_node_id);
+                        invalidate_all();
+                        akn_buzzer_click();
+                    }
+                }
+            } else if (short_press && key == AKN_KEY_BACK) {
+                return false;
+            }
+            return true;
+        case MODE_DISCOVERING:
+            if (short_press && key == AKN_KEY_BACK) {
+                if (node_link_stop(&s_link, akn_hal_now_us())) {
+                    AKN_LOGI("node", "discover abort");
+                }
+                app_step();
+            }
+            return true;
+        case MODE_CMD:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : 4u;
+                s_cmd_sel = (s_cmd_sel + step) % 5u;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if (short_press && key == AKN_KEY_OK) {
+                switch (s_cmd_sel) {
+                    case 0u:
+                        start_ping();
+                        break;
+                    case 1u:
+                        start_status();
+                        break;
+                    case 2u:
+                        start_scan();
+                        break;
+                    case 3u:
+                        s_setup_row = 0u;
+                        s_mode = MODE_DEAUTH_SETUP;
+                        invalidate_all();
+                        akn_buzzer_click();
+                        break;
+                    case 4u:
+                        s_setup_row = 0u;
+                        s_mode = MODE_BEACON_SETUP;
+                        invalidate_all();
+                        akn_buzzer_click();
+                        break;
+                    default:
+                        break;
+                }
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_home_sel = 1u + node_index_of(s_node_id);
+                if (s_home_sel >= 1u + node_total()) {
+                    s_home_sel = 0u;
+                }
+                s_mode = MODE_HOME;
+                invalidate_all();
+            }
+            return true;
+        case MODE_RUNNING:
+            if (short_press && (key == AKN_KEY_BACK || key == AKN_KEY_OK)) {
+                running_stop_key();
+            }
+            return true;
+        case MODE_RESULT:
+            if (short_press && (key == AKN_KEY_OK || key == AKN_KEY_BACK)) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_SCAN:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat &&
+                s_link.scan.count > 0u) {
+                size_t n = s_link.scan.count;
+                s_scan_sel = key == AKN_KEY_DOWN ? (s_scan_sel + 1u) % n
+                                                 : (s_scan_sel + n - 1u) % n;
+                if (s_scan_sel < s_scan_top) {
+                    s_scan_top = s_scan_sel;
+                } else if (s_scan_sel >= s_scan_top + LIST_AP_VISIBLE) {
+                    s_scan_top = s_scan_sel - (LIST_AP_VISIBLE - 1u);
+                }
+                invalidate_all();
+                akn_buzzer_click();
+            } else if (short_press && (key == AKN_KEY_OK || key == AKN_KEY_BACK)) {
+                s_cmd_sel = 0u;
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_DEAUTH_SETUP:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : ROW_D_COUNT - 1u;
+                s_setup_row = (s_setup_row + step) % ROW_D_COUNT;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+                if (adjust_deauth_row(key == AKN_KEY_RIGHT ? 1 : -1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                activate_deauth_row();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_BEACON_SETUP:
+            if ((key == AKN_KEY_UP || key == AKN_KEY_DOWN) && press_or_repeat) {
+                size_t step = key == AKN_KEY_DOWN ? 1u : ROW_B_COUNT - 1u;
+                s_setup_row = (s_setup_row + step) % ROW_B_COUNT;
+                invalidate_all();
+                akn_buzzer_click();
+            } else if ((key == AKN_KEY_LEFT || key == AKN_KEY_RIGHT) && press_or_repeat) {
+                if (adjust_beacon_row(key == AKN_KEY_RIGHT ? 1 : -1)) {
+                    invalidate_all();
+                    akn_buzzer_click();
+                } else {
+                    akn_buzzer_reject();
+                }
+            } else if (short_press && key == AKN_KEY_OK) {
+                activate_beacon_row();
+            } else if (short_press && key == AKN_KEY_BACK) {
+                s_mode = MODE_CMD;
+                invalidate_all();
+            }
+            return true;
+        case MODE_EDIT:
+            return edit_event(e);
+    }
+    return true;
+}
+
+/* ---- app lifecycle ----------------------------------------------------------------------- */
+
+static akn_err_t app_send(void *ctx, const uint8_t *dst_mac, const uint8_t *frame, size_t len)
+{
+    (void)ctx;
+    return akn_node_link_send(dst_mac, frame, len);
+}
+
+static akn_err_t app_on_start(void **state)
+{
+    (void)state;
+    memset(&s_link, 0, sizeof s_link);
+    node_link_init(&s_link, app_send, NULL);
+    s_screen = (akn_screen_t){
+        .name = "Node: Link",
+        .on_event = app_event,
+        .on_render = app_render,
+        .state = NULL,
+    };
+    s_mode = MODE_WARN;
+    s_edit_origin = MODE_WARN;
+    s_port_open = false;
+    s_tick_started = false;
+    s_op = OP_NONE;
+    s_home_sel = 0u;
+    s_cmd_sel = 0u;
+    s_scan_sel = 0u;
+    s_scan_top = 0u;
+    s_node_id = 0u;
+    s_setup_row = 0u;
+    s_deauth_broadcast = true;
+    (void)snprintf(s_bssid, sizeof s_bssid, DEAUTH_BSSID_DEFAULT);
+    (void)snprintf(s_client, sizeof s_client, DEAUTH_CLIENT_DEFAULT);
+    s_deauth_channel = DEAUTH_CHANNEL_DEFAULT;
+    s_deauth_dur_sel = DEAUTH_DURATION_DEFAULT;
+    (void)snprintf(s_ssid, sizeof s_ssid, BEACON_SSID_DEFAULT);
+    s_ssid_len = (uint8_t)strlen(BEACON_SSID_DEFAULT);
+    s_beacon_channel = BEACON_CHANNEL_DEFAULT;
+    s_beacon_int_sel = BEACON_INTERVAL_DEFAULT;
+    s_beacon_dur_sel = BEACON_DURATION_DEFAULT;
+    s_edit_field = EDIT_NONE;
+    s_edit_len = 0u;
+    s_edit_cursor = 0u;
+    s_edit_max = 0u;
+    s_res_count = 0u;
+    s_res_color = AKN_THEME_FG;
+    s_tick_started = node_tick_start() == AKN_OK;
+    AKN_LOGI("node", "start");
+    return AKN_OK;
+}
+
+static void app_on_stop(void *state)
+{
+    (void)state;
+    uint64_t now = akn_hal_now_us();
+    if (node_link_busy(&s_link)) {
+        node_link_state_t st = s_link.state;
+        bool node_active = st == NODE_LINK_STATE_DEAUTH || st == NODE_LINK_STATE_BEACON_START ||
+                           st == NODE_LINK_STATE_BEACON_ACTIVE ||
+                           st == NODE_LINK_STATE_BEACON_STOP;
+        if (node_active) {
+            AKN_LOGI("node", "exit: node keeps running; radio released (state=%s)",
+                     node_link_state_str(st));
+        } else {
+            AKN_LOGI("node", "exit: radio released (state=%s)", node_link_state_str(st));
+        }
+        (void)node_link_stop(&s_link, now);
+    }
+    if (s_tick_started) {
+        node_tick_stop();
+        s_tick_started = false;
+    }
+    if (s_port_open) {
+        akn_node_link_close();
+        s_port_open = false;
+    }
+    s_op = OP_NONE;
+    AKN_LOGI("node", "closed");
+}
+
+static akn_screen_t *app_screen(void *state)
+{
+    (void)state;
+    return &s_screen;
+}
+
+const akn_app_t app_node = {
+    .id = "node",
+    .title = "Node: Link",
+    .category = "Network",
+    .on_start = app_on_start,
+    .on_stop = app_on_stop,
+    .screen = app_screen,
+    .caps_required = 0, /* always available on the ESP32-S3 (ADR-0030) */
+};
+

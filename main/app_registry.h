@@ -39,6 +39,7 @@ extern const akn_app_t app_settings;
 extern const akn_app_t app_net_toolkit;
 extern const akn_app_t app_net_attack;
 extern const akn_app_t app_net_dnsdhcp;
+extern const akn_app_t app_node;
 extern const akn_app_t app_crypto;
 
 /* The registry, in registry order, and its length (for akn_app_init()). */

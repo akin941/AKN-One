@@ -1,0 +1,657 @@
+/*
+ * test_node_link.c — pure main-side Node Link core (node_link.h, TASKS.md
+ * AKN-0030, ADR-0077). Host-only: node table, discovery, retry/seq matching,
+ * late/duplicate rejection, STATUS, SCAN chunk assembly errors, bounded
+ * DEAUTH/BEACON state machines, error mapping and stop-from-any-state.
+ */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "akn_err.h"
+#include "node_link.h"
+#include "node_proto.h"
+#include "unity.h"
+
+#define CAP_MAX 32u
+
+typedef struct {
+    bool has_dst;
+    uint8_t dst[6];
+    size_t len;
+    uint8_t data[NODE_PROTO_MAX_FRAME];
+} sent_t;
+
+typedef struct {
+    sent_t frames[CAP_MAX];
+    size_t count;
+} capture_t;
+
+static capture_t s_cap;
+static node_link_t s_link;
+static const uint8_t k_node1[6] = {0x02, 0x41, 0x4B, 0x4E, 0x00, 0x01};
+static const uint8_t k_node2[6] = {0x02, 0x41, 0x4B, 0x4E, 0x00, 0x02};
+static const uint8_t k_bssid[6] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55};
+static const uint8_t k_client[6] = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01};
+
+void setUp(void)
+{}
+
+void tearDown(void)
+{}
+
+static akn_err_t cap_send(void *ctx, const uint8_t *dst_mac, const uint8_t *frame, size_t len)
+{
+    (void)ctx;
+    if (s_cap.count >= CAP_MAX) {
+        return AKN_ERR_NO_SPACE;
+    }
+    sent_t *it = &s_cap.frames[s_cap.count];
+    memset(it, 0, sizeof(*it));
+    it->has_dst = dst_mac != NULL;
+    if (dst_mac != NULL) {
+        memcpy(it->dst, dst_mac, 6u);
+    }
+    it->len = len;
+    if (len > 0u && len <= sizeof(it->data)) {
+        memcpy(it->data, frame, len);
+    }
+    s_cap.count++;
+    return AKN_OK;
+}
+
+static void reset(void)
+{
+    memset(&s_cap, 0, sizeof(s_cap));
+    node_link_init(&s_link, cap_send, NULL);
+}
+
+static node_frame_t decode_sent(size_t idx)
+{
+    node_frame_t f;
+    TEST_ASSERT_TRUE(idx < s_cap.count);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_frame_decode(s_cap.frames[idx].data, s_cap.frames[idx].len,
+                                                     &f));
+    return f;
+}
+
+static void push_frame(const uint8_t *frame, size_t len, const uint8_t *src, int8_t rssi,
+                       bool has_rssi, uint64_t now_us)
+{
+    node_link_on_frame(&s_link, frame, len, now_us, src, rssi, has_rssi);
+}
+
+static size_t make_pong(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq, uint32_t uptime)
+{
+    node_pong_t p = {.uptime_ms = uptime};
+    return node_encode_pong(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &p);
+}
+
+static size_t make_status(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                          const node_status_t *st)
+{
+    return node_encode_status(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, st);
+}
+
+static size_t make_error(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq, uint16_t code)
+{
+    node_error_t e = {.code = code};
+    return node_encode_error(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &e);
+}
+
+static size_t make_ack(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                       uint8_t acked_type, uint8_t status)
+{
+    node_ack_t a = {.acked_type = acked_type, .status = status};
+    return node_encode_ack(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, &a);
+}
+
+static void discover_two_nodes(void)
+{
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_discover(&s_link, 0u, 3000u));
+    uint8_t f[NODE_PROTO_MAX_FRAME];
+    size_t n = make_pong(f, sizeof f, 1u, s_link.seq, 12000u);
+    push_frame(f, n, k_node1, -42, true, 100000u);
+    n = make_pong(f, sizeof f, 2u, s_link.seq, 34000u);
+    push_frame(f, n, k_node2, -60, false, 200000u);
+    node_link_tick(&s_link, 1000000u);
+    node_link_tick(&s_link, 3000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_size_t(2u, s_link.node_count);
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+    s_link.retries_sent = 0u;
+}
+
+/* ---- tests ------------------------------------------------------------------------------ */
+
+static void test_discovery_broadcast_ping_and_pong_table(void)
+{
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_discover(&s_link, 0u, 1999u));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_discover(&s_link, 0u, 5001u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_discover(&s_link, 0u, 3000u));
+    TEST_ASSERT_EQUAL_size_t(1u, s_cap.count);
+    node_frame_t f = decode_sent(0u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PING, f.type);
+    TEST_ASSERT_EQUAL_UINT16(0u, f.node_id);
+    TEST_ASSERT_FALSE(s_cap.frames[0].has_dst); /* broadcast */
+    TEST_ASSERT_EQUAL_UINT16(1u, s_link.seq);
+    /* A second operation while discovering is refused. */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, node_link_ping(&s_link, 0u, 1u));
+
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_pong(frame, sizeof frame, 1u, s_link.seq, 123456u);
+    push_frame(frame, n, k_node1, -48, true, 500000u);
+    n = make_pong(frame, sizeof frame, 2u, s_link.seq, 9000u);
+    push_frame(frame, n, k_node2, -70, false, 600000u);
+    /* Every PONG adds a node; the window still runs to collect all. */
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_size_t(2u, s_link.node_count);
+    const node_link_node_t *n1 = node_link_find(&s_link, 1u);
+    TEST_ASSERT_NOT_NULL(n1);
+    TEST_ASSERT_TRUE(n1->has_mac);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_node1, n1->mac, 6u);
+    TEST_ASSERT_TRUE(n1->has_uptime);
+    TEST_ASSERT_EQUAL_UINT32(123456u, n1->uptime_ms);
+    TEST_ASSERT_TRUE(n1->has_rssi);
+    TEST_ASSERT_EQUAL_INT8(-48, n1->rssi);
+    const node_link_node_t *n2 = node_link_find(&s_link, 2u);
+    TEST_ASSERT_NOT_NULL(n2);
+    TEST_ASSERT_FALSE(n2->has_rssi);
+
+    /* Retries use the same seq inside the window. */
+    node_link_tick(&s_link, 1000000u);
+    TEST_ASSERT_EQUAL_size_t(2u, s_cap.count);
+    TEST_ASSERT_EQUAL_UINT16(1u, decode_sent(1u).seq);
+    node_link_tick(&s_link, 2000000u);
+    TEST_ASSERT_EQUAL_size_t(3u, s_cap.count);
+    TEST_ASSERT_EQUAL_UINT16(2u, s_link.retries_sent);
+    node_link_tick(&s_link, 3000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_DONE, s_link.stop_reason);
+    /* A late PONG after the window is rejected. */
+    n = make_pong(frame, sizeof frame, 3u, s_link.seq, 1u);
+    push_frame(frame, n, k_node2, -50, false, 3100000u);
+    TEST_ASSERT_EQUAL_UINT32(1u, s_link.late_replies);
+    TEST_ASSERT_EQUAL_size_t(2u, s_link.node_count);
+}
+
+static void test_node_table_max_eight(void)
+{
+    reset();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_discover(&s_link, 0u, 2000u));
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    for (uint16_t id = 1u; id <= 10u; id++) {
+        size_t n = make_pong(frame, sizeof frame, id, s_link.seq, id * 1000u);
+        push_frame(frame, n, k_node1, -40, false, 1000u);
+    }
+    TEST_ASSERT_EQUAL_size_t(8u, s_link.node_count);
+    TEST_ASSERT_NULL(node_link_find(&s_link, 9u));
+    node_link_tick(&s_link, 2000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+}
+
+static void test_ping_unicast_retry_and_late_duplicate_rejection(void)
+{
+    discover_two_nodes();
+    size_t before = s_cap.count;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_ping(&s_link, 4000000u, 0u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ping(&s_link, 4000000u, 1u));
+    TEST_ASSERT_EQUAL_size_t(before + 1u, s_cap.count);
+    node_frame_t f = decode_sent(before);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_PING, f.type);
+    TEST_ASSERT_EQUAL_UINT16(1u, f.node_id);
+    TEST_ASSERT_TRUE(s_cap.frames[before].has_dst);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_node1, s_cap.frames[before].dst, 6u);
+    uint16_t seq = f.seq;
+
+    /* No reply: retry twice with the same seq, then timeout. */
+    node_link_tick(&s_link, 5000000u);
+    TEST_ASSERT_EQUAL_size_t(before + 2u, s_cap.count);
+    TEST_ASSERT_EQUAL_UINT16(seq, decode_sent(before + 1u).seq);
+    node_link_tick(&s_link, 6000000u);
+    TEST_ASSERT_EQUAL_size_t(before + 3u, s_cap.count);
+    TEST_ASSERT_EQUAL_UINT16(seq, decode_sent(before + 2u).seq);
+    TEST_ASSERT_EQUAL_UINT16(2u, s_link.retries_sent);
+    node_link_tick(&s_link, 7000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_TIMEOUT, s_link.last_err);
+
+    /* Late reply for the timed-out seq is rejected. */
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_pong(frame, sizeof frame, 1u, seq, 999u);
+    push_frame(frame, n, k_node1, -40, false, 7100000u);
+    TEST_ASSERT_EQUAL_UINT32(1u, s_link.late_replies);
+    TEST_ASSERT_EQUAL_UINT32(12000u, node_link_find(&s_link, 1u)->uptime_ms);
+
+    /* A reply completes; a duplicate is rejected and does not change the result. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ping(&s_link, 8000000u, 1u));
+    seq = s_link.seq;
+    n = make_pong(frame, sizeof frame, 1u, seq, 55000u);
+    push_frame(frame, n, k_node1, -41, false, 8100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_pong);
+    TEST_ASSERT_EQUAL_UINT32(55000u, s_link.last_pong.uptime_ms);
+    n = make_pong(frame, sizeof frame, 1u, seq, 66000u);
+    push_frame(frame, n, k_node1, -41, false, 8200000u);
+    TEST_ASSERT_EQUAL_UINT32(2u, s_link.late_replies);
+    TEST_ASSERT_EQUAL_UINT32(55000u, s_link.last_pong.uptime_ms);
+}
+
+static void test_status_reply_error_and_mapping(void)
+{
+    discover_two_nodes();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_status(&s_link, 4000000u, 1u));
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_status_t st = {
+        .uptime_ms = 345000u,
+        .channel = 1u,
+        .last_error = NODE_ERR_NONE,
+        .tx_ok = 42u,
+        .tx_err = 3u,
+    };
+    size_t n = make_status(frame, sizeof frame, 1u, s_link.seq, &st);
+    push_frame(frame, n, k_node1, -45, false, 4100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_status);
+    TEST_ASSERT_EQUAL_UINT32(345000u, s_link.last_status.uptime_ms);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.last_status.channel);
+    TEST_ASSERT_EQUAL_UINT32(42u, s_link.last_status.tx_ok);
+    TEST_ASSERT_EQUAL_UINT32(3u, s_link.last_status.tx_err);
+    const node_link_node_t *node = node_link_find(&s_link, 1u);
+    TEST_ASSERT_TRUE(node->has_status);
+    TEST_ASSERT_EQUAL_UINT8(1u, node->status.channel);
+
+    /* Wrong node id with the matching seq is dropped. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_status(&s_link, 5000000u, 1u));
+    uint16_t seq = s_link.seq;
+    n = make_status(frame, sizeof frame, 2u, seq, &st);
+    push_frame(frame, n, k_node2, -45, false, 5100000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    /* ERROR frame maps to akn_err and stops the wait. */
+    n = make_error(frame, sizeof frame, 1u, seq, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -45, false, 5200000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY, s_link.last_err);
+    TEST_ASSERT_EQUAL_STRING("busy", node_link_error_str(NODE_ERR_BUSY));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_IO, node_link_error_to_err(NODE_ERR_RADIO));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_STATE, node_link_error_to_err(NODE_ERR_NOT_RUNNING));
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_NOT_SUPPORTED,
+                          node_link_error_to_err(NODE_ERR_UNSUPPORTED));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_error_to_err(NODE_ERR_NONE));
+}
+
+static node_scan_ap_t make_ap(uint8_t seed, uint8_t ch, int8_t rssi, const char *ssid)
+{
+    node_scan_ap_t ap;
+    memset(&ap, 0, sizeof(ap));
+    ap.bssid[0] = 0x02u;
+    ap.bssid[5] = seed;
+    ap.channel = ch;
+    ap.rssi = rssi;
+    ap.ssid_len = (uint8_t)strlen(ssid);
+    memcpy(ap.ssid, ssid, ap.ssid_len);
+    return ap;
+}
+
+static size_t make_chunk(uint8_t *out, size_t cap, uint16_t node_id, uint16_t seq,
+                         const node_scan_result_t *res)
+{
+    return node_encode_scan_result(out, cap, NODE_PROTO_FLAG_REPLY, node_id, seq, res);
+}
+
+static void test_scan_chunk_assembly_and_errors(void)
+{
+    discover_two_nodes();
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 4000000u, 1u));
+    uint16_t seq = s_link.seq;
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_scan_result_t c0;
+    memset(&c0, 0, sizeof(c0));
+    c0.chunk_idx = 0u;
+    c0.chunk_total = 2u;
+    c0.count = 2u;
+    c0.aps[0] = make_ap(1u, 6u, -40, "LabNet");
+    c0.aps[1] = make_ap(2u, 11u, -55, "Other");
+    size_t n = make_chunk(frame, sizeof frame, 1u, seq, &c0);
+    push_frame(frame, n, k_node1, -40, false, 4100000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_UINT8(1u, (uint8_t)s_link.scan.chunk_mask);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.scan.chunks_received);
+    node_scan_result_t c1;
+    memset(&c1, 0, sizeof(c1));
+    c1.chunk_idx = 1u;
+    c1.chunk_total = 2u;
+    c1.count = 1u;
+    c1.aps[0] = make_ap(3u, 1u, -70, "");
+    n = make_chunk(frame, sizeof frame, 1u, seq, &c1);
+    push_frame(frame, n, k_node1, -40, false, 4200000u);
+    /* chunk_mask above is 0b11 only after; before it was 0b01. */
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.scan.complete);
+    TEST_ASSERT_EQUAL_UINT8(2u, s_link.scan.chunks_total);
+    TEST_ASSERT_EQUAL_UINT8(2u, s_link.scan.chunks_received);
+    TEST_ASSERT_EQUAL_UINT8(3u, s_link.scan.count);
+    TEST_ASSERT_EQUAL_UINT8(6u, s_link.scan.aps[0].channel);
+    TEST_ASSERT_EQUAL_UINT8(1u, s_link.scan.aps[2].channel);
+
+    /* Duplicate/overlapping chunk is an error. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 5000000u, 1u));
+    seq = s_link.seq;
+    n = make_chunk(frame, sizeof frame, 1u, seq, &c0);
+    push_frame(frame, n, k_node1, -40, false, 5100000u);
+    push_frame(frame, n, k_node1, -40, false, 5200000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, s_link.last_err);
+
+    /* Missing chunk: waits for the 5 s window, then times out. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 6000000u, 1u));
+    seq = s_link.seq;
+    n = make_chunk(frame, sizeof frame, 1u, seq, &c0);
+    push_frame(frame, n, k_node1, -40, false, 6100000u);
+    node_link_tick(&s_link, 9000000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link)); /* still inside the 5 s window */
+    node_link_tick(&s_link, 11000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+
+    /* Chunk total mismatch is an error. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 12000000u, 1u));
+    seq = s_link.seq;
+    n = make_chunk(frame, sizeof frame, 1u, seq, &c0);
+    push_frame(frame, n, k_node1, -40, false, 12100000u);
+    node_scan_result_t bad = c1;
+    bad.chunk_total = 3u;
+    bad.chunk_idx = 1u;
+    n = make_chunk(frame, sizeof frame, 1u, seq, &bad);
+    push_frame(frame, n, k_node1, -40, false, 12200000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+
+    /* Empty scan: one chunk with count 0 completes. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 13000000u, 1u));
+    node_scan_result_t empty;
+    memset(&empty, 0, sizeof(empty));
+    empty.chunk_idx = 0u;
+    empty.chunk_total = 1u;
+    empty.count = 0u;
+    n = make_chunk(frame, sizeof frame, 1u, s_link.seq, &empty);
+    push_frame(frame, n, k_node1, -40, false, 13100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_UINT8(0u, s_link.scan.count);
+}
+
+static void test_deauth_bounds_done_and_timeout(void)
+{
+    discover_two_nodes();
+    node_link_deauth_cfg_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    memcpy(cfg.bssid, k_bssid, 6u);
+    memcpy(cfg.client, k_client, 6u);
+    cfg.broadcast = false;
+    cfg.channel = 6u;
+    cfg.reason = 7u;
+    cfg.duration_ms = 500u;
+    cfg.interval_ms = 100u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_validate_deauth(&cfg));
+
+    node_link_deauth_cfg_t bad = cfg;
+    bad.duration_ms = 99u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.duration_ms = 3001u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.interval_ms = 19u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.interval_ms = 501u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    memcpy(bad.client, bad.bssid, 6u);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    memset(bad.bssid, 0xFF, 6u);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    memset(bad.bssid, 0, 6u);
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.bssid[0] = 0x01u; /* multicast */
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.channel = 0u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+    bad = cfg;
+    bad.reason = 0u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_deauth(&bad));
+
+    size_t before = s_cap.count;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_deauth(&s_link, 4000000u, 1u, &cfg));
+    node_frame_t f = decode_sent(before);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_DEAUTH_REQ, f.type);
+    node_deauth_req_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_deauth_req(&f, &req));
+    TEST_ASSERT_FALSE(req.broadcast);
+    TEST_ASSERT_EQUAL_UINT8(6u, req.channel);
+    TEST_ASSERT_EQUAL_UINT16(500u, req.duration_ms);
+    TEST_ASSERT_EQUAL_UINT16(100u, req.interval_ms);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(k_client, req.client, 6u);
+    /* Deauth does not retry while the node runs it. */
+    node_link_tick(&s_link, 5000000u);
+    TEST_ASSERT_EQUAL_size_t(before + 1u, s_cap.count);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_deauth_done_t done = {.sent = 5u, .tx_ok = 5u, .tx_err = 0u,
+                               .reason = NODE_DEAUTH_DONE_COMPLETED};
+    size_t n = node_encode_deauth_done(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, s_link.seq,
+                                       &done);
+    push_frame(frame, n, k_node1, -40, false, 4600000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_TRUE(s_link.has_deauth_done);
+    TEST_ASSERT_EQUAL_UINT32(5u, s_link.deauth_done.sent);
+    TEST_ASSERT_EQUAL_UINT32(5u, s_link.deauth_done.tx_ok);
+
+    /* Broadcast flag is encoded; timeout after duration + margin. */
+    cfg.broadcast = true;
+    memset(cfg.client, 0, 6u);
+    before = s_cap.count;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_deauth(&s_link, 10000000u, 1u, &cfg));
+    f = decode_sent(before);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_deauth_req(&f, &req));
+    TEST_ASSERT_TRUE(req.broadcast);
+    node_link_tick(&s_link, 12000000u);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    node_link_tick(&s_link, 12500000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_TIMEOUT, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_TIMEOUT, s_link.stop_reason);
+}
+
+static void test_beacon_start_stop_duration_autostop_and_errors(void)
+{
+    discover_two_nodes();
+    node_link_beacon_cfg_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.channel = 6u;
+    cfg.ssid_len = 7u;
+    memcpy(cfg.ssid, "AKN-Lab", 7u);
+    cfg.interval_ms = 100u;
+    cfg.duration_ms = 30000u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_validate_beacon(&cfg));
+
+    node_link_beacon_cfg_t bad = cfg;
+    bad.channel = 15u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+    bad = cfg;
+    bad.interval_ms = 19u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+    bad = cfg;
+    bad.interval_ms = 1001u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+    bad = cfg;
+    bad.duration_ms = 4999u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+    bad = cfg;
+    bad.duration_ms = 60001u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+    bad = cfg;
+    bad.ssid_len = 33u;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_INVALID_ARG, node_link_validate_beacon(&bad));
+
+    size_t before = s_cap.count;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 4000000u, 1u, &cfg));
+    node_frame_t f = decode_sent(before);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BEACON_START, f.type);
+    node_beacon_start_t req;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_decode_beacon_start(&f, &req));
+    TEST_ASSERT_EQUAL_UINT8(1u, req.ssid_count);
+    TEST_ASSERT_EQUAL_UINT8(7u, req.ssid_len[0]);
+    TEST_ASSERT_EQUAL_UINT16(100u, req.interval_ms);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_START,
+                        NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 4100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BEACON_ACTIVE, s_link.state);
+    TEST_ASSERT_TRUE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_NONE, s_link.done);
+
+    /* Requested duration (30 s) sends BEACON_STOP automatically. */
+    node_link_tick(&s_link, 34200000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BEACON_STOP, s_link.state);
+    TEST_ASSERT_EQUAL_size_t(before + 2u, s_cap.count);
+    f = decode_sent(before + 1u);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BEACON_STOP, f.type);
+    n = make_ack(frame, sizeof frame, 1u, f.seq, NODE_MSG_BEACON_STOP, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 34210000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_DURATION, s_link.stop_reason);
+
+    /* Manual stop: BEACON_STOP + ACK -> USER. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 40000000u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 40100000u);
+    before = s_cap.count;
+    TEST_ASSERT_EQUAL_INT(AKN_ERR_BUSY,
+                          node_link_beacon_start(&s_link, 40200000u, 1u, &cfg));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_stop(&s_link, 40200000u));
+    f = decode_sent(before);
+    TEST_ASSERT_EQUAL_UINT8(NODE_MSG_BEACON_STOP, f.type);
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_STOP, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 40300000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_USER, s_link.stop_reason);
+
+    /* 60 s duration: the node auto-stops; no BEACON_STOP is sent. */
+    cfg.duration_ms = 60000u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 50000000u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 50100000u);
+    before = s_cap.count;
+    node_link_tick(&s_link, 109000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BEACON_ACTIVE, s_link.state);
+    node_link_tick(&s_link, 111000000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_AUTO_STOP, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.beacon_auto_stopped);
+    TEST_ASSERT_EQUAL_size_t(before, s_cap.count);
+
+    /* Node ERROR (busy) on BEACON_START maps to error. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 120000000u, 1u, &cfg));
+    n = make_error(frame, sizeof frame, 1u, s_link.seq, NODE_ERR_BUSY);
+    push_frame(frame, n, k_node1, -40, false, 120100000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ERROR, s_link.done);
+    TEST_ASSERT_EQUAL_UINT16(NODE_ERR_BUSY, s_link.node_error);
+
+    /* BEACON_STOP ACK NOT_RUNNING means the node already auto-stopped. */
+    cfg.duration_ms = 10000u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 130000000u, 1u, &cfg));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_START, NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 130100000u);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_stop(&s_link, 130200000u));
+    n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_STOP,
+                 NODE_ERR_NOT_RUNNING);
+    push_frame(frame, n, k_node1, -40, false, 130300000u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_OK, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_AUTO_STOP, s_link.stop_reason);
+    TEST_ASSERT_TRUE(s_link.beacon_auto_stopped);
+}
+
+static void test_stop_from_every_state_and_labels(void)
+{
+    reset();
+    TEST_ASSERT_FALSE(node_link_stop(&s_link, 0u));
+    /* Discovery. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_discover(&s_link, 0u, 3000u));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 1u));
+    TEST_ASSERT_FALSE(node_link_busy(&s_link));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ABORTED, s_link.done);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STOP_ABORTED, s_link.stop_reason);
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    node_pong_t pong = {.uptime_ms = 5000u};
+    size_t pn = node_encode_pong(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, 1u, &pong);
+    push_frame(frame, pn, k_node1, -40, false, 10u);
+    /* No node discovered while idle; the reply is late, not a new node. */
+    TEST_ASSERT_EQUAL_size_t(0u, s_link.node_count);
+
+    /* Ping, Status, Scan, Deauth, Beacon start/active/stop all abort locally. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_ping(&s_link, 100u, 1u));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 101u));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ABORTED, s_link.done);
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_status(&s_link, 200u, 1u));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 201u));
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_scan(&s_link, 300u, 1u));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 301u));
+    node_link_deauth_cfg_t dc;
+    memset(&dc, 0, sizeof dc);
+    memcpy(dc.bssid, k_bssid, 6u);
+    dc.broadcast = true;
+    dc.channel = 6u;
+    dc.reason = 7u;
+    dc.duration_ms = 100u;
+    dc.interval_ms = 20u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_deauth(&s_link, 400u, 1u, &dc));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 401u));
+    node_link_beacon_cfg_t bc;
+    memset(&bc, 0, sizeof bc);
+    bc.channel = 6u;
+    bc.ssid_len = 3u;
+    memcpy(bc.ssid, "lab", 3u);
+    bc.interval_ms = 20u;
+    bc.duration_ms = 5000u;
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 500u, 1u, &bc));
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 501u));
+    /* Beacon active, then stop. */
+    TEST_ASSERT_EQUAL_INT(AKN_OK, node_link_beacon_start(&s_link, 600u, 1u, &bc));
+    size_t n = make_ack(frame, sizeof frame, 1u, s_link.seq, NODE_MSG_BEACON_START,
+                        NODE_ERR_NONE);
+    push_frame(frame, n, k_node1, -40, false, 601u);
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_STATE_BEACON_ACTIVE, s_link.state);
+    TEST_ASSERT_TRUE(node_link_stop(&s_link, 602u));
+    TEST_ASSERT_EQUAL_INT(NODE_LINK_DONE_ABORTED, s_link.done);
+
+    /* Labels and error strings. */
+    TEST_ASSERT_EQUAL_STRING("idle", node_link_state_str(NODE_LINK_STATE_IDLE));
+    TEST_ASSERT_EQUAL_STRING("beacon active", node_link_state_str(NODE_LINK_STATE_BEACON_ACTIVE));
+    TEST_ASSERT_EQUAL_STRING("ok", node_link_done_str(NODE_LINK_DONE_OK));
+    TEST_ASSERT_EQUAL_STRING("timeout", node_link_done_str(NODE_LINK_DONE_TIMEOUT));
+    TEST_ASSERT_EQUAL_STRING("auto-stop", node_link_stop_reason_str(NODE_LINK_STOP_AUTO_STOP));
+    TEST_ASSERT_EQUAL_STRING("none", node_link_error_str(NODE_ERR_NONE));
+    TEST_ASSERT_EQUAL_STRING("radio", node_link_error_str(NODE_ERR_RADIO));
+    TEST_ASSERT_EQUAL_STRING("unknown", node_link_error_str(99u));
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_discovery_broadcast_ping_and_pong_table);
+    RUN_TEST(test_node_table_max_eight);
+    RUN_TEST(test_ping_unicast_retry_and_late_duplicate_rejection);
+    RUN_TEST(test_status_reply_error_and_mapping);
+    RUN_TEST(test_scan_chunk_assembly_and_errors);
+    RUN_TEST(test_deauth_bounds_done_and_timeout);
+    RUN_TEST(test_beacon_start_stop_duration_autostop_and_errors);
+    RUN_TEST(test_stop_from_every_state_and_labels);
+    return UNITY_END();
+}

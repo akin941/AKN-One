@@ -1954,3 +1954,36 @@ target_compile_options(run_node_proto_tests PRIVATE ${OUR_C_FLAGS})
 target_link_options(run_node_proto_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
 target_link_libraries(run_node_proto_tests PRIVATE unity)
 add_test(NAME akn_node_proto_tests COMMAND run_node_proto_tests)
+
+# AKN-0030 (ADR-0077): pure main-side Node Link core (node_link.h).
+add_executable(run_node_link_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_node_link.c
+    ${AKN_COMPONENTS}/akn_node_link/node_link.c
+    ${AKN_COMPONENTS}/akn_node_proto/node_proto.c)
+target_include_directories(run_node_link_tests PRIVATE
+    ${AKN_COMPONENTS}/akn_node_link/include ${AKN_COMPONENTS}/akn_node_proto/include
+    ${AKN_COMPONENTS}/akn_err/include)
+target_compile_options(run_node_link_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_node_link_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_node_link_tests PRIVATE unity)
+add_test(NAME akn_node_link_tests COMMAND run_node_link_tests)
+
+# The real Node: Link app on the host UI test port (AKN-0030): warning,
+# discovery, node list, Ping/Status/Scan/Deauth/Beacon flows, timeout and
+# exit-while-running, fake ESP-NOW port with canned node replies.
+add_executable(run_ui_node_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_ui_node.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_node/app_node.c
+    ${AKN_COMPONENTS}/akn_node_link/node_link.c
+    ${AKN_COMPONENTS}/akn_node_proto/node_proto.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/ui_port_node_link.c
+    ${UI_PORT_SOURCES}
+)
+target_include_directories(run_ui_node_tests BEFORE PRIVATE ${UI_PORT_INCLUDES}
+    ${AKN_COMPONENTS}/akn_node_link/include
+    ${AKN_COMPONENTS}/akn_node_proto/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../apps/app_node)
+target_compile_options(run_ui_node_tests PRIVATE ${OUR_C_FLAGS})
+target_link_options(run_ui_node_tests PRIVATE ${OUR_SANITIZER_FLAGS} ${OUR_COVERAGE_FLAGS})
+target_link_libraries(run_ui_node_tests PRIVATE unity)
+add_test(NAME akn_ui_node_tests COMMAND run_ui_node_tests)
+akn_narrow_ui_test(ui_narrow_node run_ui_node_tests)

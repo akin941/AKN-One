@@ -1,6 +1,6 @@
 /*
  * test_ui_narrow_launcher.c — the two-level launcher (AKN-0026) with the full
- * 31-app V1 product registry on the 240x240 breadboard-kit panel: eight
+ * 32-app product registry on the 240x240 breadboard-kit panel: eight
  * category rows with available-app counts at the top level, each category's
  * app list in priority order (WiFi five rows, Bluetooth one, ...), BACK back
  * to the categories with the category selection kept, and BACK from an app
@@ -76,6 +76,7 @@ APP(k_diag, "diagnostics", "Diagnostics", "System");
 APP(k_nettool, "nettool", "Net: Toolkit", "Network");
 APP(k_arpspoof, "arpspoof", "Net: ARP Spoof", "Network");
 APP(k_dnsdhcp, "dnsdhcp", "Net: DNS/DHCP", "Network");
+APP(k_node, "node", "Node: Link", "Network");
 APP(k_i2c, "i2c", "I2C", "Tools");
 APP(k_deauth, "deauth", "WiFi: Deauth", "WiFi");
 APP(k_modules, "modules", "Modules", "System");
@@ -92,7 +93,7 @@ APP(k_crypto, "crypto", "Crypto", "Tools");
 static const akn_app_t *const k_apps[] = {
     &k_hello, &k_gpio, &k_wifi, &k_about, &k_ble, &k_lf, &k_pmkid, &k_storage,
     &k_ir, &k_subghz, &k_eviltwin, &k_settings, &k_nfc, &k_uart, &k_beacon,
-    &k_diag, &k_nettool, &k_arpspoof, &k_dnsdhcp, &k_i2c, &k_deauth, &k_modules, &k_spi, &k_buzzertest,
+    &k_diag, &k_nettool, &k_arpspoof, &k_dnsdhcp, &k_node, &k_i2c, &k_deauth, &k_modules, &k_spi, &k_buzzertest,
     &k_selftest, &k_inputtest, &k_hid, &k_fwupdate, &k_apptest, &k_displaytest,
     &k_crypto,
 };
@@ -137,7 +138,7 @@ static void test_categories_wifi_and_bluetooth(void)
     ui_port_narrow_assert_inside("launcher", true);
     title_is("launcher", "AKN ONE");
     static const char *const cats[] = {"WiFi (5)",        "Bluetooth (1)", "NFC/RFID (2)",
-                                       "Infrared (1)",    "Network (3)",   "System (8)",
+                                       "Infrared (1)",    "Network (4)",   "System (8)",
                                        "Tools (6)",       "Developer (5)"};
     for (size_t i = 0; i < 8; i++) {
         ui_port_narrow_assert_row("launcher", i, AKN_THEME_TEXT_X, cats[i], NULL, i == 0, false);
@@ -209,8 +210,8 @@ static void test_every_category_list_renders_in_priority_order(void)
         {"Bluetooth", "Bluetooth", "Bluetooth (1)", {"BLE: Scanner/Spam"}, 1},
         {"NFC/RFID", "NFC/RFID", "NFC/RFID (2)", {"NFC", "RFID/1-Wire"}, 2},
         {"Infrared", "Infrared", "Infrared (1)", {"IR"}, 1},
-        {"Network", "Network", "Network (3)",
-         {"Net: Toolkit", "Net: ARP Spoof", "Net: DNS/DHCP"}, 3},
+        {"Network", "Network", "Network (4)",
+         {"Net: Toolkit", "Net: ARP Spoof", "Net: DNS/DHCP", "Node: Link"}, 4},
         {"System", "System", "System (8)",
          {"Storage", "Settings", "Diagnostics", "Modules", "HID Keyboard", "Update firmware",
           "Self-Test", "About"}, 8},

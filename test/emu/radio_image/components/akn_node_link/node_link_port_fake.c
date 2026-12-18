@@ -1,0 +1,271 @@
+/*
+ * node_link_port_fake.c — test substitute for the ESP-NOW Node Link port in
+ * components/akn_node_link (TASKS.md AKN-0030, ADR-0077). The same API
+ * without esp_now/esp_wifi/FreeRTOS: one canned node (id 1) replies to PING
+ * with PONG, STATUS_REQ with STATUS, SCAN_REQ with two SCAN_RESULT chunks,
+ * DEAUTH_REQ with DEAUTH_DONE and BEACON_START/STOP with ACK. Prints numeric
+ * emulator evidence lines only (no SSID/MAC). Integration evidence only: no
+ * frame is on the air and no RF/channel behavior is modelled; real ESP-NOW is
+ * HIL-39. Radio test image only.
+ */
+#include "akn_node_link_port.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "node_proto.h"
+
+#define RXQ_LEN 16u
+
+static bool s_open;
+static uint8_t s_channel;
+static unsigned s_opens;
+static unsigned s_closes;
+static unsigned s_tx_count;
+static unsigned s_tx_errors;
+static uint8_t s_peer_count;
+
+static akn_node_link_rx_t s_rxq[RXQ_LEN];
+static unsigned s_rx_head;
+static unsigned s_rx_queued;
+
+static const uint8_t k_node1[6] = {0x02, 0x41, 0x4B, 0x4E, 0x00, 0x01};
+
+static void rx_push_frame(const uint8_t *frame, size_t len)
+{
+    if (len == 0u || len > AKN_NODE_LINK_MAX_FRAME || s_rx_queued >= RXQ_LEN) {
+        return;
+    }
+    unsigned idx = (s_rx_head + s_rx_queued) % RXQ_LEN;
+    akn_node_link_rx_t *it = &s_rxq[idx];
+    memset(it, 0, sizeof(*it));
+    it->len = (uint16_t)len;
+    it->has_src = true;
+    memcpy(it->src_mac, k_node1, 6u);
+    it->has_rssi = true;
+    it->rssi = -40;
+    memcpy(it->data, frame, len);
+    s_rx_queued++;
+}
+
+static void auto_reply(const node_frame_t *req)
+{
+    uint8_t frame[NODE_PROTO_MAX_FRAME];
+    size_t n = 0u;
+    switch (req->type) {
+        case NODE_MSG_PING: {
+            node_pong_t p = {.uptime_ms = 12000u};
+            n = node_encode_pong(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &p);
+            break;
+        }
+        case NODE_MSG_STATUS_REQ: {
+            node_status_t st = {
+                .uptime_ms = 345000u,
+                .channel = 1u,
+                .last_error = NODE_ERR_NONE,
+                .tx_ok = 42u,
+                .tx_err = 3u,
+            };
+            n = node_encode_status(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &st);
+            break;
+        }
+        case NODE_MSG_SCAN_REQ: {
+            node_scan_result_t c0;
+            memset(&c0, 0, sizeof c0);
+            c0.chunk_idx = 0u;
+            c0.chunk_total = 2u;
+            c0.count = 2u;
+            c0.aps[0].bssid[0] = 0x00u;
+            c0.aps[0].bssid[1] = 0x11u;
+            c0.aps[0].bssid[2] = 0x22u;
+            c0.aps[0].bssid[3] = 0x33u;
+            c0.aps[0].bssid[4] = 0x44u;
+            c0.aps[0].bssid[5] = 0x55u;
+            c0.aps[0].channel = 6u;
+            c0.aps[0].rssi = -48;
+            c0.aps[0].ssid_len = 6u;
+            memcpy(c0.aps[0].ssid, "LabNet", 6u);
+            c0.aps[1].bssid[0] = 0x00u;
+            c0.aps[1].bssid[1] = 0x11u;
+            c0.aps[1].bssid[2] = 0x22u;
+            c0.aps[1].bssid[3] = 0x33u;
+            c0.aps[1].bssid[4] = 0x44u;
+            c0.aps[1].bssid[5] = 0x66u;
+            c0.aps[1].channel = 11u;
+            c0.aps[1].rssi = -70;
+            c0.aps[1].ssid_len = 7u;
+            memcpy(c0.aps[1].ssid, "OpenLab", 7u);
+            size_t n0 = node_encode_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u,
+                                                req->seq, &c0);
+            rx_push_frame(frame, n0);
+            node_scan_result_t c1;
+            memset(&c1, 0, sizeof c1);
+            c1.chunk_idx = 1u;
+            c1.chunk_total = 2u;
+            c1.count = 1u;
+            c1.aps[0].bssid[0] = 0x02u;
+            c1.aps[0].bssid[1] = 0x41u;
+            c1.aps[0].bssid[2] = 0x4Bu;
+            c1.aps[0].bssid[3] = 0x4Eu;
+            c1.aps[0].bssid[4] = 0x00u;
+            c1.aps[0].bssid[5] = 0x09u;
+            c1.aps[0].channel = 1u;
+            c1.aps[0].rssi = -55;
+            c1.aps[0].ssid_len = 8u;
+            memcpy(c1.aps[0].ssid, "AKN-Test", 8u);
+            n = node_encode_scan_result(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                        &c1);
+            break;
+        }
+        case NODE_MSG_DEAUTH_REQ: {
+            node_deauth_done_t d = {
+                .sent = 5u,
+                .tx_ok = 5u,
+                .tx_err = 0u,
+                .reason = (uint8_t)NODE_DEAUTH_DONE_COMPLETED,
+            };
+            n = node_encode_deauth_done(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq,
+                                        &d);
+            break;
+        }
+        case NODE_MSG_BEACON_START: {
+            node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BEACON_START,
+                            .status = (uint8_t)NODE_ERR_NONE};
+            n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            break;
+        }
+        case NODE_MSG_BEACON_STOP: {
+            node_ack_t a = {.acked_type = (uint8_t)NODE_MSG_BEACON_STOP,
+                            .status = (uint8_t)NODE_ERR_NONE};
+            n = node_encode_ack(frame, sizeof frame, NODE_PROTO_FLAG_REPLY, 1u, req->seq, &a);
+            break;
+        }
+        default:
+            break;
+    }
+    if (n > 0u) {
+        rx_push_frame(frame, n);
+    }
+}
+
+akn_err_t akn_node_link_open(uint8_t channel)
+{
+    if (channel < AKN_NODE_LINK_CHANNEL_MIN || channel > AKN_NODE_LINK_CHANNEL_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!s_open) {
+        s_open = true;
+        s_opens++;
+        s_channel = channel;
+        s_peer_count = 1u;
+        s_tx_count = 0u;
+        s_tx_errors = 0u;
+        s_rx_head = 0u;
+        s_rx_queued = 0u;
+        printf("emu-node: open ch=%u\n", (unsigned)channel);
+        return AKN_OK;
+    }
+    s_channel = channel;
+    return AKN_OK;
+}
+
+void akn_node_link_close(void)
+{
+    if (s_open) {
+        s_closes++;
+    }
+    s_open = false;
+    s_channel = 0u;
+    s_peer_count = 0u;
+    s_rx_head = 0u;
+    s_rx_queued = 0u;
+    printf("emu-node: close opens=%u closes=%u tx=%u err=%u\n", s_opens, s_closes, s_tx_count,
+           s_tx_errors);
+}
+
+akn_err_t akn_node_link_set_channel(uint8_t channel)
+{
+    if (channel < AKN_NODE_LINK_CHANNEL_MIN || channel > AKN_NODE_LINK_CHANNEL_MAX) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    s_channel = channel;
+    return AKN_OK;
+}
+
+akn_err_t akn_node_link_peer_add(const uint8_t mac[6])
+{
+    if (mac == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    if (s_peer_count >= AKN_NODE_LINK_MAX_PEERS) {
+        return AKN_ERR_NO_SPACE;
+    }
+    s_peer_count++;
+    return AKN_OK;
+}
+
+akn_err_t akn_node_link_peer_remove(const uint8_t mac[6])
+{
+    if (mac == NULL) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    if (s_peer_count > 1u) {
+        s_peer_count--;
+    }
+    return AKN_OK;
+}
+
+akn_err_t akn_node_link_send(const uint8_t *dst_mac, const uint8_t *frame, size_t len)
+{
+    (void)dst_mac;
+    if (!s_open) {
+        return AKN_ERR_STATE;
+    }
+    if (frame == NULL || len == 0u || len > AKN_NODE_LINK_MAX_FRAME) {
+        return AKN_ERR_INVALID_ARG;
+    }
+    node_frame_t f;
+    if (node_frame_decode(frame, len, &f) != AKN_OK) {
+        s_tx_errors++;
+        printf("emu-node: tx bad frame\n");
+        return AKN_ERR_INVALID_ARG;
+    }
+    s_tx_count++;
+    printf("emu-node: tx type=%u seq=%u len=%u\n", (unsigned)f.type, (unsigned)f.seq,
+           (unsigned)len);
+    auto_reply(&f);
+    return AKN_OK;
+}
+
+bool akn_node_link_rx_poll(akn_node_link_rx_t *out)
+{
+    if (out == NULL || !s_open || s_rx_queued == 0u) {
+        return false;
+    }
+    *out = s_rxq[s_rx_head];
+    s_rx_head = (s_rx_head + 1u) % RXQ_LEN;
+    s_rx_queued--;
+    return true;
+}
+
+void akn_node_link_port_stats(akn_node_link_port_stats_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->open = s_open;
+    out->channel = s_channel;
+    out->tx_ok = s_tx_count;
+    out->tx_err = s_tx_errors;
+    out->rx_count = 0u;
+    out->peers = s_peer_count;
+}
