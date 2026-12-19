@@ -630,6 +630,16 @@ CC1101, microSD card, battery, SDR) are out of V2 existing-hardware scope.
 **Tests.** HOST 195/195 · CHECK 31/31 (437 script tests) · BUILD prod/kit 0 warnings · EMU prod smoke 5 scenarios PASS (`v0-boot`, `v0-boot-and-menu`, `v01-diag`, `v12-hid-prod`, `v02-storage-boot`; full 30/30 not re-run, TOMLs untouched) · HIL-41 written, not run.
 **Out of scope.** Radio commands (scan/sniff/deauth/beacon/survey trigger), write/delete/upload commands, CLI login/session/password, PCAP/text streaming, UART0 CLI, emulator USB-Serial/JTAG host bridge.
 
+### AKN-0040 — ESP-NOW link fix from real two-board bring-up: unicast replies + WIFI_PS_NONE (IMPLEMENTED, HIL partial)
+
+**Status.** HIL partial PASS — S3 + C3 Super Mini: `Node: Link` Discover lists the node and Ping succeeds. Host/check/build unchanged green.
+**Goal.** Make the S3 ⇄ C3 ESP-NOW link work on real hardware.
+**AC.** 1) Node replies unicast to the request sender MAC instead of broadcast. 2) Both sides disable Wi-Fi modem sleep (`esp_wifi_set_ps(WIFI_PS_NONE)`). 3) Keep `CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=y` (IDF default). 4) Debug logging removed; protocol unchanged.
+**Files.** `node/components/akn_node/{node_espnow.c,node_cmd.c,node_main.c,node_radio.c,include/node_espnow.h,include/node_cmd.h}`, `components/akn_node_link/port/node_link_port.c`, `DECISIONS.md` (ADR-0088), `docs/HIL_CHECKLIST.md`, `docs/VALIDATION.md`, `docs/node-protocol.md`.
+**Deps.** AKN-0039.
+**Tests.** HIL-39 partial: Discover + Ping PASS on hardware. Host/check/prod+kit+node builds re-run green.
+**Out of scope.** Status/Scan/Deauth/Beacon/BLE/PMKID/NFC/IR steps of HIL-39.
+
 ---
 
 ## Notes

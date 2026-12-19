@@ -258,3 +258,13 @@ serves plain HTTP over its WPA2-PSK AP; do not expose it to third-party networks
 **Battery note:** V1 is USB powered. No battery, charger or fuel gauge is owned or required;
 battery/power tests are V4 and must not gate V1. **SD card note:** no microSD card is owned;
 HIL-25 is recorded `BLOCKED`, and internal-flash storage + USB export is the V1 path.
+
+
+## HIL-42 — ESP-NOW link (S3 + C3 Super Mini) real-hardware regression
+
+Flash the current kit image to the S3 and the node image to the C3 (C3 on USB-C power, no
+wires between boards, both within ~1 m, same 2.4 GHz band). S3: `Network → Node: Link → OK`
+→ `Discover`: the node must be listed within 3 s (verified 2026-12-19). `Ping` to the node
+must succeed and show the node's uptime. Repeat `Discover` after power-cycling the C3; if the
+node does not appear, press C3 RST once. Confirm the S3 serial log shows no repeated
+`discover done count=0` after a successful discovery.

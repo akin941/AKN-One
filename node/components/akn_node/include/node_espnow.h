@@ -24,5 +24,9 @@ akn_err_t node_espnow_init(void);
 /* Send one frame to the broadcast peer; len must be 1..250. */
 akn_err_t node_espnow_send(const uint8_t *data, size_t len);
 
-/* Pop one received frame (non-blocking); returns false when the queue is empty. */
-bool node_espnow_poll(uint8_t *out, size_t cap, size_t *out_len);
+/* Send one frame to a specific peer (the peer is added on first use). */
+akn_err_t node_espnow_send_to(const uint8_t mac[6], const uint8_t *data, size_t len);
+
+/* Pop one received frame (non-blocking); returns false when the queue is empty.
+ * src receives the sender MAC (6 bytes) when has_src is non-NULL. */
+bool node_espnow_poll(uint8_t *out, size_t cap, size_t *out_len, uint8_t *src);

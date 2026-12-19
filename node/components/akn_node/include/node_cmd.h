@@ -17,6 +17,9 @@ void node_cmd_init(uint8_t node_id);
 /* Handle one received ESP-NOW frame at now_us (from esp_timer_get_time()). */
 void node_cmd_handle_frame(const uint8_t *data, size_t len, uint64_t now_us);
 
+/* Set the MAC that replies go to (the sender of the current request). */
+void node_cmd_set_reply_peer(const uint8_t mac[6]);
+
 /* Advance the bounded deauth/beacon timers; call from the main loop. */
 void node_cmd_tick(uint64_t now_us);
 

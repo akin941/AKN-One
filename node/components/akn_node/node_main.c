@@ -62,7 +62,9 @@ void app_main(void)
         uint64_t now_us = (uint64_t)esp_timer_get_time();
         node_cmd_tick(now_us);
         size_t len = 0u;
-        while (node_espnow_poll(frame, sizeof(frame), &len)) {
+        uint8_t src[6];
+        while (node_espnow_poll(frame, sizeof(frame), &len, src)) {
+            node_cmd_set_reply_peer(src);
             node_cmd_handle_frame(frame, len, (uint64_t)esp_timer_get_time());
         }
         vTaskDelay(pdMS_TO_TICKS(NODE_LOOP_MS));

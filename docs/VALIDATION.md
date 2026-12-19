@@ -2067,3 +2067,21 @@ PASS (TOMLs/menu untouched; full 30/30 not re-run); HIL-41 written, not run (HIL
   environment. USB-port `help/info/status/survey/ls/cat` verification, wrong-file/traversal
   errors, >4096-byte `cat`, line editing, `reboot confirm` and UART log cleanliness remain
   to be checked on the bench.
+
+
+### 3.34 ESP-NOW link fix on real hardware — unicast replies and radio power save (AKN-0040, ADR-0088)
+
+Real two-board bring-up (S3 + C3 Super Mini) 2026-12-19. Symptom: S3 `Node: Link → Discover`
+showed `No nodes yet`; S3 serial log showed `node link open ch=1` and `discover done
+count=0 result=ok`; C3 serial (temporary debug console) showed `rx frame len=15` for the
+broadcast PING and `esp_now_send` accepted the PONG, but the S3's ESP-NOW receive callback
+never fired. Unicast test frames from the C3 *were* delivered to the S3 (`rx debug len=19`
+every 2 s) once both sides called `esp_wifi_set_ps(WIFI_PS_NONE)`; before that the S3 radio
+was asleep between wakes (frames arrived only every ~16 s). Setting
+`CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n` made the unassociated S3 deaf — reverted to `y`.
+
+Fix: node replies are sent unicast to the request sender's MAC (`info->src_addr` →
+`node_cmd_set_reply_peer` → `node_espnow_send_to`); `WIFI_PS_NONE` kept on both sides.
+Observed after fix: `Node: Link → Discover` lists the node, `Ping` succeeds. HIL-39 is
+partially passed (Discover + Ping); Status/Scan/Deauth/Beacon/BLE/PMKID/NFC/IR remain.
+Protocol unchanged. Host tests, `scripts/check.sh`, and prod/kit/node builds re-run green.

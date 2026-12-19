@@ -39,6 +39,18 @@
 
 static uint8_t s_node_id;
 static uint8_t s_last_error;
+static uint8_t s_reply_mac[6];
+static bool s_has_reply_mac;
+
+void node_cmd_set_reply_peer(const uint8_t mac[6])
+{
+    if (mac == NULL) {
+        s_has_reply_mac = false;
+        return;
+    }
+    memcpy(s_reply_mac, mac, 6u);
+    s_has_reply_mac = true;
+}
 
 static bool s_deauth_active;
 static node_deauth_req_t s_deauth;
@@ -58,7 +70,15 @@ static uint64_t s_beacon_next_us;
 
 static void send_buf(const uint8_t *frame, size_t len)
 {
-    if (len > 0u) {
+    if (len == 0u) {
+        return;
+    }
+    /* Reply to the sender of the request (AKN-0039 fix): the S3 does not
+     * deliver ESP-NOW broadcast frames to its receive callback, so a reply
+     * sent to ff:ff:.. would never reach it. */
+    if (s_has_reply_mac) {
+        (void)node_espnow_send_to(s_reply_mac, frame, len);
+    } else {
         (void)node_espnow_send(frame, len);
     }
 }

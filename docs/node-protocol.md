@@ -555,3 +555,12 @@ off after every read.
 - Policy: `scripts/check_node_policy.py` and `scripts/test_check_node_policy.py`.
 - HIL: `docs/HIL_CHECKLIST.md` HIL-39 (not run in AKN-0029; NFC/IR steps written in AKN-0036,
   not run).
+
+
+## Transport note (AKN-0040, ADR-0088)
+
+The S3 main firmware receives ESP-NOW **unicast** frames from the node; ESP-NOW **broadcast**
+frames from the node are not delivered to the S3 receive callback on real hardware (S3
+ESP32-S3, ESP-IDF 6.1). The node therefore sends every reply unicast to the MAC of the request
+sender (`info->src_addr`). Requests from the S3 may still be broadcast (the C3 receives those).
+Both sides keep the radio awake with `esp_wifi_set_ps(WIFI_PS_NONE)`.

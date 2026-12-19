@@ -265,6 +265,7 @@ NODE_LINK_CALLS = {
     "esp_wifi_start": NODE_LINK_PORT,
     "esp_wifi_stop": NODE_LINK_PORT,
     "esp_wifi_set_channel": NODE_LINK_PORT,
+    "esp_wifi_set_ps": NODE_LINK_PORT,  # WIFI_PS_NONE: receive stays awake between frames (AKN-0040)
 }
 
 # Client-side GATT calls and discovery-group calls are allowed only in the GATT port;

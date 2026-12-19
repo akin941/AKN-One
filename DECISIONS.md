@@ -7000,3 +7000,30 @@ and kit builds 0 warnings; production emulator smoke (`v0-boot`, `v0-boot-and-me
 and TOMLs untouched; full 30/30 not re-run. HIL-41 written and **not run**. Docs updated:
 `docs/cli.md`, README, SECURITY_SCOPE, HIL_CHECKLIST, VALIDATION §3.33, ARCHITECTURE,
 ROADMAP, TASKS, `docs/webui.md`.
+
+
+## ADR-0088 — ESP-NOW link on real hardware: replies unicast to the sender, radio power-save off (AKN-0040)
+
+**Status.** Implemented (HIL: Discover + Ping PASS on S3 + C3 Super Mini).
+
+**Context.** First real two-board bring-up of Node: Link: the S3 broadcast PING reached the C3
+and the C3's decodes + broadcast PONG were sent (tx callback OK), but the S3's ESP-NOW receive
+callback never fired; meanwhile unicast frames from the C3 were received. The S3 radio also
+missed frames while idle until `esp_wifi_set_ps(WIFI_PS_NONE)` was called (default
+`WIFI_PS_MIN_MODEM`).
+
+**Decision.** (1) Node replies (PONG/STATUS/SCAN/DEAUTH/ACK/ERROR/…) go to the MAC of the
+request sender (`info->src_addr` carried through the node queue into
+`node_cmd_set_reply_peer()` → `node_espnow_send_to()`), never broadcast. (2) Both the node and
+the S3 node-link port call `esp_wifi_set_ps(WIFI_PS_NONE)` after `esp_wifi_start()`.
+(3) `CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=y` stays at the IDF default: setting it to `n`
+made the unassociated S3 station deaf to ESP-NOW frames.
+
+**Evidence (observed serial logs).** S3 broadcast PING → C3 `rx frame len=15` → C3 replies;
+S3 callback silent. C3 unicast test frames → S3 `node_link: rx len=19` every 2 s after
+`WIFI_PS_NONE` (none before). After the unicast-reply change: S3 `Discover` lists the node and
+`Ping` succeeds on the real boards (HIL-39 partial PASS).
+
+**Consequences.** Protocol unchanged (frame layout/IDs identical); one API change on the node
+(`node_espnow_poll` also returns the sender MAC, `node_cmd_set_reply_peer`), docs/HIL updated;
+no host-test impact.

@@ -101,6 +101,9 @@ akn_err_t node_radio_init(uint8_t channel)
         (void)esp_wifi_deinit();
         return AKN_ERR_IO;
     }
+    /* ESP-NOW needs the radio awake between frames: modem sleep drops unsolicited
+     * frames (the S3's broadcast PING was received only sporadically without this). */
+    (void)esp_wifi_set_ps(WIFI_PS_NONE);
     e = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
     if (e != ESP_OK) {
         (void)esp_wifi_stop();

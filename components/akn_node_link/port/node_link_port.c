@@ -200,6 +200,9 @@ akn_err_t akn_node_link_open(uint8_t channel)
         return AKN_ERR_IO;
     }
     s_wifi_started = true;
+    /* ESP-NOW needs the radio awake between frames: modem sleep drops unsolicited
+     * broadcasts (PONG from the node was missed with the default WIFI_PS_MIN_MODEM). */
+    (void)esp_wifi_set_ps(WIFI_PS_NONE);
     e = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
     if (e != ESP_OK) {
         port_down();
